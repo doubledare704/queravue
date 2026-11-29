@@ -1,0 +1,343 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 6,
+    "Label": "Sort",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 11111,
+    "EstimatedStartupCost": 1625.04,
+    "EstimatedTotalCost": 1652.82,
+    "ActualRows": 11111,
+    "ActualLoops": 1,
+    "ActualTotalMs": 3.32,
+    "IO": "shared hit 237",
+    "Details": [
+      {
+        "Key": "actual_startup_time",
+        "Label": "Actual Startup Time",
+        "Value": "3.099"
+      },
+      {
+        "Key": "async_capable",
+        "Label": "Async Capable",
+        "Value": "false"
+      },
+      {
+        "Key": "output",
+        "Label": "Output",
+        "Value": "i.id, o.n"
+      },
+      {
+        "Key": "parallel_aware",
+        "Label": "Parallel Aware",
+        "Value": "false"
+      },
+      {
+        "Key": "plan_width",
+        "Label": "Plan Width",
+        "Value": "8"
+      },
+      {
+        "Key": "sort_key",
+        "Label": "Sort Key",
+        "Value": "o.n DESC"
+      },
+      {
+        "Key": "sort_method",
+        "Label": "Sort Method",
+        "Value": "quicksort"
+      },
+      {
+        "Key": "sort_space_type",
+        "Label": "Sort Space Type",
+        "Value": "Memory"
+      },
+      {
+        "Key": "sort_space_used",
+        "Label": "Sort Space Used",
+        "Value": "645"
+      },
+      {
+        "Key": "spilled_to_disk",
+        "Label": "Spilled to disk",
+        "Value": "false"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 5,
+        "Label": "Hash Join",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 11111,
+        "EstimatedStartupCost": 516.89,
+        "EstimatedTotalCost": 878.4,
+        "ActualRows": 11111,
+        "ActualLoops": 1,
+        "ActualTotalMs": 2.627,
+        "IO": "shared hit 237",
+        "Details": [
+          {
+            "Key": "actual_startup_time",
+            "Label": "Actual Startup Time",
+            "Value": "1.069"
+          },
+          {
+            "Key": "async_capable",
+            "Label": "Async Capable",
+            "Value": "false"
+          },
+          {
+            "Key": "hash_cond",
+            "Label": "Hash Cond",
+            "Value": "(o.item_id = i.id)"
+          },
+          {
+            "Key": "inner_unique",
+            "Label": "Inner Unique",
+            "Value": "true"
+          },
+          {
+            "Key": "join_type",
+            "Label": "Join Type",
+            "Value": "Inner"
+          },
+          {
+            "Key": "output",
+            "Label": "Output",
+            "Value": "i.id, o.n"
+          },
+          {
+            "Key": "parallel_aware",
+            "Label": "Parallel Aware",
+            "Value": "false"
+          },
+          {
+            "Key": "parent_relationship",
+            "Label": "Parent Relationship",
+            "Value": "Outer"
+          },
+          {
+            "Key": "plan_width",
+            "Label": "Plan Width",
+            "Value": "8"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 1,
+            "Label": "Seq Scan",
+            "Object": "orders",
+            "Index": "",
+            "EstimatedRows": 20000,
+            "EstimatedStartupCost": 0,
+            "EstimatedTotalCost": 309,
+            "ActualRows": 20000,
+            "ActualLoops": 1,
+            "ActualTotalMs": 0.516,
+            "IO": "shared hit 109",
+            "Details": [
+              {
+                "Key": "actual_startup_time",
+                "Label": "Actual Startup Time",
+                "Value": "0.004"
+              },
+              {
+                "Key": "alias",
+                "Label": "Alias",
+                "Value": "o"
+              },
+              {
+                "Key": "async_capable",
+                "Label": "Async Capable",
+                "Value": "false"
+              },
+              {
+                "Key": "output",
+                "Label": "Output",
+                "Value": "o.id, o.item_id, o.n"
+              },
+              {
+                "Key": "parallel_aware",
+                "Label": "Parallel Aware",
+                "Value": "false"
+              },
+              {
+                "Key": "parent_relationship",
+                "Label": "Parent Relationship",
+                "Value": "Outer"
+              },
+              {
+                "Key": "plan_width",
+                "Label": "Plan Width",
+                "Value": "8"
+              },
+              {
+                "Key": "schema",
+                "Label": "Schema",
+                "Value": "explain_it"
+              }
+            ],
+            "Children": null
+          },
+          {
+            "ID": "n4",
+            "Operation": 10,
+            "Label": "Hash",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 11111,
+            "EstimatedStartupCost": 378,
+            "EstimatedTotalCost": 378,
+            "ActualRows": 11111,
+            "ActualLoops": 1,
+            "ActualTotalMs": 1.062,
+            "IO": "shared hit 128",
+            "Details": [
+              {
+                "Key": "actual_startup_time",
+                "Label": "Actual Startup Time",
+                "Value": "1.062"
+              },
+              {
+                "Key": "async_capable",
+                "Label": "Async Capable",
+                "Value": "false"
+              },
+              {
+                "Key": "hash_batches",
+                "Label": "Hash Batches",
+                "Value": "1"
+              },
+              {
+                "Key": "hash_buckets",
+                "Label": "Hash Buckets",
+                "Value": "16384"
+              },
+              {
+                "Key": "original_hash_batches",
+                "Label": "Original Hash Batches",
+                "Value": "1"
+              },
+              {
+                "Key": "original_hash_buckets",
+                "Label": "Original Hash Buckets",
+                "Value": "16384"
+              },
+              {
+                "Key": "output",
+                "Label": "Output",
+                "Value": "i.id"
+              },
+              {
+                "Key": "parallel_aware",
+                "Label": "Parallel Aware",
+                "Value": "false"
+              },
+              {
+                "Key": "parent_relationship",
+                "Label": "Parent Relationship",
+                "Value": "Inner"
+              },
+              {
+                "Key": "peak_memory_usage",
+                "Label": "Peak Memory Usage",
+                "Value": "519"
+              },
+              {
+                "Key": "plan_width",
+                "Label": "Plan Width",
+                "Value": "4"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n5",
+                "Operation": 1,
+                "Label": "Seq Scan",
+                "Object": "items",
+                "Index": "",
+                "EstimatedRows": 11111,
+                "EstimatedStartupCost": 0,
+                "EstimatedTotalCost": 378,
+                "ActualRows": 11111,
+                "ActualLoops": 1,
+                "ActualTotalMs": 0.702,
+                "IO": "shared hit 128",
+                "Details": [
+                  {
+                    "Key": "actual_startup_time",
+                    "Label": "Actual Startup Time",
+                    "Value": "0.003"
+                  },
+                  {
+                    "Key": "alias",
+                    "Label": "Alias",
+                    "Value": "i"
+                  },
+                  {
+                    "Key": "async_capable",
+                    "Label": "Async Capable",
+                    "Value": "false"
+                  },
+                  {
+                    "Key": "filter",
+                    "Label": "Filter",
+                    "Value": "(i.label ~~ 'item 1%'::text)"
+                  },
+                  {
+                    "Key": "filter_columns",
+                    "Label": "Filter columns",
+                    "Value": "label"
+                  },
+                  {
+                    "Key": "output",
+                    "Label": "Output",
+                    "Value": "i.id"
+                  },
+                  {
+                    "Key": "parallel_aware",
+                    "Label": "Parallel Aware",
+                    "Value": "false"
+                  },
+                  {
+                    "Key": "parent_relationship",
+                    "Label": "Parent Relationship",
+                    "Value": "Outer"
+                  },
+                  {
+                    "Key": "plan_width",
+                    "Label": "Plan Width",
+                    "Value": "4"
+                  },
+                  {
+                    "Key": "rows_removed_by_filter",
+                    "Label": "Rows Removed by Filter",
+                    "Value": "8889"
+                  },
+                  {
+                    "Key": "schema",
+                    "Label": "Schema",
+                    "Value": "explain_it"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0.074,
+  "ExecutionMs": 3.506,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

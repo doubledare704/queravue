@@ -1,0 +1,5 @@
+2|0|MERGE (UNION)
+4|2|LEFT
+7|4|SCAN items
+14|2|RIGHT
+17|14|SCAN orders

@@ -1,0 +1,250 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 13,
+    "Label": "update",
+    "Object": "items",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 1,
+    "ActualLoops": null,
+    "ActualTotalMs": 3.247,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "sql_nodes",
+        "Label": "sql nodes",
+        "Value": "n1"
+      },
+      {
+        "Key": "actual_row_count",
+        "Label": "actual row count",
+        "Value": "1"
+      },
+      {
+        "Key": "execution_time",
+        "Label": "execution time",
+        "Value": "198µs"
+      },
+      {
+        "Key": "table",
+        "Label": "table",
+        "Value": "items"
+      },
+      {
+        "Key": "set",
+        "Label": "set",
+        "Value": "val"
+      },
+      {
+        "Key": "distribution",
+        "Label": "distribution",
+        "Value": "local"
+      },
+      {
+        "Key": "vectorized",
+        "Label": "vectorized",
+        "Value": "true"
+      },
+      {
+        "Key": "plan_type",
+        "Label": "plan type",
+        "Value": "generic, re-optimized"
+      },
+      {
+        "Key": "rows_decoded_from_kv",
+        "Label": "rows decoded from KV",
+        "Value": "20,000 (879 KiB, 1 gRPC calls)"
+      },
+      {
+        "Key": "cumulative_time_spent_in_kv",
+        "Label": "cumulative time spent in KV",
+        "Value": "3ms"
+      },
+      {
+        "Key": "maximum_memory_usage",
+        "Label": "maximum memory usage",
+        "Value": "960 KiB"
+      },
+      {
+        "Key": "distsql_network_usage",
+        "Label": "DistSQL network usage",
+        "Value": "0 B (0 messages)"
+      },
+      {
+        "Key": "isolation_level",
+        "Label": "isolation level",
+        "Value": "serializable"
+      },
+      {
+        "Key": "priority",
+        "Label": "priority",
+        "Value": "normal"
+      },
+      {
+        "Key": "quality_of_service",
+        "Label": "quality of service",
+        "Value": "regular"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 14,
+        "Label": "render",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": 3.049,
+        "IO": "",
+        "Details": null,
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 8,
+            "Label": "filter",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 1,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 1,
+            "ActualLoops": null,
+            "ActualTotalMs": 3.049,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "sql_nodes",
+                "Label": "sql nodes",
+                "Value": "n1"
+              },
+              {
+                "Key": "actual_row_count",
+                "Label": "actual row count",
+                "Value": "1"
+              },
+              {
+                "Key": "execution_time",
+                "Label": "execution time",
+                "Value": "49µs"
+              },
+              {
+                "Key": "estimated_row_count",
+                "Label": "estimated row count",
+                "Value": "1"
+              },
+              {
+                "Key": "filter",
+                "Label": "filter",
+                "Value": "label = 'item 5'"
+              },
+              {
+                "Key": "filter_columns",
+                "Label": "Filter columns",
+                "Value": "label"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 1,
+                "Label": "scan",
+                "Object": "items",
+                "Index": "items_pkey",
+                "EstimatedRows": 20000,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 20000,
+                "ActualLoops": null,
+                "ActualTotalMs": 3,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "sql_nodes",
+                    "Label": "sql nodes",
+                    "Value": "n1"
+                  },
+                  {
+                    "Key": "kv_nodes",
+                    "Label": "kv nodes",
+                    "Value": "n1"
+                  },
+                  {
+                    "Key": "actual_row_count",
+                    "Label": "actual row count",
+                    "Value": "20,000"
+                  },
+                  {
+                    "Key": "kv_time",
+                    "Label": "KV time",
+                    "Value": "3ms"
+                  },
+                  {
+                    "Key": "kv_rows_decoded",
+                    "Label": "KV rows decoded",
+                    "Value": "20,000"
+                  },
+                  {
+                    "Key": "kv_bytes_read",
+                    "Label": "KV bytes read",
+                    "Value": "879 KiB"
+                  },
+                  {
+                    "Key": "kv_grpc_calls",
+                    "Label": "KV gRPC calls",
+                    "Value": "1"
+                  },
+                  {
+                    "Key": "estimated_max_memory_allocated",
+                    "Label": "estimated max memory allocated",
+                    "Value": "940 KiB"
+                  },
+                  {
+                    "Key": "estimated_row_count",
+                    "Label": "estimated row count",
+                    "Value": "20,000 (100% of the table; stats collected 0 seconds ago)"
+                  },
+                  {
+                    "Key": "table",
+                    "Label": "table",
+                    "Value": "items@items_pkey"
+                  },
+                  {
+                    "Key": "spans",
+                    "Label": "spans",
+                    "Value": "FULL SCAN"
+                  },
+                  {
+                    "Key": "filter",
+                    "Label": "filter",
+                    "Value": "label = 'item 5'"
+                  },
+                  {
+                    "Key": "filter_columns",
+                    "Label": "Filter columns",
+                    "Value": "label"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0.142,
+  "ExecutionMs": 3,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

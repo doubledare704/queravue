@@ -1,0 +1,110 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 8,
+    "Label": "filter",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 1,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "columns",
+        "Label": "columns",
+        "Value": "(id, val, label)"
+      },
+      {
+        "Key": "estimated_row_count",
+        "Label": "estimated row count",
+        "Value": "1"
+      },
+      {
+        "Key": "filter",
+        "Label": "filter",
+        "Value": "label = 'item 5'"
+      },
+      {
+        "Key": "filter_columns",
+        "Label": "Filter columns",
+        "Value": "label"
+      },
+      {
+        "Key": "distribution",
+        "Label": "distribution",
+        "Value": "local"
+      },
+      {
+        "Key": "vectorized",
+        "Label": "vectorized",
+        "Value": "true"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 1,
+        "Label": "scan",
+        "Object": "items",
+        "Index": "items_pkey",
+        "EstimatedRows": 20000,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "columns",
+            "Label": "columns",
+            "Value": "(id, val, label)"
+          },
+          {
+            "Key": "estimated_row_count",
+            "Label": "estimated row count",
+            "Value": "20,000 (100% of the table; stats collected 0 seconds ago)"
+          },
+          {
+            "Key": "table",
+            "Label": "table",
+            "Value": "items@items_pkey"
+          },
+          {
+            "Key": "spans",
+            "Label": "spans",
+            "Value": "FULL SCAN"
+          },
+          {
+            "Key": "sql_command",
+            "Label": "SQL command",
+            "Value": "CREATE INDEX ON defaultdb.explain_it.items (label) STORING (val);"
+          },
+          {
+            "Key": "filter",
+            "Label": "filter",
+            "Value": "label = 'item 5'"
+          },
+          {
+            "Key": "filter_columns",
+            "Label": "Filter columns",
+            "Value": "label"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

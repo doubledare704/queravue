@@ -1,0 +1,1 @@
+2|0|SEARCH items USING COVERING INDEX items_val (val>?)

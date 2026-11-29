@@ -1,0 +1,67 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 2,
+    "Label": "Index Scan",
+    "Object": "items",
+    "Index": "items_val",
+    "EstimatedRows": 1,
+    "EstimatedStartupCost": 0.29,
+    "EstimatedTotalCost": 8.3,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "alias",
+        "Label": "Alias",
+        "Value": "items"
+      },
+      {
+        "Key": "async_capable",
+        "Label": "Async Capable",
+        "Value": "false"
+      },
+      {
+        "Key": "index_cond",
+        "Label": "Index Cond",
+        "Value": "(items.val = 5)"
+      },
+      {
+        "Key": "output",
+        "Label": "Output",
+        "Value": "id, val, label"
+      },
+      {
+        "Key": "parallel_aware",
+        "Label": "Parallel Aware",
+        "Value": "false"
+      },
+      {
+        "Key": "plan_width",
+        "Label": "Plan Width",
+        "Value": "18"
+      },
+      {
+        "Key": "scan_direction",
+        "Label": "Scan Direction",
+        "Value": "Forward"
+      },
+      {
+        "Key": "schema",
+        "Label": "Schema",
+        "Value": "explain_it"
+      }
+    ],
+    "Children": null
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

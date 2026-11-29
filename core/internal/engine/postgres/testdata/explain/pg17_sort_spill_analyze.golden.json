@@ -1,0 +1,135 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 6,
+    "Label": "Sort",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 20000,
+    "EstimatedStartupCost": 2582.77,
+    "EstimatedTotalCost": 2632.77,
+    "ActualRows": 20000,
+    "ActualLoops": 1,
+    "ActualTotalMs": 24.206,
+    "IO": "shared hit 128; temp read 143 written 162",
+    "Details": [
+      {
+        "Key": "actual_startup_time",
+        "Label": "Actual Startup Time",
+        "Value": "21.698"
+      },
+      {
+        "Key": "async_capable",
+        "Label": "Async Capable",
+        "Value": "false"
+      },
+      {
+        "Key": "output",
+        "Label": "Output",
+        "Value": "id, val, label"
+      },
+      {
+        "Key": "parallel_aware",
+        "Label": "Parallel Aware",
+        "Value": "false"
+      },
+      {
+        "Key": "plan_width",
+        "Label": "Plan Width",
+        "Value": "18"
+      },
+      {
+        "Key": "sort_key",
+        "Label": "Sort Key",
+        "Value": "items.label DESC"
+      },
+      {
+        "Key": "sort_method",
+        "Label": "Sort Method",
+        "Value": "external merge"
+      },
+      {
+        "Key": "sort_space_type",
+        "Label": "Sort Space Type",
+        "Value": "Disk"
+      },
+      {
+        "Key": "sort_space_used",
+        "Label": "Sort Space Used",
+        "Value": "584"
+      },
+      {
+        "Key": "spilled_to_disk",
+        "Label": "Spilled to disk",
+        "Value": "true"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 1,
+        "Label": "Seq Scan",
+        "Object": "items",
+        "Index": "",
+        "EstimatedRows": 20000,
+        "EstimatedStartupCost": 0,
+        "EstimatedTotalCost": 328,
+        "ActualRows": 20000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 0.498,
+        "IO": "shared hit 128",
+        "Details": [
+          {
+            "Key": "actual_startup_time",
+            "Label": "Actual Startup Time",
+            "Value": "0.002"
+          },
+          {
+            "Key": "alias",
+            "Label": "Alias",
+            "Value": "items"
+          },
+          {
+            "Key": "async_capable",
+            "Label": "Async Capable",
+            "Value": "false"
+          },
+          {
+            "Key": "output",
+            "Label": "Output",
+            "Value": "id, val, label"
+          },
+          {
+            "Key": "parallel_aware",
+            "Label": "Parallel Aware",
+            "Value": "false"
+          },
+          {
+            "Key": "parent_relationship",
+            "Label": "Parent Relationship",
+            "Value": "Outer"
+          },
+          {
+            "Key": "plan_width",
+            "Label": "Plan Width",
+            "Value": "18"
+          },
+          {
+            "Key": "schema",
+            "Label": "Schema",
+            "Value": "explain_it"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0.015,
+  "ExecutionMs": 24.55,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

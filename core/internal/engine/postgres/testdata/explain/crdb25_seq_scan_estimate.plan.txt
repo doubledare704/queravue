@@ -1,0 +1,17 @@
+distribution: local
+vectorized: true
+
+• filter
+│ columns: (id, val, label)
+│ estimated row count: 1
+│ filter: label = 'item 5'
+│
+└── • scan
+      columns: (id, val, label)
+      estimated row count: 20,000 (100% of the table; stats collected 0 seconds ago)
+      table: items@items_pkey
+      spans: FULL SCAN
+
+index recommendations: 1
+1. type: index creation
+   SQL command: CREATE INDEX ON defaultdb.explain_it.items (label) STORING (val);

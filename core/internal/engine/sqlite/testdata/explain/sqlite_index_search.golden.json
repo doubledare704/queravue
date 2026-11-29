@@ -1,0 +1,49 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 14,
+    "Label": "QUERY PLAN",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": null,
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 2,
+        "Label": "SEARCH",
+        "Object": "items",
+        "Index": "items_val",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "detail",
+            "Label": "Detail",
+            "Value": "SEARCH items USING INDEX items_val (val=?)"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

@@ -86,7 +86,7 @@ func New(v Variant) *Engine {
 				{Key: ParamPassword, Label: "Password", Kind: engine.FieldPassword},
 				{Key: ParamSSLMode, Label: "SSL mode", Kind: engine.FieldSelect, Default: "prefer", Options: SSLModes},
 			},
-			Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad}, monitoring...),
+			Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad, engine.CapExplain}, monitoring...),
 		},
 	}
 }

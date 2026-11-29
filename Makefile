@@ -7,10 +7,10 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: perf-idle-release perf-transfer-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only test-docdb test-cosmos seed-sqlite
+.PHONY: perf-idle-release perf-transfer-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 proto: ## Lint the contract and regenerate Go + Dart code
 	cd proto && buf format -w && buf lint && buf generate
@@ -115,6 +115,33 @@ db-only: ## Stop all test databases, then start only DB=<service>
 	@test -n "$(DB)" || { echo "usage: make db-only DB=<service>"; exit 2; }
 	$(COMPOSE) down
 	$(COMPOSE) up -d --wait --wait-timeout 600 $(DB)
+
+db-postgres-replica-up: ## Start PostgreSQL primary and streaming replica profile
+	$(COMPOSE) --profile postgres-replica up -d --wait --wait-timeout 300 postgres-replica
+
+db-postgres-replica-down: ## Stop and remove the PostgreSQL replica container and volume
+	$(COMPOSE) --profile postgres-replica rm -sf postgres-replica
+	docker volume rm -f queravue-dev_postgres-replica >/dev/null 2>&1 || true
+
+db-mongo-rs3-up: ## Start and seed the 3-member Mongo replica set profile
+	$(COMPOSE) --profile mongo-rs3 up -d --wait --wait-timeout 300 mongo-rs3-1 mongo-rs3-2 mongo-rs3-3
+	$(COMPOSE) --profile mongo-rs3 run --rm --no-deps mongo-rs3-seed
+
+db-mongo-rs3-down: ## Stop and remove the 3-member Mongo replica set containers
+	$(COMPOSE) --profile mongo-rs3 rm -sf mongo-rs3-seed mongo-rs3-3 mongo-rs3-2 mongo-rs3-1
+
+db-mongo-sharded-up: ## Start and seed the sharded Mongo cluster profile
+	$(COMPOSE) --profile mongo-sharded up -d --wait --wait-timeout 300 mongo-cfg mongo-shard1 mongo-shard2 mongo-mongos
+	$(COMPOSE) --profile mongo-sharded run --rm --no-deps mongo-sharded-seed
+
+db-mongo-sharded-down: ## Stop and remove the sharded Mongo cluster containers
+	$(COMPOSE) --profile mongo-sharded rm -sf mongo-sharded-seed mongo-mongos mongo-shard2 mongo-shard1 mongo-cfg
+
+db-redis-cluster-up: ## Start the 3-master Redis Cluster profile
+	$(COMPOSE) --profile redis-cluster up -d --wait --wait-timeout 300 redis-cluster
+
+db-redis-cluster-down: ## Stop and remove the Redis Cluster container
+	$(COMPOSE) --profile redis-cluster rm -sf redis-cluster
 
 DOCDB_URI ?= mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true
 
