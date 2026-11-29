@@ -11,6 +11,9 @@ import '../../editor/application/editor_tabs.dart';
 import '../../gridfs/presentation/gridfs_tree_menu.dart';
 import '../../mongo_sql/application/mongo_sql_actions.dart';
 import '../../mongo_sql/application/mongo_sql_controller.dart';
+import '../../transfer/application/import_state.dart';
+import '../../transfer/application/transfer_capabilities.dart';
+import '../../transfer/presentation/transfer_flows.dart';
 import '../application/schema_controller.dart';
 import '../domain/schema_models.dart';
 
@@ -484,6 +487,9 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
     final docs = ref
         .read(schemaTreeProvider(widget.connectionId))
         .documentStore;
+    final transfer = ref.read(
+      transferCapabilitiesProvider(widget.connectionId),
+    );
     if (node is ObjectNode) {
       items.addAll([
         PopupMenuItem(
@@ -500,6 +506,12 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
           ),
         if (!docs && node.type == SchemaObjectType.table)
           const PopupMenuItem(value: 'design', child: Text('Design table')),
+        if (docs ? transfer.readsDocuments : transfer.runsSql)
+          const PopupMenuItem(value: 'export', child: Text('Export…')),
+        if (docs
+            ? transfer.loadsDocuments
+            : node.type.isTable && transfer.canImport)
+          const PopupMenuItem(value: 'import', child: Text('Import…')),
         const PopupMenuDivider(),
         const PopupMenuItem(value: 'copy', child: Text('Copy name')),
         const PopupMenuItem(value: 'refresh', child: Text('Refresh')),
@@ -515,6 +527,13 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
           ref.read(connectionHasSchemaGraphProvider(widget.connectionId))) {
         items.add(
           const PopupMenuItem(value: 'diagram', child: Text('Open diagram')),
+        );
+      }
+      if (docs
+          ? node is DatabaseNode && transfer.loadsDocuments
+          : node is SchemaNamespaceNode && transfer.canCreateTables) {
+        items.add(
+          const PopupMenuItem(value: 'import-new', child: Text('Import file…')),
         );
       }
       items.addAll([
@@ -603,6 +622,48 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
                 ),
                 newTable: true,
               );
+        }
+      case 'export':
+        if (node is ObjectNode && context.mounted) {
+          await (docs
+              ? exportCollectionFlow(
+                  context,
+                  ref,
+                  widget.connectionId,
+                  node.tableRef,
+                )
+              : exportTableFlow(
+                  context,
+                  ref,
+                  widget.connectionId,
+                  node.tableRef,
+                ));
+        }
+      case 'import':
+        if (node is ObjectNode && context.mounted) {
+          final table = node.tableRef;
+          await importFlow(
+            context,
+            ref,
+            widget.connectionId,
+            docs
+                ? CollectionOrigin(
+                    database: table.database,
+                    collection: table.table,
+                  )
+                : TableOrigin(table),
+          );
+        }
+      case 'import-new':
+        if (context.mounted) {
+          await importFlow(
+            context,
+            ref,
+            widget.connectionId,
+            node is SchemaNamespaceNode
+                ? NamespaceOrigin(database: node.database, schema: node.label)
+                : NamespaceOrigin(database: node.label, documents: true),
+          );
         }
       case 'copy':
         await Clipboard.setData(ClipboardData(text: node.label));
