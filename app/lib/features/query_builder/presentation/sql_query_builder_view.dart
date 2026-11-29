@@ -8,6 +8,8 @@ import '../../../shared/panes/editor_over_output.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../editor/application/query_run.dart';
 import '../../editor/presentation/query_tab_view.dart';
+import '../../explain/application/explain_actions.dart';
+import '../../explain/presentation/explain_menu.dart';
 import '../application/sql_query_builder_controller.dart';
 import '../domain/sql_query_models.dart';
 import 'widgets/condition_tree_editor.dart';
@@ -24,6 +26,9 @@ class SqlQueryBuilderView extends ConsumerWidget {
     final controller = ref.read(sqlQueryBuilderProvider(tab.id).notifier);
     final run = ref.watch(queryRunProvider(tab.id));
     final allColumns = _collectColumns(state);
+    final canExplain = ref.watch(
+      connectionCanExplainProvider(tab.connectionId),
+    );
     final cs = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -39,6 +44,9 @@ class SqlQueryBuilderView extends ConsumerWidget {
           onToggleDistinct: (v) => unawaited(controller.setDistinct(v)),
           onChangeLimit: controller.setPreviewLimit,
           onClear: () => unawaited(controller.clearDraft()),
+          explain: canExplain && state.generatedSql.isNotEmpty
+              ? ExplainMenu(tab: tab)
+              : null,
         ),
         const Divider(height: 1),
         if (state.commentsDropped)
@@ -177,6 +185,7 @@ class _BuilderToolbar extends StatelessWidget {
     required this.onToggleDistinct,
     required this.onChangeLimit,
     required this.onClear,
+    this.explain,
   });
 
   final SqlQueryBuilderState state;
@@ -187,6 +196,7 @@ class _BuilderToolbar extends StatelessWidget {
   final ValueChanged<bool> onToggleDistinct;
   final ValueChanged<int> onChangeLimit;
   final VoidCallback onClear;
+  final Widget? explain;
 
   @override
   Widget build(BuildContext context) {
@@ -220,6 +230,7 @@ class _BuilderToolbar extends StatelessWidget {
                     icon: const Icon(Icons.stop, size: 18),
                     label: Text(run.cancelling ? 'Cancelling…' : 'Cancel'),
                   ),
+                ?explain,
                 DropdownButton<int>(
                   key: const Key('qb-preview-limit'),
                   value: state.previewLimit,

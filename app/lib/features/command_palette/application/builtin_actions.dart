@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart' show Axis, BuildContext;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../explain/application/explain_actions.dart';
 import '../../../shared/actions/app_action.dart';
 import '../../../shared/actions/key_chord.dart';
 import '../../../shared/panes/pane_sizes.dart';
@@ -528,5 +529,6 @@ final builtinActionsProvider = Provider<List<AppAction>>(
       category: ActionCategory.view,
       run: showKeybindingsDialog,
     ),
+    ...explainActions(),
   ],
 );

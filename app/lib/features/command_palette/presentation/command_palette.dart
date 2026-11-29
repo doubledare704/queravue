@@ -17,10 +17,12 @@ Future<void> showCommandPalette(
   BuildContext context,
   WidgetRef ref, {
   String initialQuery = '',
+  List<PaletteItem> localActions = const [],
 }) async {
   final item = await showDialog<PaletteItem>(
     context: context,
-    builder: (_) => CommandPalette(initialQuery: initialQuery),
+    builder: (_) =>
+        CommandPalette(initialQuery: initialQuery, localActions: localActions),
   );
   if (item != null && context.mounted) await item.run(context, ref);
 }
@@ -36,9 +38,14 @@ const _hints = {
 /// ⌘K palette. A leading `>` searches actions, `@` the database objects loaded
 /// for the selected connection, `#` workspace files and `:` open tabs.
 class CommandPalette extends ConsumerStatefulWidget {
-  const CommandPalette({super.key, this.initialQuery = ''});
+  const CommandPalette({
+    super.key,
+    this.initialQuery = '',
+    this.localActions = const [],
+  });
 
   final String initialQuery;
+  final List<PaletteItem> localActions;
 
   @override
   ConsumerState<CommandPalette> createState() => _CommandPaletteState();
@@ -79,6 +86,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     };
     final searching = parsed.text.isNotEmpty;
     final pool = [
+      if (wanted.contains(PaletteGroup.action)) ...widget.localActions,
       for (final i in ref.read(paletteItemsProvider))
         if (wanted.contains(i.group) &&
             (searching || i.group != PaletteGroup.object))

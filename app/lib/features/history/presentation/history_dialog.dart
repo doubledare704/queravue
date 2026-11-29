@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core_client/gen/queravue/v1/explain.pb.dart';
+import '../../explain/application/explain_actions.dart';
+import '../../explain/presentation/explain_menu.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_actions.dart';
 import '../../editor/application/editor_tabs.dart';
@@ -143,6 +146,15 @@ class _HistoryDialogState extends ConsumerState<HistoryDialog> {
     final scheme = theme.colorScheme;
     final items = _page?.items ?? const [];
     final connections = ref.watch(connectionsControllerProvider).value ?? [];
+    final activeId = ref.watch(selectedConnectionProvider);
+    final explainable = {
+      for (final id
+          in items
+              .map((item) => historyExplainConnection(item, activeId))
+              .whereType<String>()
+              .toSet())
+        if (ref.watch(connectionCanExplainProvider(id))) id,
+    };
 
     return AlertDialog(
       title: Row(
@@ -251,11 +263,27 @@ class _HistoryDialogState extends ConsumerState<HistoryDialog> {
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final item = items[index];
-                        return _HistoryItemTile(
+                        final id = historyExplainConnection(item, activeId);
+                        final canExplain = explainable.contains(id);
+                        void explain(ExplainMode mode) {
+                          if (explainHistoryItem(context, ref, item, mode)) {
+                            Navigator.of(context).pop();
+                          }
+                        }
+
+                        final tile = _HistoryItemTile(
                           item: item,
                           onOpenInEditor: () => _openInEditor(item),
                           onReRun: () => _reRun(item),
+                          onExplain: canExplain ? explain : null,
                         );
+                        return canExplain
+                            ? ExplainDialogShortcuts(
+                                source: 'history statement',
+                                onMode: explain,
+                                child: tile,
+                              )
+                            : tile;
                       },
                     ),
             ),
@@ -277,11 +305,13 @@ class _HistoryItemTile extends StatelessWidget {
     required this.item,
     required this.onOpenInEditor,
     required this.onReRun,
+    this.onExplain,
   });
 
   final HistoryItem item;
   final VoidCallback onOpenInEditor;
   final VoidCallback onReRun;
+  final ValueChanged<ExplainMode>? onExplain;
 
   String _formatDuration(Duration d) {
     if (d.inMilliseconds < 1000) {
@@ -383,6 +413,7 @@ class _HistoryItemTile extends StatelessWidget {
             icon: const Icon(Icons.edit_note, size: 18),
             onPressed: onOpenInEditor,
           ),
+          if (onExplain case final explain?) ExplainPopup(onMode: explain),
           IconButton(
             tooltip: 'Re-run',
             icon: const Icon(Icons.play_arrow, size: 18),

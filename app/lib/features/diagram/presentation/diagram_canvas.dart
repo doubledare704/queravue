@@ -99,6 +99,10 @@ class DiagramCanvasState extends State<DiagramCanvas> {
     });
   }
 
+  void centerOn(Offset point) {
+    setState(() => offset = _size.center(Offset.zero) - point * scale);
+  }
+
   void zoomBy(double factor, [Offset? around]) {
     final anchor = around ?? _size.center(Offset.zero);
     final fixed = toDiagram(anchor);

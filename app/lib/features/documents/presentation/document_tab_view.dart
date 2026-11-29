@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../explain/presentation/explain_menu.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../application/document_tab_controller.dart';
@@ -114,7 +115,10 @@ class DocumentTabView extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DocumentQueryBar(tabId: tab.id),
+        DocumentQueryBar(
+          tabId: tab.id,
+          explain: ExplainMenu(tab: tab),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
           child: Wrap(

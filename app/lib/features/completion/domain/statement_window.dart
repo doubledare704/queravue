@@ -8,11 +8,16 @@ class StatementWindow {
 }
 
 const _maxWindow = 20000;
+final _dollarTag = RegExp(r'\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$');
 
 /// Statement around [cursor] for SQL: bounded by semicolons that are outside
 /// quotes and comments. Only an approximation of the core's splitter; a wrong
 /// guess costs worse completions, never a wrong edit.
-StatementWindow sqlStatementWindow(String doc, int cursor) {
+StatementWindow sqlStatementWindow(
+  String doc,
+  int cursor, {
+  bool bounded = true,
+}) {
   var start = 0;
   var end = doc.length;
   var i = 0;
@@ -31,6 +36,14 @@ StatementWindow sqlStatementWindow(String doc, int cursor) {
       i = close < 0 ? doc.length : close + 2;
       continue;
     }
+    if (!bounded && c == 0x24) {
+      final tag = _dollarTag.matchAsPrefix(doc, i)?.group(0);
+      if (tag != null) {
+        final close = doc.indexOf(tag, i + tag.length);
+        i = close < 0 ? doc.length : close + tag.length;
+        continue;
+      }
+    }
     if (c == 0x3B) {
       if (i < cursor) {
         start = i + 1;
@@ -41,7 +54,9 @@ StatementWindow sqlStatementWindow(String doc, int cursor) {
     }
     i++;
   }
-  return _bounded(doc, start, end, cursor);
+  return bounded
+      ? _bounded(doc, start, end, cursor)
+      : StatementWindow(doc.substring(start, end), start);
 }
 
 /// The text around [cursor], at most 20,000 code units.

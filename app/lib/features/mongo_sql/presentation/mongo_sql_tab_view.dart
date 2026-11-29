@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../../explain/application/explain_actions.dart';
+import '../../explain/presentation/explain_menu.dart';
 import '../../../shared/shortcuts.dart';
 import '../../documents/application/document_preview_controller.dart';
 import '../../documents/presentation/document_preview_pane.dart';
@@ -58,6 +60,9 @@ class _MongoSqlTabViewState extends ConsumerState<MongoSqlTabView> {
     final shell = ref.watch(shellTabProvider(tab.id));
     final preview = ref.watch(documentPreviewProvider(tab.id));
     final enabled = state.current != null && !shell.busy && !preview.running;
+    final canExplain = ref.watch(
+      connectionCanExplainProvider(tab.connectionId),
+    );
     final failure = state.failure;
     final warnings = state.current?.warnings ?? const [];
     return Column(
@@ -80,6 +85,7 @@ class _MongoSqlTabViewState extends ConsumerState<MongoSqlTabView> {
                 onPressed: enabled ? controller.preview : null,
                 child: const Text('Preview'),
               ),
+              if (canExplain && state.current != null) ExplainMenu(tab: tab),
               if (state.current is MongoSqlAggregate)
                 TextButton(
                   onPressed: () =>

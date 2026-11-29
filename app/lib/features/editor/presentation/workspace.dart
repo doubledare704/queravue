@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../explain/presentation/plan_tab.dart';
 import '../../gridfs/presentation/gridfs_tab.dart';
 import '../../mock_data/presentation/mock_data_tab.dart';
 import '../../../shared/panes/pane_sizes.dart';
@@ -417,6 +418,8 @@ class _TabView extends StatelessWidget {
       ? DesignerTabView(tab: tab)
       : tab.isDiagram
       ? DiagramTabView(tab: tab)
+      : tab.isPlan
+      ? PlanTab(tabId: tab.id)
       : tab.isGridFs
       ? GridFsTab(tab: tab)
       : tab.isMockData
@@ -508,6 +511,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.data_object
                   : tab.isTable
                   ? Icons.table_chart_outlined
+                  : tab.isPlan
+                  ? Icons.analytics_outlined
                   : tab.isDiagram
                   ? Icons.account_tree_outlined
                   : Icons.code,

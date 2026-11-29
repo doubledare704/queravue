@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core_client/gen/queravue/v1/explain.pb.dart';
+import '../../../explain/application/explain_actions.dart';
+import '../../../explain/presentation/explain_menu.dart';
 import '../../application/document_preview_controller.dart';
 import '../../presentation/document_preview_pane.dart';
 import '../application/pipeline_builder_controller.dart';
@@ -62,9 +65,20 @@ class _PipelineBuilderViewState extends ConsumerState<PipelineBuilderView> {
     final selectedIndex = state.stages.indexWhere(
       (s) => s.id == state.selectedId,
     );
-    return Column(
+    final canExplain = ref.watch(
+      connectionCanExplainProvider(target.connectionId),
+    );
+    void explain(ExplainMode mode) {
+      if (explainPipeline(context, ref, target, mode)) Navigator.pop(context);
+    }
+
+    final body = Column(
       children: [
-        _Toolbar(target: target, controller: controller),
+        _Toolbar(
+          target: target,
+          controller: controller,
+          onExplain: canExplain ? explain : null,
+        ),
         if (state.notice != null)
           MaterialBanner(
             key: const Key('pipeline-notice'),
@@ -138,14 +152,26 @@ class _PipelineBuilderViewState extends ConsumerState<PipelineBuilderView> {
         ),
       ],
     );
+    return canExplain
+        ? ExplainDialogShortcuts(
+            source: 'pipeline',
+            onMode: explain,
+            child: Focus(autofocus: true, child: body),
+          )
+        : body;
   }
 }
 
 class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.target, required this.controller});
+  const _Toolbar({
+    required this.target,
+    required this.controller,
+    this.onExplain,
+  });
 
   final PipelineTarget target;
   final PipelineBuilderController controller;
+  final ValueChanged<ExplainMode>? onExplain;
 
   Future<void> _copy(BuildContext context, String text, String what) async {
     await Clipboard.setData(ClipboardData(text: text));
@@ -189,6 +215,7 @@ class _Toolbar extends StatelessWidget {
             ),
           ),
         ),
+        if (onExplain case final explain?) ExplainPopup(onMode: explain),
         TextButton(
           key: const Key('import-pipeline'),
           onPressed: () => showImportPipelineDialog(context, controller),

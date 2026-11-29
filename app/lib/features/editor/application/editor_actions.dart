@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart' show Axis;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../explain/application/plan_controller.dart';
 import '../../keyvalue/application/key_value_actions.dart';
 import '../../mock_data/application/mock_data_controller.dart';
 import '../../mongo_sql/application/mongo_sql_controller.dart';
@@ -75,7 +76,7 @@ Future<void> runActiveTab(WidgetRef ref, ExecuteMode mode) async {
       tab.isQuery &&
       ref.read(sqlQueryBuilderProvider(tab.id)).inBuilderMode) {
     await ref.read(sqlQueryBuilderProvider(tab.id).notifier).runPreview();
-  } else if (tab != null) {
+  } else if (tab != null && !tab.isPlan) {
     await ref.read(editorTabsProvider.notifier).run(tab.id, mode);
   }
 }
@@ -109,6 +110,8 @@ Future<void> cancelActiveTab(WidgetRef ref) async {
     await ref.read(shellTabProvider(tab.id).notifier).cancel();
   } else if (tab != null && tab.isMongoSql) {
     await ref.read(mongoSqlControllerProvider(tab).notifier).cancel();
+  } else if (tab != null && tab.isPlan) {
+    await ref.read(planControllerProvider(tab.id).notifier).cancel();
   } else if (tab != null && tab.isMockData) {
     await ref.read(mockDataControllerProvider(tab.id).notifier).cancelRun();
   } else if (tab != null) {
