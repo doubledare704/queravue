@@ -38,6 +38,11 @@ type ReleasingOpener interface {
 	OpenReleasing(ctx context.Context, connectionID string) (engine.Conn, engine.Descriptor, func(), error)
 }
 
+// CompanionOpener returns a factory that reuses the primary connection’s saved route.
+type CompanionOpener interface {
+	OpenWithCompanion(ctx context.Context, connectionID string) (engine.Conn, engine.Descriptor, func(), func(context.Context, string) (engine.Conn, error), error)
+}
+
 // Session is one live connection.
 type Session struct {
 	// ID identifies the session on the wire.
@@ -51,8 +56,12 @@ type Session struct {
 	// Dialect is the SQL dialect of the engine; nil if it is not a SQL engine.
 	Dialect sqldialect.Dialect
 
-	now     func() time.Time
-	release func()
+	now           func() time.Time
+	release       func()
+	lifetime      context.Context
+	endLifetime   context.CancelFunc
+	companions    sync.WaitGroup
+	openCompanion func(context.Context, string) (engine.Conn, error)
 
 	runMu sync.Mutex // held while a statement runs
 
@@ -132,12 +141,30 @@ func (s *Session) Hold() (release func()) {
 	}
 }
 
+// AttachCompanion registers work that must release its connection before the session's tunnel closes.
+func (s *Session) AttachCompanion() (context.Context, func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, nil, ErrNotFound
+	}
+	s.companions.Add(1)
+	return s.lifetime, s.companions.Done, nil
+}
+
+// OpenCompanion uses the session’s established route. The caller must hold a companion attachment.
+func (s *Session) OpenCompanion(ctx context.Context, applicationName string) (engine.Conn, error) {
+	return s.openCompanion(ctx, applicationName)
+}
+
 // shutdown cancels any statement, waits for it, and closes the connection.
 func (s *Session) shutdown() error {
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()
+	s.endLifetime()
 	s.Cancel()
+	s.companions.Wait()
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 	err := s.Conn.Close()
@@ -205,12 +232,15 @@ func NewManager(opener Opener, opts ...Option) *Manager {
 // Open connects and registers a session.
 func (m *Manager) Open(ctx context.Context, connectionID string) (*Session, error) {
 	var (
-		conn    engine.Conn
-		desc    engine.Descriptor
-		release func()
-		err     error
+		conn      engine.Conn
+		desc      engine.Descriptor
+		release   func()
+		err       error
+		companion func(context.Context, string) (engine.Conn, error)
 	)
-	if ro, ok := m.opener.(ReleasingOpener); ok {
+	if co, ok := m.opener.(CompanionOpener); ok {
+		conn, desc, release, companion, err = co.OpenWithCompanion(ctx, connectionID)
+	} else if ro, ok := m.opener.(ReleasingOpener); ok {
 		conn, desc, release, err = ro.OpenReleasing(ctx, connectionID)
 	} else {
 		conn, desc, err = m.opener.Open(ctx, connectionID)
@@ -218,15 +248,20 @@ func (m *Manager) Open(ctx context.Context, connectionID string) (*Session, erro
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{ID: uuid.NewString(), ConnectionID: connectionID, Conn: conn, Desc: desc, now: m.now, lastUsed: m.now(), release: release}
+	if companion == nil {
+		companion = func(ctx context.Context, _ string) (engine.Conn, error) {
+			conn, _, err := m.opener.Open(ctx, connectionID)
+			return conn, err
+		}
+	}
+	lifetime, endLifetime := context.WithCancel(context.Background())
+	s := &Session{ID: uuid.NewString(), ConnectionID: connectionID, Conn: conn, Desc: desc, now: m.now, lastUsed: m.now(), release: release,
+		lifetime: lifetime, endLifetime: endLifetime, openCompanion: companion}
 	s.Dialect, _ = sqldialect.Of(conn)
 	m.mu.Lock()
 	if m.stopped {
 		m.mu.Unlock()
-		_ = conn.Close()
-		if release != nil {
-			release()
-		}
+		_ = s.shutdown()
 		return nil, fmt.Errorf("session: manager is shut down")
 	}
 	m.sessions[s.ID] = s

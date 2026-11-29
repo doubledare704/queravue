@@ -551,8 +551,7 @@ func (s *Service) read(ref string) (string, error) {
 // together with the connection.
 func (s *Service) establish(ctx context.Context, eng engine.Engine, target Connection, creds credentials) (engine.Conn, *netpath.Tunnel, []Step, error) {
 	var steps []Step
-	cfg := engine.Config{EngineID: target.EngineID, Params: target.Params}
-	cfg.Net.TLS = target.TLS.netpathSettings(creds.tlsPassphrase)
+	cfg := connectionConfig(target, creds.tlsPassphrase, nil)
 	var tunnel *netpath.Tunnel
 	if target.SSH != nil {
 		start := time.Now()
@@ -688,37 +687,63 @@ func (s *Service) Open(ctx context.Context, id string) (engine.Conn, engine.Desc
 // one). The caller owns the Conn and must close it, then call Release. ctx
 // bounds only the connect; failures are *engine.Error (or ErrNotFound).
 func (s *Service) OpenReleasing(ctx context.Context, id string) (engine.Conn, engine.Descriptor, func(), error) {
+	conn, desc, release, _, err := s.OpenWithCompanion(ctx, id)
+	return conn, desc, release, err
+}
+
+// OpenWithCompanion binds the extra connection’s configuration and route to the primary connection’s lifetime.
+func (s *Service) OpenWithCompanion(ctx context.Context, id string) (engine.Conn, engine.Descriptor, func(), func(context.Context, string) (engine.Conn, error), error) {
 	c, err := s.Get(ctx, id)
 	if err != nil {
-		return nil, engine.Descriptor{}, nil, err
+		return nil, engine.Descriptor{}, nil, nil, err
 	}
 	eng, ok := s.registry.Get(c.EngineID)
 	if !ok {
-		return nil, engine.Descriptor{}, nil, engine.Errorf(engine.KindInvalidConfig, c.EngineID, "open", "unknown engine %q", c.EngineID)
+		return nil, engine.Descriptor{}, nil, nil, engine.Errorf(engine.KindInvalidConfig, c.EngineID, "open", "unknown engine %q", c.EngineID)
 	}
 	creds, err := s.loadCredentials(c, &c, nil, Secrets{})
 	if err != nil {
-		return nil, engine.Descriptor{}, nil, engine.Errorf(engine.KindUnknown, c.EngineID, "open", "%s", err.Error())
+		return nil, engine.Descriptor{}, nil, nil, engine.Errorf(engine.KindUnknown, c.EngineID, "open", "%s", err.Error())
 	}
 	cctx, cancel := context.WithTimeout(ctx, DefaultTestTimeout)
 	defer cancel()
 	conn, tunnel, _, err := s.establish(cctx, eng, c, creds)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, engine.Descriptor{}, nil, fmt.Errorf("connections: open: %w", ctx.Err())
+			return nil, engine.Descriptor{}, nil, nil, fmt.Errorf("connections: open: %w", ctx.Err())
 		}
 		e := asEngineError(c.EngineID, err, creds.redactable()...)
 		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
 			e = &engine.Error{Kind: engine.KindTimeout, Engine: e.Engine, Op: e.Op,
 				Msg: fmt.Sprintf("timed out after %s", DefaultTestTimeout), Err: e}
 		}
-		return nil, engine.Descriptor{}, nil, e
+		return nil, engine.Descriptor{}, nil, nil, e
 	}
 	var release func()
 	if tunnel != nil {
 		release = func() { _ = tunnel.Close() }
 	}
-	return conn, eng.Descriptor(), release, nil
+	cfg := connectionConfig(c, creds.tlsPassphrase, tunnel)
+	return conn, eng.Descriptor(), release, companionOpener(eng, cfg, creds.db), nil
+}
+
+func connectionConfig(c Connection, tlsPassphrase string, tunnel *netpath.Tunnel) engine.Config {
+	cfg := engine.Config{EngineID: c.EngineID, Params: c.Params}
+	cfg.Net.TLS = c.TLS.netpathSettings(tlsPassphrase)
+	if tunnel != nil {
+		cfg.Net.Dial = tunnel.DialContext
+	}
+	return cfg
+}
+
+func companionOpener(eng engine.Engine, cfg engine.Config, secret engine.Secret) func(context.Context, string) (engine.Conn, error) {
+	return func(ctx context.Context, applicationName string) (engine.Conn, error) {
+		cfg := cfg
+		cfg.ApplicationName = applicationName
+		ctx, cancel := context.WithTimeout(ctx, DefaultTestTimeout)
+		defer cancel()
+		return eng.Connect(ctx, cfg, secret)
+	}
 }
 
 func (s *Service) runTest(ctx context.Context, eng engine.Engine, target Connection, creds credentials) (TestResult, error) {

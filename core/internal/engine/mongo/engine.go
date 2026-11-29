@@ -4,6 +4,7 @@
 package mongo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -89,6 +90,10 @@ func New(v Variant) *Engine {
 		uriEx = "mongodb://user@cluster.docdb.amazonaws.com:27017/?tls=true&tlsCAFile=global-bundle.pem&retryWrites=false"
 		caPH = "global-bundle.pem"
 	}
+	var monitoring []engine.Capability
+	if v == VariantMongoDB {
+		monitoring = append(monitoring, engine.CapMonitor)
+	}
 	return &Engine{variant: v, desc: engine.Descriptor{
 		ID: id, DisplayName: name, Family: ID, SupportsURI: true,
 		SupportsSSH: true,
@@ -109,7 +114,7 @@ func New(v Variant) *Engine {
 			{Key: ParamDirect, Label: "Direct connection", Kind: engine.FieldBoolean, Default: "false"},
 			{Key: ParamReadPreference, Label: "Read preference", Kind: engine.FieldSelect, Default: "primary", Options: ReadPreferences},
 		},
-		Capabilities: []engine.Capability{engine.CapConnect, engine.CapSchemaInspector, engine.CapDocumentStore, engine.CapShell, engine.CapIndexManager, engine.CapStats, engine.CapValidation, engine.CapSchemaGraph, engine.CapGridFS, engine.CapDocumentLoad},
+		Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapSchemaInspector, engine.CapDocumentStore, engine.CapShell, engine.CapIndexManager, engine.CapStats, engine.CapValidation, engine.CapSchemaGraph, engine.CapGridFS, engine.CapDocumentLoad}, monitoring...),
 	}}
 }
 
@@ -141,7 +146,7 @@ func (e *Engine) buildURI(cfg engine.Config, secret engine.Secret) string {
 		}
 	}
 	q := url.Values{}
-	q.Set("appName", appName)
+	q.Set("appName", cmp.Or(cfg.ApplicationName, appName))
 	if rs := cfg.Param(ParamReplicaSet, ""); rs != "" {
 		q.Set("replicaSet", rs)
 	}
@@ -186,6 +191,9 @@ func (e *Engine) Connect(ctx context.Context, cfg engine.Config, secret engine.S
 		return nil, err
 	}
 	opts := options.Client().ApplyURI(e.buildURI(cfg, secret))
+	if cfg.ApplicationName != "" {
+		opts.SetMaxPoolSize(1)
+	}
 	if err := opts.Validate(); err != nil {
 		return nil, &engine.Error{Kind: engine.KindInvalidConfig, Engine: e.desc.ID, Op: "config",
 			Msg: engine.Redact(err.Error(), secret), Err: err}

@@ -22,6 +22,7 @@ type topology struct {
 	addrs      []string
 	masterName string
 	username   string
+	clientName string
 	defaultDB  uint32
 }
 
@@ -30,6 +31,7 @@ func newTopology(cfg engine.Config, id string) (topology, error) {
 		mode:       cfg.Param(ParamMode, ModeStandalone),
 		masterName: cfg.Param(ParamMasterName, ""),
 		username:   cfg.Param(ParamUsername, ""),
+		clientName: cfg.ApplicationName,
 	}
 	for _, h := range strings.Split(cfg.Param(ParamHosts, "localhost:6379"), ",") {
 		if h = strings.TrimSpace(h); h != "" {
@@ -62,26 +64,30 @@ func withDefaultPort(h string) string {
 }
 
 func (t topology) newClient(db uint32, password string, dial dialFunc) goredis.UniversalClient {
+	connections := poolSize
+	if t.clientName != "" {
+		connections = 1
+	}
 	switch t.mode {
 	case ModeCluster:
 		return goredis.NewClusterClient(&goredis.ClusterOptions{
 			Addrs: t.addrs, Username: t.username, Password: password,
-			Protocol: 3, Dialer: dial, DisableIdentity: true,
-			DialTimeout: dialTimeout, ReadTimeout: ioTimeout, WriteTimeout: ioTimeout, PoolSize: poolSize,
+			Protocol: 3, ClientName: t.clientName, Dialer: dial, DisableIdentity: true,
+			DialTimeout: dialTimeout, ReadTimeout: ioTimeout, WriteTimeout: ioTimeout, PoolSize: connections,
 		})
 	case ModeSentinel:
 		return goredis.NewFailoverClient(&goredis.FailoverOptions{
 			MasterName: t.masterName, SentinelAddrs: t.addrs,
 			Username: t.username, Password: password,
 			SentinelUsername: t.username, SentinelPassword: password,
-			DB: int(db), Protocol: 3, Dialer: dial, DisableIdentity: true,
-			DialTimeout: dialTimeout, ReadTimeout: ioTimeout, WriteTimeout: ioTimeout, PoolSize: poolSize,
+			DB: int(db), Protocol: 3, ClientName: t.clientName, Dialer: dial, DisableIdentity: true,
+			DialTimeout: dialTimeout, ReadTimeout: ioTimeout, WriteTimeout: ioTimeout, PoolSize: connections,
 		})
 	}
 	return goredis.NewClient(&goredis.Options{
 		Addr: t.addrs[0], Username: t.username, Password: password,
-		DB: int(db), Protocol: 3, Dialer: dial, DisableIdentity: true,
-		DialTimeout: dialTimeout, ReadTimeout: ioTimeout, WriteTimeout: ioTimeout, PoolSize: poolSize,
+		DB: int(db), Protocol: 3, ClientName: t.clientName, Dialer: dial, DisableIdentity: true,
+		DialTimeout: dialTimeout, ReadTimeout: ioTimeout, WriteTimeout: ioTimeout, PoolSize: connections,
 	})
 }
 

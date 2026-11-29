@@ -16,6 +16,7 @@ Iteration 14 adds a server monitoring dashboard (connections, throughput, slow q
 ### 2. Monitoring has its own connection
 Statements on a session run one at a time (ADR 0006), and a pgx or SQL Server connection that is serving another request answers "conn busy".
 - Each session with an open watch gets one extra `Conn`, opened from the session's saved configuration through the same `Opener`. It shares the session's SSH tunnel (ADR 0018).
+- Activity reads and cancellation use that connection while a watch is open. They open a short-lived dedicated connection when called on their own. The metric catalog is static metadata and can be read without a server round trip.
 - Where the engine supports an application name, the connection is named `queravue-monitor`, and `ListActivity` hides it.
 - It closes when the last watch on the session ends or the session closes. It never runs user statements.
 - SQLite and DuckDB do not declare these capabilities.
@@ -32,11 +33,12 @@ Statements on a session run one at a time (ADR 0006), and a pgx or SQL Server co
 
 ### 4. Watching
 - `WatchMetrics` is a server stream. Core samples every interval: 2 s by default, never less than 1 s.
+- The first watch sets the interval for the shared sampler. Later watches receive the effective interval in their backfill.
 - Each source is read in one round trip where the server allows it (`serverStatus`, `INFO`, or one `SELECT` over the statistics views).
 - Core keeps a 15-minute ring buffer per watched session. The first message of a watch is a backfill, so a newly opened dashboard fills its charts at once. The UI keeps only the visible window.
 - Nothing is persisted. History across restarts belongs to the task manager (iteration 15) and to dashboards (iteration 17).
 - Closing the stream stops sampling.
-- A failed sample is reported in-band, and sampling goes on with backoff. A lost connection or tunnel ends the watch with `NETWORK`.
+- A failed sample is reported in-band, and sampling goes on with backoff. A partial sample reports the values that were read before the error event. A lost connection or tunnel ends the watch with `NETWORK`.
 
 ### 5. Sources per engine
 

@@ -125,7 +125,7 @@ func Serve(ctx context.Context, cfg Config) error {
 			explainSvc.SetHistory(cfg.History)
 		}
 		queravuev1.RegisterExplainServiceServer(srv, explainSvc)
-		queravuev1.RegisterMonitorServiceServer(srv, api.NewMonitorService(cfg.Sessions, cfg.Connections, log))
+		queravuev1.RegisterMonitorServiceServer(srv, api.NewMonitorService(cfg.Sessions))
 		queravuev1.RegisterKeyValueServiceServer(srv, api.NewKeyValueService(cfg.Sessions, cfg.Connections, log))
 		shellSvc := cfg.Shells
 		if shellSvc == nil {

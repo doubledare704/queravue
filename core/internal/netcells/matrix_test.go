@@ -145,6 +145,11 @@ func TestConnectivityMatrix(t *testing.T) {
 			t.Fatalf("ping after reconnect: %v", err)
 		}
 	}
+	if name == "postgres" && path == "ssh" {
+		t.Run("monitor shares the SSH tunnel", func(t *testing.T) {
+			testMonitorTunnel(t, draft, sec)
+		})
+	}
 }
 
 const digitQuery = `WITH digits AS (
