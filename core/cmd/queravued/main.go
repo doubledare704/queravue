@@ -74,7 +74,7 @@ func run(args []string, getenv func(string) string, stdin io.Reader, stderr io.W
 		return fmt.Errorf("invalid --log-level: %w", err)
 	}
 	log := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))
-	log.Info("starting", "version", version.Version, "pid", os.Getpid())
+	log.Info("starting", "version", version.Version, "protocol", version.ProtocolVersion, "pid", os.Getpid())
 
 	connSvc, err := newConnectionService(*configDir, *secretsBackend, log)
 	if err != nil {
