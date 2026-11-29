@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import '../../../core_client/gen/queravue/v1/explain.pb.dart';
 import '../../documents/domain/models.dart';
+import '../../documents/pipeline_builder/domain/pipeline_codec.dart';
+import '../../documents/pipeline_builder/domain/pipeline_stage.dart';
 import '../../documents/pipeline_builder/domain/relaxed_parser.dart';
 
 ExplainTarget mongoTarget(
@@ -45,20 +47,21 @@ Map<String, Object?> _document(String text, String name) {
 }
 
 final _shellCommand = RegExp(
-  r'''^db\s*(?:\.\s*getCollection\(\s*(["'])(.*?)\1\s*\)|\[\s*(["'])(.*?)\3\s*\]|\.\s*([A-Za-z_$][\w$]*))\s*\.\s*(find|aggregate)\s*\(''',
+  r'''db\s*(?:\.\s*getCollection\(\s*(["'])(.*?)\1\s*\)|\[\s*(["'])(.*?)\3\s*\]|\.\s*([A-Za-z_$][\w$]*))\s*\.\s*(find|aggregate)\s*\(''',
 );
 final _modifier = RegExp(r'\.\s*(sort|skip|limit|hint|batchSize|toArray)\s*\(');
 
 ExplainTarget shellExplainTarget(String text, String database) {
   final source = text.trim();
-  final match = _shellCommand.firstMatch(source);
+  final parser = RelaxedEjsonParser(source)..skipTrivia();
+  final match = _shellCommand.matchAsPrefix(source, parser.position);
   const invalid = FormatException(
     'Select one literal db.collection.find(...) or aggregate(...) call.',
   );
   if (match == null) throw invalid;
   final collection = (match.group(2) ?? match.group(4) ?? match.group(5))!;
   final command = match.group(6)!;
-  final parser = RelaxedEjsonParser(source, start: match.end);
+  parser.position = match.end;
 
   bool consume(String token) {
     parser.skipTrivia();
@@ -106,4 +109,35 @@ ExplainTarget shellExplainTarget(String text, String database) {
   parser.skipTrivia();
   if (parser.position != source.length) throw invalid;
   return mongoTarget(database, collection, command, jsonEncode(body));
+}
+
+ExplainTarget mongoPipelineExplainTarget(
+  String database,
+  String collection,
+  List<PipelineStage> stages,
+) {
+  if (enabledStages(stages).any((stage) => stage.isUnparsed)) {
+    throw const FormatException(
+      'An enabled pipeline stage is invalid. Fix or disable it before explaining the pipeline.',
+    );
+  }
+  return mongoTarget(
+    database,
+    collection,
+    'aggregate',
+    '{"pipeline":${pipelineToJson(stages)}}',
+  );
+}
+
+final _historyDatabaseHeader = RegExp(r'^// ([^\s/\\."\$*<>:|?\x00]+)\r?\n');
+
+ExplainTarget mongoHistoryExplainTarget(String text, String defaultDatabase) {
+  final header = _historyDatabaseHeader.firstMatch(text);
+  if (header != null) {
+    final database = header.group(1)!;
+    if (utf8.encode(database).length < 64) {
+      return shellExplainTarget(text.substring(header.end), database);
+    }
+  }
+  return shellExplainTarget(text, defaultDatabase);
 }

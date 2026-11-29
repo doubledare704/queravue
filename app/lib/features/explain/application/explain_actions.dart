@@ -77,11 +77,14 @@ String _statement(EditorTab tab) {
   final lines = [
     for (var i = 0; i < editor.codeLines.length; i++) editor.codeLines[i].text,
   ];
-  return sqlStatementWindow(
-    editor.text,
-    offsetOfPosition(lines, selection.extentIndex, selection.extentOffset),
-    bounded: false,
-  ).text;
+  final cursor = offsetOfPosition(
+    lines,
+    selection.extentIndex,
+    selection.extentOffset,
+  );
+  return tab.isShell
+      ? shellStatementWindow(editor.text, cursor).text
+      : sqlStatementWindow(editor.text, cursor, bounded: false).text;
 }
 
 String _defaultDatabase(WidgetRef ref, String id) =>
@@ -139,15 +142,8 @@ bool explainPipeline(
   PipelineTarget target,
   ExplainMode mode,
 ) => openExplain(context, ref, target.connectionId, () {
-  final pipeline = ref
-      .read(pipelineBuilderProvider(target).notifier)
-      .exportJson();
-  return mongoTarget(
-    target.database,
-    target.collection,
-    'aggregate',
-    '{"pipeline":$pipeline}',
-  );
+  final stages = ref.read(pipelineBuilderProvider(target)).stages;
+  return mongoPipelineExplainTarget(target.database, target.collection, stages);
 }, mode: mode);
 
 String? historyExplainConnection(HistoryItem item, String? activeId) =>
@@ -167,12 +163,7 @@ bool explainHistoryItem(
   return openExplain(context, ref, id, () {
     final capabilities = ref.read(connectionCapabilitiesProvider(id));
     if (capabilities?.contains('execute') ?? false) return _sql(item.queryText);
-    final text = item.queryText;
-    final header = RegExp(r'^// ([^\r\n]+)\r?\n').firstMatch(text);
-    return shellExplainTarget(
-      header == null ? text : text.substring(header.end),
-      header?.group(1) ?? _defaultDatabase(ref, id),
-    );
+    return mongoHistoryExplainTarget(item.queryText, _defaultDatabase(ref, id));
   }, mode: mode);
 }
 
@@ -190,13 +181,16 @@ bool _canExplainActive(ActionWatch watch) {
   return tab.isQuery || tab.isShell || tab.isCollection;
 }
 
+String explainActionId(ExplainMode mode) =>
+    mode == explainEstimate ? 'explain.estimate' : 'explain.analyze';
+
 List<AppAction> explainActions() => [
   for (final (mode, title, chord) in [
     (explainEstimate, 'Explain', explainChord),
     (explainAnalyze, 'Explain analyze', explainAnalyzeChord),
   ])
     AppAction(
-      id: mode == explainEstimate ? 'explain.estimate' : 'explain.analyze',
+      id: explainActionId(mode),
       title: title,
       subtitle: 'Current SQL statement, document find, or generated MQL',
       category: ActionCategory.editor,

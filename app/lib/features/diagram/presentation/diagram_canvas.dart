@@ -25,6 +25,7 @@ class DiagramCanvas extends StatefulWidget {
     required this.onOpenTable,
     this.onTableMenu,
     this.onScaleChanged,
+    this.fitCenter,
   });
 
   final SchemaGraph graph;
@@ -34,6 +35,7 @@ class DiagramCanvas extends StatefulWidget {
   /// The diagram is fitted to the view whenever this changes: a new graph or
   /// a new automatic arrangement, not a moved or hidden table.
   final Object fitKey;
+  final Offset? fitCenter;
   final ValueChanged<String?> onSelect;
   final void Function(String table, Offset delta) onMoveTable;
   final ValueChanged<String> onOpenTable;
@@ -84,7 +86,9 @@ class DiagramCanvasState extends State<DiagramCanvas> {
   /// The diagram point in the middle of the view.
   Offset get viewCenter => (_size.center(Offset.zero) - offset) / scale;
 
-  void fit() {
+  void fit() => _fit();
+
+  void _fit([Offset? center]) {
     final bounds = _bounds;
     if (bounds.isEmpty || _size.isEmpty) return;
     setState(() {
@@ -95,7 +99,7 @@ class DiagramCanvasState extends State<DiagramCanvas> {
               0.94,
         ),
       );
-      offset = _size.center(Offset.zero) - bounds.center * scale;
+      offset = _size.center(Offset.zero) - (center ?? bounds.center) * scale;
     });
   }
 
@@ -199,7 +203,7 @@ class DiagramCanvasState extends State<DiagramCanvas> {
         if (_fitted != wanted && !_size.isEmpty) {
           _fitted = wanted;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) fit();
+            if (mounted) _fit(widget.fitCenter);
           });
         }
         return CallbackShortcuts(

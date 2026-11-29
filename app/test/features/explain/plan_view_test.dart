@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:queravue/core_client/gen/queravue/v1/explain.pb.dart';
 import 'package:queravue/features/diagram/presentation/diagram_canvas.dart';
 import 'package:queravue/features/explain/domain/plan_scene.dart';
 import 'package:queravue/features/explain/presentation/plan_tree.dart';
@@ -14,13 +15,17 @@ Future<void> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1120, 760);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final plan = fixturePlan();
+  plan.shards.first.root.children.add(
+    PlanNode(id: 'east-child', label: 'Input'),
+  );
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
         home: Scaffold(
           body: RepaintBoundary(
             key: _frame,
-            child: PlanView(scene: PlanScene(fixturePlan())),
+            child: PlanView(scene: PlanScene(plan)),
           ),
         ),
       ),
@@ -88,6 +93,8 @@ void main() {
     await tester.tap(find.text('Scan on the east shard.'));
     await tester.pumpAndSettle();
     expect(find.text('East Scan'), findsOneWidget);
+    final rootCenter = canvas.widget.rects['root']!.center;
+    expect((canvas.viewCenter - rootCenter).distance, lessThan(0.001));
     expect(find.text('Loops'), findsOneWidget);
   });
 

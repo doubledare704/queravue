@@ -60,8 +60,8 @@ class PlanTab extends ConsumerWidget {
               statement: controller.statement,
               resolve: controller.resolveConfirmation,
             ),
-          ),
-        if (state.plan case final scene?)
+          )
+        else if (state.plan case final scene?)
           Expanded(
             child: PlanView(key: ObjectKey(scene), scene: scene),
           ),

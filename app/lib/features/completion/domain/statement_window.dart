@@ -17,17 +17,25 @@ StatementWindow sqlStatementWindow(
   String doc,
   int cursor, {
   bool bounded = true,
+}) => _statementWindow(doc, cursor, bounded: bounded, shell: false);
+
+StatementWindow shellStatementWindow(String doc, int cursor) =>
+    _statementWindow(doc, cursor, bounded: false, shell: true);
+
+StatementWindow _statementWindow(
+  String doc,
+  int cursor, {
+  required bool bounded,
+  required bool shell,
 }) {
   var start = 0;
   var end = doc.length;
+  (int, int)? previous;
+  int? firstToken;
   var i = 0;
   while (i < doc.length) {
     final c = doc.codeUnitAt(i);
-    if (c == 0x27 || c == 0x22 || c == 0x60) {
-      i = _skipQuoted(doc, i, c);
-      continue;
-    }
-    if (c == 0x2D && i + 1 < doc.length && doc.codeUnitAt(i + 1) == 0x2D) {
+    if (doc.startsWith(shell ? '//' : '--', i)) {
       i = _skipLine(doc, i);
       continue;
     }
@@ -36,7 +44,17 @@ StatementWindow sqlStatementWindow(
       i = close < 0 ? doc.length : close + 2;
       continue;
     }
-    if (!bounded && c == 0x24) {
+    if (!bounded &&
+        c != 0x3B &&
+        firstToken == null &&
+        doc[i].trim().isNotEmpty) {
+      firstToken = i;
+    }
+    if (c == 0x27 || c == 0x22 || c == 0x60) {
+      i = _skipQuoted(doc, i, c, shell: shell);
+      continue;
+    }
+    if (!bounded && !shell && c == 0x24) {
       final tag = _dollarTag.matchAsPrefix(doc, i)?.group(0);
       if (tag != null) {
         final close = doc.indexOf(tag, i + tag.length);
@@ -46,6 +64,8 @@ StatementWindow sqlStatementWindow(
     }
     if (c == 0x3B) {
       if (i < cursor) {
+        if (!bounded && firstToken != null) previous = (start, i);
+        firstToken = null;
         start = i + 1;
       } else {
         end = i;
@@ -53,6 +73,11 @@ StatementWindow sqlStatementWindow(
       }
     }
     i++;
+  }
+  if (!bounded &&
+      previous != null &&
+      (cursor == start || firstToken == null || cursor < firstToken)) {
+    (start, end) = previous;
   }
   return bounded
       ? _bounded(doc, start, end, cursor)
@@ -72,16 +97,16 @@ StatementWindow _bounded(String doc, int start, int end, int cursor) {
   return StatementWindow(doc.substring(start, end), start);
 }
 
-int _skipQuoted(String doc, int from, int quote) {
+int _skipQuoted(String doc, int from, int quote, {required bool shell}) {
   var i = from + 1;
   while (i < doc.length) {
     final c = doc.codeUnitAt(i);
-    if (c == 0x5C && quote != 0x60) {
+    if (c == 0x5C && (shell || quote != 0x60)) {
       i += 2;
       continue;
     }
     if (c == quote) {
-      if (i + 1 < doc.length && doc.codeUnitAt(i + 1) == quote) {
+      if (!shell && i + 1 < doc.length && doc.codeUnitAt(i + 1) == quote) {
         i += 2;
         continue;
       }

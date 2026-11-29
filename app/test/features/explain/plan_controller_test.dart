@@ -12,29 +12,15 @@ import 'package:queravue/features/explain/data/explain_repository.dart';
 import '../../support/fake_query_repository.dart';
 import 'plan_fixture.dart';
 
-class FakeExplainRepository implements ExplainRepository {
-  List<ExplainMode> modes = [explainEstimate, explainAnalyze];
-  final requests = <ExplainRequest>[];
-  final sessions = <String>[];
-  FutureOr<ExplainResponse> Function(ExplainRequest, CancellationToken)?
-  respond;
-  Object? optionsError;
+import 'fake_explain_repository.dart';
+
+class _SlowCancelQueries extends FakeQueryRepository {
+  Completer<void>? cancelCompleted;
 
   @override
-  Future<GetExplainOptionsResponse> getOptions(String sessionId) async {
-    sessions.add(sessionId);
-    if (optionsError case final error?) throw error;
-    return GetExplainOptionsResponse(modes: modes);
-  }
-
-  @override
-  Future<ExplainResponse> explain(
-    ExplainRequest request,
-    CancellationToken token,
-  ) async {
-    requests.add(request);
-    return await respond?.call(request, token) ??
-        ExplainResponse(plan: fixturePlan(mode: request.mode));
+  Future<void> cancel(String sessionId) async {
+    await super.cancel(sessionId);
+    await cancelCompleted?.future;
   }
 }
 
@@ -48,13 +34,13 @@ void main() {
     ),
   );
   late FakeExplainRepository repository;
-  late FakeQueryRepository queries;
+  late _SlowCancelQueries queries;
   late ProviderContainer container;
   late PlanController controller;
 
   setUp(() {
     repository = FakeExplainRepository();
-    queries = FakeQueryRepository();
+    queries = _SlowCancelQueries();
     container = ProviderContainer(
       overrides: [
         explainRepositoryProvider.overrideWithValue(repository),
@@ -140,6 +126,56 @@ void main() {
     expect(container.read(provider).canCancel, isFalse);
     expect(container.read(provider).problem, 'Explain cancelled.');
   });
+
+  testWidgets(
+    'early keyboard cancel holds the mode switch until native cancel finishes',
+    (tester) async {
+      repository.respond = (_, token) async {
+        await token.whenCancelled;
+        throw const OperationCancelled();
+      };
+      final run = controller.load(source, explainAnalyze);
+      await tester.pump();
+      expect(container.read(provider).canCancel, isFalse);
+
+      final gate = queries.cancelCompleted = Completer<void>();
+      final cancel = controller.cancel();
+      await tester.pump();
+      expect(queries.cancelCalls, 1);
+      expect(container.read(provider).busy, isTrue);
+      await controller.run(explainEstimate);
+      expect(repository.requests, hasLength(1));
+
+      gate.complete();
+      await tester.pump();
+      await cancel;
+      await run;
+      expect(container.read(provider).busy, isFalse);
+
+      repository.respond = null;
+      await controller.run(explainEstimate);
+      expect(repository.requests.last.mode, explainEstimate);
+    },
+  );
+
+  test(
+    'declining Analyze keeps the preceding estimated plan selected',
+    () async {
+      await controller.load(source, explainEstimate);
+      final estimate = container.read(provider).plan;
+      repository.respond = (_, _) => ExplainResponse(
+        error: ExplainError(
+          kind: ExplainErrorKind.EXPLAIN_ERROR_KIND_CONFIRMATION_REQUIRED,
+        ),
+      );
+      await controller.run(explainAnalyze);
+      await controller.resolveConfirmation(false);
+      expect(container.read(provider).mode, explainEstimate);
+      expect(container.read(provider).plan, same(estimate));
+      expect(container.read(provider).confirmation, isNull);
+      expect(repository.requests, hasLength(2));
+    },
+  );
 
   test('shows in-band and transport failures without a confirmation', () async {
     repository.respond = (_, _) => ExplainResponse(

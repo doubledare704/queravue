@@ -47,7 +47,7 @@ class PlanController extends Notifier<PlanState> {
   String? _session;
   CancellationToken? _running;
   Timer? _cancelDelay;
-  bool _cancelling = false;
+  Future<void>? _nativeCancel;
 
   @override
   PlanState build() {
@@ -120,15 +120,14 @@ class PlanController extends Notifier<PlanState> {
   Future<void> run(ExplainMode mode) => _run(mode, confirmed: false);
 
   Future<void> resolveConfirmation(bool confirmed) async {
-    final mode = state.mode;
-    if (state.confirmation == null || mode == null) return;
+    if (state.confirmation == null) return;
     if (confirmed) {
-      await _run(mode, confirmed: true);
+      await _run(explainAnalyze, confirmed: true);
     } else {
       state = PlanState(
         modes: state.modes,
-        mode: mode,
-        problem: 'Analyze declined.',
+        mode: state.plan?.plan.mode,
+        plan: state.plan,
       );
     }
   }
@@ -139,11 +138,11 @@ class PlanController extends Notifier<PlanState> {
     if (target == null ||
         session == null ||
         state.busy ||
-        _cancelling ||
         !state.modes.contains(mode)) {
       return;
     }
     final modes = state.modes;
+    final previousPlan = state.plan;
     final token = CancellationToken();
     _running = token;
     state = PlanState(modes: modes, mode: mode, busy: true);
@@ -184,12 +183,16 @@ class PlanController extends Notifier<PlanState> {
       problem = _message(error);
     } finally {
       _cancelDelay?.cancel();
+      if (_nativeCancel case final pending?) await pending;
+      _nativeCancel = null;
       _running = null;
       if (ref.mounted) {
         state = PlanState(
           modes: modes,
-          mode: mode,
-          plan: token.isCancelled ? null : plan,
+          mode: confirmation == null ? mode : previousPlan?.plan.mode,
+          plan: confirmation == null
+              ? (token.isCancelled ? null : plan)
+              : previousPlan,
           problem: token.isCancelled ? 'Explain cancelled.' : problem,
           confirmation: token.isCancelled ? null : confirmation,
         );
@@ -208,20 +211,19 @@ class PlanController extends Notifier<PlanState> {
   Future<void> cancel() async {
     final session = _session;
     final token = _running;
-    if (!state.canCancel || session == null || token == null || _cancelling) {
+    if (!state.busy ||
+        session == null ||
+        token == null ||
+        _nativeCancel != null) {
       return;
     }
-    _cancelling = true;
-    try {
-      final nativeCancel = _queries.cancel(session);
-      token.cancel();
-      await nativeCancel;
-    } catch (_) {
-      // Cancelling the explain RPC also stops the server context.
-    } finally {
-      token.cancel();
-      _cancelling = false;
-    }
+    _cancelDelay?.cancel();
+    state = PlanState(modes: state.modes, mode: state.mode, busy: true);
+    final cancel = _nativeCancel = Future<void>.sync(
+      () => _queries.cancel(session),
+    ).catchError((Object _) {});
+    token.cancel();
+    await cancel;
   }
 }
 

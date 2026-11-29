@@ -85,10 +85,12 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       PaletteMode.files => {PaletteGroup.file},
     };
     final searching = parsed.text.isNotEmpty;
+    final localIds = {for (final item in widget.localActions) item.id};
     final pool = [
       if (wanted.contains(PaletteGroup.action)) ...widget.localActions,
       for (final i in ref.read(paletteItemsProvider))
-        if (wanted.contains(i.group) &&
+        if (!localIds.contains(i.id) &&
+            wanted.contains(i.group) &&
             (searching || i.group != PaletteGroup.object))
           i,
       if (_searchesFiles(parsed.mode)) ..._files,

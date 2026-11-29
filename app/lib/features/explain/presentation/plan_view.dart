@@ -26,6 +26,7 @@ class _PlanViewState extends ConsumerState<PlanView> {
   int _section = 0;
   String _selected = 'root';
   bool _graph = false;
+  Offset? _fitCenter;
 
   PlanScene get _scene => widget.scene;
   PlanSection get _current => _scene.sections[_section];
@@ -41,6 +42,7 @@ class _PlanViewState extends ConsumerState<PlanView> {
     setState(() {
       _section = index;
       _selected = 'root';
+      _fitCenter = null;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -49,10 +51,13 @@ class _PlanViewState extends ConsumerState<PlanView> {
     final location = _scene.locate(finding);
     if (location == null) return;
     final (index, key) = location;
+    final needsFit = _graph && _section != index;
     setState(() {
       _section = index;
       _selected = key;
+      _fitCenter = needsFit ? _current.rects[key]!.center : null;
     });
+    if (needsFit) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _section != index || _selected != key) return;
       if (_graph) {
@@ -174,8 +179,10 @@ class _PlanViewState extends ConsumerState<PlanView> {
             ButtonSegment(value: true, label: Text('Graph')),
           ],
           selected: {_graph},
-          onSelectionChanged: (selection) =>
-              setState(() => _graph = selection.single),
+          onSelectionChanged: (selection) => setState(() {
+            _graph = selection.single;
+            _fitCenter = null;
+          }),
         ),
         if (_graph) ...[
           IconButton(
@@ -236,6 +243,7 @@ class _PlanViewState extends ConsumerState<PlanView> {
       rects: section.rects,
       selected: _selected,
       fitKey: section,
+      fitCenter: _fitCenter,
       onSelect: (key) {
         if (key != null) setState(() => _selected = key);
       },
