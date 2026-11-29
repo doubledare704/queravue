@@ -1,16 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:queravue/core_client/gen/queravue/v1/keyvalue.pb.dart';
 import 'package:queravue/features/command_palette/application/palette_items.dart';
 import 'package:queravue/features/connections/application/connection_session.dart';
 import 'package:queravue/features/connections/application/connections_controller.dart';
 import 'package:queravue/features/connections/domain/models.dart';
 import 'package:queravue/features/connections/presentation/connection_sidebar.dart';
+import 'package:queravue/features/editor/application/editor_layout_controller.dart';
 import 'package:queravue/features/editor/application/editor_tabs.dart';
 import 'package:queravue/features/editor/data/query_repository.dart';
 import 'package:queravue/features/editor/presentation/workspace.dart';
+import 'package:queravue/features/keyvalue/application/key_value_actions.dart';
+import 'package:queravue/features/keyvalue/data/key_value_repository.dart';
+import 'package:queravue/features/keyvalue/presentation/key_cli.dart';
+import 'package:queravue/features/keyvalue/presentation/key_value_workspace.dart';
 import 'package:queravue/features/monitor/application/activity_controller.dart';
 import 'package:queravue/features/monitor/application/metrics_controller.dart';
 import 'package:queravue/features/monitor/application/slow_queries_controller.dart';
@@ -24,11 +32,31 @@ import 'package:queravue/features/monitor/presentation/slow_queries_view.dart';
 import 'package:queravue/features/monitor/presentation/topology_view.dart';
 import 'package:queravue/features/schema/data/schema_repository.dart';
 import 'package:queravue/features/schema/domain/schema_models.dart';
+import 'package:queravue/shared/panes/pane_sizes.dart';
 
 import '../../support/fake_connections_repository.dart';
 import '../../support/fake_monitor_repository.dart';
 import '../../support/fake_query_repository.dart';
 import '../../support/providers.dart';
+
+class _FakeKvRepo extends KeyValueRepository {
+  _FakeKvRepo() : super(() => throw StateError('unused'));
+
+  @override
+  Future<ListKvDatabasesResponse> databases(String session) async =>
+      ListKvDatabasesResponse(
+        databases: [KvDatabase(index: 0, keyCount: Int64(1))],
+      );
+
+  @override
+  Stream<ScanKeysResponse> scan(ScanKeysRequest request) => Stream.value(
+    ScanKeysResponse(
+      keys: [KeySummary(key: utf8.encode('session:1'))],
+      scanned: Int64(1),
+      done: true,
+    ),
+  );
+}
 
 class _EmptySchemaRepository implements SchemaRepository {
   @override
@@ -131,7 +159,17 @@ void main() {
         ];
 
     for (final c in cases) {
-      final monitorRepo = FakeMonitorRepository();
+      final monitorRepo = FakeMonitorRepository(
+        descriptors: const [
+          MetricDescriptor(
+            key: 'connections.active',
+            label: 'Active connections',
+            unit: MetricUnit.count,
+            kind: MetricKind.gauge,
+            group: MetricGroup.connections,
+          ),
+        ],
+      );
       final queryRepo = FakeQueryRepository()..capabilities = c.caps;
       final connRepo = FakeConnectionsRepository(initial: [_profile])
         ..engines = [
@@ -676,6 +714,343 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Lag: 1.5 s'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Redis connection keeps KeyValueWorkspace reachable with Monitor open and preserves WatchMetrics',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      const kvProfile = ConnectionProfile(
+        id: 'kv1',
+        name: 'Local Redis',
+        engineId: 'kv-engine',
+      );
+      const kvEngine = EngineSpec(
+        id: 'kv-engine',
+        displayName: 'KV',
+        capabilities: {'connect', 'key_value_store', 'monitor', 'topology'},
+        fields: [],
+      );
+      final monitorRepo = FakeMonitorRepository(
+        descriptors: const [
+          MetricDescriptor(
+            key: 'connections.active',
+            label: 'Active connections',
+            unit: MetricUnit.count,
+            kind: MetricKind.gauge,
+            group: MetricGroup.connections,
+          ),
+        ],
+      );
+      final queryRepo = FakeQueryRepository()
+        ..capabilities = const {
+          'connect',
+          'key_value_store',
+          'monitor',
+          'topology',
+        };
+      final connRepo = FakeConnectionsRepository(initial: [kvProfile])
+        ..engines = [kvEngine];
+
+      final container = ProviderContainer(
+        overrides: [
+          ...fakeCoreOverrides(connRepo),
+          queryRepositoryProvider.overrideWithValue(queryRepo),
+          monitorRepositoryProvider.overrideWithValue(monitorRepo),
+          keyValueRepositoryProvider.overrideWithValue(_FakeKvRepo()),
+        ],
+      );
+      container.read(selectedConnectionProvider.notifier).select('kv1');
+      final session = await container
+          .read(connectionSessionProvider('kv1').notifier)
+          .connect();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: Workspace())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('session'), findsOneWidget);
+
+      final tab = container
+          .read(editorTabsProvider.notifier)
+          .openMonitor('kv1');
+      await tester.pumpAndSettle();
+      expect(monitorRepo.activeWatches, 1);
+      expect(find.byKey(const Key('kv-workspace-tab')), findsOneWidget);
+
+      // Switch back to Keys & CLI via tab bar; watch remains active.
+      await tester.tap(find.byKey(const Key('kv-workspace-tab')));
+      await tester.pumpAndSettle();
+      expect(find.text('session'), findsOneWidget);
+      expect(monitorRepo.activeWatches, 1);
+
+      // Switch back to Monitor tab, then dispatch a KeyValue action.
+      await tester.tap(find.byKey(Key('tab-${tab.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('monitor-section-dashboard')),
+        findsOneWidget,
+      );
+
+      container
+          .read(keyValueActionProvider(session!.id).notifier)
+          .dispatch(KeyValueAction.cli);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('kv-workspace-tab')), findsOneWidget);
+
+      // Closing Monitor tab stops watch and returns to plain KeyValueWorkspace.
+      await tester.tap(find.byKey(Key('close-${tab.id}')));
+      await tester.pumpAndSettle();
+      expect(monitorRepo.activeWatches, 0);
+      expect(monitorRepo.cancelledWatches, 1);
+      expect(find.byKey(const Key('kv-workspace-tab')), findsNothing);
+      expect(find.byType(KeyValueWorkspace), findsOneWidget);
+      expect(find.byType(KeyCli), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'switching selected connection keeps WatchMetrics alive until Monitor tab closes',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      const secondProfile = ConnectionProfile(
+        id: 'c2',
+        name: 'Secondary DB',
+        engineId: 'db-engine',
+      );
+      final monitorRepo = FakeMonitorRepository(
+        descriptors: const [
+          MetricDescriptor(
+            key: 'connections.active',
+            label: 'Active connections',
+            unit: MetricUnit.count,
+            kind: MetricKind.gauge,
+            group: MetricGroup.connections,
+          ),
+        ],
+      );
+      final queryRepo = FakeQueryRepository()
+        ..capabilities = const {'connect', 'execute', 'monitor', 'topology'};
+      final connRepo = FakeConnectionsRepository(
+        initial: [_profile, secondProfile],
+      )..engines = [_monitoredEngine];
+
+      final container = ProviderContainer(
+        overrides: [
+          ...fakeCoreOverrides(connRepo),
+          queryRepositoryProvider.overrideWithValue(queryRepo),
+          monitorRepositoryProvider.overrideWithValue(monitorRepo),
+        ],
+      );
+      await container.read(connectionSessionProvider('c1').notifier).connect();
+      await container.read(connectionSessionProvider('c2').notifier).connect();
+      container.read(selectedConnectionProvider.notifier).select('c1');
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: Workspace())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tab = container.read(editorTabsProvider.notifier).openMonitor('c1');
+      await tester.pumpAndSettle();
+      expect(monitorRepo.activeWatches, 1);
+
+      // Switch to c2: WatchMetrics for c1 stays open.
+      container.read(selectedConnectionProvider.notifier).select('c2');
+      await tester.pumpAndSettle();
+      expect(monitorRepo.activeWatches, 1);
+      expect(monitorRepo.cancelledWatches, 0);
+
+      // Switch back to c1 and close tab: WatchMetrics cancels.
+      container.read(selectedConnectionProvider.notifier).select('c1');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('close-${tab.id}')));
+      await tester.pumpAndSettle();
+      expect(monitorRepo.activeWatches, 0);
+      expect(monitorRepo.cancelledWatches, 1);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'ActivityView and SlowQueriesView render without overflow in a 420px split pane',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 520));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ActivityView(
+              state: const ActivityState(
+                cancelSupported: false,
+                activities: [
+                  ActivityEntry(
+                    id: '99',
+                    user: 'app',
+                    database: 'shop',
+                    state: 'active',
+                    durationMs: 320,
+                    query: 'SELECT * FROM orders',
+                    cancellable: true,
+                  ),
+                ],
+              ),
+              onToggleIncludeIdle: (_) {},
+              onRefresh: () {},
+              onCancelActivity: (
+                _, {
+                required terminate,
+                required confirmed,
+              }) async => null,
+              onDismissActionError: () {},
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('activity-cancel-99')), findsNothing);
+      expect(find.byKey(const Key('activity-terminate-99')), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SlowQueriesView(
+              state: const SlowQueriesState(
+                sources: [
+                  SlowQuerySource(
+                    kind: SlowQuerySourceKind.statementSummary,
+                    name: 'pg_stat_statements',
+                    available: false,
+                    reason: MonitorError(
+                      kind: MonitorErrorKind.unavailable,
+                      message: 'Extension pg_stat_statements is not installed.',
+                      hint:
+                          'CREATE EXTENSION IF NOT EXISTS pg_stat_statements;',
+                    ),
+                  ),
+                ],
+                queries: [
+                  SlowQueryEntry(
+                    fingerprint: 'fp1',
+                    text: 'SELECT * FROM orders',
+                    calls: 12,
+                    totalMs: 420,
+                    meanMs: 35,
+                  ),
+                ],
+              ),
+              isProduction: false,
+              canOpenSqlEditor: true,
+              onSortChanged: (_) {},
+              onLimitChanged: (_) {},
+              onRefresh: () {},
+              onExplain: (_) {},
+              onOpenEnableCommand: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('slow-query-explain-0')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'hidden maximized editor group pauses Activity and Topology polling until restored',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1800, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final monitorRepo = FakeMonitorRepository(
+        descriptors: const [
+          MetricDescriptor(
+            key: 'connections.active',
+            label: 'Active connections',
+            unit: MetricUnit.count,
+            kind: MetricKind.gauge,
+            group: MetricGroup.connections,
+          ),
+        ],
+      );
+      final queryRepo = FakeQueryRepository()
+        ..capabilities = const {'connect', 'execute', 'monitor', 'topology'};
+      final connRepo = FakeConnectionsRepository(initial: [_profile])
+        ..engines = [_monitoredEngine];
+
+      final container = ProviderContainer(
+        overrides: [
+          ...fakeCoreOverrides(connRepo),
+          queryRepositoryProvider.overrideWithValue(queryRepo),
+          monitorRepositoryProvider.overrideWithValue(monitorRepo),
+        ],
+      );
+      await container.read(connectionSessionProvider('c1').notifier).connect();
+      container.read(selectedConnectionProvider.notifier).select('c1');
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: Workspace())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      container.read(editorTabsProvider.notifier).openMonitor('c1');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('monitor-section-activity')));
+      await tester.pumpAndSettle();
+      final callsVisible = monitorRepo.listActivityCalls.length;
+      expect(callsVisible, greaterThanOrEqualTo(1));
+
+      // Open a designer tab, split it into group 1, and maximize group 1 so Monitor is offstage.
+      container
+          .read(editorTabsProvider.notifier)
+          .openDesigner(
+            'c1',
+            const TableRef(schema: 'public', table: 't'),
+            newTable: true,
+          );
+      await tester.pumpAndSettle();
+      container
+          .read(editorLayoutProvider.notifier)
+          .split('c1', Axis.horizontal);
+      await tester.pumpAndSettle();
+      container.read(paneSizesProvider.notifier).toggleEditorMaximized();
+      await tester.pumpAndSettle();
+
+      final callsBeforeHidden = monitorRepo.listActivityCalls.length;
+      await tester.pump(const Duration(seconds: 6));
+      expect(monitorRepo.listActivityCalls.length, callsBeforeHidden);
+
+      // Restore split groups: Monitor becomes visible and Activity resumes polling.
+      container.read(paneSizesProvider.notifier).toggleEditorMaximized();
+      await tester.pumpAndSettle();
+      expect(
+        monitorRepo.listActivityCalls.length,
+        greaterThan(callsBeforeHidden),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+      await tester.pumpAndSettle();
     },
   );
 }

@@ -30,42 +30,57 @@ class MonitorDashboardView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              Icon(
-                state.streaming ? Icons.sensors : Icons.sensors_off,
-                size: 16,
-                color: state.streaming ? Colors.green : cs.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                state.streaming
-                    ? 'Live · every ${(state.intervalMs / 1000).toStringAsFixed(0)}s'
-                    : 'Paused',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                'Window',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: 8),
-              SegmentedButton<Duration>(
-                key: const Key('monitor-window-selector'),
-                showSelectedIcon: false,
-                segments: [
-                  for (final window in monitorWindowChoices)
-                    ButtonSegment<Duration>(
-                      value: window,
-                      label: Text('${window.inMinutes}m'),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Icon(
+                      state.streaming ? Icons.sensors : Icons.sensors_off,
+                      size: 16,
+                      color: state.streaming
+                          ? Colors.green
+                          : cs.onSurfaceVariant,
                     ),
+                    Text(
+                      state.streaming
+                          ? 'Live · every ${(state.intervalMs / 1000).toStringAsFixed(0)}s'
+                          : 'Paused',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Window',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  SegmentedButton<Duration>(
+                    key: const Key('monitor-window-selector'),
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final window in monitorWindowChoices)
+                        ButtonSegment<Duration>(
+                          value: window,
+                          label: Text('${window.inMinutes}m'),
+                        ),
+                    ],
+                    selected: {state.window},
+                    onSelectionChanged: (selected) {
+                      if (selected.isNotEmpty) onWindowChanged(selected.first);
+                    },
+                  ),
                 ],
-                selected: {state.window},
-                onSelectionChanged: (selected) {
-                  if (selected.isNotEmpty) onWindowChanged(selected.first);
-                },
               ),
               const SizedBox(width: 8),
               IconButton(

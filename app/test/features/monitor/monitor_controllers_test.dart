@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -465,6 +466,182 @@ void main() {
       notifier.setVisible(false);
       await tester.pump(const Duration(seconds: 15));
       expect(monitorRepo.topologyCalls, hasLength(2));
+
+      sub.close();
+      container.dispose();
+      await tester.pump();
+    },
+  );
+
+  test('metrics controller restores retained 15m samples when widening from 1m back to 15m', () async {
+    final baseMs = DateTime.utc(2026, 11, 29, 12, 0).millisecondsSinceEpoch;
+    final monitorRepo = FakeMonitorRepository(
+      descriptors: _descriptors,
+      backfillSamples: [
+        MetricSample(
+          unixMs: baseMs - const Duration(minutes: 20).inMilliseconds,
+          values: const {'connections.active': 1},
+        ),
+        MetricSample(
+          unixMs: baseMs - const Duration(minutes: 10).inMilliseconds,
+          values: const {'connections.active': 5},
+        ),
+        MetricSample(
+          unixMs: baseMs - const Duration(minutes: 3).inMilliseconds,
+          values: const {'connections.active': 6},
+        ),
+        MetricSample(unixMs: baseMs, values: const {'connections.active': 7}),
+      ],
+    );
+    final container = await _makeConnectedContainer(monitorRepo);
+    const key = (tabId: 'tab-widen', connectionId: 'conn-1');
+    final sub = container.listen(metricsControllerProvider(key), (_, _) {});
+    addTearDown(sub.close);
+    await _pumpMicrotasks();
+
+    final notifier = container.read(metricsControllerProvider(key).notifier);
+    expect(
+      container.read(metricsControllerProvider(key)).samples,
+      hasLength(3),
+    );
+
+    notifier.setWindow(const Duration(minutes: 1));
+    expect(
+      container.read(metricsControllerProvider(key)).samples,
+      hasLength(1),
+    );
+
+    notifier.setWindow(const Duration(minutes: 5));
+    expect(
+      container.read(metricsControllerProvider(key)).samples,
+      hasLength(2),
+    );
+
+    notifier.setWindow(const Duration(minutes: 15));
+    final restored = container.read(metricsControllerProvider(key)).samples;
+    expect(restored, hasLength(3));
+    expect(restored.first.values['connections.active'], 5);
+  });
+
+  test(
+    'slow queries controller ignores stale responses arriving out of order',
+    () async {
+      final slowTotalGate = Completer<MonitorResult<List<SlowQueryEntry>>>();
+      final fastCallsGate = Completer<MonitorResult<List<SlowQueryEntry>>>();
+      var callIndex = 0;
+
+      final monitorRepo = FakeMonitorRepository(
+        slowQuerySources: const [],
+        onListSlowQueries: (call) {
+          callIndex++;
+          if (callIndex == 1) return slowTotalGate.future;
+          return fastCallsGate.future;
+        },
+      );
+      final container = await _makeConnectedContainer(monitorRepo);
+      const key = (tabId: 'tab-stale', connectionId: 'conn-1');
+      final sub = container.listen(
+        slowQueriesControllerProvider(key),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+      await _pumpMicrotasks();
+
+      final notifier = container.read(
+        slowQueriesControllerProvider(key).notifier,
+      );
+      final sortFuture = notifier.setSort(SlowQuerySort.calls);
+
+      fastCallsGate.complete(
+        const MonitorResult.ok([
+          SlowQueryEntry(
+            fingerprint: 'calls-winner',
+            text: 'SELECT 1',
+            calls: 999,
+          ),
+        ]),
+      );
+      await sortFuture;
+      expect(
+        container
+            .read(slowQueriesControllerProvider(key))
+            .queries
+            .map((q) => q.fingerprint),
+        ['calls-winner'],
+      );
+
+      // Late arrival of the initial totalTime response must be discarded.
+      slowTotalGate.complete(
+        const MonitorResult.ok([
+          SlowQueryEntry(
+            fingerprint: 'stale-total',
+            text: 'SELECT 2',
+            totalMs: 5000,
+          ),
+        ]),
+      );
+      await _pumpMicrotasks();
+
+      final state = container.read(slowQueriesControllerProvider(key));
+      expect(state.sort, SlowQuerySort.calls);
+      expect(state.queries.map((q) => q.fingerprint), ['calls-winner']);
+      expect(state.loading, isFalse);
+    },
+  );
+
+  testWidgets(
+    'activity controller preserves partial rows with permission warning and hides unsupported cancel action',
+    (tester) async {
+      final monitorRepo = FakeMonitorRepository(
+        activities: const [
+          ActivityEntry(
+            id: '55',
+            user: 'app',
+            state: 'active',
+            query: '<insufficient privilege>',
+            cancellable: true,
+          ),
+        ],
+        activityError: const MonitorError(
+          kind: MonitorErrorKind.permission,
+          message: 'Grant pg_read_all_stats',
+          hint: 'GRANT pg_read_all_stats TO monitor;',
+        ),
+        returnPartialActivities: true,
+      );
+      final queryRepo = FakeQueryRepository()..capabilities = const {'monitor'};
+      final container = ProviderContainer(
+        overrides: [
+          ...fakeCoreOverrides(FakeConnectionsRepository()),
+          queryRepositoryProvider.overrideWithValue(queryRepo),
+          monitorRepositoryProvider.overrideWithValue(monitorRepo),
+        ],
+      );
+
+      await container
+          .read(connectionSessionProvider('conn-1').notifier)
+          .connect();
+      await tester.pump();
+
+      const key = (tabId: 'tab-partial', connectionId: 'conn-1');
+      final sub = container.listen(activityControllerProvider(key), (_, _) {});
+      final notifier = container.read(activityControllerProvider(key).notifier);
+      notifier.setVisible(true);
+      await tester.pump();
+
+      var state = container.read(activityControllerProvider(key));
+      expect(state.activities.map((a) => a.id), ['55']);
+      expect(state.error?.kind, MonitorErrorKind.permission);
+
+      monitorRepo.cancelError = const MonitorError(
+        kind: MonitorErrorKind.unsupported,
+        message: 'SQL Server requires session termination',
+      );
+      await notifier.cancelActivity('55', terminate: false, confirmed: true);
+      state = container.read(activityControllerProvider(key));
+      expect(state.cancelSupported, isFalse);
+      expect(state.terminateSupported, isTrue);
+      expect(state.actionError?.kind, MonitorErrorKind.unsupported);
 
       sub.close();
       container.dispose();

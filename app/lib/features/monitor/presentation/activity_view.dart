@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -40,28 +41,36 @@ class ActivityView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Checkbox(
-                    key: const Key('activity-include-idle'),
-                    value: state.includeIdle,
-                    onChanged: (value) => onToggleIncludeIdle(value ?? false),
-                  ),
-                  GestureDetector(
-                    onTap: () => onToggleIncludeIdle(!state.includeIdle),
-                    child: const Text('Include idle'),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Text(
-                '${activities.length} sessions · refreshes every 2s',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          key: const Key('activity-include-idle'),
+                          value: state.includeIdle,
+                          onChanged: (value) =>
+                              onToggleIncludeIdle(value ?? false),
+                        ),
+                        GestureDetector(
+                          onTap: () => onToggleIncludeIdle(!state.includeIdle),
+                          child: const Text('Include idle'),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '${activities.length} sessions · refreshes every 2s',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
               if (state.loading)
                 const Padding(
                   padding: EdgeInsets.only(right: 8),
@@ -99,35 +108,60 @@ class ActivityView extends StatelessWidget {
               onDismiss: onDismissActionError,
             ),
           ),
-        const _ActivityHeader(),
-        const Divider(height: 1),
         Expanded(
-          child: activities.isEmpty
-              ? Center(
-                  child: Text(
-                    state.loading
-                        ? 'Loading activity…'
-                        : 'No matching server activity.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = math.max(constraints.maxWidth, 860.0);
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: width,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _ActivityHeader(),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: activities.isEmpty
+                            ? Center(
+                                child: Text(
+                                  state.loading
+                                      ? 'Loading activity…'
+                                      : 'No matching server activity.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                key: const Key('activity-list'),
+                                itemExtent: 46,
+                                itemCount: activities.length,
+                                itemBuilder: (context, index) {
+                                  final entry = activities[index];
+                                  return _ActivityRow(
+                                    entry: entry,
+                                    busy: state.cancellingId == entry.id,
+                                    showCancel: state.cancelSupported,
+                                    showTerminate: state.terminateSupported,
+                                    onInspect: () =>
+                                        _showDetails(context, entry),
+                                    onConfirmCancel: (terminate) =>
+                                        _confirmAndCancel(
+                                          context,
+                                          entry,
+                                          terminate,
+                                        ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
                   ),
-                )
-              : ListView.builder(
-                  key: const Key('activity-list'),
-                  itemExtent: 46,
-                  itemCount: activities.length,
-                  itemBuilder: (context, index) {
-                    final entry = activities[index];
-                    return _ActivityRow(
-                      entry: entry,
-                      busy: state.cancellingId == entry.id,
-                      onInspect: () => _showDetails(context, entry),
-                      onConfirmCancel: (terminate) =>
-                          _confirmAndCancel(context, entry, terminate),
-                    );
-                  },
                 ),
+              );
+            },
+          ),
         ),
       ],
     );
@@ -278,12 +312,16 @@ class _ActivityRow extends StatelessWidget {
   const _ActivityRow({
     required this.entry,
     required this.busy,
+    required this.showCancel,
+    required this.showTerminate,
     required this.onInspect,
     required this.onConfirmCancel,
   });
 
   final ActivityEntry entry;
   final bool busy;
+  final bool showCancel;
+  final bool showTerminate;
   final VoidCallback onInspect;
   final ValueChanged<bool> onConfirmCancel;
 
@@ -387,30 +425,35 @@ class _ActivityRow extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     )
-                  : entry.cancellable
+                  : entry.cancellable && (showCancel || showTerminate)
                   ? Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        IconButton(
-                          key: Key('activity-cancel-${entry.id}'),
-                          tooltip: 'Cancel query',
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 16,
-                          icon: const Icon(Icons.cancel_outlined),
-                          onPressed: () => unawaited(
-                            Future.sync(() => onConfirmCancel(false)),
+                        if (showCancel)
+                          IconButton(
+                            key: Key('activity-cancel-${entry.id}'),
+                            tooltip: 'Cancel query',
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 16,
+                            icon: const Icon(Icons.cancel_outlined),
+                            onPressed: () => unawaited(
+                              Future.sync(() => onConfirmCancel(false)),
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          key: Key('activity-terminate-${entry.id}'),
-                          tooltip: 'Terminate session',
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 16,
-                          icon: Icon(Icons.power_settings_new, color: cs.error),
-                          onPressed: () => unawaited(
-                            Future.sync(() => onConfirmCancel(true)),
+                        if (showTerminate)
+                          IconButton(
+                            key: Key('activity-terminate-${entry.id}'),
+                            tooltip: 'Terminate session',
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 16,
+                            icon: Icon(
+                              Icons.power_settings_new,
+                              color: cs.error,
+                            ),
+                            onPressed: () => unawaited(
+                              Future.sync(() => onConfirmCancel(true)),
+                            ),
                           ),
-                        ),
                       ],
                     )
                   : const SizedBox.shrink(),

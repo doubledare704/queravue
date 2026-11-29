@@ -15,6 +15,8 @@ class ActivityState {
     this.includeIdle = false,
     this.loading = false,
     this.visible = false,
+    this.cancelSupported = true,
+    this.terminateSupported = true,
     this.error,
     this.cancellingId,
     this.actionError,
@@ -24,6 +26,8 @@ class ActivityState {
   final bool includeIdle;
   final bool loading;
   final bool visible;
+  final bool cancelSupported;
+  final bool terminateSupported;
   final MonitorError? error;
   final String? cancellingId;
   final MonitorError? actionError;
@@ -33,6 +37,8 @@ class ActivityState {
     bool? includeIdle,
     bool? loading,
     bool? visible,
+    bool? cancelSupported,
+    bool? terminateSupported,
     MonitorError? error,
     bool clearError = false,
     String? cancellingId,
@@ -44,6 +50,8 @@ class ActivityState {
     includeIdle: includeIdle ?? this.includeIdle,
     loading: loading ?? this.loading,
     visible: visible ?? this.visible,
+    cancelSupported: cancelSupported ?? this.cancelSupported,
+    terminateSupported: terminateSupported ?? this.terminateSupported,
     error: clearError ? null : (error ?? this.error),
     cancellingId: clearCancellingId
         ? null
@@ -137,7 +145,13 @@ class ActivityController extends Notifier<ActivityState> {
           clearError: true,
         );
       } else {
-        state = state.copyWith(loading: false, error: result.error);
+        state = state.copyWith(
+          activities: result.value != null
+              ? List.unmodifiable(result.value!)
+              : null,
+          loading: false,
+          error: result.error,
+        );
       }
     } finally {
       _inFlight = false;
@@ -162,7 +176,13 @@ class ActivityController extends Notifier<ActivityState> {
           confirmed: confirmed,
         );
     if (!ref.mounted || gen != _generation) return error;
-    state = state.copyWith(clearCancellingId: true, actionError: error);
+    final unsupported = error?.kind == MonitorErrorKind.unsupported;
+    state = state.copyWith(
+      clearCancellingId: true,
+      actionError: error,
+      cancelSupported: unsupported && !terminate ? false : null,
+      terminateSupported: unsupported && terminate ? false : null,
+    );
     if (error == null) await refresh();
     return error;
   }

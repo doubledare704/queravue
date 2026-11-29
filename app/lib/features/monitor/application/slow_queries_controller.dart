@@ -61,11 +61,23 @@ class SlowQueriesController extends Notifier<SlowQueriesState> {
   final MonitorTabKey key;
   String? _sessionId;
   int _generation = 0;
+  int _sourcesGeneration = 0;
+  int _queriesGeneration = 0;
+  bool _loadingSources = false;
+  bool _loadingQueries = false;
 
   @override
   SlowQueriesState build() {
     _generation++;
-    ref.onDispose(() => _generation++);
+    _sourcesGeneration++;
+    _queriesGeneration++;
+    _loadingSources = false;
+    _loadingQueries = false;
+    ref.onDispose(() {
+      _generation++;
+      _sourcesGeneration++;
+      _queriesGeneration++;
+    });
 
     _sessionId = ref.watch(
       connectionSessionProvider(key.connectionId).select((s) => s.sessionId),
@@ -82,30 +94,51 @@ class SlowQueriesController extends Notifier<SlowQueriesState> {
   Future<void> refresh() async {
     final sessionId = _sessionId;
     if (sessionId == null) return;
-    final gen = _generation;
+    final sessionGen = _generation;
+    final sourcesGen = ++_sourcesGeneration;
+    final queriesGen = ++_queriesGeneration;
     final repo = ref.read(monitorRepositoryProvider);
+    _loadingSources = true;
+    _loadingQueries = true;
     state = state.copyWith(loading: true);
 
-    final results = await (
-      repo.getSlowQuerySources(sessionId),
-      repo.listSlowQueries(
-        sessionId: sessionId,
-        sort: state.sort,
-        limit: state.limit,
-      ),
-    ).wait;
+    final sourcesFuture = repo.getSlowQuerySources(sessionId).then((res) {
+      if (!ref.mounted ||
+          sessionGen != _generation ||
+          sourcesGen != _sourcesGeneration) {
+        return;
+      }
+      _loadingSources = false;
+      state = state.copyWith(
+        sources: res.isOk ? List.unmodifiable(res.value!) : null,
+        sourcesError: res.error,
+        clearSourcesError: res.isOk,
+        loading: _loadingSources || _loadingQueries,
+      );
+    });
 
-    if (!ref.mounted || gen != _generation) return;
-    final (sourcesRes, queriesRes) = results;
-    state = state.copyWith(
-      sources: sourcesRes.isOk ? List.unmodifiable(sourcesRes.value!) : null,
-      sourcesError: sourcesRes.error,
-      clearSourcesError: sourcesRes.isOk,
-      queries: queriesRes.isOk ? List.unmodifiable(queriesRes.value!) : null,
-      queriesError: queriesRes.error,
-      clearQueriesError: queriesRes.isOk,
-      loading: false,
-    );
+    final queriesFuture = repo
+        .listSlowQueries(
+          sessionId: sessionId,
+          sort: state.sort,
+          limit: state.limit,
+        )
+        .then((res) {
+          if (!ref.mounted ||
+              sessionGen != _generation ||
+              queriesGen != _queriesGeneration) {
+            return;
+          }
+          _loadingQueries = false;
+          state = state.copyWith(
+            queries: res.isOk ? List.unmodifiable(res.value!) : null,
+            queriesError: res.error,
+            clearQueriesError: res.isOk,
+            loading: _loadingSources || _loadingQueries,
+          );
+        });
+
+    await (sourcesFuture, queriesFuture).wait;
   }
 
   Future<void> setSort(SlowQuerySort sort) async {
@@ -124,7 +157,9 @@ class SlowQueriesController extends Notifier<SlowQueriesState> {
   Future<void> _refreshQueries() async {
     final sessionId = _sessionId;
     if (sessionId == null) return;
-    final gen = _generation;
+    final sessionGen = _generation;
+    final queriesGen = ++_queriesGeneration;
+    _loadingQueries = true;
     state = state.copyWith(loading: true);
     final res = await ref
         .read(monitorRepositoryProvider)
@@ -133,12 +168,17 @@ class SlowQueriesController extends Notifier<SlowQueriesState> {
           sort: state.sort,
           limit: state.limit,
         );
-    if (!ref.mounted || gen != _generation) return;
+    if (!ref.mounted ||
+        sessionGen != _generation ||
+        queriesGen != _queriesGeneration) {
+      return;
+    }
+    _loadingQueries = false;
     state = state.copyWith(
       queries: res.isOk ? List.unmodifiable(res.value!) : null,
       queriesError: res.error,
       clearQueriesError: res.isOk,
-      loading: false,
+      loading: _loadingSources || _loadingQueries,
     );
   }
 }

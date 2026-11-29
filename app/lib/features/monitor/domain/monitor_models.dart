@@ -48,6 +48,7 @@ class MonitorError {
 class MonitorResult<T> {
   const MonitorResult.ok(T this.value) : error = null;
   const MonitorResult.failed(MonitorError this.error) : value = null;
+  const MonitorResult.partial(T this.value, MonitorError this.error);
 
   final T? value;
   final MonitorError? error;

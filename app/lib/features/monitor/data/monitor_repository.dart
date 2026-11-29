@@ -108,18 +108,27 @@ class GrpcMonitorRepository implements MonitorRepository {
           onError: (Object error) {
             if (cancelled) return;
             if (error is GrpcError) {
-              if (error.code == StatusCode.cancelled) return;
-              controller.add(WatchErrorEvent(_grpcError(error)));
+              if (error.code == StatusCode.cancelled) {
+                if (!controller.isClosed) unawaited(controller.close());
+                return;
+              }
+              if (!controller.isClosed) {
+                controller.add(WatchErrorEvent(_grpcError(error)));
+                unawaited(controller.close());
+              }
               return;
             }
-            controller.add(
-              WatchErrorEvent(
-                MonitorError(
-                  kind: MonitorErrorKind.server,
-                  message: error.toString(),
+            if (!controller.isClosed) {
+              controller.add(
+                WatchErrorEvent(
+                  MonitorError(
+                    kind: MonitorErrorKind.server,
+                    message: error.toString(),
+                  ),
                 ),
-              ),
-            );
+              );
+              unawaited(controller.close());
+            }
           },
           onDone: () {
             if (!controller.isClosed) unawaited(controller.close());
@@ -166,12 +175,13 @@ class GrpcMonitorRepository implements MonitorRepository {
     } on GrpcError catch (error) {
       return MonitorResult.failed(_grpcError(error));
     }
-    if (response.hasError()) {
-      return MonitorResult.failed(_errorFromProto(response.error));
-    }
-    return MonitorResult.ok([
+    final activities = [
       for (final activity in response.activities) _activityFromProto(activity),
-    ]);
+    ];
+    if (response.hasError()) {
+      return MonitorResult.partial(activities, _errorFromProto(response.error));
+    }
+    return MonitorResult.ok(activities);
   }
 
   @override

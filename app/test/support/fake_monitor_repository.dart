@@ -25,8 +25,12 @@ class FakeMonitorRepository implements MonitorRepository {
     this.backfillSamples = const [],
     this.backfillIntervalMs = 2000,
     this.activities = const [],
+    this.activityError,
+    this.returnPartialActivities = false,
     this.slowQuerySources = const [],
     this.slowQueries = const [],
+    this.onGetSlowQuerySources,
+    this.onListSlowQueries,
     this.topology,
   });
 
@@ -37,12 +41,19 @@ class FakeMonitorRepository implements MonitorRepository {
 
   List<ActivityEntry> activities;
   MonitorError? activityError;
+  bool returnPartialActivities = false;
   MonitorError? cancelError;
 
   List<SlowQuerySource> slowQuerySources;
   List<SlowQueryEntry> slowQueries;
   MonitorError? slowQuerySourcesError;
   MonitorError? slowQueriesError;
+  Future<MonitorResult<List<SlowQuerySource>>> Function(String sessionId)?
+  onGetSlowQuerySources;
+  Future<MonitorResult<List<SlowQueryEntry>>> Function(
+    ListSlowQueriesCall call,
+  )?
+  onListSlowQueries;
 
   TopologyModel? topology;
   final List<TopologyModel> topologyQueue = [];
@@ -117,11 +128,16 @@ class FakeMonitorRepository implements MonitorRepository {
     bool includeIdle = false,
   }) async {
     listActivityCalls.add((sessionId: sessionId, includeIdle: includeIdle));
-    if (activityError != null) return MonitorResult.failed(activityError!);
-    return MonitorResult.ok([
+    final visible = [
       for (final a in activities)
         if (includeIdle || a.state != 'idle') a,
-    ]);
+    ];
+    if (activityError != null) {
+      return returnPartialActivities
+          ? MonitorResult.partial(visible, activityError!)
+          : MonitorResult.failed(activityError!);
+    }
+    return MonitorResult.ok(visible);
   }
 
   @override
@@ -157,6 +173,8 @@ class FakeMonitorRepository implements MonitorRepository {
     String sessionId,
   ) async {
     slowQuerySourceCalls.add(sessionId);
+    final hook = onGetSlowQuerySources;
+    if (hook != null) return hook(sessionId);
     if (slowQuerySourcesError != null) {
       return MonitorResult.failed(slowQuerySourcesError!);
     }
@@ -171,13 +189,16 @@ class FakeMonitorRepository implements MonitorRepository {
     String database = '',
     List<SlowQuerySourceKind> sources = const [],
   }) async {
-    slowQueryCalls.add((
+    final call = (
       sessionId: sessionId,
       sort: sort,
       limit: limit,
       database: database,
       sources: sources,
-    ));
+    );
+    slowQueryCalls.add(call);
+    final hook = onListSlowQueries;
+    if (hook != null) return hook(call);
     if (slowQueriesError != null) {
       return MonitorResult.failed(slowQueriesError!);
     }

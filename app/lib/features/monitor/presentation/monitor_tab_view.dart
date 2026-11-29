@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/panes/pane_sizes.dart';
 import '../../connections/application/connection_session.dart';
+import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_layout_controller.dart';
 import '../../editor/application/editor_tabs.dart';
+import '../../keyvalue/application/key_value_actions.dart';
 import '../application/activity_controller.dart';
 import '../application/metrics_controller.dart';
 import '../application/monitor_actions.dart';
@@ -245,9 +248,24 @@ class _MonitorTabViewState extends ConsumerState<MonitorTabView> {
     final tabs = ref.watch(editorTabsProvider);
     final tabsForConn = tabs.tabsFor(connectionId);
     if (tabsForConn.isEmpty) return true;
+    final selectedConn = ref.watch(selectedConnectionProvider);
+    if (selectedConn != null && selectedConn != connectionId) return false;
+    if (ref.watch(hasKeyValueProvider(connectionId))) {
+      if (ref.watch(keyValueShowingWorkspaceProvider(connectionId))) {
+        return false;
+      }
+      return tabs.activeFor(connectionId)?.id == widget.tab.id;
+    }
     final layout = ref.watch(editorLayoutProvider).of(connectionId);
     if (layout.groups.isEmpty) {
       return tabs.activeFor(connectionId)?.id == widget.tab.id;
+    }
+    final maximized = ref.watch(
+      paneSizesProvider.select((p) => p.editorMaximized),
+    );
+    if (maximized) {
+      final focused = layout.focused.clamp(0, layout.groups.length - 1);
+      return layout.groups[focused].activeId == widget.tab.id;
     }
     return layout.groups.any((g) => g.activeId == widget.tab.id);
   }

@@ -46,6 +46,9 @@ void openMonitorTab(
   MonitorSection? section,
 }) {
   final tab = ref.read(editorTabsProvider.notifier).openMonitor(connectionId);
+  ref
+      .read(keyValueShowingWorkspaceProvider(connectionId).notifier)
+      .showWorkspace(false);
   if (section != null) {
     ref
         .read(

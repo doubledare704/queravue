@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/application/connection_session.dart';
+import '../../editor/application/editor_tabs.dart';
 import '../data/monitor_repository.dart';
 import '../domain/monitor_models.dart';
 import 'monitor_capabilities.dart';
@@ -88,6 +89,7 @@ class MetricsController extends Notifier<MetricsState> {
 
   final _samples = ListQueue<MetricSample>();
   StreamSubscription<MonitorWatchEvent>? _subscription;
+  VoidCallback? _releaseKeepAlive;
   int _generation = 0;
   Duration _window = maxMonitorWindow;
 
@@ -95,7 +97,32 @@ class MetricsController extends Notifier<MetricsState> {
   MetricsState build() {
     _cancelWatch();
     _samples.clear();
-    ref.onDispose(_cancelWatch);
+    _releaseKeepAlive?.call();
+    _releaseKeepAlive = null;
+    ref.onDispose(() {
+      _cancelWatch();
+      _releaseKeepAlive?.call();
+      _releaseKeepAlive = null;
+    });
+
+    final isOpenTab = ref
+        .read(editorTabsProvider)
+        .tabs
+        .any((t) => t.id == key.tabId);
+    if (isOpenTab) {
+      final link = ref.keepAlive();
+      _releaseKeepAlive = link.close;
+      ref.listen<bool>(
+        editorTabsProvider.select((s) => s.tabs.any((t) => t.id == key.tabId)),
+        (_, open) {
+          if (!open) {
+            _cancelWatch();
+            _releaseKeepAlive?.call();
+            _releaseKeepAlive = null;
+          }
+        },
+      );
+    }
 
     final sessionId = ref.watch(
       connectionSessionProvider(key.connectionId).select((s) => s.sessionId),
@@ -155,17 +182,17 @@ class MetricsController extends Notifier<MetricsState> {
         _samples
           ..clear()
           ..addAll(backfill.samples);
-        _trimToWindow(intervalMs);
+        _trimRetained(intervalMs);
         state = MetricsState(
           descriptors: List.unmodifiable(backfill.descriptors),
-          samples: List.unmodifiable(_samples),
+          samples: _visibleSamples(intervalMs),
           intervalMs: intervalMs,
           window: _window,
           streaming: true,
         );
       case WatchSampleEvent(:final sample):
         _samples.addLast(sample);
-        _trimToWindow(state.intervalMs);
+        _trimRetained(state.intervalMs);
         final updatedGroupErrors = Map<MetricGroup, MonitorError>.of(
           state.groupErrors,
         );
@@ -177,7 +204,7 @@ class MetricsController extends Notifier<MetricsState> {
           if (recovered) updatedGroupErrors.remove(group);
         }
         state = state.copyWith(
-          samples: List.unmodifiable(_samples),
+          samples: _visibleSamples(state.intervalMs),
           streaming: true,
           clearGlobalError: state.globalError?.isNetwork != true,
           groupErrors: Map.unmodifiable(updatedGroupErrors),
@@ -214,17 +241,30 @@ class MetricsController extends Notifier<MetricsState> {
     return affected;
   }
 
-  void _trimToWindow(int intervalMs) {
+  void _trimRetained(int intervalMs) {
     if (_samples.isEmpty) return;
-    final cutoff = _samples.last.unixMs - _window.inMilliseconds;
+    final cutoff = _samples.last.unixMs - maxMonitorWindow.inMilliseconds;
     while (_samples.isNotEmpty && _samples.first.unixMs < cutoff) {
       _samples.removeFirst();
     }
     final effectiveInterval = intervalMs < 1000 ? 1000 : intervalMs;
-    final maxCount = (_window.inMilliseconds ~/ effectiveInterval) + 2;
+    final maxCount = (maxMonitorWindow.inMilliseconds ~/ effectiveInterval) + 2;
     while (_samples.length > maxCount) {
       _samples.removeFirst();
     }
+  }
+
+  List<MetricSample> _visibleSamples(int intervalMs) {
+    if (_samples.isEmpty) return const [];
+    final cutoff = _samples.last.unixMs - _window.inMilliseconds;
+    final effectiveInterval = intervalMs < 1000 ? 1000 : intervalMs;
+    final maxCount = (_window.inMilliseconds ~/ effectiveInterval) + 2;
+    final visible = [
+      for (final sample in _samples)
+        if (sample.unixMs >= cutoff) sample,
+    ];
+    final drop = visible.length - maxCount;
+    return List.unmodifiable(drop > 0 ? visible.skip(drop) : visible);
   }
 
   void setWindow(Duration next) {
@@ -234,10 +274,9 @@ class MetricsController extends Notifier<MetricsState> {
         ? maxMonitorWindow
         : next;
     _window = clamped;
-    _trimToWindow(state.intervalMs);
     state = state.copyWith(
       window: clamped,
-      samples: List.unmodifiable(_samples),
+      samples: _visibleSamples(state.intervalMs),
     );
   }
 

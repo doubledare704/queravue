@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -43,50 +45,77 @@ class SlowQueriesView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(
             children: [
-              Text(
-                'Sort',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: 8),
-              SegmentedButton<SlowQuerySort>(
-                key: const Key('slow-queries-sort'),
-                showSelectedIcon: false,
-                segments: [
-                  for (final sort in SlowQuerySort.values)
-                    ButtonSegment<SlowQuerySort>(
-                      value: sort,
-                      label: Text(slowQuerySortLabel(sort)),
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Sort',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: SegmentedButton<SlowQuerySort>(
+                              key: const Key('slow-queries-sort'),
+                              showSelectedIcon: false,
+                              segments: [
+                                for (final sort in SlowQuerySort.values)
+                                  ButtonSegment<SlowQuerySort>(
+                                    value: sort,
+                                    label: Text(slowQuerySortLabel(sort)),
+                                  ),
+                              ],
+                              selected: {state.sort},
+                              onSelectionChanged: (selected) {
+                                if (selected.isNotEmpty) {
+                                  onSortChanged(selected.first);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                ],
-                selected: {state.sort},
-                onSelectionChanged: (selected) {
-                  if (selected.isNotEmpty) onSortChanged(selected.first);
-                },
-              ),
-              const SizedBox(width: 16),
-              Text(
-                'Limit',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Limit',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        DropdownButton<int>(
+                          key: const Key('slow-queries-limit'),
+                          value: slowQueryLimitChoices.contains(state.limit)
+                              ? state.limit
+                              : 50,
+                          items: [
+                            for (final limit in slowQueryLimitChoices)
+                              DropdownMenuItem<int>(
+                                value: limit,
+                                child: Text('$limit'),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) onLimitChanged(value);
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              DropdownButton<int>(
-                key: const Key('slow-queries-limit'),
-                value: slowQueryLimitChoices.contains(state.limit)
-                    ? state.limit
-                    : 50,
-                items: [
-                  for (final limit in slowQueryLimitChoices)
-                    DropdownMenuItem<int>(value: limit, child: Text('$limit')),
-                ],
-                onChanged: (value) {
-                  if (value != null) onLimitChanged(value);
-                },
-              ),
-              const Spacer(),
               if (state.loading)
                 const Padding(
                   padding: EdgeInsets.only(right: 8),
@@ -141,33 +170,54 @@ class SlowQueriesView extends StatelessWidget {
               onAction: onRefresh,
             ),
           ),
-        _SlowQueriesHeader(sort: state.sort, onSortChanged: onSortChanged),
-        const Divider(height: 1),
         Expanded(
-          child: state.queries.isEmpty
-              ? Center(
-                  child: Text(
-                    state.loading
-                        ? 'Loading slow queries…'
-                        : 'No slow queries recorded.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = math.max(constraints.maxWidth, 920.0);
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: width,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SlowQueriesHeader(
+                        sort: state.sort,
+                        onSortChanged: onSortChanged,
+                      ),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: state.queries.isEmpty
+                            ? Center(
+                                child: Text(
+                                  state.loading
+                                      ? 'Loading slow queries…'
+                                      : 'No slow queries recorded.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                key: const Key('slow-queries-list'),
+                                itemExtent: 52,
+                                itemCount: state.queries.length,
+                                itemBuilder: (context, index) {
+                                  final query = state.queries[index];
+                                  return _SlowQueryRow(
+                                    index: index,
+                                    query: query,
+                                    onExplain: () => onExplain(query),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
                   ),
-                )
-              : ListView.builder(
-                  key: const Key('slow-queries-list'),
-                  itemExtent: 52,
-                  itemCount: state.queries.length,
-                  itemBuilder: (context, index) {
-                    final query = state.queries[index];
-                    return _SlowQueryRow(
-                      index: index,
-                      query: query,
-                      onExplain: () => onExplain(query),
-                    );
-                  },
                 ),
+              );
+            },
+          ),
         ),
       ],
     );
@@ -209,7 +259,10 @@ class _SlowQuerySourceBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Icon(
                 reason?.isPermission == true
@@ -218,7 +271,6 @@ class _SlowQuerySourceBanner extends StatelessWidget {
                 size: 16,
                 color: cs.onTertiaryContainer,
               ),
-              const SizedBox(width: 8),
               Text(
                 '${source.name} (${slowQuerySourceKindLabel(source.kind)})',
                 style: theme.textTheme.labelMedium?.copyWith(
@@ -226,15 +278,13 @@ class _SlowQuerySourceBanner extends StatelessWidget {
                   color: cs.onTertiaryContainer,
                 ),
               ),
-              if (isProduction) ...[
-                const SizedBox(width: 8),
+              if (isProduction)
                 Text(
                   'Production connection',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: cs.onTertiaryContainer.withValues(alpha: 0.8),
                   ),
                 ),
-              ],
             ],
           ),
           if (reason != null && reason.message.isNotEmpty) ...[
@@ -266,36 +316,52 @@ class _SlowQuerySourceBanner extends StatelessWidget {
                 color: cs.surface.withValues(alpha: 0.8),
                 borderRadius: BorderRadius.circular(4),
               ),
-              child: Row(
-                children: [
-                  Text(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final label = Text(
                     'Enable command: ',
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
-                  ),
-                  Expanded(
-                    child: SelectableText(
-                      hint,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontSize: 11,
-                      ),
+                  );
+                  final code = SelectableText(
+                    hint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
                     ),
-                  ),
-                  IconButton(
+                  );
+                  final copyButton = IconButton(
                     tooltip: 'Copy enable command',
                     icon: const Icon(Icons.copy_outlined, size: 14),
                     visualDensity: VisualDensity.compact,
                     onPressed: () =>
                         Clipboard.setData(ClipboardData(text: hint)),
-                  ),
-                  if (canOpenSqlEditor && onOpenEnableCommand != null)
-                    TextButton(
-                      onPressed: () => onOpenEnableCommand!(hint),
-                      child: const Text('Open in editor'),
-                    ),
-                ],
+                  );
+                  final openButton =
+                      canOpenSqlEditor && onOpenEnableCommand != null
+                      ? TextButton(
+                          onPressed: () => onOpenEnableCommand!(hint),
+                          child: const Text('Open in editor'),
+                        )
+                      : null;
+                  if (constraints.maxWidth < 520) {
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [label, code, copyButton, ?openButton],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      label,
+                      Expanded(child: code),
+                      copyButton,
+                      ?openButton,
+                    ],
+                  );
+                },
               ),
             ),
           ],
