@@ -23,6 +23,12 @@ import (
 // returns a ConnectionService client plus a stop func.
 func startCore(parent context.Context, t *testing.T, configDir, secrets string) (queravuev1.ConnectionServiceClient, context.Context, func()) {
 	t.Helper()
+	cc, ctx, stop := startCoreRPC(parent, t, configDir, secrets)
+	return queravuev1.NewConnectionServiceClient(cc), ctx, stop
+}
+
+func startCoreRPC(parent context.Context, t *testing.T, configDir, secrets string) (*grpc.ClientConn, context.Context, func()) {
+	t.Helper()
 	sockDir, err := os.MkdirTemp("", "qv")
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +59,7 @@ func startCore(parent context.Context, t *testing.T, configDir, secrets string) 
 		}
 		_ = os.RemoveAll(sockDir)
 	}
-	return queravuev1.NewConnectionServiceClient(cc), ctx, stop
+	return cc, ctx, stop
 }
 
 // TestE2ESaveRestartReconnect covers the Iteration 1 exit criterion over real

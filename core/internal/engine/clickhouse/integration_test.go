@@ -226,19 +226,19 @@ func TestIntegrationCancelReachesServer(t *testing.T) {
 		}, &collectRows{})
 		done <- err
 	}()
-	if !waitForProcess(t, ctx, c, marker, true) {
+	if !waitForProcess(ctx, t, c, marker, true) {
 		t.Fatal("query never appeared in system.processes")
 	}
 	cancel()
 	if err := <-done; engine.KindOf(err) != engine.KindCanceled {
 		t.Fatalf("err = %v, want canceled", err)
 	}
-	if !waitForProcess(t, ctx, c, marker, false) {
+	if !waitForProcess(ctx, t, c, marker, false) {
 		t.Fatal("query still running on the server after cancel")
 	}
 }
 
-func waitForProcess(t *testing.T, ctx context.Context, c engine.Conn, marker string, present bool) bool {
+func waitForProcess(ctx context.Context, t *testing.T, c engine.Conn, marker string, present bool) bool {
 	t.Helper()
 	ex, _ := engine.As[engine.Executor](c)
 	for range 50 {

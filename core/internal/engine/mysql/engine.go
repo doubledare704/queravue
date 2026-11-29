@@ -3,6 +3,7 @@
 package mysql
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -90,7 +91,7 @@ func New(v Variant) *Engine {
 				{Key: ParamPassword, Label: "Password", Kind: engine.FieldPassword},
 				{Key: ParamTLS, Label: "TLS", Kind: engine.FieldSelect, Default: "preferred", Options: TLSModes},
 			},
-			Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad},
+			Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad, engine.CapMonitor},
 		},
 	}
 }
@@ -123,7 +124,7 @@ func (e *Engine) Connect(ctx context.Context, cfg engine.Config, secret engine.S
 	if err := applyNetwork(dc, cfg, secret, e.desc.ID); err != nil {
 		return nil, err
 	}
-	dc.ConnectionAttributes = "program_name:Queravue"
+	dc.ConnectionAttributes = "program_name:" + cmp.Or(cfg.ApplicationName, "Queravue")
 	// TIMESTAMP values come back as UTC; DATETIME is shown as stored.
 	dc.Params = map[string]string{"time_zone": "'+00:00'"}
 	// Values are converted from text by column type, not by the driver.

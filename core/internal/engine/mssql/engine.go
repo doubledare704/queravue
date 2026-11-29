@@ -3,6 +3,7 @@
 package mssql
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -65,7 +66,7 @@ func New() *Engine {
 			{Key: ParamEncrypt, Label: "Encryption", Kind: engine.FieldSelect, Default: "required", Options: EncryptModes},
 			{Key: ParamTrust, Label: "Trust server certificate", Kind: engine.FieldBoolean, Default: "false"},
 		},
-		Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad},
+		Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad, engine.CapMonitor},
 	}}
 }
 
@@ -88,7 +89,7 @@ func (e *Engine) Connect(ctx context.Context, cfg engine.Config, secret engine.S
 		return nil, err
 	}
 	q := url.Values{}
-	q.Set("app name", "Queravue")
+	q.Set("app name", cmp.Or(cfg.ApplicationName, "Queravue"))
 	if err := setEncryption(q, cfg); err != nil {
 		return nil, &engine.Error{Kind: engine.KindInvalidConfig, Engine: ID, Op: "config", Msg: engine.Redact(err.Error(), secret), Err: err}
 	}

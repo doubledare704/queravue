@@ -53,6 +53,8 @@ type Config struct {
 	// Net is how to reach the server. Its zero value means a direct connection
 	// with the TLS params in Params.
 	Net NetworkPath
+	// ApplicationName labels connections opened for an internal service.
+	ApplicationName string
 }
 
 // NetworkPath is the connection-level routing every network engine honours.

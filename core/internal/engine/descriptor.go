@@ -189,7 +189,8 @@ func (d Descriptor) Validate(cfg Config) error {
 
 // WithDefaults returns a copy of cfg with empty fields set to their defaults.
 func (d Descriptor) WithDefaults(cfg Config) Config {
-	out := Config{EngineID: cfg.EngineID, Params: make(map[string]string, len(cfg.Params)), Net: cfg.Net}
+	out := cfg
+	out.Params = make(map[string]string, len(cfg.Params))
 	for k, v := range cfg.Params {
 		out.Params[k] = v
 	}

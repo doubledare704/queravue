@@ -89,7 +89,7 @@ func New(v Variant) *Engine {
 			{Key: ParamTLSCAFile, Label: "CA file", Kind: engine.FieldFile, Placeholder: "/path/to/ca.pem"},
 			{Key: ParamTLSInsecure, Label: "Allow invalid certificates", Kind: engine.FieldBoolean, Default: "false"},
 		},
-		Capabilities: []engine.Capability{engine.CapConnect, engine.CapKeyValueStore},
+		Capabilities: []engine.Capability{engine.CapConnect, engine.CapKeyValueStore, engine.CapMonitor},
 	}}
 }
 

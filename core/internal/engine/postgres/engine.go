@@ -3,6 +3,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -63,6 +64,10 @@ func New(v Variant) *Engine {
 		id, name, port, db, user = IDCockroach, "CockroachDB", "26257", "defaultdb", "root"
 		example = "postgresql://root@localhost:26257/defaultdb?sslmode=disable"
 	}
+	var monitoring []engine.Capability
+	if v == VariantPostgres {
+		monitoring = append(monitoring, engine.CapMonitor)
+	}
 	return &Engine{
 		variant: v,
 		desc: engine.Descriptor{
@@ -81,7 +86,7 @@ func New(v Variant) *Engine {
 				{Key: ParamPassword, Label: "Password", Kind: engine.FieldPassword},
 				{Key: ParamSSLMode, Label: "SSL mode", Kind: engine.FieldSelect, Default: "prefer", Options: SSLModes},
 			},
-			Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad},
+			Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad}, monitoring...),
 		},
 	}
 }
@@ -125,7 +130,7 @@ func (e *Engine) connConfig(cfg engine.Config, secret engine.Secret) (*pgx.ConnC
 		kvPair("host", cfg.Param(ParamHost, "")),
 		kvPair("port", cfg.Param(ParamPort, "")),
 		kvPair("sslmode", sslModeFor(cfg)),
-		kvPair("application_name", "Queravue"),
+		kvPair("application_name", cmp.Or(cfg.ApplicationName, "Queravue")),
 	}
 	if db := cfg.Param(ParamDatabase, ""); db != "" {
 		kv = append(kv, kvPair("dbname", db))
