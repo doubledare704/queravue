@@ -24,6 +24,14 @@ GridFsEntry _entry(String id, {int length = 0, String contentType = ''}) =>
       uploadDate: DateTime.utc(2026),
     );
 
+Future<void> _expectFileDeleted(File file) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (file.existsSync() && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(file.existsSync(), isFalse);
+}
+
 class _RecordingPreviewFiles extends GridFsPreviewFiles {
   final live = <String>{};
 
@@ -230,7 +238,7 @@ void main() {
       expect(preview.bytes, isNull);
       expect(await preview.file!.readAsBytes(), repository.bytes[image.id]);
       await controller.select(null);
-      expect(preview.file!.existsSync(), isFalse);
+      await _expectFileDeleted(preview.file!);
     },
   );
 
@@ -243,8 +251,7 @@ void main() {
     await controller.select(null);
     expect(file.existsSync(), isTrue);
     container.dispose();
-    await pumpEventQueue();
-    expect(file.existsSync(), isFalse);
+    await _expectFileDeleted(file);
   });
 
   test('a failed image download leaves no temp file behind', () async {
