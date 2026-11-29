@@ -120,6 +120,8 @@ func Serve(ctx context.Context, cfg Config) error {
 		transferSvc.SetSchemaChangeHook(func(sessionID string) { schemaCache.Invalidate(sessionID, nil) })
 		queravuev1.RegisterTransferServiceServer(srv, transferSvc)
 		queravuev1.RegisterMockDataServiceServer(srv, api.NewMockDataService(cfg.Sessions, cfg.Connections, log))
+		queravuev1.RegisterExplainServiceServer(srv, api.NewExplainService(cfg.Sessions, cfg.Connections, log))
+		queravuev1.RegisterMonitorServiceServer(srv, api.NewMonitorService(cfg.Sessions, cfg.Connections, log))
 		queravuev1.RegisterKeyValueServiceServer(srv, api.NewKeyValueService(cfg.Sessions, cfg.Connections, log))
 		shellSvc := cfg.Shells
 		if shellSvc == nil {
