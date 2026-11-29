@@ -1,6 +1,6 @@
 # ADR 0025 — Mock data generator
 
-**Status:** Proposed · 2026-11-27
+**Status:** Accepted · 2026-11-29 (proposed 2026-11-27)
 
 ## Context
 Iteration 13's exit criterion is generating 1M realistic rows into Postgres and Mongo in reasonable time: 1M rows with a foreign key into Postgres in ≤ 20 s, and 1M documents into Mongo in ≤ 35 s, with core RSS peak ≤ baseline + 60 MiB. The generator must respect foreign keys and insert through the loaders of ADR 0024 §8. Related: ADR 0003 (capabilities), ADR 0007 (schema model), ADR 0009 (documents), ADR 0017 (schema graph).
@@ -48,6 +48,17 @@ The generator is the source of a `RowLoader` or `DocumentLoader` (ADR 0024 §8).
 - `RunMock` streams progress per table and a summary.
 
 Failures are in-band `MockError`: PARSE, CYCLE, UNIQUE_EXHAUSTED, CONSTRAINT, CONFIRMATION_REQUIRED, AUTH, NETWORK, TIMEOUT, CANCELED, UNSUPPORTED, SERVER. The UI offers the generator when the connection has `bulk_load` and `schema_inspector`, or `document_load`.
+
+## Deviations from the proposal
+Behaviour is in [Mock data generator](../mock-data.md) and [Mock data designer (app)](../mock-data-app.md).
+- **Exit numbers are met.** 1,000,000 rows with a foreign key load into PostgreSQL in about 5.5 s and 1,000,000 documents into MongoDB in about 15.7 s, against gates of 20 s and 35 s, with core RSS at most 12 MiB over the baseline (docs/perf/iteration-13.md, Lane M).
+- **Unique values** are remembered as 128-bit digests rather than as values, and retry 64 times before failing with `UNIQUE_EXHAUSTED`. `SuggestMockSpec` warns when a unique faker kind cannot reach the row count.
+- **Existing parent keys** are read up to a cap of 100,000 per key column.
+- **Composite foreign keys** get no default rule and their columns are skipped. Composite unique constraints stay best effort, as proposed.
+- **Cancel (§5)** is cancelling the call. The core's summary does not reach a client that has cancelled, so the app reports what it saw: finished targets, and "at least N" rows for the target in flight.
+- **Breaking a cycle** with "set to NULL" sets every key from the child to that parent, because the cycle edge names the constraint and not its columns.
+- **Saved specs** (open question 1 of the plan) shipped: `.queravue/mock/<name>.mock.json` in the workspace.
+- **Locale.** `en` only.
 
 ## Consequences
 - New `MockDataService`; protocol version 13 (shared with ADR 0024).

@@ -1,6 +1,6 @@
 # ADR 0024 — Import and export
 
-**Status:** Proposed · 2026-11-27
+**Status:** Accepted · 2026-11-29 (proposed 2026-11-27)
 
 ## Context
 Iteration 13 adds import and export of CSV, TSV, JSON, NDJSON, SQL dumps and Parquet, and a mock data generator (ADR 0025) that needs the same fast insert path. Files can be gigabytes, so neither core nor app may hold a whole file or result. Related: ADR 0003 (capabilities), ADR 0006 (result spool), ADR 0008 (dialects), ADR 0009 (EJSON, production confirmation), ADR 0019 (DuckDB behind a build tag), ADR 0023 (bytes over gRPC).
@@ -61,6 +61,18 @@ Import into a connection flagged production needs `confirmed=true`, otherwise `C
 
 ### 10. Errors
 Failures the user can act on are in-band `TransferError`: PARSE, MAPPING, CONSTRAINT, CONFIRMATION_REQUIRED, AUTH, NETWORK, TIMEOUT, CANCELED, UNSUPPORTED, SERVER. Unknown sessions or results are gRPC `NOT_FOUND`; a session without the needed capability is `FAILED_PRECONDITION`.
+
+## Deviations from the proposal
+What shipped in iteration 13 differs from the text above in these ways. Behaviour is in [Import and export](../import-export.md).
+- **Parquet export misses the memory gate (accepted).** The export peaks 63 to 67 MiB over the baseline against the 60 MiB gate of the other formats, because loading DuckDB the first time costs about 23 MiB of resident memory before a row arrives and `memory_limit` barely moves the peak. It is accepted as a known gap and the test allows Parquet 25 MiB more than the other formats (`parquetRSSAllowanceMiB`). The 1 GiB CSV import and the CSV, NDJSON and SQL exports stay inside 60 MiB. Parquet import has no memory measurement yet. Measurements: docs/perf/iteration-13.md, Lane F.
+- **No `single_transaction` (§6).** The loaders commit per batch and none can span batches, so a request for it is rejected as `UNSUPPORTED` and the UI does not offer it.
+- **No dry run for a new table's DDL (§5, §9).** `ImportSummary.ddl` returns the DDL that ran. The app previews the same columns before the import with `SchemaDesignService.PreviewDDL`. A real dry run needs a proto field.
+- **Skip policy retries by row.** Under SKIP, a batch the server rejects for a constraint is retried row by row so that only the bad rows are skipped and reported.
+- **Cancel is cancelling the call (§6).** A client that has cancelled cannot receive a summary, so the app reports "at least N rows stay committed" from the last progress event.
+- **CSV into a collection** writes text fields; there is no opt-in type inference yet (§5).
+- **Byte helper.** The GridFS upload transport became `app/lib/core_client/grpc_stream.dart` (`bidirectionalGrpcCall`, `clientStreamingGrpcCall`) rather than keeping the `gridfs_upload.dart` name (§1).
+- **Loader coverage.** All engines in §8 have a loader. ClickHouse reports `LoadStats.Rows` as rows in the blocks the server accepted, because its native protocol sends no inserted-row count.
+- **App.** A table export from the table tab has no filter or sort yet.
 
 ## Consequences
 - New `TransferService` in `transfer.proto`; protocol version 13 (shared with ADR 0025).

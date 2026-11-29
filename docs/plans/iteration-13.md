@@ -1,6 +1,6 @@
 # Iteration 13 plan — Import/export + mock data
 
-**Status:** In progress · 2026-11-27 · Protocol version 13 · PR 0 (ADRs 0024 and 0025, contract) done
+**Status:** Done · 2026-11-29 · Protocol version 13 · PRs 0 to 8 merged (#81 to #91, plus CI fixes #85 and #86). Results in `docs/perf/iteration-13.md`; deviations in ADRs 0024 and 0025.
 
 ## Goal (from ROADMAP)
 - Import/export CSV, JSON/NDJSON, SQL dump, Parquet (DuckDB).
