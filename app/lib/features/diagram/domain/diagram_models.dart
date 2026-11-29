@@ -56,6 +56,8 @@ class DiagramRelation {
 class DiagramTable {
   const DiagramTable({
     required this.name,
+    this.label,
+    this.highlighted = false,
     this.type = SchemaObjectType.table,
     this.rowEstimate = -1,
     this.columns = const [],
@@ -67,6 +69,10 @@ class DiagramTable {
 
   /// The table's name; `schema.table` for a table in another schema.
   final String name;
+  final String? label;
+  final bool highlighted;
+
+  String get displayName => label ?? name;
   final SchemaObjectType type;
   final int rowEstimate;
   final List<DiagramColumn> columns;

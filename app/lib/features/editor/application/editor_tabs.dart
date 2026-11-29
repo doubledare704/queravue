@@ -21,6 +21,7 @@ enum TabKind {
   mongoSql,
   mockData,
   monitor,
+  plan,
 }
 
 /// One workspace tab (SQL editor or Table browser/editor).
@@ -63,6 +64,7 @@ class EditorTab {
   bool get isMongoSql => kind == TabKind.mongoSql;
   bool get isDiagram => kind == TabKind.diagram;
   bool get isGridFs => kind == TabKind.gridFs;
+  bool get isPlan => kind == TabKind.plan;
   bool get isMockData => kind == TabKind.mockData;
   bool get isMonitor => kind == TabKind.monitor;
 

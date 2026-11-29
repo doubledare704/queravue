@@ -184,14 +184,18 @@ class DiagramPainter extends CustomPainter {
     final isSelected = table.name == selected;
     final box = RRect.fromRectAndRadius(rect, const Radius.circular(6));
     final isView = table.isView;
-    final headerColor = table.draft
+    final headerColor = table.highlighted
+        ? colors.errorContainer
+        : table.draft
         ? colors.secondaryContainer
         : table.isExternal
         ? colors.surfaceContainerHighest
         : isView
         ? colors.tertiaryContainer
         : colors.primaryContainer;
-    final onHeader = table.draft
+    final onHeader = table.highlighted
+        ? colors.onErrorContainer
+        : table.draft
         ? colors.onSecondaryContainer
         : table.isExternal
         ? colors.onSurfaceVariant
@@ -230,10 +234,12 @@ class DiagramPainter extends CustomPainter {
       return;
     }
     final title = texts.get(
-      table.name,
+      table.displayName,
       TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: onHeader),
       rect.width - 20,
-      table.isExternal
+      table.highlighted
+          ? 'highlighted-title'
+          : table.isExternal
           ? 'external-title'
           : isView
           ? 'view-title'
@@ -282,13 +288,13 @@ class DiagramPainter extends CustomPainter {
     Rect rect,
     Color color,
   ) {
-    final fitsWidth = (rect.width - 12) / (table.name.length * 0.62);
+    final fitsWidth = (rect.width - 12) / (table.displayName.length * 0.62);
     final size = math
         .min(math.min(12 / scale, fitsWidth), rect.height * 0.6)
         .clamp(13.0, 44.0)
         .roundToDouble();
     final title = texts.get(
-      table.name,
+      table.displayName,
       TextStyle(fontSize: size, fontWeight: FontWeight.w600, color: color),
       rect.width - 12,
       'large-$size-${color.toARGB32()}',

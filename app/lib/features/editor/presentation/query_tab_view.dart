@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../../explain/presentation/explain_menu.dart';
 import '../../../shared/panes/editor_over_output.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connection_session.dart';
@@ -73,6 +74,7 @@ class _QueryTabViewState extends ConsumerState<QueryTabView> {
               unawaited(tabs.run(widget.tab.id, ExecuteMode.statementAtCursor)),
           onRunAll: () => unawaited(tabs.run(widget.tab.id, ExecuteMode.all)),
           onCancel: () => unawaited(tabs.cancel(widget.tab.id)),
+          explain: ExplainMenu(tab: widget.tab),
           onOpenBuilder: canBuild
               ? () => unawaited(
                   qbController.openFromEditor(widget.tab.controller.text),
@@ -131,6 +133,7 @@ class _RunBar extends StatelessWidget {
     required this.onRunAll,
     required this.onCancel,
     this.onOpenBuilder,
+    required this.explain,
   });
 
   final QueryRunState run;
@@ -138,6 +141,7 @@ class _RunBar extends StatelessWidget {
   final VoidCallback onRunAll;
   final VoidCallback onCancel;
   final VoidCallback? onOpenBuilder;
+  final Widget explain;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -182,6 +186,7 @@ class _RunBar extends StatelessWidget {
                       : 'Cancel  Esc',
                 ),
               ),
+            explain,
             if (onOpenBuilder != null) ...[
               const SizedBox(width: 8),
               compact
