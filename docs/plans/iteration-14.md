@@ -118,12 +118,13 @@ PR 0 lands first. Then two core lanes and one app lane run in parallel: **X** (e
 | 2 | X | Explainers for MySQL, MariaDB, TiDB, SQL Server (showplan XML) and Mongo (find, aggregate, write commands, rejected plans, sharded `shards` subtree), DocumentDB as accepted | goldens per engine and version in `testdata/`; integration on the docker DBs and the sharded fixture |
 | 3 | X | Stretch: DuckDB (tagged), ClickHouse, Oracle explainers | goldens; integration where the dev image allows; not gated |
 | 4 | W | `core/internal/monitor` (monitor connection per session, sampler with rate and reset handling, ring buffer, watch fan-out); `MonitorService` metrics, activity and cancel; Postgres, MySQL family, SQL Server, Mongo and Redis monitors | sampler unit tests with a fake clock; integration per engine; watch shares the tunnel over SSH; 10-minute watch keeps core RSS flat |
-| 5 | W | Slow-query listers (`pg_stat_statements`, digest summary, `dm_exec_query_stats`, profiler, `SLOWLOG`) with source availability; topology for Mongo replica set and sharded cluster, Redis Cluster and Sentinel, Postgres and MySQL replication; dev fixtures (below) | integration on each fixture; a step-down test sees the new primary; unavailable sources report how to enable them |
+| 5 | W | Slow-query listers (`pg_stat_statements`, digest summary, `dm_exec_query_stats`, profiler, `SLOWLOG`) with source availability; topology for Mongo replica set and sharded cluster, Redis Cluster and Sentinel, Postgres and MySQL replication, on the fixtures from PR 5a | integration on each fixture; a step-down test sees the new primary; unavailable sources report how to enable them |
+| 5a | W | Dev fixtures (below): `pg_stat_statements`, `postgres-replica`, `mongo-rs3` and `mongo-sharded` profiles, MySQL and SQL Server grants | each profile comes up healthy with a `make` target; a plain `docker compose up` is unchanged |
 | 6 | A | Plan view: tree with cost and time bars, a graph mode on the diagram canvas, node details, findings highlighted, raw tab, estimate vs analyse toggle with confirmation; entry points from the SQL editor, Mongo shell and filter bar, pipeline builder, SQL mode for Mongo (explain the generated MQL), history and slow queries; palette entries and shortcuts | widget tests and goldens for the tree, graph and details; e2e explain on SQLite and Postgres |
 | 7 | A | Monitoring tab: metric tiles and sparklines by group (`CustomPainter`, no chart dependency), activity list with cancel, slow-queries table with source banners and "Explain"; topology view (members by group, roles, lag, current member, polling) | widget tests and goldens; 10-minute open dashboard with flat app memory |
 | 8 | — | Workload runner in `dev/workload/` with planted slow queries; e2e "find and explain the slowest queries" on Postgres and Mongo; integration version on MySQL and SQL Server; docs (`docs/explain.md`, `docs/monitoring.md`, engine notes for grants and quirks), `docs/perf/iteration-14.md`, ROADMAP status and known gaps, ADR status | exit criteria above recorded and green |
 
-Order: PR 1 and PR 4 start as soon as PR 0 merges. PR 2 follows PR 1's tree helpers. PR 5 follows PR 4's monitor connection. PR 6 and PR 7 start on fakes and finish against PR 1/2 and PR 4/5. PR 8 needs PR 2, 5, 6 and 7.
+Order: PR 1 and PR 4 start as soon as PR 0 merges. PR 2 follows PR 1's tree helpers. PR 5a has no dependency and can start at once. PR 5 follows PR 4's monitor connection and PR 5a. PR 6 and PR 7 start on fakes and finish against PR 1/2 and PR 4/5. PR 8 needs PR 2, 5, 6 and 7.
 
 ## Dev fixtures
 Added to `dev/docker-compose.yml` under profiles, so a plain `up` stays as it is:
@@ -168,5 +169,183 @@ Added to `dev/docker-compose.yml` under profiles, so a plain `up` stays as it is
 4. SQL Server Availability Groups and Postgres logical replication slots in the topology view: out of scope unless asked; logical replication returns in It. 16 (real-time sync).
 5. Does It. 14 close the It. 10 gap "idle tunnel loss needs session-health reporting"? Proposed: only for sessions with an open watch; a general health stream stays a separate item.
 
-## Batch prompts
-Written after PR 0 merges, as in iteration 13, with jobs X1 (PR 1), W1 (PR 4), A1 (PR 6) and A2 (PR 7) in batch 1, and PR 2, PR 5 and PR 8 in batch 2.
+## Batch 1 prompts (after PR 0)
+
+**Base:** `main` at `d1e4f02` (PR 0 merged as #94). The contract, the stub `ExplainService` and `MonitorService`, the engine interfaces in `core/internal/engine/explain.go` and `monitor.go`, the capabilities `explain` / `monitor` / `slow_queries` / `topology` and protocol version 14 are on main.
+
+| Job | PR | Area | Depends on | Can run now |
+|---|---|---|---|---|
+| X1 | 1 | `core/internal/explain` (new), `core/internal/api/explain_service.go`, `engine/{postgres,sqlite}` explain files | — | yes |
+| W1 | 4 | `core/internal/monitor` (new), `core/internal/api/monitor_service.go`, `engine/{postgres,mysql,mssql,mongo,redis}` monitor files | — | yes |
+| F1 | 5a | `dev/docker-compose.yml` profiles, `dev/seed/*`, `Makefile` targets | — | yes |
+| A1 | 6 | `app/lib/features/explain/` (new) | X1 for real data; builds on fakes | yes |
+| A2 | 7 | `app/lib/features/monitor/` (new) | W1 (and PR 5) for real data; builds on fakes | yes |
+
+PR 2 (X2: MySQL family, SQL Server and Mongo explainers) starts when X1's tree helpers are merged. PR 5 (W2: slow queries and topology) starts when W1 and F1 are merged. PR 3 (stretch explainers) can follow X1 at any time. They go in batch 2, and PR 8 comes last.
+
+**Shared files:**
+- X1 and W1 both add a capability to the one-line `Capabilities:` list in `core/internal/engine/postgres/engine.go` (and W1 to the MySQL, SQL Server, Mongo and Redis descriptors). Append at the end of the list and change nothing else on that line; whichever merges second rebases. Put engine code in new files (`explain.go`, `monitor.go`) in each engine package.
+- A1 and A2 both touch `app/lib/features/editor/application/editor_tabs.dart` (`TabKind`), `app/lib/features/command_palette/application/builtin_actions.dart` and `app/lib/features/schema/presentation/schema_tree_view.dart`. Keep edits additive (one enum value, one action, one menu entry each).
+- F1 edits `dev/docker-compose.yml` and the seeds. No other batch 1 job touches them; W1 uses the existing services.
+- No job changes anything under `proto/`, `core/internal/engine/explain.go` or `core/internal/engine/monitor.go`. A contract change goes in a separate PR.
+
+### Prompt X1 — PR 1: explain core, Postgres, CockroachDB and SQLite
+
+```text
+Repository: Queravue (Flutter desktop UI in app/, Go core in core/, gRPC contract in proto/). Read AGENTS.md and CLAUDE.md first and follow them: names over comments, ctx first, wrapped errors, table-driven tests, no new dependencies without a reason in the PR. Do NOT change anything under proto/, core/internal/engine/explain.go or core/internal/engine/monitor.go.
+
+Context: Iteration 14 adds an explain-plan visualizer. Read docs/adr/0026-explain-plans.md, docs/plans/iteration-14.md (PR 1 row, Testing), proto/queravue/v1/explain.proto, core/internal/engine/explain.go (Explainer, ExplainRequest, Plan, PlanNode), core/internal/api/explain_service.go (stub), core/internal/api/admin_error.go (isProduction), core/internal/session (Begin, Cancel), core/internal/sqlsplit (statement classification), core/internal/engine/index.go (IndexManager, StatsProvider) and the postgres and sqlite engine packages.
+
+Task: implement PR 1 on a new branch `iteration-14-pr1-explain-core` from the latest origin/main.
+1. New package core/internal/explain, pure and engine-neutral:
+   - Derived figures per node: self time over all loops (actual total × loops minus the children's), time share (of total self time, or of total cost when estimated) and misestimate factor (actual rows ÷ estimated rows, guarded against zero).
+   - Findings (ADR 0026 §3): HOTTEST_NODE, FULL_SCAN_LARGE (more than 10,000 estimated rows, using StatsProvider.TableStats when available), MISESTIMATE (factor ≥ 10 either way), SORT_SPILL, NO_INDEX_FOR_FILTER (scan filter columns that no index from IndexManager.ListIndexes leads with). Lookups of stats and indexes go through small interfaces so tests use fakes; failures there drop the finding, never the plan.
+   - Conversion to and from the proto messages.
+2. ExplainService:
+   - GetExplainOptions from Explainer.ExplainOptions().
+   - Explain: classify the statement (sqlsplit for SQL, the command name for Mongo); a write in ANALYZE needs confirmed on every connection; any ANALYZE on a production connection needs confirmed; DDL in ANALYZE is UNSUPPORTED. Return CONFIRMATION_REQUIRED with an operation text, otherwise run through Session.Begin so QueryService.Cancel stops it, then add derived figures and findings. Map engine errors to ExplainError kinds; record the statement in the query history like other statements. NOT_FOUND for an unknown session, FAILED_PRECONDITION without the explain capability.
+3. Explainers, in new explain.go files per engine package, each declaring CapExplain by appending it to the descriptor list (see "Shared files" in the plan):
+   - PostgreSQL: EXPLAIN (FORMAT JSON, VERBOSE) and EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON); writes in ANALYZE run inside BEGIN … ROLLBACK and add a warning; map node types to PlanOperation, keep unknown keys as StatEntry details; buffers into io; raw JSON kept.
+   - CockroachDB (postgres package, VariantCockroach): EXPLAIN (VERBOSE) and EXPLAIN ANALYZE text trees, best effort; unknown lines become OTHER nodes.
+   - SQLite: EXPLAIN QUERY PLAN (id/parent rows to a tree); ESTIMATE only.
+4. Tests:
+   - Goldens: captured plans in each package's testdata/explain/ parsed into the tree and compared as JSON, regenerated with -update against the docker DBs.
+   - Unit tests for the derived figures and every finding kind, including loops and zero estimates.
+   - API tests with a fake Explainer for confirmation, production, DDL refusal and cancel.
+   - Integration tests (//go:build integration) on Postgres, CockroachDB and SQLite. They check that ANALYZE of an UPDATE and a DELETE leaves the table unchanged, and that a seq scan on the large seed is flagged FULL_SCAN_LARGE and NO_INDEX_FOR_FILTER.
+
+Done when: `cd core && go build ./... && go vet ./... && go test ./... && golangci-lint run` and the integration tests above are green, and a PR titled "Iteration 14 PR 1: explain core (Postgres, CockroachDB, SQLite)" is open against main.
+```
+
+### Prompt W1 — PR 4: monitoring core and metrics
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Do NOT change anything under proto/, core/internal/engine/explain.go or core/internal/engine/monitor.go.
+
+Context: Iteration 14 adds a server monitoring dashboard. Read docs/adr/0027-monitoring-and-topology.md (§1–5, §7, §9), docs/plans/iteration-14.md (PR 4 row, Testing, Risks), proto/queravue/v1/monitor.proto, core/internal/engine/monitor.go (Monitor, ActivityKiller, metric types and shared keys), core/internal/api/monitor_service.go (stub), core/internal/session/session.go (Opener, ReleasingOpener, Manager, Hold), core/internal/netpath/tunnel.go (one tunnel shared by every connection of a session) and core/internal/api/admin_error.go (isProduction). Slow queries and topology are PR 5; leave GetSlowQuerySources, ListSlowQueries and GetTopology UNIMPLEMENTED.
+
+Task: implement PR 4 on a new branch `iteration-14-pr4-monitor-core` from the latest origin/main.
+1. New package core/internal/monitor:
+   - Monitoring connection: one extra engine.Conn per session with an open watch, opened from the session's saved connection through the same Opener and sharing its SSH tunnel. Use application name "queravue-monitor" where the engine supports it. It closes when the last watch ends or the session closes, and it is never used for user statements.
+   - Sampler: interval default 2 s, floor 1 s; counters become rates over the interval; a counter that goes down is a reset and yields an unset value; unknown values stay unset; errors are reported and sampling backs off; a NETWORK error ends the watch.
+   - Ring buffer: 15 minutes of samples per watched session, shared by all watches on that session. A new watch gets a backfill first.
+   - Use an injectable clock so tests need no sleeps.
+2. MonitorService: ListMetrics, WatchMetrics (backfill, then samples, in-band errors), ListActivity (hide the monitoring connection), CancelActivity (always needs confirmed; uses engine.As[ActivityKiller]). NOT_FOUND for an unknown session, FAILED_PRECONDITION without the monitor capability. Never log query text from activity.
+3. Monitors, in new monitor.go files per engine package, each declaring CapMonitor by appending it to the descriptor list (see "Shared files" in the plan). Sources follow the table in ADR 0027 §5:
+   - PostgreSQL (and CockroachDB where the views exist, otherwise do not declare it for that variant): pg_stat_database, pg_stat_activity, pg_stat_io (17) or pg_stat_bgwriter; cache.hit_ratio from blks_hit and blks_read; cancel and terminate with pg_cancel_backend and pg_terminate_backend.
+   - MySQL, MariaDB and TiDB: SHOW GLOBAL STATUS, processlist, KILL QUERY and KILL.
+   - SQL Server: sys.dm_os_performance_counters, dm_exec_requests and sessions, KILL.
+   - Mongo: serverStatus, $currentOp, killOp.
+   - Redis and Valkey: INFO, CLIENT LIST, CLIENT KILL ID.
+   - Missing grants return a PERMISSION error naming the grant; the other metrics keep working.
+4. Tests:
+   - Sampler unit tests with a fake clock and source: rates, reset, unset values, backoff, stop on stream close, ring buffer bounds.
+   - API tests with a fake Monitor.
+   - Integration tests per engine on the docker DBs.
+   - A test that a 30 s pg_sleep on the session does not delay samples.
+   - Over the SSH matrix cell, a test that the watch reuses the session's tunnel.
+   - A 10-minute watch (opt-in env, like GRIDFS_MEMORY_PERF) asserting core RSS peak ≤ baseline + 20 MiB. Put the numbers in docs/perf/iteration-14.md under "Lane W".
+
+Done when: core build, vet, tests and lint are green, the integration tests pass on Postgres, MySQL, SQL Server, Mongo and Redis, and a PR titled "Iteration 14 PR 4: monitoring core and metrics" is open against main.
+```
+
+### Prompt F1 — PR 5a: dev fixtures for monitoring and topology
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Do NOT change anything under proto/, core/ or app/.
+
+Context: Iteration 14 needs slow-query sources and clusters to test against. Read docs/plans/iteration-14.md ("Dev fixtures"), docs/adr/0027-monitoring-and-topology.md §5, dev/docker-compose.yml (existing services, profiles such as large-schema and redis-cluster, the single-member Mongo replica set and its seed), dev/seed/*, dev/.env.example, docs/connectivity.md (advertised names for replica sets) and the Makefile (db-up, db-only and test targets).
+
+Task: implement PR 5a on a new branch `iteration-14-pr5a-dev-fixtures` from the latest origin/main.
+1. PostgreSQL:
+   - Start the main service with shared_preload_libraries=pg_stat_statements and pg_stat_statements.track=all.
+   - Create the extension in the seed.
+   - Check that the existing integration tests still pass with it.
+2. A postgres-replica profile: a streaming replica of the main service (replication user, pg_basebackup on first start), published on its own port variable.
+3. A mongo-rs3 profile: a 3-member replica set with one hidden or delayed member. Members advertise names and ports the host can resolve, as the connectivity matrix does. Seed one collection.
+4. A mongo-sharded profile:
+   - a 1-member config replica set;
+   - two 1-member shard replica sets;
+   - one mongos;
+   - a seed that enables sharding and shards one collection across both shards with enough documents to split chunks.
+5. MySQL: grant the test user PROCESS and SELECT on performance_schema in dev/seed/mysql. SQL Server: grant VIEW SERVER STATE to the test login in the mssql seed.
+6. Makefile targets to bring each profile up and down, port variables in dev/.env.example, and a short section in docs/testing.md listing the profiles and what they are for.
+
+Done when: each profile comes up healthy from a clean state with its make target, a plain `docker compose -f dev/docker-compose.yml up -d` starts the same services as before, `cd core && go test -tags=integration ./...` still passes against the default services, and a PR titled "Iteration 14 PR 5a: dev fixtures for monitoring and topology" is open against main, listing the start-up time of each profile.
+```
+
+### Prompt A1 — PR 6: plan view in the app
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Follow these rules from them:
+- Riverpod plain Notifiers (ADR 0002) and feature-first folders.
+- No business logic in widgets.
+- Keyboard-first.
+- Gate on capabilities; no engine ids in Dart.
+- Golden tests for key widgets.
+Do NOT change anything under proto/ or core/.
+
+Context: Read docs/adr/0026-explain-plans.md, docs/plans/iteration-14.md (PR 6 row, open question 1) and proto/queravue/v1/explain.proto (generated Dart in app/lib/core_client/gen/queravue/v1/explain.*). Read app/lib/core_client/core_connection.dart (explainService). Look at app/lib/features/transfer for the repository/controller/fake pattern and at app/lib/features/diagram (diagram_canvas.dart, diagram_painter.dart) for pan, zoom and painting a graph. Look at the editor, shell, query_builder and mongo_sql features for where statements come from. The core ExplainService is a stub until PR 1; build against a fake repository and the real contract.
+
+Task: implement PR 6 on a new branch `iteration-14-pr6-plan-view` from the latest origin/main.
+1. app/lib/features/explain: a repository over ExplainService (GetExplainOptions, Explain), a controller per plan tab, and a plan tab kind.
+2. Plan view:
+   - A tree mode: one row per node with the label, object and index, estimated vs actual rows, and a bar for time share (or cost share when estimated).
+   - A graph mode on the diagram canvas, with pan, zoom and export reused.
+   - A details pane with every figure and StatEntry details of the selected node.
+   - Findings highlighted on their nodes and listed in a side list that selects the node.
+   - Tabs for rejected plans and per-shard plans when present, and a raw tab with copy.
+   - Warnings shown above the plan.
+3. Estimate vs analyse: the mode toggle shows only the modes GetExplainOptions returns. ANALYZE of a write, or on a production connection, shows a confirmation that names what will run and retries with confirmed. Cancel appears after 300 ms and calls QueryService.Cancel.
+4. Entry points, each gated on the explain capability:
+   - SQL editor: "Explain" and "Explain analyze" for the statement at the cursor or the selection.
+   - Mongo shell and the document filter bar: the current find.
+   - The pipeline builder: the pipeline.
+   - SQL mode for Mongo: the generated MQL.
+   - Query history: a past statement.
+   - Command palette entries and shortcuts for all of these. Keep edits to shared files additive (see "Shared files" in the plan).
+5. If it fits, save and open a plan as a workspace file `*.plan.json` (ADR 0011). Otherwise leave it out and say so in the PR.
+6. Tests:
+   - Controller tests with a fake repository: modes, confirmation, cancel, errors.
+   - Widget tests and goldens for the tree, the graph and the details pane, using fixture plans that include findings, loops and a sharded plan.
+   - Once PR 1 has merged, an e2e test (integration_test) that explains a query on SQLite and on the docker Postgres.
+
+Done when: `cd app && flutter analyze && flutter test` are green and a PR titled "Iteration 14 PR 6: plan view" is open against main, noting whether the e2e test ran against a real PR 1 core.
+```
+
+### Prompt A2 — PR 7: monitoring tab and topology view in the app
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Follow these rules from them:
+- Riverpod plain Notifiers and feature-first folders.
+- No business logic in widgets.
+- Keyboard-first.
+- Gate on capabilities; no engine ids in Dart.
+- Goldens for key widgets.
+- Only virtualized lists for long tables.
+Do NOT change anything under proto/ or core/.
+
+Context: Read docs/adr/0027-monitoring-and-topology.md, docs/plans/iteration-14.md (PR 7 row, exit criteria, budgets) and proto/queravue/v1/monitor.proto (generated Dart in app/lib/core_client/gen/queravue/v1/monitor.*). Read app/lib/core_client/core_connection.dart (monitorService). Look at app/lib/features/transfer for the repository/controller/fake pattern and at app/lib/features/keyvalue for a server-stream subscription that ends when its tab closes. The core MonitorService is a stub until PR 4 (metrics, activity) and PR 5 (slow queries, topology); build against a fake repository.
+
+Task: implement PR 7 on a new branch `iteration-14-pr7-monitor-ui` from the latest origin/main.
+1. app/lib/features/monitor: a repository over MonitorService and controllers for metrics (one WatchMetrics stream per open tab, cancelled when the tab closes or the connection drops), activity, slow queries and topology. Add a monitoring tab kind opened from the connection's context menu and the command palette.
+2. Dashboard:
+   - Metric tiles grouped by MetricGroup and formatted by MetricUnit, with no per-engine layout.
+   - A sparkline per tile, drawn with CustomPainter (no chart dependency), filled from the backfill first.
+   - Keep only the visible window of samples (at most 15 minutes).
+   - Unset values show as gaps, never zero.
+   - In-band errors appear as a banner on the affected group; PERMISSION and UNAVAILABLE show their hint.
+3. Activity: a virtualized table, refreshed every 2 s while visible, with "include idle". Cancel and terminate need confirmation and pass confirmed.
+4. Slow queries:
+   - Source banners from GetSlowQuerySources, showing each hint and, for UNAVAILABLE on a connection not flagged production, the enable command.
+   - A sortable table (total time, mean time, calls) with a limit.
+   - "Explain" on a row opens the plan view. If PR 6 has not merged, open the editor with the text through one explain callback that PR 6 later points at the plan view.
+5. Topology view: groups (replica sets, shards, config, routers, sentinels) with their members' roles, state, health, lag and the current member, plus the read preference. Poll GetTopology every 5 s while the view is open, and highlight a primary that changed.
+6. Gate on capabilities: monitor for the dashboard and activity, slow_queries for slow queries, topology for the topology view.
+7. Tests:
+   - Controller tests with a fake repository: backfill then samples, unset values, stream end on tab close, polling, confirmations.
+   - Widget tests and goldens for tiles and sparklines, the slow-query table with banners, and a replica set and sharded topology.
+   - A 10-minute open dashboard test (opt-in) asserting the app RSS peak ≤ baseline + 30 MiB with the method from docs/perf/iteration-12-app-idle.md.
+
+Done when: `cd app && flutter analyze && flutter test` are green and a PR titled "Iteration 14 PR 7: monitoring tab and topology view" is open against main, noting which parts ran against a real core.
+```
