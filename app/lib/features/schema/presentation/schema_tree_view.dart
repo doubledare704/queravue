@@ -484,7 +484,8 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
       child: Text('Query with SQL'),
     );
     final items = <PopupMenuEntry<String>>[];
-    final mockData = ref.read(mockDataSupportProvider(widget.connectionId)).any;
+    final mockSupport = ref.read(mockDataSupportProvider(widget.connectionId));
+    final mockData = mockSupport.any;
 
     final docs = ref
         .read(schemaTreeProvider(widget.connectionId))
@@ -514,7 +515,9 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
             ? transfer.loadsDocuments
             : node.type.isTable && transfer.canImport)
           const PopupMenuItem(value: 'import', child: Text('Import…')),
-        if (mockData && node.type.isTable != docs)
+        if (docs
+            ? mockSupport.collections && node.type.isCollection
+            : mockSupport.tables && node.type.isTable)
           const PopupMenuItem(
             value: 'mock-data',
             child: Text('Generate mock data…'),

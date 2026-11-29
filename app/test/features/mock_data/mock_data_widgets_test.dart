@@ -10,6 +10,7 @@ import 'package:queravue/features/mock_data/data/mock_data_repository.dart';
 import 'package:queravue/features/mock_data/domain/mock_models.dart';
 import 'package:queravue/features/mock_data/domain/mock_rules.dart';
 import 'package:queravue/features/mock_data/presentation/mock_data_tab.dart';
+import 'package:queravue/features/mock_data/presentation/preview_grid.dart';
 import 'package:queravue/features/mock_data/presentation/rule_editor.dart';
 import 'package:queravue/features/mock_data/presentation/target_list.dart';
 
@@ -182,6 +183,88 @@ void main() {
       expect(rule.document.fields.map((f) => f.columnOrPath), ['zip']);
     });
 
+    testWidgets('removing a field shows the surviving one in its place', (
+      tester,
+    ) async {
+      var rule = pb.MockColumnRule(
+        columnOrPath: 'shipping',
+        document: pb.DocumentRule(
+          fields: [
+            fakerRule('city', 'city')..nullRatio = 0.5,
+            fakerRule('zip', 'word'),
+          ],
+        ),
+      );
+      late StateSetter update;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return MockRuleEditor(
+                rule: rule,
+                fakerKinds: fakerKinds,
+                onChanged: (next) => update(() => rule = next),
+              );
+            },
+          ),
+        ),
+      );
+      String shown(String key) =>
+          tester.widget<TextFormField>(find.byKey(Key(key))).controller!.text;
+      expect(shown('rule-f0-name'), 'city');
+      expect(shown('rule-f0-null-ratio'), '50');
+
+      await tester.tap(find.byTooltip('Remove field').first);
+      await tester.pump();
+
+      expect(shown('rule-f0-name'), 'zip');
+      expect(shown('rule-f0-null-ratio'), '0');
+    });
+
+    testWidgets('a value changed elsewhere shows unless it is being typed', (
+      tester,
+    ) async {
+      var rule = fakerRule('email', 'email');
+      late StateSetter update;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return MockRuleEditor(
+                rule: rule,
+                fakerKinds: fakerKinds,
+                onChanged: (_) {},
+              );
+            },
+          ),
+        ),
+      );
+
+      update(() => rule = rule.deepCopy()..nullRatio = 1);
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('rule-null-ratio')))
+            .controller!
+            .text,
+        '100',
+      );
+
+      await tester.enterText(find.byKey(const Key('rule-null-ratio')), '2');
+      update(() => rule = rule.deepCopy()..nullRatio = 0.5);
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('rule-null-ratio')))
+            .controller!
+            .text,
+        '2',
+        reason: 'the box being typed in is left alone',
+      );
+    });
+
     testWidgets('an array edits its length and its element rule', (
       tester,
     ) async {
@@ -231,6 +314,30 @@ void main() {
 
       await tester.tap(find.byKey(const Key('rule-fk-existing')));
       expect(changed!.foreignKey.fromExistingRows, isTrue);
+    });
+  });
+
+  group('preview grid', () {
+    testWidgets('says so when every column is left to the server', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MockPreviewGrid(
+              preview: MockPreviewTable(
+                target: pb.MockTargetRef(table: tableRef('log')),
+                columns: const [],
+                rows: const [],
+                documents: const [],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('mock-preview-empty')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -330,15 +437,15 @@ void main() {
       );
       expect(find.textContaining('(customers_preferred_fk)'), findsOneWidget);
       expect(
-        find.byKey(const Key('mock-null-0-orders_customer_fk')),
+        find.byKey(const Key('mock-null-0-0')),
         findsNothing,
         reason: 'only nullable edges can be set to NULL',
       );
 
+      await tester.tap(find.byKey(const Key('mock-null-0-1')));
       await tester.tap(
-        find.byKey(const Key('mock-null-0-customers_preferred_fk')),
+        find.byKey(const Key('mock-leave-out-0-t:.public.orders')),
       );
-      await tester.tap(find.byKey(const Key('mock-leave-out-0-orders')));
 
       expect(setNull!.constraintName, 'customers_preferred_fk');
       expect(left, ['orders']);
@@ -439,6 +546,50 @@ void main() {
       expect(
         repository.previewed.single.targets.first.rules[1].nullRatio,
         closeTo(0.3, 1e-9),
+      );
+    });
+
+    testWidgets('a failed add shows a notice and keeps the targets', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+      repository.suggestFailure = const MockFailure(
+        MockErrorKind.MOCK_ERROR_KIND_NETWORK,
+        'connection lost',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MockDataTab)),
+      );
+      await container
+          .read(mockDataControllerProvider('tab').notifier)
+          .addTargets([tableOf('items')]);
+      await tester.pumpAndSettle();
+
+      expect(find.text('connection lost'), findsOneWidget);
+      expect(
+        find.byKey(const Key('mock-target-t:.public.customers')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('mock-notice-dismiss')));
+      await tester.pump();
+      expect(find.byKey(const Key('mock-notice')), findsNothing);
+    });
+
+    testWidgets('a cleared seed field is not refilled by a rebuild', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      await tester.enterText(find.byKey(const Key('mock-seed')), '');
+      await tester.tap(find.byKey(const Key('mock-refresh-preview')));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('mock-seed')))
+            .controller!
+            .text,
+        '',
       );
     });
 

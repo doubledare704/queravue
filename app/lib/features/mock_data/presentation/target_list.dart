@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import '../../../core_client/gen/queravue/v1/mockdata.pb.dart' as pb;
 import '../../../core_client/gen/queravue/v1/schema.pb.dart' as schema_pb;
@@ -78,6 +79,12 @@ class MockTargetList extends StatelessWidget {
                       initialValue: '${target.rows}',
                       enabled: enabled,
                       textAlign: TextAlign.end,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: (text) {
+                        final rows = int.tryParse((text ?? '').trim());
+                        return rows != null && rows >= 1 ? null : '≥ 1';
+                      },
                       style: theme.textTheme.bodySmall,
                       decoration: const InputDecoration(
                         isDense: true,
@@ -193,19 +200,16 @@ class MockCycleBanner extends StatelessWidget {
               '(${edge.constraintName})',
               style: TextStyle(color: colors.onErrorContainer),
             ),
-          for (final edge in cycle.edges)
-            if (edge.nullable)
+          for (var edgeIndex = 0; edgeIndex < cycle.edges.length; edgeIndex++)
+            if (cycle.edges[edgeIndex].nullable)
               OutlinedButton(
-                key: Key('mock-null-$index-${edge.constraintName}'),
-                onPressed: () => onSetNull(edge),
-                child: Text(
-                  'Set ${tableRefLabel(edge.child)}.${edge.constraintName} '
-                  'to NULL',
-                ),
+                key: Key('mock-null-$index-$edgeIndex'),
+                onPressed: () => onSetNull(cycle.edges[edgeIndex]),
+                child: Text('Set ${_edgeName(cycle.edges[edgeIndex])} to NULL'),
               ),
           for (final table in tables.values)
             OutlinedButton(
-              key: Key('mock-leave-out-$index-${table.table}'),
+              key: Key('mock-leave-out-$index-${tableRefKey(table)}'),
               onPressed: () => onLeaveOut(table),
               child: Text('Leave out ${tableRefLabel(table)}'),
             ),
@@ -214,3 +218,7 @@ class MockCycleBanner extends StatelessWidget {
     );
   }
 }
+
+String _edgeName(pb.MockCycleEdge edge) => edge.constraintName.isEmpty
+    ? '${tableRefLabel(edge.child)} → ${tableRefLabel(edge.parent)}'
+    : '${tableRefLabel(edge.child)}.${edge.constraintName}';

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core_client/gen/queravue/v1/mockdata.pb.dart' as pb;
@@ -100,57 +100,49 @@ class _MockDataTabState extends ConsumerState<MockDataTab> {
     }
     final support = ref.watch(mockDataSupportProvider(tab.connectionId));
     final run = state.run;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (run?.canCancel ?? false) unawaited(controller.cancelRun());
-        },
-      },
-      child: Focus(
-        autofocus: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Toolbar(
-              tabId: tab.id,
-              connectionId: tab.connectionId,
-              state: state,
-              onAddTargets: _addTargets,
-            ),
-            MockCycleBanner(
-              cycles: state.openCycles,
-              onSetNull: controller.setEdgeToNull,
-              onLeaveOut: controller.leaveOutOfCycle,
-            ),
-            if (state.warnings.isNotEmpty) _Warnings(warnings: state.warnings),
-            Expanded(
-              child: state.spec.targets.isEmpty
-                  ? Center(
-                      child: FilledButton.tonal(
-                        key: const Key('mock-choose-targets'),
-                        onPressed: _addTargets,
-                        child: Text(
-                          support.collections && !support.tables
-                              ? 'Choose collections…'
-                              : 'Choose tables…',
-                        ),
-                      ),
-                    )
-                  : _Body(
-                      state: state,
-                      controller: controller,
-                      canReorder: !support.schemaGraph,
-                    ),
-            ),
-            if (run != null)
-              MockRunPanel(
-                run: run,
-                onCancel: () => unawaited(controller.cancelRun()),
-                onDismiss: controller.dismissRun,
-              ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Toolbar(
+          tabId: tab.id,
+          connectionId: tab.connectionId,
+          state: state,
+          onAddTargets: _addTargets,
         ),
-      ),
+        MockCycleBanner(
+          cycles: state.openCycles,
+          onSetNull: controller.setEdgeToNull,
+          onLeaveOut: controller.leaveOutOfCycle,
+        ),
+        if (state.notice != null)
+          _Notice(text: state.notice!, onDismiss: controller.dismissNotice),
+        if (state.warnings.isNotEmpty) _Warnings(warnings: state.warnings),
+        Expanded(
+          child: state.spec.targets.isEmpty
+              ? Center(
+                  child: FilledButton.tonal(
+                    key: const Key('mock-choose-targets'),
+                    onPressed: _addTargets,
+                    child: Text(
+                      support.collections && !support.tables
+                          ? 'Choose collections…'
+                          : 'Choose tables…',
+                    ),
+                  ),
+                )
+              : _Body(
+                  state: state,
+                  controller: controller,
+                  canReorder: !support.schemaGraph,
+                ),
+        ),
+        if (run != null)
+          MockRunPanel(
+            run: run,
+            onCancel: () => unawaited(controller.cancelRun()),
+            onDismiss: controller.dismissRun,
+          ),
+      ],
     );
   }
 }
@@ -259,9 +251,10 @@ class _SeedFieldState extends State<SeedField> {
   @override
   void didUpdateWidget(SeedField old) {
     super.didUpdateWidget(old);
-    final typed = BigInt.tryParse(_text.text.trim());
-    final shown = typed == null ? null : Int64(typed.toSigned(64).toInt());
-    if (shown != widget.seed) _text.text = widget.seed.toStringUnsigned();
+    if (old.seed != widget.seed &&
+        _text.text.trim() != widget.seed.toStringUnsigned()) {
+      _text.text = widget.seed.toStringUnsigned();
+    }
   }
 
   @override
@@ -292,6 +285,37 @@ class _SeedFieldState extends State<SeedField> {
       },
     ),
   );
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({required this.text, required this.onDismiss});
+
+  final String text;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('mock-notice'),
+      color: colors.errorContainer,
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
+          ),
+          IconButton(
+            key: const Key('mock-notice-dismiss'),
+            tooltip: 'Dismiss',
+            icon: const Icon(Icons.close, size: 16),
+            visualDensity: VisualDensity.compact,
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Warnings extends StatelessWidget {

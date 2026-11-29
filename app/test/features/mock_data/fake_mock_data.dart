@@ -106,6 +106,7 @@ class FakeMockDataRepository implements MockDataRepository {
   final runControllers = <StreamController<MockRunEvent>>[];
   bool requireConfirmation = false;
   Future<void>? previewGate;
+  final calls = <String>[];
 
   MockSuggestion suggestion = MockSuggestion(
     spec: customersAndOrders(),
@@ -123,6 +124,7 @@ class FakeMockDataRepository implements MockDataRepository {
     List<TableRef> collections = const [],
     int rows = 0,
   }) async {
+    calls.add('suggest');
     suggested.add([...tables, ...collections]);
     final failure = suggestFailure;
     if (failure != null) throw failure;
@@ -135,8 +137,10 @@ class FakeMockDataRepository implements MockDataRepository {
     required pb.MockSpec spec,
     int rows = 0,
   }) async {
+    calls.add('preview-start');
     previewed.add(spec.deepCopy());
     await previewGate;
+    calls.add('preview-end');
     final failure = previewFailure;
     if (failure != null) throw failure;
     return [
@@ -159,6 +163,7 @@ class FakeMockDataRepository implements MockDataRepository {
     required pb.MockSpec spec,
     required bool confirmed,
   }) {
+    calls.add('run');
     runs.add((spec: spec.deepCopy(), confirmed: confirmed));
     final controller = StreamController<MockRunEvent>();
     runControllers.add(controller);

@@ -13,6 +13,15 @@ class MockPreviewGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (preview.documents.isNotEmpty) return _documents(context);
+    if (preview.columns.isEmpty) {
+      return Center(
+        key: const Key('mock-preview-empty'),
+        child: Text(
+          'Nothing to preview: every column is left to the server.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      );
+    }
     final theme = Theme.of(context);
     final mono = theme.textTheme.bodySmall;
     return SingleChildScrollView(

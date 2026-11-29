@@ -65,6 +65,12 @@ class MockRuleEditor extends StatelessWidget {
               label: 'NULL %',
               width: 84,
               initial: _percent(rule.nullRatio),
+              validator: (text) {
+                final percent = double.tryParse(text.trim());
+                return percent != null && percent >= 0 && percent <= 100
+                    ? null
+                    : '0 to 100';
+              },
               onChanged: (text) {
                 final percent = double.tryParse(text.trim());
                 if (percent != null && percent >= 0 && percent <= 100) {
@@ -413,6 +419,12 @@ class MockRuleEditor extends StatelessWidget {
     label: label,
     width: width,
     initial: '$value',
+    validator: (text) {
+      final parsed = int.tryParse(text.trim());
+      return parsed != null && (min == null || parsed >= min)
+          ? null
+          : 'a whole number';
+    },
     onChanged: (text) {
       final parsed = int.tryParse(text.trim());
       if (parsed != null && (min == null || parsed >= min)) {
@@ -460,19 +472,21 @@ final _decimalPattern = RegExp(r'^-?\d+(\.\d+)?$');
 
 bool _isDecimal(String text) => _decimalPattern.hasMatch(text);
 
-String _plain(double value) =>
-    value == value.roundToDouble() ? value.toInt().toString() : '$value';
+String _plain(double value) => value.isFinite && value == value.roundToDouble()
+    ? value.toInt().toString()
+    : '$value';
 
 String _percent(double ratio) =>
     _plain(double.parse((ratio * 100).toStringAsFixed(4)));
 
-class _TextBox extends StatelessWidget {
+class _TextBox extends StatefulWidget {
   const _TextBox({
     required this.fieldKey,
     required this.label,
     required this.initial,
     required this.onChanged,
     required this.width,
+    this.validator,
   });
 
   final Key fieldKey;
@@ -480,17 +494,49 @@ class _TextBox extends StatelessWidget {
   final String initial;
   final ValueChanged<String> onChanged;
   final double width;
+  final String? Function(String)? validator;
+
+  @override
+  State<_TextBox> createState() => _TextBoxState();
+}
+
+/// Shows the rule's value: follows changes made elsewhere (another field
+/// shifting into this place, a cycle set to NULL) while the box is not being
+/// typed in.
+class _TextBoxState extends State<_TextBox> {
+  late final _controller = TextEditingController(text: widget.initial);
+  final _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(_TextBox old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus && _controller.text != widget.initial) {
+      _controller.text = widget.initial;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: width,
+    width: widget.width,
     child: TextFormField(
-      key: fieldKey,
-      initialValue: initial,
-      onChanged: onChanged,
+      key: widget.fieldKey,
+      controller: _controller,
+      focusNode: _focus,
+      onChanged: widget.onChanged,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: widget.validator == null
+          ? null
+          : (text) => widget.validator!(text ?? ''),
       style: Theme.of(context).textTheme.bodyMedium,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: widget.label,
         isDense: true,
         border: const OutlineInputBorder(),
       ),

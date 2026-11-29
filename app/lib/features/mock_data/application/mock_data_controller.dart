@@ -14,7 +14,6 @@ import '../../editor/application/editor_tabs.dart';
 import '../../schema/domain/schema_models.dart';
 import '../data/mock_data_repository.dart';
 import '../domain/mock_models.dart';
-import '../domain/mock_rules.dart' as rules;
 import '../domain/mock_spec_edit.dart' as edit;
 import 'mock_data_support.dart';
 
@@ -103,6 +102,7 @@ class MockDataState {
   MockDataState({
     this.phase = MockPhase.loading,
     this.error,
+    this.notice,
     pb.MockSpec? spec,
     this.suggestedCycles = const [],
     this.fakerKinds = const [],
@@ -118,6 +118,9 @@ class MockDataState {
 
   final MockPhase phase;
   final String? error;
+
+  /// A failure of an action on a ready tab, which keeps the user's edits.
+  final String? notice;
   final pb.MockSpec spec;
   final List<pb.MockCycle> suggestedCycles;
   final List<String> fakerKinds;
@@ -148,11 +151,14 @@ class MockDataState {
   MockDataState copyWith({
     MockPhase? phase,
     String? error,
+    String? notice,
+    bool clearNotice = false,
     pb.MockSpec? spec,
     List<pb.MockCycle>? suggestedCycles,
     List<String>? fakerKinds,
     List<String>? warnings,
     String? selectedKey,
+    bool clearSelection = false,
     int? selectedRule,
     Map<String, MockPreviewTable>? previews,
     bool? previewing,
@@ -164,11 +170,12 @@ class MockDataState {
   }) => MockDataState(
     phase: phase ?? this.phase,
     error: error ?? this.error,
+    notice: clearNotice ? null : notice ?? this.notice,
     spec: spec ?? this.spec,
     suggestedCycles: suggestedCycles ?? this.suggestedCycles,
     fakerKinds: fakerKinds ?? this.fakerKinds,
     warnings: warnings ?? this.warnings,
-    selectedKey: selectedKey ?? this.selectedKey,
+    selectedKey: clearSelection ? null : selectedKey ?? this.selectedKey,
     selectedRule: selectedRule ?? this.selectedRule,
     previews: previews ?? this.previews,
     previewing: previewing ?? this.previewing,
@@ -266,6 +273,8 @@ class MockDataController extends Notifier<MockDataState> {
   StreamSubscription<MockRunEvent>? _runSubscription;
   Completer<void>? _runEnded;
   int _previewGeneration = 0;
+  Future<void>? _previewCall;
+  bool _starting = false;
 
   String get _sessionId => _binding.sessionId;
   bool get _collections => _binding.collections;
@@ -296,8 +305,10 @@ class MockDataController extends Notifier<MockDataState> {
     for (final t in state.spec.targets) _tableRefOf(t.target),
   ];
 
-  Future<void> addTargets(List<TableRef> added) =>
-      _suggest({...targetRefs, ...added}.toList());
+  Future<void> addTargets(List<TableRef> added) async {
+    if (state.running) return;
+    await _suggest({...targetRefs, ...added}.toList());
+  }
 
   Future<void> _suggest(List<TableRef> refs) async {
     if (refs.isEmpty) {
@@ -309,6 +320,7 @@ class MockDataController extends Notifier<MockDataState> {
       );
       return;
     }
+    await _settlePreview();
     try {
       final suggestion = await _repository.suggest(
         sessionId: _sessionId,
@@ -318,23 +330,30 @@ class MockDataController extends Notifier<MockDataState> {
       );
       if (!ref.mounted) return;
       final spec = _merged(suggestion.spec);
+      final first = spec.targets.firstOrNull;
       state = state.copyWith(
         phase: MockPhase.ready,
         spec: edit.orderByForeignKeys(spec),
         suggestedCycles: suggestion.cycles,
         fakerKinds: suggestion.fakerKinds,
         warnings: suggestion.warnings,
-        selectedKey: state.selectedKey ?? targetKey(spec.targets.first.target),
+        selectedKey:
+            state.selectedKey ??
+            (first == null ? null : targetKey(first.target)),
         clearPreviewFailure: true,
+        clearNotice: true,
       );
       _previewSoon(immediately: true);
-    } on MockFailure catch (failure) {
-      if (!ref.mounted) return;
-      state = state.copyWith(phase: MockPhase.failed, error: failure.message);
     } on Object catch (error) {
-      if (!ref.mounted) return;
-      state = state.copyWith(phase: MockPhase.failed, error: '$error');
+      if (ref.mounted) _failed(error);
     }
+  }
+
+  void _failed(Object error) {
+    final message = error is MockFailure ? error.message : '$error';
+    state = state.phase == MockPhase.ready
+        ? state.copyWith(notice: message)
+        : state.copyWith(phase: MockPhase.failed, error: message);
   }
 
   pb.MockSpec _merged(pb.MockSpec suggested) {
@@ -342,29 +361,38 @@ class MockDataController extends Notifier<MockDataState> {
     final merged = suggested.deepCopy()..targets.clear();
     for (final t in suggested.targets) {
       final old = known[targetKey(t.target)];
-      merged.targets.add(old == null ? t : _withNewForeignKeys(old, t, known));
+      merged.targets.add(old == null ? t : _withNewSuggestions(old, t, known));
     }
     if (state.spec.targets.isNotEmpty) merged.seed = state.spec.seed;
     return merged;
   }
 
-  /// [old] as the user left it, except that a column now referencing a table
-  /// added since gets the suggested foreign key.
-  pb.MockTarget _withNewForeignKeys(
+  /// [old] as the user left it, except for what adding targets changed: a
+  /// column that now references a table added since takes the suggested
+  /// foreign key (replacing a plain rule or a key read from existing rows),
+  /// and a skipped column that is now referenced takes its suggested rule,
+  /// since the key pool needs its values.
+  pb.MockTarget _withNewSuggestions(
     pb.MockTarget old,
     pb.MockTarget suggested,
     Map<String, pb.MockTarget> known,
   ) {
     final merged = old.deepCopy();
     for (final rule in suggested.rules) {
-      if (!rule.hasForeignKey()) continue;
-      final parentIsNew = !known.containsKey(
-        tableRefKey(rule.foreignKey.parent),
-      );
       final at = merged.rules.indexWhere(
         (r) => r.columnOrPath == rule.columnOrPath,
       );
-      if (parentIsNew && at >= 0 && !merged.rules[at].hasForeignKey()) {
+      if (at < 0) continue;
+      final current = merged.rules[at];
+      final referencesNewParent =
+          rule.hasForeignKey() &&
+          !known.containsKey(tableRefKey(rule.foreignKey.parent));
+      final becameReferenced = current.hasSkip() && !rule.hasSkip();
+      final readsExistingRows =
+          current.hasForeignKey() && current.foreignKey.fromExistingRows;
+      if (referencesNewParent &&
+              (!current.hasForeignKey() || readsExistingRows) ||
+          becameReferenced) {
         merged.rules[at] = rule;
       }
     }
@@ -373,7 +401,18 @@ class MockDataController extends Notifier<MockDataState> {
 
   Future<void> loadSpec(pb.MockSpec saved) async {
     if (state.running) return;
+    if (saved.targets.any(
+      (t) => isCollectionTarget(t.target) != _collections,
+    )) {
+      state = state.copyWith(
+        notice: _collections
+            ? 'This spec is for tables; this connection holds collections.'
+            : 'This spec is for collections; this connection holds tables.',
+      );
+      return;
+    }
     final refs = [for (final t in saved.targets) _tableRefOf(t.target)];
+    await _settlePreview();
     try {
       final suggestion = await _repository.suggest(
         sessionId: _sessionId,
@@ -382,26 +421,28 @@ class MockDataController extends Notifier<MockDataState> {
         rows: 1,
       );
       if (!ref.mounted) return;
+      final first = saved.targets.firstOrNull;
       state = state.copyWith(
         spec: edit.orderByForeignKeys(saved),
         suggestedCycles: suggestion.cycles,
         fakerKinds: suggestion.fakerKinds,
         warnings: suggestion.warnings,
-        selectedKey: saved.targets.isEmpty
-            ? null
-            : targetKey(saved.targets.first.target),
+        selectedKey: first == null ? null : targetKey(first.target),
+        clearSelection: first == null,
         selectedRule: 0,
         phase: MockPhase.ready,
         clearPreviewFailure: true,
+        clearNotice: true,
         clearRun: true,
         newRevision: true,
       );
       _previewSoon(immediately: true);
-    } on MockFailure catch (failure) {
-      if (!ref.mounted) return;
-      state = state.copyWith(error: failure.message, phase: MockPhase.failed);
+    } on Object catch (error) {
+      if (ref.mounted) _failed(error);
     }
   }
+
+  void dismissNotice() => state = state.copyWith(clearNotice: true);
 
   void selectTarget(String key) {
     state = state.copyWith(selectedKey: key, selectedRule: 0);
@@ -421,38 +462,21 @@ class MockDataController extends Notifier<MockDataState> {
     if (key != null) _edit(edit.replaceRule(state.spec, key, index, rule));
   }
 
-  void changeRuleKind(int index, rules.MockRuleKind kind) {
-    final target = state.selectedTarget;
-    if (target == null || index >= target.rules.length) return;
-    final parent = state.spec.targets
-        .where(
-          (t) =>
-              !isCollectionTarget(t.target) &&
-              targetKey(t.target) != state.selectedKey,
-        )
-        .map((t) => t.target.table)
-        .firstOrNull;
-    updateRule(
-      index,
-      rules.changeRuleKind(
-        target.rules[index],
-        kind,
-        fakerKinds: state.fakerKinds,
-        now: DateTime.now(),
-        parentTable: parent,
-      ),
-    );
-  }
-
   void moveTarget(String key, int delta) =>
       _edit(edit.moveTarget(state.spec, key, delta), keepOrder: true);
 
   void removeTarget(String key) {
     final spec = edit.removeTarget(state.spec, key);
-    final selected = state.selectedKey == key
-        ? spec.targets.firstOrNull?.target
-        : null;
-    _edit(spec, selectedKey: selected == null ? null : targetKey(selected));
+    final selectionGone = state.selectedKey == key;
+    final next = spec.targets.firstOrNull;
+    _edit(
+      spec,
+      selectedKey: selectionGone && next != null
+          ? targetKey(next.target)
+          : null,
+      clearSelection: selectionGone && next == null,
+      resetRule: selectionGone,
+    );
   }
 
   void setEdgeToNull(pb.MockCycleEdge edge) =>
@@ -461,12 +485,20 @@ class MockDataController extends Notifier<MockDataState> {
   void leaveOutOfCycle(schema_pb.TableRef table) =>
       removeTarget(tableRefKey(table));
 
-  void _edit(pb.MockSpec spec, {bool keepOrder = false, String? selectedKey}) {
+  void _edit(
+    pb.MockSpec spec, {
+    bool keepOrder = false,
+    String? selectedKey,
+    bool clearSelection = false,
+    bool resetRule = false,
+  }) {
     if (state.running) return;
     final next = keepOrder ? spec : edit.orderByForeignKeys(spec);
     state = state.copyWith(
       spec: next,
       selectedKey: selectedKey,
+      clearSelection: clearSelection,
+      selectedRule: resetRule ? 0 : null,
       clearRun: true,
     );
     _previewSoon();
@@ -484,10 +516,21 @@ class MockDataController extends Notifier<MockDataState> {
     );
   }
 
-  Future<void> refreshPreview() => _preview();
+  Future<void> refreshPreview() async {
+    if (!state.running) await _preview();
+  }
 
-  Future<void> _preview() async {
+  /// Previews run one at a time: the core lets a session run one call, so
+  /// a second one would fail as busy.
+  Future<void> _preview() {
     final generation = ++_previewGeneration;
+    final previous = _previewCall;
+    return _previewCall = _previewAfter(previous, generation);
+  }
+
+  Future<void> _previewAfter(Future<void>? previous, int generation) async {
+    if (previous != null) await previous;
+    if (!ref.mounted || generation != _previewGeneration) return;
     final spec = state.spec;
     if (spec.targets.isEmpty || state.openCycles.isNotEmpty) {
       state = state.copyWith(
@@ -510,41 +553,53 @@ class MockDataController extends Notifier<MockDataState> {
         previewing: false,
         clearPreviewFailure: true,
       );
-    } on MockFailure catch (failure) {
-      if (!ref.mounted || generation != _previewGeneration) return;
-      state = state.copyWith(previewing: false, previewFailure: failure);
     } on Object catch (error) {
       if (!ref.mounted || generation != _previewGeneration) return;
       state = state.copyWith(
         previewing: false,
-        previewFailure: MockFailure(
-          MockErrorKind.MOCK_ERROR_KIND_SERVER,
-          '$error',
-        ),
+        previewFailure: error is MockFailure
+            ? error
+            : MockFailure(MockErrorKind.MOCK_ERROR_KIND_SERVER, '$error'),
       );
     }
   }
 
+  /// Drops any pending preview and waits for the one on the wire, so the
+  /// session is free for the next call.
+  Future<void> _settlePreview() async {
+    _previewTimer?.cancel();
+    _previewGeneration++;
+    final call = _previewCall;
+    if (call != null) await call;
+    if (ref.mounted) state = state.copyWith(previewing: false);
+  }
+
   Future<void> run({required MockRunConfirm confirm}) async {
-    if (!state.canRun) return;
-    final total = edit.totalRows(state.spec);
-    var confirmed = false;
-    if (_production) {
-      if (!await confirm(total) || !ref.mounted) return;
-      confirmed = true;
-    }
-    final failure = await _runOnce(confirmed);
-    if (failure != null && failure.needsConfirmation && !confirmed) {
-      if (await confirm(total) && ref.mounted) {
-        await _runOnce(true);
-      } else if (ref.mounted) {
-        state = state.copyWith(clearRun: true);
+    if (_starting || !state.canRun) return;
+    _starting = true;
+    try {
+      final total = edit.totalRows(state.spec);
+      var confirmed = false;
+      if (_production) {
+        if (!await confirm(total) || !ref.mounted || !state.canRun) return;
+        confirmed = true;
       }
+      final failure = await _runOnce(confirmed);
+      if (failure != null && failure.needsConfirmation && !confirmed) {
+        if (await confirm(total) && ref.mounted && state.canRun) {
+          await _runOnce(true);
+        } else if (ref.mounted) {
+          state = state.copyWith(clearRun: true);
+        }
+      }
+    } finally {
+      _starting = false;
     }
   }
 
   Future<MockFailure?> _runOnce(bool confirmed) async {
-    _previewTimer?.cancel();
+    await _settlePreview();
+    if (!ref.mounted) return null;
     final spec = state.spec;
     state = state.copyWith(
       run: MockRunState(

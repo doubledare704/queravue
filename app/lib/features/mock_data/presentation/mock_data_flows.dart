@@ -86,24 +86,25 @@ class _MockTargetPickerState extends State<MockTargetPicker> {
                         setState(() => _filter = text.trim().toLowerCase()),
                   ),
                   Expanded(
-                    child: ListView(
-                      children: [
-                        for (final c in shown)
-                          CheckboxListTile(
-                            key: Key('mock-pick-${c.qualifiedName}'),
-                            dense: true,
-                            title: Text(c.qualifiedName),
-                            subtitle: c.database.isEmpty
-                                ? null
-                                : Text(c.database),
-                            value: _chosen.contains(c),
-                            onChanged: (on) => setState(
-                              () => on ?? false
-                                  ? _chosen.add(c)
-                                  : _chosen.remove(c),
-                            ),
+                    child: ListView.builder(
+                      itemCount: shown.length,
+                      itemBuilder: (context, index) {
+                        final c = shown[index];
+                        return CheckboxListTile(
+                          key: Key('mock-pick-${c.qualifiedName}'),
+                          dense: true,
+                          title: Text(c.qualifiedName),
+                          subtitle: c.database.isEmpty
+                              ? null
+                              : Text(c.database),
+                          value: _chosen.contains(c),
+                          onChanged: (on) => setState(
+                            () => on ?? false
+                                ? _chosen.add(c)
+                                : _chosen.remove(c),
                           ),
-                      ],
+                        );
+                      },
                     ),
                   ),
                 ],

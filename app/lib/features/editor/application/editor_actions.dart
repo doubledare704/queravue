@@ -2,6 +2,7 @@ import 'package:flutter/painting.dart' show Axis;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../keyvalue/application/key_value_actions.dart';
+import '../../mock_data/application/mock_data_controller.dart';
 import '../../mongo_sql/application/mongo_sql_controller.dart';
 import '../../connections/application/connection_session.dart';
 import '../../connections/application/connections_controller.dart';
@@ -108,6 +109,8 @@ Future<void> cancelActiveTab(WidgetRef ref) async {
     await ref.read(shellTabProvider(tab.id).notifier).cancel();
   } else if (tab != null && tab.isMongoSql) {
     await ref.read(mongoSqlControllerProvider(tab).notifier).cancel();
+  } else if (tab != null && tab.isMockData) {
+    await ref.read(mockDataControllerProvider(tab.id).notifier).cancelRun();
   } else if (tab != null) {
     await ref.read(editorTabsProvider.notifier).cancel(tab.id);
   }

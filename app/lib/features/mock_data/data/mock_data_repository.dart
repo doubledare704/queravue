@@ -125,15 +125,34 @@ class GrpcMockDataRepository implements MockDataRepository {
     required String sessionId,
     required pb.MockSpec spec,
     required bool confirmed,
-  }) async* {
-    final call = _conn.mockDataService.runMock(
-      pb.RunMockRequest(sessionId: sessionId, spec: spec, confirmed: confirmed),
+  }) {
+    late ResponseStream<pb.RunMockResponse> call;
+    late StreamController<MockRunEvent> controller;
+    StreamSubscription<pb.RunMockResponse>? subscription;
+    controller = StreamController<MockRunEvent>(
+      onListen: () {
+        call = _conn.mockDataService.runMock(
+          pb.RunMockRequest(
+            sessionId: sessionId,
+            spec: spec,
+            confirmed: confirmed,
+          ),
+        );
+        subscription = call.listen(
+          (response) => controller.add(_event(response)),
+          onError: (Object error, StackTrace stack) => controller.addError(
+            error is GrpcError ? _transportFailure(error) : error,
+            stack,
+          ),
+          onDone: controller.close,
+        );
+      },
+      onCancel: () async {
+        await subscription?.cancel();
+        await call.cancel();
+      },
     );
-    // Transform the stream directly so subscription cancellation reaches gRPC.
-    yield* call.map(_event).handleError((Object error, StackTrace stack) {
-      if (error is GrpcError) throw _transportFailure(error);
-      Error.throwWithStackTrace(error, stack);
-    });
+    return controller.stream;
   }
 }
 

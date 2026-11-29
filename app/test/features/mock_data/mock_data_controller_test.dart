@@ -7,7 +7,6 @@ import 'package:queravue/core_client/gen/queravue/v1/mockdata.pb.dart' as pb;
 import 'package:queravue/features/mock_data/application/mock_data_controller.dart';
 import 'package:queravue/features/mock_data/data/mock_data_repository.dart';
 import 'package:queravue/features/mock_data/domain/mock_models.dart';
-import 'package:queravue/features/mock_data/domain/mock_rules.dart';
 
 import 'fake_mock_data.dart';
 
@@ -143,18 +142,6 @@ void main() {
       expect(state().previewing, isFalse);
     });
 
-    test('changing a rule kind installs a valid body', () async {
-      await start();
-      controller
-        ..selectTarget('t:.public.customers')
-        ..changeRuleKind(0, MockRuleKind.intRange);
-
-      final rule = state().spec.targets.first.rules.first;
-      expect(rule.columnOrPath, 'id');
-      expect(MockRuleKind.of(rule), MockRuleKind.intRange);
-      expect(rule.intRange.max, Int64(1000));
-    });
-
     test(
       'a failed preview is shown and cleared by the next good one',
       () async {
@@ -191,6 +178,227 @@ void main() {
       expect(state().spec.targets.map((t) => targetName(t.target)), [
         'customers',
       ]);
+    });
+  });
+
+  group('adding targets', () {
+    MockSuggestion suggestionOf(List<pb.MockTarget> targets) => MockSuggestion(
+      spec: pb.MockSpec(seed: Int64(5), targets: targets),
+      cycles: const [],
+      fakerKinds: fakerKinds,
+      warnings: const [],
+    );
+
+    pb.MockColumnRule existingRowsKey() =>
+        foreignKeyRule('customer_id', 'customers')
+          ..foreignKey.fromExistingRows = true;
+
+    test(
+      'a parent added later replaces a key read from existing rows',
+      () async {
+        await start(
+          suggestion: suggestionOf([
+            tableTarget_('orders', [existingRowsKey()]),
+          ]),
+        );
+        expect(
+          state().spec.targets.single.rules.single.foreignKey.fromExistingRows,
+          isTrue,
+        );
+        repository.suggestion = suggestionOf([
+          tableTarget_('customers', [sequenceRule('id')]),
+          tableTarget_('orders', [foreignKeyRule('customer_id', 'customers')]),
+        ]);
+
+        await controller.addTargets([tableOf('customers')]);
+
+        final orders = state().spec.targets.firstWhere(
+          (t) => targetName(t.target) == 'orders',
+        );
+        expect(orders.rules.single.foreignKey.fromExistingRows, isFalse);
+        expect(state().spec.targets.map((t) => targetName(t.target)), [
+          'customers',
+          'orders',
+        ]);
+      },
+    );
+
+    test('a skipped key that became referenced takes its generator', () async {
+      await start(
+        suggestion: suggestionOf([
+          tableTarget_('customers', [
+            pb.MockColumnRule(columnOrPath: 'id', skip: pb.SkipRule()),
+            fakerRule('name', 'name'),
+          ]),
+        ]),
+      );
+      repository.suggestion = suggestionOf([
+        tableTarget_('customers', [
+          sequenceRule('id'),
+          fakerRule('name', 'name'),
+        ]),
+        tableTarget_('orders', [foreignKeyRule('customer_id', 'customers')]),
+      ]);
+      controller
+        ..selectTarget('t:.public.customers')
+        ..updateRule(1, fakerRule('name', 'city'));
+
+      await controller.addTargets([tableOf('orders')]);
+
+      final customers = state().spec.targets.firstWhere(
+        (t) => targetName(t.target) == 'customers',
+      );
+      expect(customers.rules[0].hasSequence(), isTrue);
+      expect(customers.rules[1].faker.kind, 'city', reason: 'edits stay');
+    });
+
+    test('a failed suggestion keeps the edited spec and says why', () async {
+      await start();
+      controller.setRows('t:.public.customers', 42);
+      repository.suggestFailure = const MockFailure(
+        MockErrorKind.MOCK_ERROR_KIND_NETWORK,
+        'connection lost',
+      );
+
+      await controller.addTargets([tableOf('items')]);
+
+      expect(state().phase, MockPhase.ready);
+      expect(state().notice, 'connection lost');
+      expect(state().spec.targets.first.rows, Int64(42));
+
+      controller.dismissNotice();
+      expect(state().notice, isNull);
+    });
+
+    test('adding while a run is going is ignored', () async {
+      await start();
+      final running = controller.run(confirm: (_) async => true);
+      await pumpEventQueue();
+      repository.suggested.clear();
+
+      await controller.addTargets([tableOf('items')]);
+
+      expect(repository.suggested, isEmpty);
+      repository.lastRun.add(const MockSummaryEvent(0, 0, []));
+      await repository.lastRun.close();
+      await running;
+    });
+  });
+
+  group('selection', () {
+    test(
+      'removing the selected target selects the next and resets the rule',
+      () async {
+        await start();
+        controller
+          ..selectTarget('t:.public.customers')
+          ..selectRule(2)
+          ..removeTarget('t:.public.customers');
+
+        expect(state().selectedKey, 't:.public.orders');
+        expect(state().selectedRule, 0);
+      },
+    );
+
+    test('removing the last target clears the selection', () async {
+      await start();
+      controller
+        ..removeTarget('t:.public.customers')
+        ..removeTarget('t:.public.orders');
+
+      expect(state().selectedKey, isNull);
+      expect(state().spec.targets, isEmpty);
+    });
+
+    test('opening an empty spec clears the selection', () async {
+      await start();
+
+      await controller.loadSpec(pb.MockSpec(seed: Int64(3)));
+
+      expect(state().selectedKey, isNull);
+    });
+
+    test('a spec for the other kind of target is refused', () async {
+      await start();
+      final before = state().spec.deepCopy();
+
+      await controller.loadSpec(
+        pb.MockSpec(targets: [collectionTarget_('events', [])]),
+      );
+
+      expect(state().notice, contains('collections'));
+      expect(state().spec, before);
+    });
+  });
+
+  group('one call at a time', () {
+    test('a run waits for the preview on the wire', () async {
+      await start();
+      final gate = Completer<void>();
+      repository
+        ..previewGate = gate.future
+        ..calls.clear();
+      controller.setSeed(Int64(1));
+      await _pastDebounce();
+      expect(repository.calls, ['preview-start']);
+
+      final running = controller.run(confirm: (_) async => true);
+      await pumpEventQueue();
+      expect(repository.calls, ['preview-start'], reason: 'no run yet');
+
+      gate.complete();
+      await pumpEventQueue();
+      expect(repository.calls, ['preview-start', 'preview-end', 'run']);
+
+      repository.lastRun.add(const MockSummaryEvent(0, 0, []));
+      await repository.lastRun.close();
+      await running;
+      expect(state().previewing, isFalse);
+    });
+
+    test('a newer preview starts after the older one ends', () async {
+      await start();
+      final gate = Completer<void>();
+      repository
+        ..previewGate = gate.future
+        ..calls.clear();
+      controller.setSeed(Int64(1));
+      await _pastDebounce();
+      repository.previewGate = null;
+      controller.setSeed(Int64(2));
+      await _pastDebounce();
+
+      expect(repository.calls, ['preview-start']);
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(repository.calls, [
+        'preview-start',
+        'preview-end',
+        'preview-start',
+        'preview-end',
+      ]);
+    });
+
+    test('a second run request while confirming is ignored', () async {
+      await start(production: true);
+      final answer = Completer<bool>();
+      var asked = 0;
+      final first = controller.run(
+        confirm: (_) {
+          asked++;
+          return answer.future;
+        },
+      );
+      await pumpEventQueue();
+
+      await controller.run(confirm: (_) async => true);
+      expect(asked, 1);
+      expect(repository.runs, isEmpty);
+
+      answer.complete(false);
+      await first;
+      expect(repository.runs, isEmpty);
     });
   });
 
