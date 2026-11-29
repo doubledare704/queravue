@@ -141,3 +141,45 @@ ExplainTarget mongoHistoryExplainTarget(String text, String defaultDatabase) {
   }
   return shellExplainTarget(text, defaultDatabase);
 }
+
+const _profilerCommands = {'find', 'aggregate', 'count', 'distinct'};
+const _profilerEnvelopeKeys = {
+  r'$db',
+  'lsid',
+  r'$clusterTime',
+  'txnNumber',
+  'comment',
+  'readConcern',
+  'writeConcern',
+  r'$readPreference',
+  'maxTimeMS',
+};
+
+ExplainTarget? mongoProfilerExplainTarget(
+  String text,
+  String database,
+  String collection,
+) {
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(text);
+  } on FormatException {
+    return null;
+  }
+  if (decoded is! Map<String, Object?>) return null;
+  final command = decoded.keys.where(_profilerCommands.contains).firstOrNull;
+  if (command == null) return null;
+  final target = decoded[command];
+  final name = collection.isNotEmpty
+      ? collection
+      : target is String
+      ? target
+      : '';
+  if (name.isEmpty || database.isEmpty) return null;
+  final body = {
+    for (final entry in decoded.entries)
+      if (entry.key != command && !_profilerEnvelopeKeys.contains(entry.key))
+        entry.key: entry.value,
+  };
+  return mongoTarget(database, name, command, jsonEncode(body));
+}

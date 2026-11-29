@@ -222,6 +222,7 @@ class _MonitorTabViewState extends ConsumerState<MonitorTabView> {
                   .read(slowQueriesControllerProvider(key).notifier)
                   .refresh(),
               onExplain: (query) => ref.read(explainSlowQueryProvider)(
+                context,
                 ref,
                 connectionId: connectionId,
                 query: query,

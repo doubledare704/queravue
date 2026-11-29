@@ -30,6 +30,7 @@ import 'package:queravue/features/monitor/presentation/dashboard_view.dart';
 import 'package:queravue/features/monitor/presentation/monitor_tab_view.dart';
 import 'package:queravue/features/monitor/presentation/slow_queries_view.dart';
 import 'package:queravue/features/monitor/presentation/topology_view.dart';
+import 'package:queravue/features/explain/data/explain_repository.dart';
 import 'package:queravue/features/schema/data/schema_repository.dart';
 import 'package:queravue/features/schema/domain/schema_models.dart';
 import 'package:queravue/shared/panes/pane_sizes.dart';
@@ -38,6 +39,7 @@ import '../../support/fake_connections_repository.dart';
 import '../../support/fake_monitor_repository.dart';
 import '../../support/fake_query_repository.dart';
 import '../../support/providers.dart';
+import '../explain/fake_explain_repository.dart';
 
 class _FakeKvRepo extends KeyValueRepository {
   _FakeKvRepo() : super(() => throw StateError('unused'));
@@ -652,6 +654,88 @@ void main() {
         queryTab.controller.text,
         "SELECT * FROM orders WHERE status = 'pending'",
       );
+    },
+  );
+
+  testWidgets(
+    'Explain on a slow-query row opens a plan tab when the connection can explain',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final explainRepo = FakeExplainRepository();
+      final connRepo = FakeConnectionsRepository(initial: [_prodProfile])
+        ..engines = [_monitoredEngine];
+      final container = ProviderContainer(
+        overrides: [
+          ...fakeCoreOverrides(connRepo),
+          queryRepositoryProvider.overrideWithValue(
+            FakeQueryRepository()
+              ..capabilities = const {
+                'connect',
+                'execute',
+                'slow_queries',
+                'explain',
+              },
+          ),
+          monitorRepositoryProvider.overrideWithValue(
+            FakeMonitorRepository(
+              slowQuerySources: const [
+                SlowQuerySource(
+                  kind: SlowQuerySourceKind.statementSummary,
+                  name: 'pg_stat_statements',
+                  available: true,
+                ),
+              ],
+              slowQueries: const [
+                SlowQueryEntry(
+                  fingerprint: 'fp1',
+                  text: r'SELECT * FROM orders WHERE status = $1',
+                  sample: "SELECT * FROM orders WHERE status = 'pending'",
+                  database: 'shop',
+                  source: SlowQuerySourceKind.statementSummary,
+                ),
+              ],
+            ),
+          ),
+          explainRepositoryProvider.overrideWithValue(explainRepo),
+          schemaRepositoryProvider.overrideWithValue(_EmptySchemaRepository()),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container
+          .read(connectionSessionProvider('c-prod').notifier)
+          .connect();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: MonitorTabView(
+                tab: EditorTab(
+                  id: 'm-prod',
+                  connectionId: 'c-prod',
+                  title: 'Monitor',
+                  kind: TabKind.monitor,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('slow-query-explain-0')));
+      await tester.pumpAndSettle();
+
+      final tabs = container.read(editorTabsProvider).tabsFor('c-prod');
+      expect(tabs.where((t) => t.isPlan), hasLength(1));
+      expect(tabs.where((t) => t.isQuery), isEmpty);
+      expect(
+        explainRepo.requests.single.target.sql.text,
+        "SELECT * FROM orders WHERE status = 'pending'",
+      );
+      expect(explainRepo.requests.single.target.sql.database, 'shop');
     },
   );
 
