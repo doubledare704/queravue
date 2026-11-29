@@ -1,0 +1,108 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 12,
+    "Label": "TableReader",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 20,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "task",
+        "Label": "Task",
+        "Value": "root"
+      },
+      {
+        "Key": "operator_info",
+        "Label": "Operator info",
+        "Value": "data:Selection_6"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 8,
+        "Label": "Selection",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 20,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "task",
+            "Label": "Task",
+            "Value": "cop[tikv]"
+          },
+          {
+            "Key": "filter",
+            "Label": "Filter",
+            "Value": "eq(explain_it.orders.status, \"open\")"
+          },
+          {
+            "Key": "filter_columns",
+            "Label": "Filter columns",
+            "Value": "status,open"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 1,
+            "Label": "TableFullScan",
+            "Object": "orders",
+            "Index": "",
+            "EstimatedRows": 20000,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "access_object",
+                "Label": "Access object",
+                "Value": "table:orders"
+              },
+              {
+                "Key": "task",
+                "Label": "Task",
+                "Value": "cop[tikv]"
+              },
+              {
+                "Key": "operator_info",
+                "Label": "Operator info",
+                "Value": "keep order:false, stats:partial[orders_customer:allEvicted, status:unInitialized]"
+              },
+              {
+                "Key": "filter_columns",
+                "Label": "Filter columns",
+                "Value": "status,open"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

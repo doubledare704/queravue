@@ -45,6 +45,19 @@ Verified: connect and ping with TLS and SCRAM credentials; `buildInfo`; insert o
 
 **Not verified:** Amazon DocumentDB (no AWS account used), `listDatabases` as a user without that privilege, large result / 1 GiB GridFS streaming against DocumentDB, retryable writes.
 
+## Explain
+Capability `explain`, best effort: the server's reply is read as it comes, and a command it rejects is reported as `UNSUPPORTED`. Run on 2026-11-29 with `make test-docdb` (`TestIntegrationExplainDocumentDB`) against DocumentDB Local `pg17-1.0.0`:
+
+| Command | `queryPlanner` | `executionStats` |
+|---|---|---|
+| `find` | plan with stages (`LIMIT`, `FETCH`, `IXSCAN`) | works |
+| `aggregate` | `$cursor` plan and pipeline stages | works |
+| `count` | `COUNT` over an index scan | works |
+| `distinct` | `DISTINCT_SCAN` | works |
+| `update`, `delete` | `Unrecognized explain command` | `Unrecognized explain command` |
+
+Amazon DocumentDB and Cosmos DB for MongoDB are not covered: Cosmos does not declare the capability and Amazon DocumentDB was not available to test.
+
 ## Testing
 The container is behind a compose profile, so a plain `up` does not start it:
 ```bash

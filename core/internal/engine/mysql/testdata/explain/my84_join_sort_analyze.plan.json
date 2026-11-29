@@ -1,0 +1,94 @@
+{
+  "query": "/* select#1 */ select `c`.`name` AS `name`,`o`.`total` AS `total` from `explain_it`.`customers` `c` join `explain_it`.`orders` `o` where ((`o`.`customer_id` = `c`.`id`) and (`c`.`region` = 'eu')) order by `explain_it`.`o`.`total` desc",
+  "inputs": [
+    {
+      "inputs": [
+        {
+          "inputs": [
+            {
+              "inputs": [
+                {
+                  "alias": "c",
+                  "operation": "Table scan on c",
+                  "table_name": "customers",
+                  "access_type": "table",
+                  "actual_rows": 500.0,
+                  "schema_name": "explain_it",
+                  "actual_loops": 1,
+                  "used_columns": [
+                    "id",
+                    "name",
+                    "region"
+                  ],
+                  "estimated_rows": 500.0,
+                  "actual_last_row_ms": 0.047868,
+                  "actual_first_row_ms": 0.007541,
+                  "estimated_total_cost": 50.75
+                }
+              ],
+              "condition": "(c.region = 'eu')",
+              "operation": "Filter: (c.region = 'eu')",
+              "access_type": "filter",
+              "actual_rows": 250.0,
+              "actual_loops": 1,
+              "estimated_rows": 50.00000074505806,
+              "actual_last_row_ms": 0.06871300000000001,
+              "actual_first_row_ms": 0.008501,
+              "estimated_total_cost": 50.75
+            },
+            {
+              "alias": "o",
+              "covering": false,
+              "operation": "Index lookup on o using orders_customer (customer_id=c.id)",
+              "index_name": "orders_customer",
+              "table_name": "orders",
+              "access_type": "index",
+              "actual_rows": 40.0,
+              "schema_name": "explain_it",
+              "actual_loops": 250,
+              "used_columns": [
+                "id",
+                "customer_id",
+                "total"
+              ],
+              "estimated_rows": 6.644000053405762,
+              "lookup_condition": "customer_id=c.id",
+              "index_access_type": "index_lookup",
+              "actual_last_row_ms": 0.017087124,
+              "actual_first_row_ms": 0.00352584,
+              "estimated_total_cost": 1.6742880132602453
+            }
+          ],
+          "join_type": "inner join",
+          "operation": "Nested loop inner join",
+          "access_type": "join",
+          "actual_rows": 10000.0,
+          "actual_loops": 1,
+          "estimated_rows": 332.2000076204539,
+          "join_algorithm": "nested_loop",
+          "actual_last_row_ms": 4.653862,
+          "actual_first_row_ms": 0.023375,
+          "estimated_total_cost": 167.02000266715888
+        }
+      ],
+      "operation": "Stream results",
+      "access_type": "stream",
+      "actual_rows": 10000.0,
+      "actual_loops": 1,
+      "estimated_rows": 332.2000076204539,
+      "actual_last_row_ms": 5.0907469999999995,
+      "actual_first_row_ms": 0.025209,
+      "estimated_total_cost": 167.02000266715888
+    }
+  ],
+  "operation": "Sort: o.total DESC",
+  "query_type": "select",
+  "access_type": "sort",
+  "actual_rows": 10000.0,
+  "sort_fields": [
+    "o.total DESC"
+  ],
+  "actual_loops": 1,
+  "actual_last_row_ms": 6.335406,
+  "actual_first_row_ms": 6.160728
+}

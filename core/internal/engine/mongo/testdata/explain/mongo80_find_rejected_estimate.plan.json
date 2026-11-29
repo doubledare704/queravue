@@ -1,0 +1,207 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "explain_it.items",
+    "parsedQuery": {
+      "$and": [
+        {
+          "n": {
+            "$eq": 5
+          }
+        },
+        {
+          "tag": {
+            "$eq": 3
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "9EA23E8B",
+    "planCacheShapeHash": "9EA23E8B",
+    "planCacheKey": "28B69188",
+    "optimizationTimeMillis": 3,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "FETCH",
+      "filter": {
+        "tag": {
+          "$eq": 3
+        }
+      },
+      "inputStage": {
+        "stage": "IXSCAN",
+        "keyPattern": {
+          "n": 1
+        },
+        "indexName": "n_1",
+        "isMultiKey": false,
+        "multiKeyPaths": {
+          "n": []
+        },
+        "isUnique": false,
+        "isSparse": false,
+        "isPartial": false,
+        "indexVersion": 2,
+        "direction": "forward",
+        "indexBounds": {
+          "n": [
+            "[5, 5]"
+          ]
+        }
+      }
+    },
+    "rejectedPlans": [
+      {
+        "isCached": false,
+        "stage": "FETCH",
+        "filter": {
+          "n": {
+            "$eq": 5
+          }
+        },
+        "inputStage": {
+          "stage": "IXSCAN",
+          "keyPattern": {
+            "tag": 1
+          },
+          "indexName": "tag_1",
+          "isMultiKey": false,
+          "multiKeyPaths": {
+            "tag": []
+          },
+          "isUnique": false,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": 2,
+          "direction": "forward",
+          "indexBounds": {
+            "tag": [
+              "[3, 3]"
+            ]
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "FETCH",
+        "filter": {
+          "$and": [
+            {
+              "tag": {
+                "$eq": 3
+              }
+            },
+            {
+              "n": {
+                "$eq": 5
+              }
+            }
+          ]
+        },
+        "inputStage": {
+          "stage": "AND_SORTED",
+          "inputStages": [
+            {
+              "stage": "IXSCAN",
+              "keyPattern": {
+                "tag": 1
+              },
+              "indexName": "tag_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "tag": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "tag": [
+                  "[3, 3]"
+                ]
+              }
+            },
+            {
+              "stage": "IXSCAN",
+              "keyPattern": {
+                "n": 1
+              },
+              "indexName": "n_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "n": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": 2,
+              "direction": "forward",
+              "indexBounds": {
+                "n": [
+                  "[5, 5]"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "queryShapeHash": "A47D6F0E0985FD31A513343B5B8917F85FC438402B257B37DD902CAF328C6ECC",
+  "command": {
+    "find": "items",
+    "filter": {
+      "tag": 3,
+      "n": 5
+    },
+    "$db": "explain_it"
+  },
+  "serverInfo": {
+    "host": "dfd226aee555",
+    "port": 27017,
+    "version": "8.0.34",
+    "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1.0,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": {
+        "t": 1795975539,
+        "i": 205
+      }
+    },
+    "signature": {
+      "hash": {
+        "$binary": {
+          "base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "subType": "00"
+        }
+      },
+      "keyId": 0
+    }
+  },
+  "operationTime": {
+    "$timestamp": {
+      "t": 1795975539,
+      "i": 205
+    }
+  }
+}

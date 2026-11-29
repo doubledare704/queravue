@@ -1,0 +1,62 @@
+[
+    {
+        "id": "Update_5",
+        "estRows": "N/A",
+        "actRows": "0",
+        "taskType": "root",
+        "executeInfo": "time:39.4ms, loops:2, RU:45.249253",
+        "operatorInfo": "N/A",
+        "memoryInfo": "1.90 MB",
+        "diskInfo": "N/A",
+        "subOperators": [
+            {
+                "id": "SelectLock_7",
+                "estRows": "20.00",
+                "actRows": "13334",
+                "taskType": "root",
+                "executeInfo": "time:9.42ms, loops:15",
+                "operatorInfo": "for update 0",
+                "memoryInfo": "N/A",
+                "diskInfo": "N/A",
+                "subOperators": [
+                    {
+                        "id": "TableReader_10",
+                        "estRows": "20.00",
+                        "actRows": "13334",
+                        "taskType": "root",
+                        "executeInfo": "time:2.1ms, loops:15, cop_task: {num: 7, max: 1.39ms, min: 84.8µs, avg: 527.9µs, p95: 1.39ms, tot_proc: 2ms, copr_cache_hit_ratio: 0.00, build_task_duration: 1.71µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:7, total_time:3.67ms}}",
+                        "operatorInfo": "data:Selection_9",
+                        "memoryInfo": "617.6 KB",
+                        "diskInfo": "N/A",
+                        "subOperators": [
+                            {
+                                "id": "Selection_9",
+                                "estRows": "20.00",
+                                "actRows": "13334",
+                                "taskType": "cop[tikv]",
+                                "executeInfo": "tikv_task:{proc max:1.36ms, min:77.5µs, avg: 515.2µs, p80:1.04ms, p95:1.36ms, iters:0, tasks:7}, time_detail: {total_process_time: 2ms}",
+                                "operatorInfo": "eq(explain_it.orders.status, \"open\")",
+                                "memoryInfo": "N/A",
+                                "diskInfo": "N/A",
+                                "subOperators": [
+                                    {
+                                        "id": "TableFullScan_8",
+                                        "estRows": "20000.00",
+                                        "actRows": "20000",
+                                        "taskType": "cop[tikv]",
+                                        "accessObject": "table:orders",
+                                        "executeInfo": "tikv_task:{proc max:1.36ms, min:77.5µs, avg: 515.2µs, p80:1.04ms, p95:1.36ms, iters:0, tasks:7}",
+                                        "operatorInfo": "keep order:false, stats:partial[status:unInitialized]",
+                                        "memoryInfo": "N/A",
+                                        "diskInfo": "N/A"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+]
+

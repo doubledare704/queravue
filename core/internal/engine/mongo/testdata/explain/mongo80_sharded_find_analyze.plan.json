@@ -1,0 +1,370 @@
+{
+  "queryPlanner": {
+    "winningPlan": {
+      "stage": "SHARD_MERGE",
+      "shards": [
+        {
+          "explainVersion": "1",
+          "shardName": "shard1RS",
+          "connectionString": "shard1RS/mongo-shard1:27018",
+          "serverInfo": {
+            "host": "493bf7004d36",
+            "port": 27018,
+            "version": "8.0.34",
+            "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+          },
+          "namespace": "queravue.events",
+          "parsedQuery": {
+            "kind": {
+              "$eq": "click"
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "503A5C3C",
+          "planCacheShapeHash": "503A5C3C",
+          "planCacheKey": "596A15C5",
+          "optimizationTimeMillis": 0,
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "inputStage": {
+              "stage": "FETCH",
+              "inputStage": {
+                "stage": "IXSCAN",
+                "keyPattern": {
+                  "kind": 1,
+                  "at": -1
+                },
+                "indexName": "kind_1_at_-1",
+                "isMultiKey": false,
+                "multiKeyPaths": {
+                  "kind": [],
+                  "at": []
+                },
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "forward",
+                "indexBounds": {
+                  "kind": [
+                    "[\"click\", \"click\"]"
+                  ],
+                  "at": [
+                    "[MaxKey, MinKey]"
+                  ]
+                }
+              }
+            }
+          },
+          "rejectedPlans": []
+        },
+        {
+          "explainVersion": "1",
+          "shardName": "shard2RS",
+          "connectionString": "shard2RS/mongo-shard2:27018",
+          "serverInfo": {
+            "host": "c6d057c6fa68",
+            "port": 27018,
+            "version": "8.0.34",
+            "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+          },
+          "namespace": "queravue.events",
+          "parsedQuery": {
+            "kind": {
+              "$eq": "click"
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "503A5C3C",
+          "planCacheShapeHash": "503A5C3C",
+          "planCacheKey": "596A15C5",
+          "optimizationTimeMillis": 0,
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "inputStage": {
+              "stage": "FETCH",
+              "inputStage": {
+                "stage": "IXSCAN",
+                "keyPattern": {
+                  "kind": 1,
+                  "at": -1
+                },
+                "indexName": "kind_1_at_-1",
+                "isMultiKey": false,
+                "multiKeyPaths": {
+                  "kind": [],
+                  "at": []
+                },
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "forward",
+                "indexBounds": {
+                  "kind": [
+                    "[\"click\", \"click\"]"
+                  ],
+                  "at": [
+                    "[MaxKey, MinKey]"
+                  ]
+                }
+              }
+            }
+          },
+          "rejectedPlans": []
+        }
+      ]
+    }
+  },
+  "executionStats": {
+    "nReturned": 2500,
+    "executionTimeMillis": 3,
+    "totalKeysExamined": 2500,
+    "totalDocsExamined": 2500,
+    "executionStages": {
+      "stage": "SHARD_MERGE",
+      "nReturned": 2500,
+      "executionTimeMillis": 3,
+      "totalKeysExamined": 2500,
+      "totalDocsExamined": 2500,
+      "totalChildMillis": 2,
+      "shards": [
+        {
+          "shardName": "shard1RS",
+          "executionSuccess": true,
+          "nReturned": 1100,
+          "executionTimeMillis": 1,
+          "totalKeysExamined": 1100,
+          "totalDocsExamined": 1100,
+          "executionStages": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "nReturned": 1100,
+            "executionTimeMillisEstimate": 0,
+            "works": 1101,
+            "advanced": 1100,
+            "needTime": 0,
+            "needYield": 0,
+            "saveState": 0,
+            "restoreState": 0,
+            "isEOF": 1,
+            "chunkSkips": 0,
+            "inputStage": {
+              "stage": "FETCH",
+              "nReturned": 1100,
+              "executionTimeMillisEstimate": 0,
+              "works": 1101,
+              "advanced": 1100,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 0,
+              "restoreState": 0,
+              "isEOF": 1,
+              "docsExamined": 1100,
+              "alreadyHasObj": 0,
+              "inputStage": {
+                "stage": "IXSCAN",
+                "nReturned": 1100,
+                "executionTimeMillisEstimate": 0,
+                "works": 1101,
+                "advanced": 1100,
+                "needTime": 0,
+                "needYield": 0,
+                "saveState": 0,
+                "restoreState": 0,
+                "isEOF": 1,
+                "keyPattern": {
+                  "kind": 1,
+                  "at": -1
+                },
+                "indexName": "kind_1_at_-1",
+                "isMultiKey": false,
+                "multiKeyPaths": {
+                  "kind": [],
+                  "at": []
+                },
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "forward",
+                "indexBounds": {
+                  "kind": [
+                    "[\"click\", \"click\"]"
+                  ],
+                  "at": [
+                    "[MaxKey, MinKey]"
+                  ]
+                },
+                "keysExamined": 1100,
+                "seeks": 1,
+                "dupsTested": 0,
+                "dupsDropped": 0
+              }
+            }
+          }
+        },
+        {
+          "shardName": "shard2RS",
+          "executionSuccess": true,
+          "nReturned": 1400,
+          "executionTimeMillis": 1,
+          "totalKeysExamined": 1400,
+          "totalDocsExamined": 1400,
+          "executionStages": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "nReturned": 1400,
+            "executionTimeMillisEstimate": 0,
+            "works": 1401,
+            "advanced": 1400,
+            "needTime": 0,
+            "needYield": 0,
+            "saveState": 0,
+            "restoreState": 0,
+            "isEOF": 1,
+            "chunkSkips": 0,
+            "inputStage": {
+              "stage": "FETCH",
+              "nReturned": 1400,
+              "executionTimeMillisEstimate": 0,
+              "works": 1401,
+              "advanced": 1400,
+              "needTime": 0,
+              "needYield": 0,
+              "saveState": 0,
+              "restoreState": 0,
+              "isEOF": 1,
+              "docsExamined": 1400,
+              "alreadyHasObj": 0,
+              "inputStage": {
+                "stage": "IXSCAN",
+                "nReturned": 1400,
+                "executionTimeMillisEstimate": 0,
+                "works": 1401,
+                "advanced": 1400,
+                "needTime": 0,
+                "needYield": 0,
+                "saveState": 0,
+                "restoreState": 0,
+                "isEOF": 1,
+                "keyPattern": {
+                  "kind": 1,
+                  "at": -1
+                },
+                "indexName": "kind_1_at_-1",
+                "isMultiKey": false,
+                "multiKeyPaths": {
+                  "kind": [],
+                  "at": []
+                },
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": 2,
+                "direction": "forward",
+                "indexBounds": {
+                  "kind": [
+                    "[\"click\", \"click\"]"
+                  ],
+                  "at": [
+                    "[MaxKey, MinKey]"
+                  ]
+                },
+                "keysExamined": 1400,
+                "seeks": 1,
+                "dupsTested": 0,
+                "dupsDropped": 0
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "queryShapeHash": "AD9ABE116DBE164984F025A021D440F9168BC0EE98A820E0BFC2E16C290D790A",
+  "serverInfo": {
+    "host": "a40025b7b815",
+    "port": 27017,
+    "version": "8.0.34",
+    "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "command": {
+    "find": "events",
+    "filter": {
+      "kind": "click"
+    },
+    "lsid": {
+      "id": {
+        "$binary": {
+          "base64": "agFpaPb/QqaEC8NFPaOZEw==",
+          "subType": "04"
+        }
+      }
+    },
+    "$clusterTime": {
+      "clusterTime": {
+        "$timestamp": {
+          "t": 1795975537,
+          "i": 3
+        }
+      },
+      "signature": {
+        "hash": {
+          "$binary": {
+            "base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "subType": "00"
+          }
+        },
+        "keyId": 0
+      }
+    },
+    "$db": "queravue"
+  },
+  "ok": 1.0,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": {
+        "t": 1795975537,
+        "i": 3
+      }
+    },
+    "signature": {
+      "hash": {
+        "$binary": {
+          "base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "subType": "00"
+        }
+      },
+      "keyId": 0
+    }
+  },
+  "operationTime": {
+    "$timestamp": {
+      "t": 1795975533,
+      "i": 1
+    }
+  }
+}

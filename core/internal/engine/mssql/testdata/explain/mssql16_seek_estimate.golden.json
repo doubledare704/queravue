@@ -1,0 +1,72 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 2,
+    "Label": "Index Seek",
+    "Object": "orders",
+    "Index": "orders_customer",
+    "EstimatedRows": 40,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 0.003326,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "avgrowsize",
+        "Label": "AvgRowSize",
+        "Value": "11"
+      },
+      {
+        "Key": "estimatecpu",
+        "Label": "EstimateCPU",
+        "Value": "0.000201"
+      },
+      {
+        "Key": "estimateio",
+        "Label": "EstimateIO",
+        "Value": "0.003125"
+      },
+      {
+        "Key": "estimatedexecutionmode",
+        "Label": "EstimatedExecutionMode",
+        "Value": "Row"
+      },
+      {
+        "Key": "estimatedrowsread",
+        "Label": "EstimatedRowsRead",
+        "Value": "40"
+      },
+      {
+        "Key": "parallel",
+        "Label": "Parallel",
+        "Value": "0"
+      },
+      {
+        "Key": "tablecardinality",
+        "Label": "TableCardinality",
+        "Value": "20000"
+      },
+      {
+        "Key": "schema",
+        "Label": "Schema",
+        "Value": "explain_it"
+      },
+      {
+        "Key": "seek_predicates",
+        "Label": "Seek predicates",
+        "Value": "CONVERT_IMPLICIT(int,[@1],0)"
+      }
+    ],
+    "Children": null
+  },
+  "Mode": 0,
+  "PlanningMs": 0,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 3
+}

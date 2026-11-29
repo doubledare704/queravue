@@ -1,0 +1,107 @@
+[
+    {
+        "id": "Sort_9",
+        "estRows": "20.00",
+        "actRows": "10000",
+        "taskType": "root",
+        "executeInfo": "time:9.91ms, loops:11, RU:14.589050",
+        "operatorInfo": "explain_it.orders.total:desc",
+        "memoryInfo": "716.3 KB",
+        "diskInfo": "0 Bytes",
+        "subOperators": [
+            {
+                "id": "IndexHashJoin_19",
+                "estRows": "20.00",
+                "actRows": "10000",
+                "taskType": "root",
+                "executeInfo": "time:8.34ms, loops:11, inner:{total:8.24ms, concurrency:5, task:1, construct:37µs, fetch:7.06ms, build:14.8µs, join:1.14ms}",
+                "operatorInfo": "inner join, inner:IndexLookUp_16, outer key:explain_it.customers.id, inner key:explain_it.orders.customer_id, equal cond:eq(explain_it.customers.id, explain_it.orders.customer_id)",
+                "memoryInfo": "599.8 KB",
+                "diskInfo": "N/A",
+                "subOperators": [
+                    {
+                        "id": "TableReader_49(Build)",
+                        "estRows": "0.50",
+                        "actRows": "250",
+                        "taskType": "root",
+                        "executeInfo": "time:72.3µs, loops:3, cop_task: {num: 2, max: 76.2µs, min: 44.1µs, avg: 60.1µs, p95: 76.2µs, copr_cache_hit_ratio: 0.00, build_task_duration: 3.83µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:2, total_time:115.8µs}}",
+                        "operatorInfo": "data:Selection_48",
+                        "memoryInfo": "7.83 KB",
+                        "diskInfo": "N/A",
+                        "subOperators": [
+                            {
+                                "id": "Selection_48",
+                                "estRows": "0.50",
+                                "actRows": "250",
+                                "taskType": "cop[tikv]",
+                                "executeInfo": "tikv_task:{proc max:70µs, min:38.3µs, avg: 54.1µs, p80:70µs, p95:70µs, iters:0, tasks:2}",
+                                "operatorInfo": "eq(explain_it.customers.region, \"eu\")",
+                                "memoryInfo": "N/A",
+                                "diskInfo": "N/A",
+                                "subOperators": [
+                                    {
+                                        "id": "TableFullScan_47",
+                                        "estRows": "500.00",
+                                        "actRows": "500",
+                                        "taskType": "cop[tikv]",
+                                        "accessObject": "table:c",
+                                        "executeInfo": "tikv_task:{proc max:70µs, min:38.3µs, avg: 54.1µs, p80:70µs, p95:70µs, iters:0, tasks:2}",
+                                        "operatorInfo": "keep order:false, stats:partial[region:unInitialized]",
+                                        "memoryInfo": "N/A",
+                                        "diskInfo": "N/A"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "id": "IndexLookUp_16(Probe)",
+                        "estRows": "20.00",
+                        "actRows": "10000",
+                        "taskType": "root",
+                        "executeInfo": "time:6.98ms, loops:11, index_task: {total_time: 5.05ms, fetch_handle: 5.05ms, build: 625ns, wait: 1.04µs}, table_task: {total_time: 7.94ms, num: 4, concurrency: 5}, next: {wait_index: 2.8ms, wait_table_lookup_build: 652µs, wait_table_lookup_resp: 3.35ms}",
+                        "memoryInfo": "1.87 MB",
+                        "diskInfo": "N/A",
+                        "subOperators": [
+                            {
+                                "id": "Selection_15(Build)",
+                                "estRows": "20.00",
+                                "actRows": "10000",
+                                "taskType": "cop[tikv]",
+                                "executeInfo": "time:4.9ms, loops:12, cop_task: {num: 4, max: 1.16ms, min: 378.7µs, avg: 856.9µs, p95: 1.16ms, tot_proc: 2ms, copr_cache_hit_ratio: 0.00, build_task_duration: 7.83µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:4, total_time:3.42ms}}, tikv_task:{proc max:1.14ms, min:373.5µs, avg: 849.5µs, p80:1.14ms, p95:1.14ms, iters:0, tasks:4}, time_detail: {total_process_time: 2ms}",
+                                "operatorInfo": "not(isnull(explain_it.orders.customer_id))",
+                                "memoryInfo": "N/A",
+                                "diskInfo": "N/A",
+                                "subOperators": [
+                                    {
+                                        "id": "IndexRangeScan_13",
+                                        "estRows": "20.00",
+                                        "actRows": "10000",
+                                        "taskType": "cop[tikv]",
+                                        "accessObject": "table:o, index:orders_customer(customer_id)",
+                                        "executeInfo": "tikv_task:{proc max:1.14ms, min:373.5µs, avg: 849.5µs, p80:1.14ms, p95:1.14ms, iters:0, tasks:4}",
+                                        "operatorInfo": "range: decided by [eq(explain_it.orders.customer_id, explain_it.customers.id)], keep order:false",
+                                        "memoryInfo": "N/A",
+                                        "diskInfo": "N/A"
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "TableRowIDScan_14(Probe)",
+                                "estRows": "20.00",
+                                "actRows": "10000",
+                                "taskType": "cop[tikv]",
+                                "accessObject": "table:o",
+                                "executeInfo": "time:6.18ms, loops:14, cop_task: {num: 4, max: 1.05ms, min: 266.6µs, avg: 645µs, p95: 1.05ms, tot_proc: 1ms, copr_cache_hit_ratio: 0.00, build_task_duration: 153.6µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:4, total_time:2.57ms}}, tikv_task:{proc max:1.03ms, min:261.4µs, avg: 633.8µs, p80:1.03ms, p95:1.03ms, iters:0, tasks:4}, time_detail: {total_process_time: 1ms}",
+                                "operatorInfo": "keep order:false",
+                                "memoryInfo": "N/A",
+                                "diskInfo": "N/A"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+]
+

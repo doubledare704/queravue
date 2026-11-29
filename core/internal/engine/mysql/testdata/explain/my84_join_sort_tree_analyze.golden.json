@@ -1,0 +1,129 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 6,
+    "Label": "Sort: o.total DESC",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 10000,
+    "ActualLoops": 1,
+    "ActualTotalMs": 5.01,
+    "IO": "",
+    "Details": null,
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 10,
+        "Label": "Stream results",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 332,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": 167,
+        "ActualRows": 10000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 3.96,
+        "IO": "",
+        "Details": null,
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 5,
+            "Label": "Nested loop inner join",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 332,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 167,
+            "ActualRows": 10000,
+            "ActualLoops": 1,
+            "ActualTotalMs": 3.6,
+            "IO": "",
+            "Details": null,
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 8,
+                "Label": "Filter: (c.region = 'eu')",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": 50,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": 50.8,
+                "ActualRows": 250,
+                "ActualLoops": 1,
+                "ActualTotalMs": 0.0547,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "filter",
+                    "Label": "Filter",
+                    "Value": "(c.region = 'eu')"
+                  },
+                  {
+                    "Key": "filter_columns",
+                    "Label": "Filter columns",
+                    "Value": "region"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "n5",
+                    "Operation": 1,
+                    "Label": "Table scan on c",
+                    "Object": "c",
+                    "Index": "",
+                    "EstimatedRows": 500,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": 50.8,
+                    "ActualRows": 500,
+                    "ActualLoops": 1,
+                    "ActualTotalMs": 0.0369,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "filter_columns",
+                        "Label": "Filter columns",
+                        "Value": "region"
+                      }
+                    ],
+                    "Children": null
+                  }
+                ]
+              },
+              {
+                "ID": "n6",
+                "Operation": 2,
+                "Label": "Index lookup on o using orders_customer (customer_id=c.id)",
+                "Object": "o",
+                "Index": "orders_customer",
+                "EstimatedRows": 6.64,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": 1.67,
+                "ActualRows": 40,
+                "ActualLoops": 250,
+                "ActualTotalMs": 0.0132,
+                "IO": "",
+                "Details": null,
+                "Children": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": 5.01,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": [
+    "This server's plan is read from its text tree, so some detail is missing."
+  ],
+  "Raw": "",
+  "RawFormat": 1
+}

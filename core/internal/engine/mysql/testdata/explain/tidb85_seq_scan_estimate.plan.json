@@ -1,0 +1,26 @@
+[
+    {
+        "id": "TableReader_7",
+        "estRows": "20.00",
+        "taskType": "root",
+        "operatorInfo": "data:Selection_6",
+        "subOperators": [
+            {
+                "id": "Selection_6",
+                "estRows": "20.00",
+                "taskType": "cop[tikv]",
+                "operatorInfo": "eq(explain_it.orders.status, \"open\")",
+                "subOperators": [
+                    {
+                        "id": "TableFullScan_5",
+                        "estRows": "20000.00",
+                        "taskType": "cop[tikv]",
+                        "accessObject": "table:orders",
+                        "operatorInfo": "keep order:false, stats:partial[orders_customer:allEvicted, status:unInitialized]"
+                    }
+                ]
+            }
+        ]
+    }
+]
+

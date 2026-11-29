@@ -1,0 +1,195 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 6,
+    "Label": "SORT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 50,
+    "ActualLoops": 1,
+    "ActualTotalMs": 54,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "advanced",
+        "Label": "advanced",
+        "Value": "50"
+      },
+      {
+        "Key": "is_cached",
+        "Label": "isCached",
+        "Value": "false"
+      },
+      {
+        "Key": "is_eof",
+        "Label": "isEOF",
+        "Value": "1"
+      },
+      {
+        "Key": "limit_amount",
+        "Label": "limitAmount",
+        "Value": "50"
+      },
+      {
+        "Key": "mem_limit",
+        "Label": "memLimit",
+        "Value": "104857600"
+      },
+      {
+        "Key": "need_time",
+        "Label": "needTime",
+        "Value": "120001"
+      },
+      {
+        "Key": "need_yield",
+        "Label": "needYield",
+        "Value": "0"
+      },
+      {
+        "Key": "restore_state",
+        "Label": "restoreState",
+        "Value": "3"
+      },
+      {
+        "Key": "save_state",
+        "Label": "saveState",
+        "Value": "3"
+      },
+      {
+        "Key": "sort_pattern",
+        "Label": "sortPattern",
+        "Value": "{\"label\":-1}"
+      },
+      {
+        "Key": "spilled_data_storage_size",
+        "Label": "spilledDataStorageSize",
+        "Value": "0"
+      },
+      {
+        "Key": "spills",
+        "Label": "spills",
+        "Value": "0"
+      },
+      {
+        "Key": "total_data_size_sorted",
+        "Label": "totalDataSizeSorted",
+        "Value": "6650"
+      },
+      {
+        "Key": "type",
+        "Label": "type",
+        "Value": "simple"
+      },
+      {
+        "Key": "used_disk",
+        "Label": "usedDisk",
+        "Value": "false"
+      },
+      {
+        "Key": "works",
+        "Label": "works",
+        "Value": "120052"
+      },
+      {
+        "Key": "spilled_to_disk",
+        "Label": "Spilled to disk",
+        "Value": "false"
+      },
+      {
+        "Key": "n_returned",
+        "Label": "nReturned",
+        "Value": "50"
+      },
+      {
+        "Key": "total_keys_examined",
+        "Label": "totalKeysExamined",
+        "Value": "0"
+      },
+      {
+        "Key": "total_docs_examined",
+        "Label": "totalDocsExamined",
+        "Value": "120000"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 1,
+        "Label": "COLLSCAN",
+        "Object": "items",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 120000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 13,
+        "IO": "docs examined 120000",
+        "Details": [
+          {
+            "Key": "filter",
+            "Label": "Filter",
+            "Value": "{\"label\":{\"$gt\":\"item \"}}"
+          },
+          {
+            "Key": "filter_columns",
+            "Label": "Filter columns",
+            "Value": "label"
+          },
+          {
+            "Key": "advanced",
+            "Label": "advanced",
+            "Value": "120000"
+          },
+          {
+            "Key": "direction",
+            "Label": "direction",
+            "Value": "forward"
+          },
+          {
+            "Key": "is_eof",
+            "Label": "isEOF",
+            "Value": "1"
+          },
+          {
+            "Key": "need_time",
+            "Label": "needTime",
+            "Value": "0"
+          },
+          {
+            "Key": "need_yield",
+            "Label": "needYield",
+            "Value": "0"
+          },
+          {
+            "Key": "restore_state",
+            "Label": "restoreState",
+            "Value": "3"
+          },
+          {
+            "Key": "save_state",
+            "Label": "saveState",
+            "Value": "3"
+          },
+          {
+            "Key": "works",
+            "Label": "works",
+            "Value": "120001"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0,
+  "ExecutionMs": 56,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 0
+}

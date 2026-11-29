@@ -1,0 +1,97 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 12,
+    "Label": "IndexLookUp",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 40,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "task",
+        "Label": "Task",
+        "Value": "root"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 2,
+        "Label": "IndexRangeScan",
+        "Object": "orders",
+        "Index": "orders_customer",
+        "EstimatedRows": 40,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "access_object",
+            "Label": "Access object",
+            "Value": "table:orders, index:orders_customer(customer_id)"
+          },
+          {
+            "Key": "task",
+            "Label": "Task",
+            "Value": "cop[tikv]"
+          },
+          {
+            "Key": "operator_info",
+            "Label": "Operator info",
+            "Value": "range:[5,5], keep order:false"
+          }
+        ],
+        "Children": null
+      },
+      {
+        "ID": "n3",
+        "Operation": 4,
+        "Label": "TableRowIDScan",
+        "Object": "orders",
+        "Index": "",
+        "EstimatedRows": 40,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "access_object",
+            "Label": "Access object",
+            "Value": "table:orders"
+          },
+          {
+            "Key": "task",
+            "Label": "Task",
+            "Value": "cop[tikv]"
+          },
+          {
+            "Key": "operator_info",
+            "Label": "Operator info",
+            "Value": "keep order:false"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

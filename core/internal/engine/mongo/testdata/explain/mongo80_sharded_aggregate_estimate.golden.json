@@ -1,0 +1,195 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 12,
+    "Label": "Merge on mongos",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "merge_type",
+        "Label": "Merge type",
+        "Value": "mongos"
+      }
+    ],
+    "Children": null
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": [
+    {
+      "Shard": "shard1RS",
+      "Root": {
+        "ID": "n2",
+        "Operation": 7,
+        "Label": "GROUP",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "plan_node_id",
+            "Label": "planNodeId",
+            "Value": "4"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 8,
+            "Label": "SHARDING_FILTER",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "plan_node_id",
+                "Label": "planNodeId",
+                "Value": "2"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 1,
+                "Label": "COLLSCAN",
+                "Object": "events",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "filter",
+                    "Label": "Filter",
+                    "Value": "{}"
+                  },
+                  {
+                    "Key": "direction",
+                    "Label": "direction",
+                    "Value": "forward"
+                  },
+                  {
+                    "Key": "plan_node_id",
+                    "Label": "planNodeId",
+                    "Value": "1"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Shard": "shard2RS",
+      "Root": {
+        "ID": "n5",
+        "Operation": 7,
+        "Label": "GROUP",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "plan_node_id",
+            "Label": "planNodeId",
+            "Value": "4"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n6",
+            "Operation": 8,
+            "Label": "SHARDING_FILTER",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "plan_node_id",
+                "Label": "planNodeId",
+                "Value": "2"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n7",
+                "Operation": 1,
+                "Label": "COLLSCAN",
+                "Object": "events",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "filter",
+                    "Label": "Filter",
+                    "Value": "{}"
+                  },
+                  {
+                    "Key": "direction",
+                    "Label": "direction",
+                    "Value": "forward"
+                  },
+                  {
+                    "Key": "plan_node_id",
+                    "Label": "planNodeId",
+                    "Value": "1"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 0
+}

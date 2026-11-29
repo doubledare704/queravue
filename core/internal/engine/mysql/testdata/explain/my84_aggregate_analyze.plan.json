@@ -1,0 +1,39 @@
+{
+  "query": "/* select#1 */ select `explain_it`.`orders`.`status` AS `status`,count(0) AS `COUNT(*)` from `explain_it`.`orders` group by `explain_it`.`orders`.`status`",
+  "inputs": [
+    {
+      "inputs": [
+        {
+          "operation": "Table scan on orders",
+          "table_name": "orders",
+          "access_type": "table",
+          "actual_rows": 20000.0,
+          "schema_name": "explain_it",
+          "actual_loops": 1,
+          "used_columns": [
+            "id",
+            "status"
+          ],
+          "estimated_rows": 3322.0,
+          "actual_last_row_ms": 1.2147919999999999,
+          "actual_first_row_ms": 0.015333000000000001,
+          "estimated_total_cost": 468.45000000000005
+        }
+      ],
+      "operation": "Aggregate using temporary table",
+      "access_type": "temp_table_aggregate",
+      "actual_rows": 2.0,
+      "actual_loops": 1,
+      "actual_last_row_ms": 7.197855000000001,
+      "actual_first_row_ms": 7.197855000000001
+    }
+  ],
+  "operation": "Table scan on <temporary>",
+  "query_type": "select",
+  "table_name": "<temporary>",
+  "access_type": "table",
+  "actual_rows": 2.0,
+  "actual_loops": 1,
+  "actual_last_row_ms": 7.1987309999999995,
+  "actual_first_row_ms": 7.198606
+}

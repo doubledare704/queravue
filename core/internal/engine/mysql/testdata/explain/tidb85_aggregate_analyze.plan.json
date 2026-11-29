@@ -1,0 +1,62 @@
+[
+    {
+        "id": "Projection_4",
+        "estRows": "16000.00",
+        "actRows": "2",
+        "taskType": "root",
+        "executeInfo": "time:4.45ms, loops:3, RU:1.809768, Concurrency:5",
+        "operatorInfo": "explain_it.orders.status, Column#5",
+        "memoryInfo": "33.4 KB",
+        "diskInfo": "N/A",
+        "subOperators": [
+            {
+                "id": "HashAgg_9",
+                "estRows": "16000.00",
+                "actRows": "2",
+                "taskType": "root",
+                "executeInfo": "time:4.44ms, loops:3, partial_worker:{wall_time:4.431096ms, concurrency:5, task_num:1, tot_wait:4.412389ms, tot_exec:5.458µs, tot_time:22.102316ms, max:4.420555ms, p95:4.420555ms}, final_worker:{wall_time:4.442264ms, concurrency:5, task_num:5, tot_wait:1.209µs, tot_exec:83ns, tot_time:22.140692ms, max:4.431013ms, p95:4.431013ms}",
+                "operatorInfo": "group by:explain_it.orders.status, funcs:count(Column#6)->Column#5, funcs:firstrow(explain_it.orders.status)->explain_it.orders.status",
+                "memoryInfo": "93.4 KB",
+                "diskInfo": "0 Bytes",
+                "subOperators": [
+                    {
+                        "id": "TableReader_10",
+                        "estRows": "16000.00",
+                        "actRows": "2",
+                        "taskType": "root",
+                        "executeInfo": "time:4.41ms, loops:2, cop_task: {num: 1, max: 4.4ms, proc_keys: 0, tot_proc: 4ms, copr_cache_hit_ratio: 0.00, build_task_duration: 2µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:1, total_time:4.4ms}}",
+                        "operatorInfo": "data:HashAgg_5",
+                        "memoryInfo": "260 Bytes",
+                        "diskInfo": "N/A",
+                        "subOperators": [
+                            {
+                                "id": "HashAgg_5",
+                                "estRows": "16000.00",
+                                "actRows": "2",
+                                "taskType": "cop[tikv]",
+                                "executeInfo": "tikv_task:{time:4.39ms, loops:0}, time_detail: {total_process_time: 4ms}",
+                                "operatorInfo": "group by:explain_it.orders.status, funcs:count(1)->Column#6",
+                                "memoryInfo": "N/A",
+                                "diskInfo": "N/A",
+                                "subOperators": [
+                                    {
+                                        "id": "TableFullScan_8",
+                                        "estRows": "20000.00",
+                                        "actRows": "20000",
+                                        "taskType": "cop[tikv]",
+                                        "accessObject": "table:orders",
+                                        "executeInfo": "tikv_task:{time:4.39ms, loops:0}",
+                                        "operatorInfo": "keep order:false",
+                                        "memoryInfo": "N/A",
+                                        "diskInfo": "N/A"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+]
+

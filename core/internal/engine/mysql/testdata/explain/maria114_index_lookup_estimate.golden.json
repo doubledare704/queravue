@@ -1,0 +1,97 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 14,
+    "Label": "Query block",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "cost",
+        "Label": "cost",
+        "Value": "0.07415152"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 5,
+        "Label": "Nested loop",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": null,
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 2,
+            "Label": "Index ref on orders using orders_customer",
+            "Object": "orders",
+            "Index": "orders_customer",
+            "EstimatedRows": 40,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "cost",
+                "Label": "cost",
+                "Value": "0.07415152"
+              },
+              {
+                "Key": "filtered",
+                "Label": "filtered",
+                "Value": "100"
+              },
+              {
+                "Key": "key_length",
+                "Label": "key_length",
+                "Value": "5"
+              },
+              {
+                "Key": "possible_keys",
+                "Label": "possible_keys",
+                "Value": "orders_customer"
+              },
+              {
+                "Key": "ref",
+                "Label": "ref",
+                "Value": "const"
+              },
+              {
+                "Key": "used_key_parts",
+                "Label": "used_key_parts",
+                "Value": "customer_id"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

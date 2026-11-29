@@ -1,0 +1,57 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 2,
+    "Label": "Index lookup on orders using orders_customer (customer_id=5)",
+    "Object": "orders",
+    "Index": "orders_customer",
+    "EstimatedRows": 40,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 14,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "schema",
+        "Label": "Schema",
+        "Value": "explain_it"
+      },
+      {
+        "Key": "index_access_type",
+        "Label": "index_access_type",
+        "Value": "index_lookup"
+      },
+      {
+        "Key": "lookup_condition",
+        "Label": "lookup_condition",
+        "Value": "customer_id=5"
+      },
+      {
+        "Key": "query_type",
+        "Label": "query_type",
+        "Value": "select"
+      },
+      {
+        "Key": "used_columns",
+        "Label": "used_columns",
+        "Value": "id, customer_id, status, total"
+      },
+      {
+        "Key": "query_type",
+        "Label": "Query type",
+        "Value": "select"
+      }
+    ],
+    "Children": null
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}
