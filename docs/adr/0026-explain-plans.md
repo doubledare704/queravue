@@ -52,7 +52,7 @@ Each engine package parses its own format into the shared tree, and each parser 
 
 | Engine | Estimate | Analyze | Notes |
 |---|---|---|---|
-| PostgreSQL | `EXPLAIN (FORMAT JSON, VERBOSE)` | `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` | `GENERIC_PLAN` (PG 16+) for normalised text with `$n` placeholders |
+| PostgreSQL | `EXPLAIN (FORMAT JSON, VERBOSE)` | `EXPLAIN (ANALYZE, VERBOSE, BUFFERS, FORMAT JSON)` | `GENERIC_PLAN` (PG 16+) for normalised text with `$n` placeholders |
 | CockroachDB | `EXPLAIN (VERBOSE)` | `EXPLAIN ANALYZE` | text tree; best effort |
 | MySQL | `EXPLAIN FORMAT=JSON` | `EXPLAIN ANALYZE` | tree text, or JSON where `explain_json_format_version=2` allows it |
 | MariaDB | `EXPLAIN FORMAT=JSON` | `ANALYZE FORMAT=JSON` | its own JSON shape |
