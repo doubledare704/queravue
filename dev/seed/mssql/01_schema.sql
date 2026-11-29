@@ -6,7 +6,19 @@ SET NOCOUNT ON;
 GO
 IF DB_ID(N'queravue') IS NULL CREATE DATABASE queravue;
 GO
+USE master;
+GO
+IF SUSER_ID(N'queravue') IS NULL
+    CREATE LOGIN [queravue] WITH PASSWORD = N'Queravue_dev1', DEFAULT_DATABASE = [queravue], CHECK_POLICY = OFF;
+GO
+GRANT VIEW SERVER STATE TO [queravue];
+GO
 USE queravue;
+GO
+IF DATABASE_PRINCIPAL_ID(N'queravue') IS NULL
+    CREATE USER [queravue] FOR LOGIN [queravue];
+GO
+ALTER ROLE db_owner ADD MEMBER [queravue];
 GO
 DROP VIEW IF EXISTS customer_order_summary_view;
 DROP TABLE IF EXISTS order_items;

@@ -1,5 +1,7 @@
 -- Queravue Iteration 3 Seed Data for PostgreSQL
 
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+
 -- Drop existing test objects if present
 DROP MATERIALIZED VIEW IF EXISTS monthly_sales_matview CASCADE;
 DROP VIEW IF EXISTS customer_order_summary_view CASCADE;
