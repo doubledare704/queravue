@@ -12,18 +12,61 @@ name: queravue-dev
 
 services:
   postgres:
-    image: postgres:17.11
+    image: ${PG_IMAGE:-postgres:17.11}
     environment:
       POSTGRES_USER: ${PG_USER:-queravue}
       POSTGRES_PASSWORD: ${PG_PASSWORD:-queravue}
       POSTGRES_DB: ${PG_DB:-queravue}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - wal_keep_size=64MB
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
     ports: ["127.0.0.1:${PG_PORT:-5432}:5432"]
-    volumes: [postgres:/var/lib/postgresql/data]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./seed/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./seed/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20
+
+  postgres-replica:
+    # Streaming replica of postgres. Not started by a plain `up`; use `--profile postgres-replica`
+    # or `make db-postgres-replica-up`.
+    profiles: ["postgres-replica"]
+    image: ${PG_IMAGE:-postgres:17.11}
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PG_USER: ${PG_USER:-queravue}
+      PG_PASSWORD: ${PG_PASSWORD:-queravue}
+      PG_DB: ${PG_DB:-queravue}
+      PG_REPL_PASSWORD: ${PG_REPL_PASSWORD:-queravue_repl}
+    ports: ["127.0.0.1:${PG_REPLICA_PORT:-5433}:5432"]
+    volumes:
+      - postgres-replica:/var/lib/postgresql/data
+      - ./seed/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+    entrypoint: ["/replica-entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${PG_USER} -d $${PG_DB} >/dev/null && test \"$$(psql -At -U $${PG_USER} -d $${PG_DB} -c \"SELECT pg_is_in_recovery() AND EXISTS (SELECT 1 FROM pg_stat_wal_receiver WHERE status = 'streaming')\")\" = 't'"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 3s
 
   postgres-large-seed:
     # One-shot: loads dev/seed/postgres/large (schema "large": 500 tables, about
@@ -141,6 +184,183 @@ services:
     entrypoint: ["mongosh", "--quiet", "mongodb://mongo:27017/?directConnection=true", "/seed/01_seed.js"]
     restart: "no"
 
+  mongo-rs3-1:
+    # 3-member replica set with one hidden delayed secondary (mongo-rs3-3).
+    # Shares one network namespace so all members advertise localhost:<port>
+    # for both host clients and inter-member replication/elections.
+    profiles: ["mongo-rs3"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    command: ["--replSet", "rs3", "--port", "${MONGO_RS3_PORT_1:-27021}", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:${MONGO_RS3_PORT_1:-27021}:${MONGO_RS3_PORT_1:-27021}"
+      - "127.0.0.1:${MONGO_RS3_PORT_2:-27022}:${MONGO_RS3_PORT_2:-27022}"
+      - "127.0.0.1:${MONGO_RS3_PORT_3:-27023}:${MONGO_RS3_PORT_3:-27023}"
+    volumes: [mongo-rs3-1:/data/db]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --port
+        - "${MONGO_RS3_PORT_1:-27021}"
+        - --eval
+        - >-
+          let st;
+          try { st = rs.status(); } catch (e) {
+            rs.initiate({
+              _id: 'rs3',
+              members: [
+                {_id: 0, host: 'localhost:${MONGO_RS3_PORT_1:-27021}', priority: 2},
+                {_id: 1, host: 'localhost:${MONGO_RS3_PORT_2:-27022}', priority: 1},
+                {_id: 2, host: 'localhost:${MONGO_RS3_PORT_3:-27023}', priority: 0, hidden: true, secondaryDelaySecs: 5}
+              ]
+            });
+            quit(1);
+          }
+          const primaries = (st.members || []).filter(m => m.state === 1).length;
+          const secondaries = (st.members || []).filter(m => m.state === 2).length;
+          quit(primaries === 1 && secondaries === 2 ? 0 : 1);
+      interval: 2s
+      timeout: 10s
+      retries: 40
+      start_period: 3s
+
+  mongo-rs3-2:
+    profiles: ["mongo-rs3"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    network_mode: "service:mongo-rs3-1"
+    depends_on: [mongo-rs3-1]
+    command: ["--replSet", "rs3", "--port", "${MONGO_RS3_PORT_2:-27022}", "--bind_ip_all"]
+    volumes: [mongo-rs3-2:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--port", "${MONGO_RS3_PORT_2:-27022}", "--eval", "const s = rs.status().myState; quit(s === 1 || s === 2 ? 0 : 1)"]
+      interval: 2s
+      timeout: 10s
+      retries: 40
+      start_period: 3s
+
+  mongo-rs3-3:
+    profiles: ["mongo-rs3"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    network_mode: "service:mongo-rs3-1"
+    depends_on: [mongo-rs3-1]
+    command: ["--replSet", "rs3", "--port", "${MONGO_RS3_PORT_3:-27023}", "--bind_ip_all"]
+    volumes: [mongo-rs3-3:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--port", "${MONGO_RS3_PORT_3:-27023}", "--eval", "const s = rs.status().myState; quit(s === 1 || s === 2 ? 0 : 1)"]
+      interval: 2s
+      timeout: 10s
+      retries: 40
+      start_period: 3s
+
+  mongo-rs3-seed:
+    profiles: ["mongo-rs3"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    network_mode: "service:mongo-rs3-1"
+    depends_on:
+      mongo-rs3-1: {condition: service_healthy}
+      mongo-rs3-2: {condition: service_healthy}
+      mongo-rs3-3: {condition: service_healthy}
+    volumes: ["./seed/mongo:/seed:ro"]
+    entrypoint: ["mongosh", "--quiet", "mongodb://localhost:${MONGO_RS3_PORT_1:-27021},localhost:${MONGO_RS3_PORT_2:-27022}/?replicaSet=rs3", "/seed/rs3_seed.js"]
+    restart: "no"
+
+  mongo-cfg:
+    # Sharded Mongo cluster: 1-member config RS, two 1-member shard RSs, one mongos.
+    profiles: ["mongo-sharded"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    command: ["--configsvr", "--replSet", "cfgRS", "--port", "27019", "--bind_ip_all"]
+    volumes: [mongo-cfg:/data/db]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --port
+        - "27019"
+        - --eval
+        - >-
+          try { rs.status() } catch (e) {
+            rs.initiate({_id: 'cfgRS', configsvr: true, members: [{_id: 0, host: 'mongo-cfg:27019'}]})
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 2s
+      timeout: 10s
+      retries: 40
+      start_period: 3s
+
+  mongo-shard1:
+    profiles: ["mongo-sharded"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    command: ["--shardsvr", "--replSet", "shard1RS", "--port", "27018", "--bind_ip_all"]
+    volumes: [mongo-shard1:/data/db]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --port
+        - "27018"
+        - --eval
+        - >-
+          try { rs.status() } catch (e) {
+            rs.initiate({_id: 'shard1RS', members: [{_id: 0, host: 'mongo-shard1:27018'}]})
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 2s
+      timeout: 10s
+      retries: 40
+      start_period: 3s
+
+  mongo-shard2:
+    profiles: ["mongo-sharded"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    command: ["--shardsvr", "--replSet", "shard2RS", "--port", "27018", "--bind_ip_all"]
+    volumes: [mongo-shard2:/data/db]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --port
+        - "27018"
+        - --eval
+        - >-
+          try { rs.status() } catch (e) {
+            rs.initiate({_id: 'shard2RS', members: [{_id: 0, host: 'mongo-shard2:27018'}]})
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 2s
+      timeout: 10s
+      retries: 40
+      start_period: 3s
+
+  mongo-mongos:
+    profiles: ["mongo-sharded"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    depends_on:
+      mongo-cfg: {condition: service_healthy}
+      mongo-shard1: {condition: service_healthy}
+      mongo-shard2: {condition: service_healthy}
+    entrypoint: ["mongos"]
+    command: ["--configdb", "cfgRS/mongo-cfg:27019", "--bind_ip_all", "--port", "27017"]
+    ports: ["127.0.0.1:${MONGO_SHARDED_PORT:-27030}:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--port", "27017", "--eval", "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
+      interval: 2s
+      timeout: 10s
+      retries: 40
+      start_period: 3s
+
+  mongo-sharded-seed:
+    profiles: ["mongo-sharded"]
+    image: ${MONGO_IMAGE:-mongo:8.0.34}
+    depends_on:
+      mongo-mongos: {condition: service_healthy}
+    volumes: ["./seed/mongo:/seed:ro"]
+    entrypoint: ["mongosh", "--quiet", "mongodb://mongo-mongos:27017/", "/seed/sharded_seed.js"]
+    restart: "no"
+
   documentdb:
     # Open-source DocumentDB (documentdb.io): PostgreSQL plus a MongoDB wire
     # gateway. Stands in for Amazon DocumentDB and Cosmos DB for MongoDB vCore.
@@ -244,7 +464,7 @@ services:
     environment:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Queravue_dev1}
     volumes: ["./seed/mssql:/seed:ro"]
-    entrypoint: ["/bin/bash", "-c", "/opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -b -i /seed/01_schema.sql"]
+    entrypoint: ["/bin/bash", "-c", "/opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -b -v MSSQL_SA_PASSWORD=\"$${MSSQL_SA_PASSWORD}\" -i /seed/01_schema.sql"]
     restart: "no"
 
   clickhouse:
@@ -414,9 +634,16 @@ services:
 
 volumes:
   postgres:
+  postgres-replica:
   mysql:
   mariadb:
   mongo:
+  mongo-rs3-1:
+  mongo-rs3-2:
+  mongo-rs3-3:
+  mongo-cfg:
+  mongo-shard1:
+  mongo-shard2:
   documentdb:
   redis:
   mssql:
