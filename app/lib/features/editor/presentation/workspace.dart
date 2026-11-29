@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../explain/presentation/plan_tab.dart';
 import '../../gridfs/presentation/gridfs_tab.dart';
 import '../../mock_data/presentation/mock_data_tab.dart';
+import '../../monitor/application/monitor_capabilities.dart';
+import '../../monitor/presentation/monitor_tab_view.dart';
 import '../../../shared/panes/pane_sizes.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connection_session.dart';
@@ -38,14 +40,20 @@ class Workspace extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = ref.watch(selectedConnectionProvider);
-    if (id != null && ref.watch(hasKeyValueProvider(id))) {
-      final session = ref.watch(connectionSessionProvider(id)).sessionId;
-      if (session == null) return const ConnectionDetails();
-      return KeyValueWorkspace(key: ValueKey(session), session: session);
-    }
     final tabs = id == null
         ? const <EditorTab>[]
         : ref.watch(editorTabsProvider).tabsFor(id);
+    if (id != null && ref.watch(hasKeyValueProvider(id))) {
+      final session = ref.watch(connectionSessionProvider(id)).sessionId;
+      if (session == null && tabs.isEmpty) return const ConnectionDetails();
+      if (session != null) {
+        return _KeyValueWorkspaceHost(
+          connectionId: id,
+          session: session,
+          tabs: tabs,
+        );
+      }
+    }
     if (id == null || tabs.isEmpty) return const ConnectionDetails();
     final layout = ref.watch(editorLayoutProvider).of(id);
     final byId = {for (final t in tabs) t.id: t};
@@ -110,6 +118,134 @@ class Workspace extends ConsumerWidget {
         }
         return Stack(children: children);
       },
+    );
+  }
+}
+
+class _KeyValueWorkspaceHost extends ConsumerWidget {
+  const _KeyValueWorkspaceHost({
+    required this.connectionId,
+    required this.session,
+    required this.tabs,
+  });
+
+  final String connectionId;
+  final String session;
+  final List<EditorTab> tabs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(keyValueActionProvider(session), (_, action) {
+      if (action != null) {
+        ref
+            .read(keyValueShowingWorkspaceProvider(connectionId).notifier)
+            .showWorkspace(true);
+      }
+    });
+    ref.listen<String?>(
+      editorTabsProvider.select((s) => s.activeFor(connectionId)?.id),
+      (prev, next) {
+        if (next != null && next != prev) {
+          ref
+              .read(keyValueShowingWorkspaceProvider(connectionId).notifier)
+              .showWorkspace(false);
+        }
+      },
+    );
+
+    final showingWorkspace =
+        tabs.isEmpty ||
+        ref.watch(keyValueShowingWorkspaceProvider(connectionId));
+    final active = ref.watch(editorTabsProvider).activeFor(connectionId);
+    final activeTabIndex = active == null
+        ? 0
+        : tabs.indexWhere((t) => t.id == active.id).clamp(0, tabs.length - 1);
+    final cs = Theme.of(context).colorScheme;
+    final notifier = ref.read(editorTabsProvider.notifier);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (tabs.isNotEmpty) ...[
+          Material(
+            color: cs.surfaceContainerLow,
+            child: SizedBox(
+              height: 36,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  InkWell(
+                    key: const Key('kv-workspace-tab'),
+                    onTap: () => ref
+                        .read(
+                          keyValueShowingWorkspaceProvider(connectionId)
+                              .notifier,
+                        )
+                        .showWorkspace(true),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: showingWorkspace ? cs.surface : null,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: showingWorkspace
+                                ? cs.primary
+                                : Colors.transparent,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.key_outlined,
+                            size: 14,
+                            color: showingWorkspace
+                                ? cs.primary
+                                : cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Keys & CLI',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  for (final t in tabs)
+                    _TabButton(
+                      tab: t,
+                      selected: !showingWorkspace && t.id == active?.id,
+                      onSelect: () {
+                        notifier.select(t.id);
+                        ref
+                            .read(
+                              keyValueShowingWorkspaceProvider(connectionId)
+                                  .notifier,
+                            )
+                            .showWorkspace(false);
+                      },
+                      onClose: () => notifier.close(t.id),
+                      onContextMenu: (_) {},
+                      onDropBefore: (_) {},
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+        ],
+        Expanded(
+          child: IndexedStack(
+            index: showingWorkspace ? 0 : activeTabIndex + 1,
+            children: [
+              KeyValueWorkspace(key: ValueKey(session), session: session),
+              for (final t in tabs) _TabView(key: ValueKey(t.id), tab: t),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -342,7 +478,10 @@ class _GroupPane extends ConsumerWidget {
                       openShellTab(ref);
                     },
                   ),
-                if (!ref.watch(connectionIsDocumentOnlyProvider(connectionId)))
+                if (!ref.watch(
+                      connectionIsDocumentOnlyProvider(connectionId),
+                    ) &&
+                    !ref.watch(hasKeyValueProvider(connectionId)))
                   IconButton(
                     key: Key(index == 0 ? 'new-tab' : 'new-tab-$index'),
                     tooltip: 'New query tab (${primaryLabel}T)',
@@ -424,6 +563,8 @@ class _TabView extends StatelessWidget {
       ? GridFsTab(tab: tab)
       : tab.isMockData
       ? MockDataTab(tab: tab)
+      : tab.isMonitor
+      ? MonitorTabView(tab: tab)
       : tab.isCollection
       ? AdminHost(
           tab: tab,
@@ -507,6 +648,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.folder_outlined
                   : tab.isMockData
                   ? Icons.auto_awesome_outlined
+                  : tab.isMonitor
+                  ? Icons.monitor_heart_outlined
                   : tab.isCollection
                   ? Icons.data_object
                   : tab.isTable

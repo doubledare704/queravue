@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../keyvalue/application/key_value_actions.dart';
+import '../../monitor/application/monitor_actions.dart';
+import '../../monitor/application/monitor_capabilities.dart';
 import '../../schema/application/schema_controller.dart';
 import '../../schema/presentation/schema_tree_view.dart';
 import '../application/connection_session.dart';
@@ -154,7 +156,15 @@ class _FolderTile extends ConsumerWidget {
   }
 }
 
-enum _MenuAction { connect, disconnect, refresh, edit, duplicate, delete }
+enum _MenuAction {
+  connect,
+  disconnect,
+  monitor,
+  refresh,
+  edit,
+  duplicate,
+  delete,
+}
 
 class _ConnectionTile extends ConsumerWidget {
   const _ConnectionTile({required this.row});
@@ -168,6 +178,12 @@ class _ConnectionTile extends ConsumerWidget {
         await connectTo(context, ref, p);
       case _MenuAction.disconnect:
         await ref.read(connectionSessionProvider(p.id).notifier).disconnect();
+      case _MenuAction.monitor:
+        ref.read(selectedConnectionProvider.notifier).select(p.id);
+        if (!ref.read(connectionSessionProvider(p.id)).isConnected) {
+          await connectTo(context, ref, p);
+        }
+        if (context.mounted) openMonitorTab(ref, p.id);
       case _MenuAction.refresh:
         await ref.read(schemaTreeProvider(p.id).notifier).refresh('root');
       case _MenuAction.edit:
@@ -185,6 +201,9 @@ class _ConnectionTile extends ConsumerWidget {
     Offset position,
     bool isConnected,
   ) async {
+    final canMonitor = ref
+        .read(monitorCapabilitiesProvider(row.profile.id))
+        .any;
     final items = <PopupMenuEntry<_MenuAction>>[
       if (!isConnected)
         const PopupMenuItem(value: _MenuAction.connect, child: Text('Connect'))
@@ -199,6 +218,11 @@ class _ConnectionTile extends ConsumerWidget {
             child: Text('Refresh schema'),
           ),
       ],
+      if (canMonitor)
+        const PopupMenuItem(
+          value: _MenuAction.monitor,
+          child: Text('Monitor server'),
+        ),
       const PopupMenuDivider(),
       const PopupMenuItem(value: _MenuAction.edit, child: Text('Edit…')),
       const PopupMenuItem(
@@ -323,6 +347,11 @@ class _ConnectionTile extends ConsumerWidget {
                             child: Text('Refresh schema'),
                           ),
                       ],
+                      if (ref.watch(monitorCapabilitiesProvider(p.id)).any)
+                        const PopupMenuItem(
+                          value: _MenuAction.monitor,
+                          child: Text('Monitor server'),
+                        ),
                       const PopupMenuDivider(),
                       const PopupMenuItem(
                         value: _MenuAction.edit,

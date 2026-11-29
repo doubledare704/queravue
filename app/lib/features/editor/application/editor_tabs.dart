@@ -20,6 +20,7 @@ enum TabKind {
   gridFs,
   mongoSql,
   mockData,
+  monitor,
   plan,
 }
 
@@ -65,6 +66,7 @@ class EditorTab {
   bool get isGridFs => kind == TabKind.gridFs;
   bool get isPlan => kind == TabKind.plan;
   bool get isMockData => kind == TabKind.mockData;
+  bool get isMonitor => kind == TabKind.monitor;
 
   /// The same tab, with its editor kept, under a new title.
   EditorTab withTitle(String newTitle) =>
@@ -375,6 +377,29 @@ class EditorTabs extends Notifier<EditorTabsState> {
       title: 'SQL mode $n',
       kind: TabKind.mongoSql,
       shellDatabase: database,
+    );
+    _live.add(tab);
+    state = EditorTabsState(
+      tabs: [...state.tabs, tab],
+      activeByConnection: {...state.activeByConnection, connectionId: tab.id},
+    );
+    return tab;
+  }
+
+  /// Opens or focuses the server monitor tab for [connectionId].
+  EditorTab openMonitor(String connectionId, {String title = 'Monitor'}) {
+    final existing = state.tabs
+        .where((t) => t.isMonitor && t.connectionId == connectionId)
+        .firstOrNull;
+    if (existing != null) {
+      select(existing.id);
+      return existing;
+    }
+    final tab = EditorTab(
+      id: 'tab-${++_seq}',
+      connectionId: connectionId,
+      title: title,
+      kind: TabKind.monitor,
     );
     _live.add(tab);
     state = EditorTabsState(
