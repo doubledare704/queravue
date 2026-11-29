@@ -162,6 +162,19 @@ void main() {
     expect(h.transfer.inferredBytes, file.lengthSync());
   });
 
+  test('formats that arrive while the file is read are kept', () async {
+    final gate = Completer<void>();
+    final transfer = FakeTransferRepository()..formatsGate = gate;
+    final h = await open(transfer: transfer);
+    final choosing = h.controller.chooseFile(file);
+    gate.complete();
+    await choosing;
+    await _settle();
+
+    expect(h.state.supported.importFormats, contains(TransferFormat.csv));
+    expect(h.controller.fileProblem, isNull);
+  });
+
   test('two columns cannot share a target', () async {
     final h = await open();
     await h.controller.chooseFile(file);

@@ -73,6 +73,17 @@ Core opens a private DuckDB per transfer, with `memory_limit` (24 MiB), one thre
 - **Nested columns** (lists, structs, maps, unions) are rejected with `UNSUPPORTED` naming the column.
 - DuckDB's resident memory is larger than its `memory_limit`; see the Lane F numbers.
 
+## App
+Code: `app/lib/features/transfer`; the byte stream helper is `app/lib/core_client/grpc_stream.dart` (HTTP/2 transport with its own flow control, shared by the GridFS upload and `Import`).
+
+- **Export…** (`Cmd+Alt+E`, the result grid's toolbar, the schema tree's table and collection menu): the format list is what `ListFormats` returns (collections never offer SQL), then format options, a save dialog, progress with Cancel after 300 ms and a summary. The file is written next to its destination and renamed when the export completes, so a failed or cancelled export leaves nothing behind. A collection export to CSV, TSV or Parquet lists the field paths of `DocumentService.SampleFieldPaths` for the user to pick. A result is exported through `ExportResult`; a table through `ExportTable` without filter or sort (the table tab's filter is not applied yet).
+- **Import…** (`Cmd+Alt+I` on a table or collection tab, the schema tree's table, collection, schema and database menu): file, target and columns, review, progress, report.
+  - `InferImport` gets the first 4 MiB; the preview shows the inferred kinds, and a changed format or option infers again. The header switch is applied by the app after inferring (see Known gaps).
+  - Targets: an existing table (columns mapped by name, then by position), a new table (editable names, native types and nullability; the DDL is previewed with `SchemaDesignService.PreviewDDL` before the import runs and the summary shows the DDL that ran) or a collection. An SQL script needs no target.
+  - Error policy STOP or SKIP with a limit; production connections need an explicit confirmation before Import enables. `single_transaction` is never sent.
+  - The report lists the rejected rows with their line or record number and column. After a cancel it says that at least the rows of the last progress event stay committed.
+- **Capabilities**: tables need `bulk_load` (a new table also `execute`), collections `document_load`, SQL scripts and table or result exports `execute`, collection exports `document_store`. The UI never looks at an engine id.
+
 ## Known gaps
 - No `single_transaction`; no native dump formats; no Excel.
 - No type inference for CSV into a collection.

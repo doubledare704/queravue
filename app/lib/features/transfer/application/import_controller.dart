@@ -122,10 +122,11 @@ class ImportController extends Notifier<ImportState> {
 
   Future<void> chooseFile(File file) async {
     if (state.running) return;
+    final bytes = await file.length();
     _file = file;
     state = state.copyWith(
       fileName: file.uri.pathSegments.last,
-      fileBytes: await file.length(),
+      fileBytes: bytes,
       step: ImportStep.file,
     );
     await _infer();

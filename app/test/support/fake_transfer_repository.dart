@@ -71,6 +71,7 @@ class FakeTransferRepository implements TransferRepository {
   var inferredBytes = 0;
 
   final exportCalls = <({ExportSource source, ExportSettings settings})>[];
+  // ignore: close_sinks
   StreamController<ExportEvent>? exportStream;
   List<ExportEvent> exportEvents = const [];
   Object? exportError;
@@ -83,8 +84,13 @@ class FakeTransferRepository implements TransferRepository {
   Object? importError;
   Completer<void>? importHold;
 
+  Completer<void>? formatsGate;
+
   @override
-  Future<SupportedFormats> listFormats() async => formats;
+  Future<SupportedFormats> listFormats() async {
+    await formatsGate?.future;
+    return formats;
+  }
 
   @override
   Stream<ExportEvent> export(

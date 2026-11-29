@@ -493,6 +493,41 @@ void main() {
       expect(repository.importedPlan?.mappings, hasLength(2));
     });
 
+    testWidgets('a new table is named and reviewed', (tester) async {
+      _size(tester, 1000, 800);
+      await tester.pumpWidget(
+        _app(
+          ImportWizard(
+            request: ImportContext(
+              connectionId: 'c1',
+              sessionId: 's1',
+              origin: const NamespaceOrigin(database: '', schema: 'main'),
+              capabilities: const TransferCapabilities({
+                'execute',
+                'bulk_load',
+              }),
+            ),
+            pickFile: () async => file.path,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('import-choose-file')));
+      await _ioSettle(tester, find.text('Ada'));
+      await tester.tap(find.byKey(const Key('import-next')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('import-new-table-name')),
+        'fresh',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('map-type-0')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('import-next')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('import-ddl-review')), findsOneWidget);
+      expect(find.text('fresh · new table · 3 of 3 columns'), findsOneWidget);
+    });
+
     testWidgets('production needs the confirmation before Import enables', (
       tester,
     ) async {

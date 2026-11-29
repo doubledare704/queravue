@@ -175,6 +175,14 @@ class _FileStep extends StatelessWidget {
         const SizedBox(height: 12),
         if (state.inferring) const LinearProgressIndicator(),
         if (failure != null) TransferFailureBanner(failure),
+        if (inferred != null &&
+            inferred.failure == null &&
+            controller.fileProblem != null)
+          Text(
+            controller.fileProblem!,
+            key: const Key('import-file-problem'),
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
         if (inferred != null && inferred.failure == null) ...[
           Wrap(
             spacing: 8,
