@@ -224,6 +224,54 @@ func TestIntegrationExplainCancelStopsAnalyzeAndKeepsTheSession(t *testing.T) {
 	}
 }
 
+func TestIntegrationExplainAnalyzeKeepsAnOpenTransaction(t *testing.T) {
+	for _, target := range explainTargets() {
+		t.Run(target.name, func(t *testing.T) {
+			s := openExplainSession(t, target)
+			s.run(t, "BEGIN")
+			s.run(t, "UPDATE explain_it.items SET val = val + 1000000 WHERE id = 1")
+			_, err := s.explain(context.Background(), "SELECT * FROM explain_it.items", engine.ExplainAnalyze)
+			if engine.KindOf(err) != engine.KindUnsupported {
+				t.Fatalf("analyze in an open transaction: %v", err)
+			}
+			if _, err := s.explain(context.Background(), "SELECT * FROM explain_it.items", engine.ExplainEstimate); err != nil {
+				t.Errorf("estimate in an open transaction: %v", err)
+			}
+			s.run(t, "COMMIT")
+			sink := &textSink{}
+			if _, err := s.exec.Execute(context.Background(), engine.Statement{SQL: "SELECT val FROM explain_it.items WHERE id = 1"}, sink); err != nil {
+				t.Fatal(err)
+			}
+			if sink.cells[0] != "1000001/" {
+				t.Errorf("the pending update was lost: val = %s", sink.cells[0])
+			}
+		})
+	}
+}
+
+func TestIntegrationExplainSkipsLookupsForAnAmbiguousCockroachTable(t *testing.T) {
+	var target explainTarget
+	for _, tt := range explainTargets() {
+		if tt.variant == VariantCockroach {
+			target = tt
+		}
+	}
+	s := openExplainSession(t, target)
+	s.run(t, "DROP SCHEMA IF EXISTS explain_it2 CASCADE")
+	t.Cleanup(func() { s.run(t, "DROP SCHEMA IF EXISTS explain_it2 CASCADE") })
+	s.run(t, "CREATE SCHEMA explain_it2")
+	s.run(t, "CREATE TABLE explain_it2.items (id int PRIMARY KEY, label text NOT NULL)")
+	plan, err := s.explain(context.Background(), "SELECT * FROM explain_it.items WHERE label = 'item 5'", engine.ExplainEstimate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range explain.Analyze(context.Background(), plan, s.lookups()).Findings {
+		if f.Kind == explain.NoIndexForFilter {
+			t.Errorf("a lookup ran on a table the plan did not identify: %+v", f)
+		}
+	}
+}
+
 func TestIntegrationExplainReportsServerErrors(t *testing.T) {
 	for _, target := range explainTargets() {
 		t.Run(target.name, func(t *testing.T) {

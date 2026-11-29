@@ -11,6 +11,7 @@ import (
 // Detail keys that explainers set on PlanNode.Details so findings stay engine-neutral.
 const (
 	DetailSchema        = "schema"
+	DetailSchemaUnknown = "schema_unknown"
 	DetailFilter        = "filter"
 	DetailFilterColumns = "filter_columns"
 	DetailSpilledToDisk = "spilled_to_disk"

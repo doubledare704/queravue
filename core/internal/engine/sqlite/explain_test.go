@@ -192,6 +192,9 @@ func TestExplainRefusesAnalyzeAndMongo(t *testing.T) {
 			t.Errorf("request %+v: err = %v", req, err)
 		}
 	}
+	if _, err := explainSQL(t, c, "  -- tune\n pragma cache_size = 1"); engine.KindOf(err) != engine.KindUnsupported {
+		t.Errorf("pragma: %v", err)
+	}
 	if _, err := explainSQL(t, c, "SELEC 1"); engine.KindOf(err) != engine.KindSQL {
 		t.Errorf("syntax error: %v", err)
 	}

@@ -187,6 +187,7 @@ func TestFindingFullScanLarge(t *testing.T) {
 		{"stats say small", node("s", engine.PlanScan, object("t"), est(50_000)), explain.Lookups{Stats: fakeStats{rows: map[string]int64{"t": 10_000}}}, false},
 		{"falls back to the estimate", node("s", engine.PlanScan, object("t"), est(20_000)), explain.Lookups{}, true},
 		{"stats say zero, meaning unknown", node("s", engine.PlanScan, object("t"), est(20_000)), explain.Lookups{Stats: fakeStats{rows: map[string]int64{"t": 0}}}, true},
+		{"schema unknown skips stats", node("s", engine.PlanScan, object("t"), est(5), detail(explain.DetailSchemaUnknown, "true")), explain.Lookups{Stats: fakeStats{rows: map[string]int64{"t": 50_000}}}, false},
 		{"stats fail", node("s", engine.PlanScan, object("t"), est(20_000)), explain.Lookups{Stats: fakeStats{err: errors.New("boom")}}, true},
 		{"stats without a count", node("s", engine.PlanScan, object("t")), explain.Lookups{Stats: fakeStats{}}, false},
 		{"index scan", node("s", engine.PlanIndexScan, object("t"), est(20_000)), explain.Lookups{}, false},
@@ -231,7 +232,8 @@ func TestFindingSortSpill(t *testing.T) {
 	}{
 		{"spilled", node("n", engine.PlanSort, detail(explain.DetailSpilledToDisk, "true")), true},
 		{"fit in memory", node("n", engine.PlanSort, detail(explain.DetailSpilledToDisk, "false"), actual(10)), false},
-		{"many rows in memory", node("n", engine.PlanSort, actual(60_000), took(1, 2)), true},
+		{"many rows in memory", node("n", engine.PlanSort, actual(150_000)), true},
+		{"small sort repeated many times", node("n", engine.PlanSort, actual(200), took(1, 1000)), false},
 		{"many rows estimated", node("n", engine.PlanSort, est(200_000)), true},
 		{"few rows", node("n", engine.PlanSort, est(1000)), false},
 		{"not a sort", node("n", engine.PlanAggregate, detail(explain.DetailSpilledToDisk, "true")), false},
@@ -259,6 +261,7 @@ func TestFindingNoIndexForFilter(t *testing.T) {
 		{"table without indexes", explain.Lookups{Indexes: fakeIndexes{}}, scan, true},
 		{"lookup fails", explain.Lookups{Indexes: fakeIndexes{err: errors.New("boom")}}, scan, false},
 		{"no index source", explain.Lookups{}, scan, false},
+		{"schema unknown skips indexes", explain.Lookups{Indexes: fakeIndexes{}}, node("s", engine.PlanScan, object("t"), detail(explain.DetailFilterColumns, "a"), detail(explain.DetailSchemaUnknown, "true")), false},
 		{"no filter", explain.Lookups{Indexes: fakeIndexes{}}, node("s", engine.PlanScan, object("t")), false},
 		{"index scan", explain.Lookups{Indexes: fakeIndexes{}}, node("s", engine.PlanIndexScan, object("t"), detail(explain.DetailFilterColumns, "a")), false},
 	}

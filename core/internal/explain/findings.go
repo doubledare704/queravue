@@ -111,9 +111,15 @@ func nodeFindings(n engine.PlanNode, f Figures, meta *tableMeta) []Finding {
 	return out
 }
 
+func schemaUnknown(n engine.PlanNode) bool {
+	_, unknown := DetailValue(n, DetailSchemaUnknown)
+	return unknown
+}
+
+// sortedRows is per execution: a sort holds one execution's rows at a time.
 func sortedRows(n engine.PlanNode) (float64, bool) {
 	if n.ActualRows != nil {
-		return *n.ActualRows * loopsOf(&n), true
+		return *n.ActualRows, true
 	}
 	if n.EstimatedRows != nil {
 		return *n.EstimatedRows, true
@@ -156,7 +162,7 @@ func (m *tableMeta) tableRows(n engine.PlanNode) (int64, bool) {
 	schema, table, key := m.key(n)
 	rows, seen := m.rows[key]
 	if !seen {
-		if m.lookups.Stats != nil {
+		if m.lookups.Stats != nil && !schemaUnknown(n) {
 			if st, err := m.lookups.Stats.TableStats(m.ctx, m.lookups.Database, schema, table); err == nil {
 				rows = st.EstimatedRows
 			}
@@ -173,7 +179,7 @@ func (m *tableMeta) tableRows(n engine.PlanNode) (int64, bool) {
 }
 
 func (m *tableMeta) leadingColumns(n engine.PlanNode) ([]string, bool) {
-	if m.lookups.Indexes == nil {
+	if m.lookups.Indexes == nil || schemaUnknown(n) {
 		return nil, false
 	}
 	schema, table, key := m.key(n)

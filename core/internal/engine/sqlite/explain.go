@@ -10,6 +10,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/explain"
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 var _ engine.Explainer = (*Conn)(nil)
@@ -32,6 +33,9 @@ func (c *Conn) Explain(ctx context.Context, req engine.ExplainRequest) (plan eng
 	}
 	if req.Mode == engine.ExplainAnalyze {
 		return engine.Plan{}, engine.Errorf(engine.KindUnsupported, ID, "explain", "SQLite cannot report actual figures; use the estimated plan")
+	}
+	if explain.FirstWord(sqlsplit.SQLite, req.SQL.Text) == "PRAGMA" {
+		return engine.Plan{}, engine.Errorf(engine.KindUnsupported, ID, "explain", "PRAGMA statements take effect when prepared, so they cannot be explained")
 	}
 	c.mu.Lock()
 	db := c.db

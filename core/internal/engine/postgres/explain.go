@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -69,6 +68,9 @@ func (c *Conn) explainLines(ctx context.Context, conn *pgx.Conn, stmt string, an
 	if !analyze {
 		return c.queryLines(ctx, conn, c.explainPrefix(false)+stmt)
 	}
+	if conn.PgConn().TxStatus() != txStatusIdle {
+		return nil, engine.Errorf(engine.KindUnsupported, c.id, "explain", "a transaction is open on this connection; commit or roll it back before analysing")
+	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return nil, c.execError(ctx, err)
@@ -118,15 +120,10 @@ func (c *Conn) queryLines(ctx context.Context, q querier, sql string) ([]string,
 }
 
 // resolveSchemas names the schema of each table the plan reads, because
-// CockroachDB prints bare table names. A table is looked up the way the server
-// would: the first schema on the search path that has it, or else the only
-// user schema that has it. A statement that qualified an ambiguous name stays
-// unresolved, and findings that need the schema are dropped.
+// CockroachDB prints bare table names. Only a name held by exactly one user
+// schema is resolved; for any other the plan cannot say which table was read,
+// so the node is marked and findings skip its metadata lookups.
 func (c *Conn) resolveSchemas(ctx context.Context, conn *pgx.Conn, plan *engine.Plan) {
-	var searchPath []string
-	if err := conn.QueryRow(ctx, "SELECT current_schemas(false)").Scan(&searchPath); err != nil {
-		return
-	}
 	resolved := map[string]string{}
 	explain.Walk(&plan.Root, func(n *engine.PlanNode) {
 		if n.Object == "" || hasDetail(*n, explain.DetailSchema) {
@@ -134,16 +131,18 @@ func (c *Conn) resolveSchemas(ctx context.Context, conn *pgx.Conn, plan *engine.
 		}
 		schema, seen := resolved[n.Object]
 		if !seen {
-			schema = c.schemaOnSearchPath(ctx, conn, searchPath, n.Object)
+			schema = c.onlySchemaWith(ctx, conn, n.Object)
 			resolved[n.Object] = schema
 		}
-		if schema != "" {
-			n.Details = append(n.Details, engine.StatEntry{Key: explain.DetailSchema, Label: "Schema", Value: schema})
+		if schema == "" {
+			n.Details = append(n.Details, engine.StatEntry{Key: explain.DetailSchemaUnknown, Label: "Schema unknown", Value: "true"})
+			return
 		}
+		n.Details = append(n.Details, engine.StatEntry{Key: explain.DetailSchema, Label: "Schema", Value: schema})
 	})
 }
 
-func (c *Conn) schemaOnSearchPath(ctx context.Context, conn *pgx.Conn, searchPath []string, table string) string {
+func (c *Conn) onlySchemaWith(ctx context.Context, conn *pgx.Conn, table string) string {
 	rows, err := conn.Query(ctx, `SELECT n.nspname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE c.relname = $1 AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'crdb_internal', 'pg_extension')`, table)
 	if err != nil {
 		return ""
@@ -156,15 +155,10 @@ func (c *Conn) schemaOnSearchPath(ctx context.Context, conn *pgx.Conn, searchPat
 			have = append(have, schema)
 		}
 	}
-	for _, schema := range searchPath {
-		if slices.Contains(have, schema) {
-			return schema
-		}
+	if len(have) != 1 {
+		return ""
 	}
-	if len(have) == 1 {
-		return have[0]
-	}
-	return ""
+	return have[0]
 }
 
 func hasDetail(n engine.PlanNode, key string) bool {
