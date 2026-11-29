@@ -7,6 +7,7 @@ import 'package:queravue/features/designer/data/design_repository.dart';
 import 'package:queravue/features/editor/domain/query_models.dart';
 import 'package:queravue/features/schema/data/schema_repository.dart';
 import 'package:queravue/features/schema/domain/schema_models.dart';
+import 'package:queravue/features/table_view/domain/table_models.dart';
 import 'package:queravue/features/transfer/application/import_state.dart';
 import 'package:queravue/features/transfer/application/transfer_capabilities.dart';
 import 'package:queravue/features/transfer/data/transfer_repository.dart';
@@ -210,6 +211,42 @@ void main() {
         find.byType(AlertDialog),
         matchesGoldenFile('goldens/export_dialog_collection.png'),
       );
+    });
+
+    testWidgets('a table export says which rows it exports', (tester) async {
+      _size(tester, 900, 700);
+      await tester.pumpWidget(
+        _app(
+          const ExportDialog(
+            source: TableExportSource(
+              title: 'people',
+              sessionId: 's1',
+              table: _people,
+              filter: TableFilter(rawWhere: 'age > 30'),
+              sort: [SortClause(column: 'name')],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Rows matching age > 30, sorted by name asc'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(
+        _app(
+          const ExportDialog(
+            source: TableExportSource(
+              title: 'orders',
+              sessionId: 's1',
+              table: _people,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('The entire table'), findsOneWidget);
     });
 
     testWidgets('a failed export keeps the settings and shows the error', (

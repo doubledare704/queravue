@@ -14,6 +14,7 @@ import '../../connections/domain/cancellation.dart';
 import '../../editor/data/query_repository.dart'
     show columnFromProto, rowFromProto;
 import '../../editor/domain/query_models.dart';
+import '../../table_view/data/table_repository.dart' show GrpcTableRepository;
 import '../domain/transfer_models.dart';
 
 abstract interface class TransferRepository {
@@ -136,6 +137,11 @@ class GrpcTransferRepository implements TransferRepository {
               table: source.table.table,
             ),
             columns: source.columns,
+            filter: GrpcTableRepository.tableFilterToProto(source.filter),
+            sort: [
+              for (final clause in source.sort)
+                GrpcTableRepository.sortClauseToProto(clause),
+            ],
             options: options,
           ),
         );

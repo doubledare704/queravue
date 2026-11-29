@@ -73,6 +73,7 @@ class ImportColumnPlan {
     required this.targetName,
     this.include = true,
     this.typeName = '',
+    this.suggestedType = '',
     this.nullable = true,
   });
 
@@ -82,7 +83,11 @@ class ImportColumnPlan {
   final String targetName;
   final bool include;
   final String typeName;
+  final String suggestedType;
   final bool nullable;
+
+  ColumnKind get destinationKind =>
+      typeName.trim() == suggestedType ? kind : ColumnKind.unknown;
 
   ImportColumnPlan copyWith({
     String? targetName,
@@ -96,6 +101,7 @@ class ImportColumnPlan {
     targetName: targetName ?? this.targetName,
     include: include ?? this.include,
     typeName: typeName ?? this.typeName,
+    suggestedType: suggestedType,
     nullable: nullable ?? this.nullable,
   );
 }

@@ -175,6 +175,120 @@ void main() {
     expect(h.controller.fileProblem, isNull);
   });
 
+  test(
+    'a failed re-inference does not keep the previous file usable',
+    () async {
+      final h = await open();
+      await h.controller.chooseFile(file);
+      expect(h.controller.fileProblem, isNull);
+
+      h.transfer.inferError = const TransferFailure(
+        TransferFailureKind.network,
+        'core went away',
+      );
+      await h.controller.chooseFile(File('${dir.path}/people.csv'));
+      expect(h.controller.fileProblem, 'core went away');
+      await h.controller.next();
+      expect(h.state.step, ImportStep.file);
+
+      h.transfer.inferError = null;
+      await h.controller.updateOptions(
+        h.state.options.copyWith(delimiter: ';'),
+      );
+      expect(h.controller.fileProblem, isNull);
+    },
+  );
+
+  test('JSON keeps its field names when the header switch is off', () async {
+    final transfer = FakeTransferRepository()
+      ..inferred = InferredFile(
+        format: TransferFormat.json,
+        options: const FormatOptions(),
+        columns: const [
+          InferredColumn(
+            name: 'full_name',
+            kind: ColumnKind.text,
+            suggestedType: 'text',
+            nullable: true,
+          ),
+          InferredColumn(
+            name: 'id',
+            kind: ColumnKind.integer,
+            suggestedType: 'bigint',
+            nullable: false,
+          ),
+        ],
+      );
+    final h = await open(transfer: transfer);
+    await h.controller.chooseFile(file);
+    await h.controller.updateOptions(h.state.options.copyWith(header: false));
+
+    expect(h.state.columns.map((c) => c.sourceName), ['full_name', 'id']);
+    expect(h.state.columns.map((c) => c.targetName), ['full_name', 'ID']);
+  });
+
+  test('a changed column type is not coerced as the inferred kind', () async {
+    final transfer = FakeTransferRepository()
+      ..importEvents = const [ImportFinished(ImportSummary())];
+    final h = await open(
+      context: _tableContext(
+        origin: const NamespaceOrigin(database: 'app', schema: 'public'),
+      ),
+      transfer: transfer,
+    );
+    await h.controller.chooseFile(file);
+    h.controller.setNewTableName('fresh');
+    h.controller.setTypeName(0, 'text');
+    await h.controller.next();
+    await h.controller.next();
+    await h.controller.run();
+
+    final columns = (transfer.importedPlan!.target as NewTableTarget).columns;
+    expect(columns[0].typeName, 'text');
+    expect(columns[0].kind, ColumnKind.unknown);
+    expect(columns[2].kind, ColumnKind.timestamptz);
+  });
+
+  test(
+    'Parquet is sent whole for inference, other files in a prefix',
+    () async {
+      final big = List.filled(inferSampleBytes + 1024, 7);
+      final parquet = File('${dir.path}/data.parquet')..writeAsBytesSync(big);
+      final text = File('${dir.path}/data.csv')..writeAsBytesSync(big);
+      final h = await open();
+
+      await h.controller.chooseFile(parquet);
+      expect(h.transfer.inferredBytes, big.length);
+      await h.controller.chooseFile(text);
+      expect(h.transfer.inferredBytes, inferSampleBytes);
+    },
+  );
+
+  test('a new table cannot be made from a file without columns', () async {
+    final transfer = FakeTransferRepository()
+      ..inferred = const InferredFile(
+        format: TransferFormat.parquet,
+        options: FormatOptions(),
+        warnings: ['schema footer not in the sample'],
+      )
+      ..formats = const SupportedFormats(
+        importFormats: [TransferFormat.parquet],
+      );
+    final h = await open(
+      context: _tableContext(
+        origin: const NamespaceOrigin(database: 'app', schema: 'public'),
+      ),
+      transfer: transfer,
+    );
+    await h.controller.chooseFile(file);
+    h.controller.setNewTableName('fresh');
+
+    expect(
+      h.controller.targetProblem,
+      'The file has no readable columns to create a table from.',
+    );
+  });
+
   test('two columns cannot share a target', () async {
     final h = await open();
     await h.controller.chooseFile(file);

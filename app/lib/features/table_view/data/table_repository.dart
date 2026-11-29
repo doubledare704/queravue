@@ -73,8 +73,8 @@ class GrpcTableRepository implements TableRepository {
         schema: tableRef.schema,
         table: tableRef.table,
       ),
-      filter: _filterToProto(filter),
-      sort: [for (final s in sort) _sortToProto(s)],
+      filter: tableFilterToProto(filter),
+      sort: [for (final s in sort) sortClauseToProto(s)],
       pageSize: Int64(pageSize),
     );
 
@@ -148,11 +148,11 @@ class GrpcTableRepository implements TableRepository {
     );
   }
 
-  pb.TableFilter _filterToProto(TableFilter f) {
+  static pb.TableFilter tableFilterToProto(TableFilter f) {
     return pb.TableFilter(root: _groupToProto(f.root), rawWhere: f.rawWhere);
   }
 
-  pb.FilterGroup _groupToProto(FilterGroup g) {
+  static pb.FilterGroup _groupToProto(FilterGroup g) {
     return pb.FilterGroup(
       op: switch (g.op) {
         LogicalOp.and => pb.LogicalOp.LOGICAL_OP_AND,
@@ -163,7 +163,7 @@ class GrpcTableRepository implements TableRepository {
     );
   }
 
-  pb.FilterCondition _conditionToProto(FilterCondition c) {
+  static pb.FilterCondition _conditionToProto(FilterCondition c) {
     return pb.FilterCondition(
       column: c.column,
       op: switch (c.op) {
@@ -185,7 +185,7 @@ class GrpcTableRepository implements TableRepository {
     );
   }
 
-  pb.SortClause _sortToProto(SortClause s) {
+  static pb.SortClause sortClauseToProto(SortClause s) {
     return pb.SortClause(
       column: s.column,
       direction: switch (s.direction) {

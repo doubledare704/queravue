@@ -6,6 +6,7 @@ import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../editor/application/query_run.dart';
 import '../../schema/domain/schema_models.dart';
+import '../../table_view/domain/table_models.dart';
 import '../application/import_state.dart';
 import '../application/transfer_capabilities.dart';
 import '../domain/transfer_models.dart';
@@ -67,15 +68,23 @@ Future<void> exportTableFlow(
   BuildContext context,
   WidgetRef ref,
   String connectionId,
-  TableRef table,
-) async {
+  TableRef table, {
+  TableFilter filter = const TableFilter(),
+  List<SortClause> sort = const [],
+}) async {
   final session = await ref
       .read(connectionSessionProvider(connectionId).notifier)
       .connect();
   if (session == null || !context.mounted) return;
   await showExportDialog(
     context,
-    TableExportSource(title: table.table, sessionId: session.id, table: table),
+    TableExportSource(
+      title: table.table,
+      sessionId: session.id,
+      table: table,
+      filter: filter,
+      sort: sort,
+    ),
   );
 }
 

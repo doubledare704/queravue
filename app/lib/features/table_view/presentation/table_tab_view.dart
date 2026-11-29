@@ -244,6 +244,8 @@ class _TableTabViewState extends ConsumerState<TableTabView> {
                             ref,
                             widget.tab.connectionId,
                             widget.tab.tableRef!,
+                            filter: state.filter,
+                            sort: state.sorts,
                           ),
                         )
                       : null,

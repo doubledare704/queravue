@@ -218,7 +218,9 @@ class _FileStep extends StatelessWidget {
           Text('Preview', style: theme.textTheme.labelLarge),
           const SizedBox(height: 4),
           Expanded(
-            child: state.isScript
+            child: state.failure != null
+                ? const SizedBox.shrink()
+                : state.isScript
                 ? const Text(
                     'The file runs as a script, statement by statement.',
                   )

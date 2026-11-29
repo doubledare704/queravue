@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../editor/domain/query_models.dart';
 import '../../schema/domain/schema_models.dart';
+import '../../table_view/domain/table_models.dart';
 
 const int transferChunkBytes = 1 << 20;
 const int inferSampleBytes = 4 << 20;
+const int parquetInferMaxBytes = 512 << 20;
 
 enum TransferFormat {
   csv('CSV', 'csv'),
@@ -151,11 +153,15 @@ class TableExportSource extends ExportSource {
     required this.sessionId,
     required this.table,
     this.columns = const [],
+    this.filter = const TableFilter(),
+    this.sort = const [],
   });
 
   final String sessionId;
   final TableRef table;
   final List<String> columns;
+  final TableFilter filter;
+  final List<SortClause> sort;
 }
 
 class CollectionExportSource extends ExportSource {

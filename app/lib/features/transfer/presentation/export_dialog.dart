@@ -55,6 +55,14 @@ class ExportDialog extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (source case final TableExportSource table) ...[
+                Text(
+                  _scopeOf(table),
+                  key: const Key('export-scope'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+              ],
               if (!state.formatsLoaded)
                 const LinearProgressIndicator()
               else if (state.phase == ExportPhase.configuring) ...[
@@ -108,6 +116,16 @@ class ExportDialog extends ConsumerWidget {
       ],
     );
   }
+}
+
+String _scopeOf(TableExportSource table) {
+  final filter = table.filter;
+  final parts = [
+    if (!filter.isEmpty) 'matching ${filter.toWherePreview()}',
+    if (table.sort.isNotEmpty)
+      'sorted by ${table.sort.map((s) => '${s.column} ${s.direction.name}').join(', ')}',
+  ];
+  return parts.isEmpty ? 'The entire table' : 'Rows ${parts.join(', ')}';
 }
 
 class _FormatPicker extends StatelessWidget {

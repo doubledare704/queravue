@@ -152,7 +152,13 @@ class ImportController extends Notifier<ImportState> {
       final inferred = await _repository.infer(
         sessionId: context.sessionId,
         filename: state.fileName,
-        bytes: readTransferFile(file, cancel, limit: inferSampleBytes),
+        bytes: readTransferFile(
+          file,
+          cancel,
+          limit: _readsWholeFile(format)
+              ? parquetInferMaxBytes
+              : inferSampleBytes,
+        ),
         format: format,
         options: options,
       );
@@ -183,6 +189,10 @@ class ImportController extends Notifier<ImportState> {
     }
   }
 
+  bool _readsWholeFile(TransferFormat? assumed) =>
+      (assumed ?? state.format) == TransferFormat.parquet ||
+      state.fileName.toLowerCase().endsWith('.parquet');
+
   void selectTargetKind(ImportTargetKind kind) {
     if (state.running || !targetKinds.contains(kind)) return;
     state = state.copyWith(targetKind: kind, clearDdl: true);
@@ -201,10 +211,10 @@ class ImportController extends Notifier<ImportState> {
       state = state.copyWith(columns: const []);
       return;
     }
-    final header = state.options.header;
+    final namedByHeader = !state.format.isDelimited || state.options.header;
     final names = [
       for (final (i, column) in inferred.columns.indexed)
-        header ? column.name : 'column_${i + 1}',
+        namedByHeader ? column.name : 'column_${i + 1}',
     ];
     final targets = state.targetColumns;
     final used = <int>{};
@@ -245,6 +255,7 @@ class ImportController extends Notifier<ImportState> {
               kind: column.kind,
               targetName: names[i],
               typeName: column.suggestedType,
+              suggestedType: column.suggestedType,
               nullable: column.nullable,
             ),
             ImportTargetKind.collection => ImportColumnPlan(
@@ -298,7 +309,8 @@ class ImportController extends Notifier<ImportState> {
     final inferred = state.inferred;
     if (!state.hasFile) return 'Choose a file to import.';
     if (state.inferring) return 'Reading the file…';
-    if (inferred == null) return state.failure?.message ?? 'Reading failed.';
+    if (state.failure != null) return state.failure!.message;
+    if (inferred == null) return 'Reading failed.';
     if (inferred.failure != null) return inferred.failure!.message;
     if (!state.supported.importFormats.contains(state.format)) {
       return '${state.format.label} import is not available.';
@@ -318,6 +330,9 @@ class ImportController extends Notifier<ImportState> {
         if (state.targetTable == null) return 'No target table.';
         if (state.targetColumns.isEmpty) return 'Reading the table…';
       case ImportTargetKind.newTable:
+        if (!state.hasColumns) {
+          return 'The file has no readable columns to create a table from.';
+        }
         if (state.newTableName.isEmpty) return 'Name the new table.';
         if (included.any((c) => c.typeName.trim().isEmpty)) {
           return 'Every column needs a type.';
@@ -410,7 +425,7 @@ class ImportController extends Notifier<ImportState> {
         NewTableColumn(
           name: column.targetName.trim(),
           typeName: column.typeName.trim(),
-          kind: column.kind,
+          kind: column.destinationKind,
           nullable: column.nullable,
         ),
   ];
