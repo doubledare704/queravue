@@ -37,12 +37,13 @@ func (c *Conn) SampleMetrics(ctx context.Context) (engine.MetricSample, error) {
 		SELECT (SELECT sum(xact_commit) FROM pg_stat_database)::float8,
 		       (SELECT sum(blks_hit) FROM pg_stat_database)::float8,
 		       (SELECT sum(blks_read) FROM pg_stat_database)::float8,
-		       count(*)::float8,
-		       CASE WHEN count(*) FILTER (WHERE state IS NULL) = 0
+		       count(*) FILTER (WHERE backend_type = 'client backend')::float8,
+		       CASE WHEN count(*) FILTER (WHERE query = '<insufficient privilege>') = 0
 		            THEN count(*) FILTER (WHERE state = 'active')::float8 END,
 		       current_setting('max_connections')::float8
 		  FROM pg_stat_activity
-		 WHERE backend_type = 'client backend' AND application_name <> 'queravue-monitor'`).
+		 WHERE (backend_type = 'client backend' OR (backend_type IS NULL AND datid IS NOT NULL AND usesysid IS NOT NULL))
+		   AND application_name IS DISTINCT FROM 'queravue-monitor'`).
 		Scan(&commits, &hits, &reads, &open, &active, &limit)
 	statsErr := c.monitorError("database statistics", "pg_read_all_stats", err)
 	if err == nil {
@@ -69,7 +70,7 @@ func (c *Conn) SampleMetrics(ctx context.Context) (engine.MetricSample, error) {
 
 func (c *Conn) sampleWrites(ctx context.Context, values map[string]float64) error {
 	version := c.conn.PgConn().ParameterStatus("server_version")
-	major, _ := strconv.Atoi(strings.SplitN(version, ".", 2)[0])
+	major := postgresMajorVersion(version)
 	query := "SELECT (buffers_checkpoint + buffers_clean + buffers_backend)::float8 FROM pg_stat_bgwriter"
 	if major >= 17 {
 		query = "SELECT sum(writes * op_bytes / current_setting('block_size')::bigint)::float8 FROM pg_stat_io"
@@ -83,6 +84,12 @@ func (c *Conn) sampleWrites(ctx context.Context, values map[string]float64) erro
 	}
 	monitorutil.Put(values, blocksWrittenPerSec, blocks)
 	return nil
+}
+
+func postgresMajorVersion(version string) int {
+	suffix := strings.TrimLeft(version, "0123456789")
+	major, _ := strconv.Atoi(version[:len(version)-len(suffix)])
+	return major
 }
 
 // ListActivity leaves restricted activity text unset.

@@ -47,7 +47,7 @@ func (c *Conn) SampleMetrics(ctx context.Context) (engine.MetricSample, error) {
 		              OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE') = 1
 		       THEN CONVERT(float, count(DISTINCT r.session_id)) END, CONVERT(float, @@MAX_CONNECTIONS)
 		  FROM sys.dm_exec_requests r JOIN sys.dm_exec_sessions s ON r.session_id = s.session_id
-		 WHERE s.is_user_process = 1 AND s.program_name <> 'queravue-monitor'`).
+		 WHERE s.is_user_process = 1 AND COALESCE(s.program_name, '') <> 'queravue-monitor'`).
 		Scan(&active, &limit)
 	if err == nil {
 		monitorutil.Put(values, engine.MetricConnectionsActive, active)
@@ -115,7 +115,13 @@ func (c *Conn) ListActivity(ctx context.Context, includeIdle bool) ([]engine.Act
 		SELECT s.session_id, s.login_name, COALESCE(DB_NAME(r.database_id), DB_NAME(s.database_id), ''),
 		       COALESCE(NULLIF(s.program_name, ''), s.host_name, ''), COALESCE(r.status, s.status),
 		       COALESCE(SUBSTRING(q.text, r.statement_start_offset/2 + 1,
-		         CASE WHEN r.statement_end_offset < 0 THEN DATALENGTH(q.text) ELSE r.statement_end_offset END / 2 - r.statement_start_offset/2 + 1), ''),
+		         CASE
+		           WHEN r.statement_end_offset >= r.statement_start_offset
+		             THEN (r.statement_end_offset - r.statement_start_offset) / 2 + 1
+		           WHEN DATALENGTH(q.text) >= r.statement_start_offset
+		             THEN (DATALENGTH(q.text) - r.statement_start_offset) / 2 + 1
+		           ELSE 0
+		         END), ''),
 		       r.total_elapsed_time, COALESCE(r.wait_type, '')
 		  FROM sys.dm_exec_sessions s LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id
 		 OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) q
@@ -176,8 +182,17 @@ func (c *Conn) CancelActivity(ctx context.Context, id string, terminate bool) er
 	if err != nil || spid == 0 {
 		return engine.Errorf(engine.KindNotFound, ID, "cancel activity", "invalid session ID")
 	}
+	const op = "cancel activity"
+	const grant = "ALTER ANY CONNECTION"
+	var ownSPID uint64
+	if err := conn.QueryRowContext(ctx, "SELECT @@SPID").Scan(&ownSPID); err != nil {
+		return c.monitorError(ctx, conn, op, grant, err)
+	}
+	if spid == ownSPID {
+		return monitorSessionTerminationError()
+	}
 	_, err = conn.ExecContext(ctx, "KILL "+strconv.FormatUint(spid, 10))
-	return c.monitorError(ctx, conn, "cancel activity", "ALTER ANY CONNECTION", err)
+	return c.monitorError(ctx, conn, op, grant, err)
 }
 
 func (c *Conn) monitorError(ctx context.Context, conn *sql.Conn, op, grant string, err error) error {
@@ -187,7 +202,7 @@ func (c *Conn) monitorError(ctx context.Context, conn *sql.Conn, op, grant strin
 	var serverErr mssqldb.Error
 	if errors.As(err, &serverErr) {
 		switch serverErr.Number {
-		case 229, 297, 300, 6104:
+		case 229, 297, 300, 6102:
 			if grant == "" {
 				if strings.Contains(serverErr.Message, "VIEW SERVER PERFORMANCE STATE") {
 					grant = "VIEW SERVER PERFORMANCE STATE"
@@ -199,9 +214,15 @@ func (c *Conn) monitorError(ctx context.Context, conn *sql.Conn, op, grant strin
 				}
 			}
 			return &monitorutil.GrantError{Hint: grant}
-		case 6101:
+		case 6104:
+			return monitorSessionTerminationError()
+		case 6101, 6106:
 			return engine.Errorf(engine.KindNotFound, ID, op, "session is no longer available")
 		}
 	}
 	return classify(ID, op, err, c.secret)
+}
+
+func monitorSessionTerminationError() error {
+	return engine.Errorf(engine.KindUnsupported, ID, "cancel activity", "SQL Server cannot terminate the monitoring session")
 }

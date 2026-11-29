@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -54,6 +55,12 @@ func toMonitorError(err error) *queravuev1.MonitorError {
 		return nil
 	}
 	var grant *monitorutil.GrantError
+	var typed *engine.Error
+	var message string
+	// Driver errors can include row data even after credential redaction.
+	if errors.As(err, &typed) && typed.Err == nil {
+		message = typed.Msg
+	}
 	kind := engine.KindOf(err)
 	switch {
 	case monitorutil.IsNetwork(err):
@@ -67,10 +74,10 @@ func toMonitorError(err error) *queravuev1.MonitorError {
 	case kind == engine.KindAuth:
 		return &queravuev1.MonitorError{Kind: queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_PERMISSION, Message: "Monitoring access denied"}
 	case kind == engine.KindUnsupported:
-		return &queravuev1.MonitorError{Kind: queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_UNSUPPORTED, Message: "Monitoring operation is unsupported"}
+		return &queravuev1.MonitorError{Kind: queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_UNSUPPORTED, Message: cmp.Or(message, "Monitoring operation is unsupported")}
 	case kind == engine.KindNotFound:
-		return &queravuev1.MonitorError{Kind: queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_UNAVAILABLE, Message: "Monitoring source or activity is unavailable"}
+		return &queravuev1.MonitorError{Kind: queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_UNAVAILABLE, Message: cmp.Or(message, "Monitoring source or activity is unavailable")}
 	default:
-		return &queravuev1.MonitorError{Kind: queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_SERVER, Message: "Monitoring operation failed"}
+		return &queravuev1.MonitorError{Kind: queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_SERVER, Message: cmp.Or(message, "Monitoring operation failed")}
 	}
 }

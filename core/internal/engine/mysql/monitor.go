@@ -100,7 +100,7 @@ func (c *Conn) sampleTiDBConnections(ctx context.Context, conn *sql.Conn, values
 	var open, active float64
 	err := conn.QueryRowContext(ctx, `
 		SELECT COUNT(*), COALESCE(SUM(CASE WHEN COMMAND <> 'Sleep' THEN 1 ELSE 0 END), 0)
-		  FROM information_schema.PROCESSLIST`).Scan(&open, &active)
+		  FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID()`).Scan(&open, &active)
 	if err != nil {
 		return c.monitorError("connection statistics", "PROCESS", err)
 	}
@@ -114,7 +114,7 @@ func (c *Conn) sampleReplicaLag(ctx context.Context, conn *sql.Conn, values map[
 		query, grant = "SHOW ALL SLAVES STATUS", "REPLICA MONITOR"
 	}
 	var lag *float64
-	err := readMonitorRows(ctx, conn, query, func(row map[string]string) {
+	recordLag := func(row map[string]string) {
 		value, err := strconv.ParseFloat(row["seconds_behind_source"], 64)
 		if err != nil {
 			value, err = strconv.ParseFloat(row["seconds_behind_master"], 64)
@@ -122,7 +122,12 @@ func (c *Conn) sampleReplicaLag(ctx context.Context, conn *sql.Conn, values map[
 		if err == nil && (lag == nil || value > *lag) {
 			lag = &value
 		}
-	})
+	}
+	err := readMonitorRows(ctx, conn, query, recordLag)
+	var serverErr *drv.MySQLError
+	if c.variant == VariantMySQL && errors.As(err, &serverErr) && serverErr.Number == 1064 {
+		err = readMonitorRows(ctx, conn, "SHOW SLAVE STATUS", recordLag)
+	}
 	monitorutil.Put(values, engine.MetricReplicationLagSeconds, lag)
 	return c.monitorError("replication statistics", grant, err)
 }

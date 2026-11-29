@@ -153,7 +153,12 @@ func (e *entry) publish(ctx context.Context, event Event) {
 		select {
 		case events <- event:
 		default:
-			e.removeSubscriber(events)
+			// Keep slow subscribers attached so they can still receive a terminal error.
+			select {
+			case <-events:
+			default:
+			}
+			events <- event
 		}
 	}
 }

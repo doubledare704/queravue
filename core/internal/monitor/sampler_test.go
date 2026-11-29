@@ -204,6 +204,39 @@ func TestSamplerBackoffPartialValuesAndNetworkStop(t *testing.T) {
 	})
 }
 
+func TestSlowSubscriberReceivesTerminalNetworkError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, _, s, opener, clock := setupWatch(t)
+		slow := openWatch(t, m, s, time.Second)
+		fast := openWatch(t, m, s, time.Second)
+		for i := range 6 {
+			if i > 0 {
+				clock.advance(t, time.Second)
+			}
+			opener.source.samples <- fakeSample{values: map[string]float64{"gauge": float64(i)}}
+			if got := <-fast.Events; got.Sample == nil || got.Sample.Values["gauge"] != float64(i) {
+				t.Fatalf("sample %d = %+v", i, got)
+			}
+		}
+		clock.advance(t, time.Second)
+		network := engine.Errorf(engine.KindNetwork, "fake", "sample", "connection lost")
+		opener.source.samples <- fakeSample{err: network}
+		if got := <-fast.Events; !errors.Is(got.Err, network) {
+			t.Fatalf("fast terminal event = %+v", got)
+		}
+
+		var last Event
+		count := 0
+		for event := range slow.Events {
+			count++
+			last = event
+		}
+		if count != cap(slow.Events) || !errors.Is(last.Err, network) {
+			t.Fatalf("slow watch received %d events, last was %+v", count, last)
+		}
+	})
+}
+
 func TestSessionCloseCancelsBlockedSampleAndClosesCompanion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m, sessions, s, opener, _ := setupWatch(t)

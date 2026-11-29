@@ -171,12 +171,8 @@ func listCurrentOps(ctx context.Context, db *mongo.Database, includeIdle, allUse
 		if entry.Waiting {
 			a.Wait = "lock"
 		}
-		if opID, ok := entry.OpID.Int32OK(); ok {
-			a.ID, a.Cancellable = strconv.FormatInt(int64(opID), 10), entry.Active
-		} else if opID, ok := entry.OpID.StringValueOK(); ok {
-			a.ID = opID
-			a.Cancellable = entry.Active && (entry.Op == "query" || entry.Op == "getmore")
-		} else if entry.ConnectionID != nil {
+		a.ID, a.Cancellable = mongoActivityID(entry.OpID, entry.Op, entry.Active)
+		if a.ID == "" && entry.ConnectionID != nil {
 			a.ID = "idle/" + strconv.FormatInt(*entry.ConnectionID, 10)
 		}
 		if a.ID == "" || !includeIdle && !entry.Active {
@@ -200,6 +196,22 @@ func listCurrentOps(ctx context.Context, db *mongo.Database, includeIdle, allUse
 		return result, fmt.Errorf("read current operations: %w", err)
 	}
 	return result, nil
+}
+
+func mongoActivityID(id bson.RawValue, op string, active bool) (string, bool) {
+	if number, ok := id.Int32OK(); ok {
+		return strconv.FormatInt(int64(number), 10), active
+	}
+	if number, ok := id.Int64OK(); ok {
+		id := strconv.FormatInt(number, 10)
+		_, valid := mongoOperationID(id)
+		return id, active && valid
+	}
+	if id, ok := id.StringValueOK(); ok {
+		_, valid := mongoOperationID(id)
+		return id, active && valid && (op == "query" || op == "getmore" || op == "command")
+	}
+	return "", false
 }
 
 // CancelActivity cancels an operation through killOp.

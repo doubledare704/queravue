@@ -61,6 +61,7 @@ func (c *fakeMonitorConn) Close() error { c.closeCount++; return nil }
 
 type monitorOpener struct {
 	capable            bool
+	companionErr       error
 	primary, dedicated *fakeMonitorConn
 }
 
@@ -78,7 +79,7 @@ func (o *monitorOpener) OpenWithCompanion(ctx context.Context, id string) (engin
 		if app != monitorutil.ApplicationName {
 			return nil, errors.New("missing application name")
 		}
-		return o.dedicated, nil
+		return o.dedicated, o.companionErr
 	}, err
 }
 
@@ -138,7 +139,7 @@ func TestMonitorActivityFiltersSortsAndRequiresConfirmation(t *testing.T) {
 	cancel := &queravuev1.CancelActivityRequest{SessionId: id, ActivityId: "3", Terminate: true}
 	refused, err := h.CancelActivity(t.Context(), cancel)
 	if err != nil || refused.GetError().GetKind() != queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_CONFIRMATION_REQUIRED ||
-		refused.GetError().GetOperation() == "" || opener.dedicated.cancelID != "" {
+		refused.GetError().GetOperation() != `terminate activity "3"` || opener.dedicated.cancelID != "" {
 		t.Fatalf("unconfirmed cancel = %v, %v", refused, err)
 	}
 	cancel.Confirmed = true
@@ -194,6 +195,56 @@ func TestMonitorWatchBackfillThenSamplesOrNetworkFailure(t *testing.T) {
 			if len(values) != 2 || values[0].Value == nil || values[0].GetValue() != 0 || values[1].Value != nil {
 				t.Fatalf("first sample values = %v", values)
 			}
+		}
+	}
+}
+
+type readOnlyMonitorConn struct {
+	engine.Conn
+	engine.Monitor
+}
+
+func TestMonitorCancellationUnsupportedBeforeConfirmation(t *testing.T) {
+	h, id, opener := monitorFixture(t, true)
+	s, err := h.sessions.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Conn = readOnlyMonitorConn{Conn: opener.primary, Monitor: opener.primary}
+	response, err := h.CancelActivity(t.Context(), &queravuev1.CancelActivityRequest{SessionId: id, ActivityId: "3"})
+	if err != nil || response.GetError().GetKind() != queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_UNSUPPORTED ||
+		opener.dedicated.closeCount != 0 {
+		t.Fatalf("monitor without cancellation support = %v, %v", response, err)
+	}
+}
+
+func TestMonitorUnaryRequestsReturnNotFoundWhenCompanionCannotAttach(t *testing.T) {
+	h, id, opener := monitorFixture(t, true)
+	opener.companionErr = session.ErrNotFound
+	_, err := h.ListActivity(t.Context(), &queravuev1.ListActivityRequest{SessionId: id})
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("activity = %v, want NOT_FOUND", err)
+	}
+	_, err = h.CancelActivity(t.Context(), &queravuev1.CancelActivityRequest{SessionId: id, Confirmed: true})
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("cancel = %v, want NOT_FOUND", err)
+	}
+}
+
+func TestMonitorErrorIncludesSafeDetail(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		kind queravuev1.MonitorErrorKind
+		want string
+	}{
+		{engine.Errorf(engine.KindUnsupported, "test", "cancel", "Termination required"), queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_UNSUPPORTED, "Termination required"},
+		{engine.Errorf(engine.KindNotFound, "test", "cancel", "Session ended"), queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_UNAVAILABLE, "Session ended"},
+		{engine.Errorf(engine.KindServer, "test", "sample", "Monitoring driver failed"), queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_SERVER, "Monitoring driver failed"},
+		{&engine.Error{Kind: engine.KindServer, Msg: "Sensitive row", Err: errors.New("driver error")}, queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_SERVER, "Monitoring operation failed"},
+	} {
+		got := toMonitorError(tc.err)
+		if got.GetKind() != tc.kind || got.GetMessage() != tc.want {
+			t.Errorf("monitor error = %v, want %s %q", got, tc.kind, tc.want)
 		}
 	}
 }

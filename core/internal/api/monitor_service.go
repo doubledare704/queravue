@@ -108,6 +108,9 @@ func (h *MonitorService) ListActivity(ctx context.Context, req *queravuev1.ListA
 		activities, err = source.ListActivity(ctx, req.GetIncludeIdle())
 		return err
 	})
+	if errors.Is(err, session.ErrNotFound) {
+		return nil, status.Error(codes.NotFound, "session not found")
+	}
 	sort.SliceStable(activities, func(i, j int) bool {
 		return activityDuration(activities[i].Duration) > activityDuration(activities[j].Duration)
 	})
@@ -126,11 +129,15 @@ func (h *MonitorService) CancelActivity(ctx context.Context, req *queravuev1.Can
 	if err != nil {
 		return nil, err
 	}
+	if _, ok := engine.As[engine.ActivityKiller](s.Conn); !ok {
+		return &queravuev1.CancelActivityResponse{Error: toMonitorError(activityCancelUnsupported(s.Desc.ID))}, nil
+	}
 	if !req.GetConfirmed() {
-		operation := "cancel the running statement"
+		action := "cancel activity"
 		if req.GetTerminate() {
-			operation = "terminate the server session"
+			action = "terminate activity"
 		}
+		operation := fmt.Sprintf("%s %q", action, req.GetActivityId())
 		return &queravuev1.CancelActivityResponse{Error: &queravuev1.MonitorError{
 			Kind:    queravuev1.MonitorErrorKind_MONITOR_ERROR_KIND_CONFIRMATION_REQUIRED,
 			Message: "Stopping activity requires confirmation", Operation: operation,
@@ -139,11 +146,18 @@ func (h *MonitorService) CancelActivity(ctx context.Context, req *queravuev1.Can
 	err = h.monitors.WithMonitor(ctx, s, func(ctx context.Context, conn engine.Conn, _ engine.Monitor) error {
 		killer, ok := engine.As[engine.ActivityKiller](conn)
 		if !ok {
-			return engine.Errorf(engine.KindUnsupported, s.Desc.ID, "cancel activity", "canceling activity is unavailable")
+			return activityCancelUnsupported(s.Desc.ID)
 		}
 		return killer.CancelActivity(ctx, req.GetActivityId(), req.GetTerminate())
 	})
+	if errors.Is(err, session.ErrNotFound) {
+		return nil, status.Error(codes.NotFound, "session not found")
+	}
 	return &queravuev1.CancelActivityResponse{Error: toMonitorError(err)}, nil
+}
+
+func activityCancelUnsupported(engineID string) error {
+	return engine.Errorf(engine.KindUnsupported, engineID, "cancel activity", "canceling activity is unavailable")
 }
 
 func activityDuration(d *time.Duration) time.Duration {
