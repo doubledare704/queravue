@@ -42,7 +42,8 @@ func (c *Conn) SampleMetrics(ctx context.Context) (engine.MetricSample, error) {
 	values := make(map[string]float64)
 	var active, limit *float64
 	err = conn.QueryRowContext(ctx, `
-		SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1
+		SELECT CASE WHEN (CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) < 16
+		                   AND HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1)
 		              OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE') = 1
 		       THEN CONVERT(float, count(DISTINCT r.session_id)) END, CONVERT(float, @@MAX_CONNECTIONS)
 		  FROM sys.dm_exec_requests r JOIN sys.dm_exec_sessions s ON r.session_id = s.session_id

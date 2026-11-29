@@ -251,8 +251,7 @@ func (c *Conn) CancelActivity(ctx context.Context, id string, terminate bool) er
 	}
 	_, err = conn.ExecContext(ctx, query+strconv.FormatUint(pid, 10))
 	grant := "CONNECTION_ADMIN or SUPER"
-	switch c.variant {
-	case VariantMariaDB:
+	if c.variant == VariantMariaDB {
 		grant = "CONNECTION ADMIN or SUPER"
 	}
 	return c.monitorError("cancel activity", grant, err)
