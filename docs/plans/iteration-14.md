@@ -121,10 +121,11 @@ PR 0 lands first. Then two core lanes and one app lane run in parallel: **X** (e
 | 5 | W | Slow-query listers (`pg_stat_statements`, digest summary, `dm_exec_query_stats`, profiler, `SLOWLOG`) with source availability; topology for Mongo replica set and sharded cluster, Redis Cluster and Sentinel, Postgres and MySQL replication, on the fixtures from PR 5a | integration on each fixture; a step-down test sees the new primary; unavailable sources report how to enable them |
 | 5a | W | Dev fixtures (below): `pg_stat_statements`, `postgres-replica`, `mongo-rs3` and `mongo-sharded` profiles, MySQL and SQL Server grants | each profile comes up healthy with a `make` target; a plain `docker compose up` is unchanged |
 | 6 | A | Plan view: tree with cost and time bars, a graph mode on the diagram canvas, node details, findings highlighted, raw tab, estimate vs analyse toggle with confirmation; entry points from the SQL editor, Mongo shell and filter bar, pipeline builder, SQL mode for Mongo (explain the generated MQL), history and slow queries; palette entries and shortcuts | widget tests and goldens for the tree, graph and details; e2e explain on SQLite and Postgres |
+| 6b | A | Explain from a slow-query row into the plan view (SQL with or without a sample, Mongo profiler entries); `*.plan.json` save and open if small | action tests per slow-query shape; widget test that Explain opens a plan tab |
 | 7 | A | Monitoring tab: metric tiles and sparklines by group (`CustomPainter`, no chart dependency), activity list with cancel, slow-queries table with source banners and "Explain"; topology view (members by group, roles, lag, current member, polling) | widget tests and goldens; 10-minute open dashboard with flat app memory |
 | 8 | — | Workload runner in `dev/workload/` with planted slow queries; e2e "find and explain the slowest queries" on Postgres and Mongo; integration version on MySQL and SQL Server; docs (`docs/explain.md`, `docs/monitoring.md`, engine notes for grants and quirks), `docs/perf/iteration-14.md`, ROADMAP status and known gaps, ADR status | exit criteria above recorded and green |
 
-Order: PR 1 and PR 4 start as soon as PR 0 merges. PR 2 follows PR 1's tree helpers. PR 5a has no dependency and can start at once. PR 5 follows PR 4's monitor connection and PR 5a. PR 6 and PR 7 start on fakes and finish against PR 1/2 and PR 4/5. PR 8 needs PR 2, 5, 6 and 7.
+Order: PR 1 and PR 4 start as soon as PR 0 merges. PR 2 follows PR 1's tree helpers. PR 5a has no dependency and can start at once. PR 5 follows PR 4's monitor connection and PR 5a. PR 6 and PR 7 start on fakes and finish against PR 1/2 and PR 4/5. PR 6b follows PR 6 and PR 7. PR 8 needs PR 2, 5, 6b and 7.
 
 ## Dev fixtures
 Added to `dev/docker-compose.yml` under profiles, so a plain `up` stays as it is:
@@ -348,4 +349,211 @@ Task: implement PR 7 on a new branch `iteration-14-pr7-monitor-ui` from the late
    - A 10-minute open dashboard test (opt-in) asserting the app RSS peak ≤ baseline + 30 MiB with the method from docs/perf/iteration-12-app-idle.md.
 
 Done when: `cd app && flutter analyze && flutter test` are green and a PR titled "Iteration 14 PR 7: monitoring tab and topology view" is open against main, noting which parts ran against a real core.
+```
+
+## Batch 2 prompts (after batch 1)
+
+**Base:** `main` at `71be9c8`. Batch 1 is merged:
+- PR 1: explain core with Postgres, CockroachDB and SQLite (`core/internal/explain`).
+- PR 4: monitoring core with metrics and activity (`core/internal/monitor`).
+- PR 5a: dev fixtures (`postgres-replica`, `mongo-rs3`, `mongo-sharded`, and `make db-*-up` targets).
+- PR 6: plan view (`app/lib/features/explain`).
+- PR 7: monitoring tab and topology view (`app/lib/features/monitor`).
+
+What batch 1 left open:
+- `GetSlowQuerySources`, `ListSlowQueries` and `GetTopology` are still `UNIMPLEMENTED`.
+- The app's Mongo explain entry points have no core explainer behind them.
+- "Explain" on a slow query only opens the editor (`explainSlowQueryProvider` in `app/lib/features/monitor/application/monitor_actions.dart`).
+- Saving a plan as `*.plan.json` was deferred.
+
+| Job | PR | Area | Depends on | Can run now |
+|---|---|---|---|---|
+| X2 | 2 | `engine/{mysql,mssql,mongo}` explain files, `core/internal/explain` only where shared parsing is needed | X1 ✅ | yes |
+| W2 | 5 | `core/internal/monitor`, `core/internal/api/monitor_service.go`, `engine/{postgres,mysql,mssql,mongo,redis}` slow-query and topology files | W1 ✅, F1 ✅ | yes |
+| A3 | 6b | `app/lib/features/monitor/application/monitor_actions.dart`, `app/lib/features/explain/` | PR 6 ✅, PR 7 ✅; Mongo rows need X2 for real plans | yes |
+| X3 | 3 | `engine/{duckdb,clickhouse,oracle}` explain files (stretch, not gated) | X1 ✅ | yes |
+| C1 | 8 | `dev/workload/` (new), e2e tests, docs, perf, ROADMAP | X2, W2, A3 merged | no |
+
+**Shared files:**
+- X2 and W2 both work in the MySQL, SQL Server and Mongo packages. Put the code in new files: `explain*.go` for X2, `slowquery*.go` and `topology*.go` for W2. Append capabilities at the end of the descriptor lists (`CapExplain` for X2; `CapSlowQueries` and `CapTopology` for W2). Neither job reorders a list or changes the other's files. Whichever merges second rebases.
+- X2 and X3 may both need a shared helper in `core/internal/explain`. Add new files there and do not change the signatures of `Analyze`, `Derive`, `ToProto` or `BuildTree`.
+- W2 owns `core/internal/api/monitor_service.go` and `core/internal/monitor` in this batch.
+- A3 is the only app job in this batch. No job changes anything under `proto/`, `core/internal/engine/explain.go` or `core/internal/engine/monitor.go`; a contract change goes in a separate PR.
+
+### Prompt X2 — PR 2: explainers for the MySQL family, SQL Server and Mongo
+
+```text
+Repository: Queravue (Flutter desktop UI in app/, Go core in core/, gRPC contract in proto/). Read AGENTS.md and CLAUDE.md first and follow them: names over comments, ctx first, wrapped errors, table-driven tests, no new dependencies without a reason in the PR. Do NOT change anything under proto/, core/internal/engine/explain.go or core/internal/engine/monitor.go.
+
+Context: Iteration 14 PR 1 built the shared explain layer and the Postgres, CockroachDB and SQLite explainers. Read:
+- docs/adr/0026-explain-plans.md (§2 to §5);
+- docs/plans/iteration-14.md (PR 2 row, Testing, Risks, the batch 2 "Shared files");
+- core/internal/engine/explain.go;
+- core/internal/explain (Analyze, Derive, BuildTree, AssignIDs, classify.go with IsMongoExplainCommand);
+- core/internal/api/explain_service.go;
+- core/internal/engine/postgres/explain.go, explain_json.go and explain_golden_test.go, the pattern to copy;
+- the mysql, mssql and mongo engine packages.
+The mongo-sharded and mongo-rs3 fixtures come up with `make db-mongo-sharded-up` and `make db-mongo-rs3-up`.
+
+Task: implement PR 2 on a new branch `iteration-14-pr2-explainers` from the latest origin/main.
+1. MySQL family, in new explain files in core/internal/engine/mysql, declaring CapExplain on each variant that passes:
+   - MySQL 8.4: EXPLAIN FORMAT=JSON for ESTIMATE. For ANALYZE, use EXPLAIN ANALYZE FORMAT=JSON with explain_json_format_version=2 where the server accepts it, else the EXPLAIN ANALYZE tree text through explain.BuildTree. Record which one 8.4 uses in docs/engines/mysql.md.
+   - MariaDB 11.4: EXPLAIN FORMAT=JSON, and ANALYZE FORMAT=JSON for ANALYZE.
+   - TiDB 8.5: EXPLAIN FORMAT='tidb_json', and EXPLAIN ANALYZE.
+   - Writes in ANALYZE run inside START TRANSACTION … ROLLBACK on InnoDB, with a warning. Report AnalyzeWrites accordingly. Refuse where the engine cannot roll back, as ADR 0026 §5 says.
+2. SQL Server, in new explain files in core/internal/engine/mssql:
+   - SET SHOWPLAN_XML ON for ESTIMATE and SET STATISTICS XML ON for ANALYZE, on the session's connection inside the statement slot. Always turn the setting off again, also on error and cancel.
+   - Parse showplan XML (RelOp tree, PhysicalOp/LogicalOp, EstimateRows, EstimatedTotalSubtreeCost, RunTimeInformation actual rows, loops and elapsed time) into the shared tree.
+   - Missing-index hints become details on the root.
+   - Writes in ANALYZE run inside BEGIN TRAN … ROLLBACK.
+3. Mongo, in new explain files in core/internal/engine/mongo:
+   - The explain command for find, aggregate, count, distinct, update and delete, with queryPlanner for ESTIMATE and executionStats for ANALYZE. Offer allPlansExecution as a detail if cheap.
+   - Map stages (COLLSCAN, IXSCAN, FETCH, SORT, SORT_KEY_GENERATOR, PROJECTION_*, LIMIT, SKIP, $lookup, $group, EQ_LOOKUP, and SBE stages where present) to PlanOperation. keysExamined, docsExamined and nReturned go into io and details.
+   - Fill rejected plans.
+   - On mongos, fill Plan.Shards from queryPlanner.winningPlan.shards and executionStats.executionStages.shards, with the merge stage as the root.
+   - Update and delete explain do not write, so they need no confirmation (ADR 0026 §5). Make sure the API layer agrees.
+   - DocumentDB: accept what the server returns, and map a rejected explain to UNSUPPORTED. Record the result in docs/engines/documentdb.md.
+4. Findings must work for these engines: FULL_SCAN_LARGE on COLLSCAN and on full table scans, SORT_SPILL on a blocking in-memory SORT over many documents (usedDisk where reported), and NO_INDEX_FOR_FILTER from the filter columns. Add the parsing of filter columns in a new file in core/internal/explain if the existing FilterColumns does not cover MySQL, SQL Server or Mongo filter shapes.
+5. Tests:
+   - Goldens per engine and server version in each package's testdata/explain/. Capture them against the docker images, then parse into the tree and compare as JSON with -update.
+   - Integration tests (//go:build integration): ESTIMATE and ANALYZE on MySQL, MariaDB, TiDB, SQL Server and Mongo; ANALYZE of UPDATE and DELETE leaves the data unchanged on MySQL and SQL Server; a COLLSCAN with an in-memory sort on Mongo is flagged; and a sharded find on mongo-sharded returns both shards.
+
+Done when: `cd core && go build ./... && go vet ./... && go test ./... && golangci-lint run` and the integration tests above are green, and a PR titled "Iteration 14 PR 2: explainers for MySQL, SQL Server and Mongo" is open against main.
+```
+
+### Prompt W2 — PR 5: slow queries and topology
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Do NOT change anything under proto/, core/internal/engine/explain.go or core/internal/engine/monitor.go.
+
+Context: Iteration 14 PR 4 built the monitoring connection, the sampler and the metric and activity RPCs. Read:
+- docs/adr/0027-monitoring-and-topology.md (§2, §5 to §9);
+- docs/plans/iteration-14.md (PR 5 row, exit criteria, Dev fixtures, the batch 2 "Shared files");
+- proto/queravue/v1/monitor.proto (GetSlowQuerySources, ListSlowQueries, GetTopology and their messages);
+- core/internal/engine/monitor.go (SlowQueryLister, TopologyInspector and their types);
+- core/internal/monitor (Manager and the dedicated connection);
+- core/internal/api/monitor_service.go (the three RPCs are still UNIMPLEMENTED);
+- the monitor.go files in the postgres, mysql, mssql, mongo and redis engine packages;
+- core/internal/engine/redis/topology.go (existing Cluster and Sentinel discovery);
+- docs/testing.md ("Docker Compose profiles").
+The fixtures come up with `make db-postgres-replica-up`, `make db-mongo-rs3-up`, `make db-mongo-sharded-up` and `make db-redis-cluster-up`.
+
+Task: implement PR 5 on a new branch `iteration-14-pr5-slow-queries-topology` from the latest origin/main.
+1. Slow queries (CapSlowQueries), in new slowquery files per engine. Read them on the dedicated monitoring connection, or a short-lived one when no watch is open, as for activity (ADR 0027 §2):
+   - PostgreSQL: pg_stat_statements (queryid as the fingerprint, calls, total, mean and max exec time, rows), plus RUNNING entries from pg_stat_activity over a threshold (default 1 s). If the extension is missing or not preloaded, report UNAVAILABLE with the exact setting and CREATE EXTENSION command. If the user lacks pg_read_all_stats and text is hidden, report PERMISSION.
+   - MySQL family: performance_schema.events_statements_summary_by_digest, with DIGEST_TEXT, timers converted from picoseconds, and the sample from QUERY_SAMPLE_TEXT where present. MariaDB without performance_schema reports UNAVAILABLE.
+   - SQL Server: sys.dm_exec_query_stats with sys.dm_exec_sql_text (query_hash as the fingerprint), and Query Store when it is enabled. Without VIEW SERVER STATE, report PERMISSION.
+   - Mongo: system.profile per database (PROFILER) when profiling is on, otherwise UNAVAILABLE with the `db.setProfilingLevel(1, { slowms: 100 })` hint; plus RUNNING entries from $currentOp. Group profiler entries by queryHash (or planCacheShapeHash on 8.0) for the fingerprint, and set collection.
+   - Redis and Valkey: SLOWLOG GET (SLOWLOG source); each entry is its own row.
+   - Apply sort, limit (default 50, max 500), database and sources in core. Never log query text.
+2. Topology (CapTopology), in new topology files per engine. GetTopology reads it fresh on each call:
+   - Mongo: on a replica set, use hello, replSetGetStatus and replSetGetConfig (roles including ARBITER, HIDDEN and DELAYED; state, health, lag from optimes, sync source, priority, votes, uptime, is_current). On mongos, use listShards, config.mongos, the config server replica set, balancerStatus, and chunk counts per shard per sharded collection, capped and taken from config.chunks. read_preference comes from the connection's read_preference parameter.
+   - Redis: CLUSTER SHARDS (fall back to CLUSTER NODES) with slot ranges as details; INFO replication for primary and replica; Sentinel masters and replicas, reusing the discovery in topology.go.
+   - PostgreSQL: pg_stat_replication on a primary and pg_stat_wal_receiver on a replica (PRIMARY_REPLICA kind; lag from replay_lag). A server with neither is STANDALONE.
+   - MySQL family: SHOW REPLICAS and SHOW REPLICA STATUS where permitted. There is no fixture, so test against captured output.
+   - SQL Server: STANDALONE only. Availability Groups are out of scope.
+3. MonitorService: implement GetSlowQuerySources, ListSlowQueries and GetTopology. Use NOT_FOUND for an unknown session and FAILED_PRECONDITION without slow_queries or topology. Return grants and settings in-band through MonitorError.hint.
+4. Tests:
+   - Unit tests for each source against captured output: units, grouping, unset values, sort and limit, and the UNAVAILABLE and PERMISSION paths.
+   - Unit tests for topology parsing of captured replSetGetStatus, mongos, CLUSTER SHARDS, Sentinel and pg_stat_replication output.
+   - Integration tests (//go:build integration):
+     - slow queries on Postgres (pg_stat_statements is preloaded by the fixture), MySQL, SQL Server, Mongo with the profiler turned on in test setup, and Redis;
+     - topology on postgres-replica, mongo-rs3, mongo-sharded and redis-cluster;
+     - a step-down test on mongo-rs3 that sees a new primary within 10 s.
+
+Done when: core build, vet, tests and lint are green, the integration tests above pass on the fixtures, and a PR titled "Iteration 14 PR 5: slow queries and topology" is open against main.
+```
+
+### Prompt A3 — PR 6b: explain from slow queries, plan files
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Follow these rules from them:
+- Riverpod plain Notifiers and feature-first folders.
+- No business logic in widgets.
+- Keyboard-first.
+- Gate on capabilities; no engine ids in Dart.
+- Goldens for key widgets.
+Do NOT change anything under proto/ or core/.
+
+Context: The plan view (PR 6) and the monitoring tab (PR 7) are merged, but "Explain" on a slow query still only opens the editor or shell with the text. Read:
+- docs/plans/iteration-14.md (exit criteria, open question 1);
+- docs/adr/0011-workspace-saved-queries.md;
+- app/lib/features/monitor/application/monitor_actions.dart (explainSlowQueryProvider and defaultExplainSlowQuery);
+- app/lib/features/monitor/domain (SlowQueryEntry: text, sample, database, collection, source);
+- app/lib/features/explain/application/explain_actions.dart (openExplain, connectionCanExplainProvider);
+- app/lib/features/explain/domain/mongo_explain_target.dart;
+- app/lib/features/workspace, for saving files.
+
+Task: implement PR 6b on a new branch `iteration-14-pr6b-explain-from-monitor` from the latest origin/main.
+1. Point explainSlowQueryProvider at the plan view.
+   - A SQL slow query with a sample is explained as is.
+   - A SQL slow query without a sample (normalised text with placeholders) shows a short notice. On connections whose explain options allow it, it explains the normalised text. Otherwise it opens the editor with the text so the user can fill in values. Decide from GetExplainOptions and the text, never from an engine id.
+   - A Mongo slow query becomes a MongoExplainTarget (database, collection, command and body from the profiler or currentOp entry).
+   - Without the explain capability, keep today's fallback to the editor or shell.
+   - Remove the "PR 6 overrides" comment.
+2. Save and open plans as workspace files (`*.plan.json`, ADR 0011): save the proto Plan as JSON with the target and mode, open one into a read-only plan tab, and add palette entries "Save plan…" and "Open plan…". If this grows past a small PR, leave it out and say so.
+3. Tests:
+   - Controller and action tests with fake repositories for each slow-query shape (SQL with and without a sample, Mongo profiler entry, no capability).
+   - A widget test that Explain on a slow-query row opens a plan tab.
+   - A round-trip test for the plan file.
+
+Done when: `cd app && flutter analyze && flutter test` are green and a PR titled "Iteration 14 PR 6b: explain from slow queries and plan files" is open against main.
+```
+
+### Prompt X3 — PR 3 (stretch): explainers for DuckDB, ClickHouse and Oracle
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Do NOT change anything under proto/, core/internal/engine/explain.go or core/internal/engine/monitor.go. This PR is a stretch goal and does not gate iteration 14.
+
+Context: Read docs/adr/0026-explain-plans.md (§4 table, last row), docs/adr/0019-duckdb-cgo.md (build tag, cgo CI job), core/internal/explain, core/internal/engine/postgres/explain.go and explain_golden_test.go (the pattern), and the duckdb, clickhouse and oracle engine packages with their docs/engines notes.
+
+Task: implement PR 3 on a new branch `iteration-14-pr3-more-explainers` from the latest origin/main.
+1. DuckDB (behind the duckdb build tag): EXPLAIN (FORMAT JSON) for ESTIMATE and EXPLAIN ANALYZE (FORMAT JSON) for ANALYZE. Writes in ANALYZE run inside a transaction that is rolled back.
+2. ClickHouse: EXPLAIN json = 1, indexes = 1 for ESTIMATE only. ClickHouse has no rollback, so ANALYZE is not offered.
+3. Oracle: EXPLAIN PLAN SET STATEMENT_ID … FOR …, then read PLAN_TABLE (or DBMS_XPLAN.DISPLAY with format 'ALL') into the tree, for ESTIMATE only. Clean up the statement's PLAN_TABLE rows afterwards.
+4. Each engine declares CapExplain, appended at the end of its descriptor list, and gets goldens in testdata/explain/ captured from the dev images. Integration tests run where the image allows it: DuckDB in the cgo job, ClickHouse and Oracle in docker.
+
+Done when: core build, vet, tests and lint are green (and the duckdb-tagged build and tests via `make core-duckdb test-core-duckdb`), and a PR titled "Iteration 14 PR 3: explainers for DuckDB, ClickHouse and Oracle" is open against main.
+```
+
+### Prompt C1 — PR 8: workload, exit test and close-out (start after X2, W2 and A3 merge)
+
+```text
+Repository: Queravue. Read AGENTS.md and CLAUDE.md first and follow them. Do NOT change anything under proto/.
+
+Context: This PR closes iteration 14. Read:
+- docs/plans/iteration-14.md (Goal and exit criteria, PR 8 row, Testing, Measurements);
+- docs/adr/0026-explain-plans.md and docs/adr/0027-monitoring-and-topology.md;
+- docs/perf/iteration-14.md (Lane W is recorded);
+- docs/testing.md;
+- app/integration_test/explain_test.go and the e2e Makefile targets;
+- dev/perf-release-monitor.sh (`make perf-monitor-release`);
+- the iteration 13 close-out (commit a4495c3) for the shape of a close-out PR.
+
+Task: implement PR 8 on a new branch `iteration-14-pr8-closeout` from the latest origin/main.
+1. Workload runner in dev/workload/ (Go, run with `make workload ENGINE=…`). It runs a fixed mix of cheap queries plus three planted slow ones per engine: a full scan filtered on a column without an index, a join without a usable index, and a sort that cannot use an index (for Mongo, a COLLSCAN with an in-memory SORT).
+   - Engines: Postgres, MySQL, SQL Server and Mongo.
+   - Build a table of about 2M rows with generate_series or the mock data generator, so the scans are slow for real.
+   - Turn on the Mongo profiler in setup.
+   - Stop cleanly on Ctrl-C.
+2. Exit e2e (integration_test, macOS job):
+   - Postgres: start the workload, open the monitoring tab, read the top 5 slow queries by total time, and assert all three planted queries are listed within 60 s.
+   - For each planted query, click Explain and assert the plan marks the culprit node as HOTTEST_NODE and carries the expected finding (FULL_SCAN_LARGE or NO_INDEX_FOR_FILTER, nested loop over a scan, SORT_SPILL).
+   - Run the same test on Mongo when the docker DBs are available.
+   - Add a core integration test with the same assertions on MySQL and SQL Server.
+3. Measurements in docs/perf/iteration-14.md:
+   - Explain time for a 50-join Postgres query.
+   - Frame times while panning a 500-node plan graph.
+   - Sampling round trips and server time per tick per engine, and core CPU at the 2 s and 1 s intervals.
+   - The app 10-minute dashboard run against a real core (`make perf-monitor-release`, gate: app RSS peak ≤ baseline + 30 MiB).
+   - Time from rs.stepDown() to the new primary in the view.
+   - Time from workload start to all planted queries in the top 5.
+4. Docs:
+   - docs/explain.md and docs/monitoring.md (behaviour, sources, grants, safety);
+   - engine notes in docs/engines/ for grants and quirks found in PRs 1 to 5;
+   - ADRs 0026 and 0027 set to Accepted, with any changes made during implementation;
+   - the ROADMAP It. 14 entry marked done, with a status paragraph and "Known gaps (carry forward)";
+   - the plan status set to done.
+
+Done when: core and app builds, lint and tests are green, the exit e2e passes on Postgres (and Mongo if available), the measurements are recorded, and a PR titled "Iteration 14 PR 8: workload, exit test and close-out" is open against main.
 ```
