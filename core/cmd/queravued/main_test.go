@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
@@ -104,6 +106,13 @@ func TestBinarySIGTERM(t *testing.T) {
 	if _, err := queravuev1.NewCoreServiceClient(conn).Hello(ctx, &queravuev1.HelloRequest{}); err != nil {
 		t.Fatalf("Hello: %v", err)
 	}
+	if _, err := queravuev1.NewQueryBuilderServiceClient(conn).TranslateMongoSql(ctx, &queravuev1.TranslateMongoSqlRequest{
+		SessionId: "missing",
+		Database:  "queravue",
+		Sql:       "SELECT * FROM orders",
+	}); status.Code(err) != codes.NotFound {
+		t.Fatalf("TranslateMongoSql code = %v, want %v (err %v)", status.Code(err), codes.NotFound, err)
+	}
 	_ = conn.Close()
 
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
@@ -125,6 +134,9 @@ func TestBinarySIGTERM(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), token) {
 		t.Errorf("token leaked into logs")
+	}
+	if !strings.Contains(logs.String(), `"protocol":`) {
+		t.Errorf("missing 'protocol' in startup logs:\n%s", logs.String())
 	}
 	if !strings.Contains(logs.String(), `"msg":"stopped"`) {
 		t.Errorf("missing 'stopped' log line:\n%s", logs.String())

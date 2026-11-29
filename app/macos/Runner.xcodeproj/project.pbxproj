@@ -357,7 +357,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n# Copies the Go core sidecar (built by `make core`) next to the app executable.\nSRC=\"${QUERAVUE_CORE_BUILD:-${SRCROOT}/../../core/bin/queravued}\"\nDEST=\"${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/queravued\"\nif [ ! -x \"$SRC\" ]; then\n  echo \"error: core binary not found at $SRC. Run make core (or make app-run) first.\"\n  exit 1\nfi\ncp -f \"$SRC\" \"$DEST\"\ncodesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" --timestamp=none \"$DEST\"\n";
+			shellScript = "\"${SRCROOT}/../../dev/embed-queravued.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

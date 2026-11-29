@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -21,11 +21,17 @@ core: ## Build the core sidecar into core/bin/
 core-duckdb: ## Build the core with the DuckDB engine into core/bin/ (cgo; a C compiler is required)
 	cd core && CGO_ENABLED=1 go build -trimpath -tags duckdb -ldflags '$(LDFLAGS)' -o bin/queravued ./cmd/queravued
 
-# The "Embed queravued" Xcode build phase copies $(CORE_BIN) into
-# Queravue.app/Contents/MacOS/ on every macOS build, so the binary survives
-# Flutter rebuilding the bundle.
+# The "Embed queravued" Xcode build phase builds $(CORE_BIN) if missing or
+# stale and copies it into Queravue.app/Contents/MacOS/ on every macOS build,
+# so the binary stays in sync even when running `flutter run` directly.
 app-run: core ## Build the core, embed it in the app bundle, run the app
 	cd app && flutter run -d macos
+
+app-build: core ## Build the release macOS app bundle with embedded core
+	cd app && flutter build macos --release
+
+app-build-debug: core ## Build the debug macOS app bundle with embedded core
+	cd app && flutter build macos --debug
 
 test: test-core test-app ## Run core and app unit tests
 
