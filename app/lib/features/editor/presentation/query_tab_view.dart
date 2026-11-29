@@ -9,6 +9,8 @@ import '../../../shared/shortcuts.dart';
 import '../../connections/application/connection_session.dart';
 import '../../grid/presentation/result_grid.dart';
 import '../../query_builder/application/sql_query_builder_controller.dart';
+import '../../transfer/domain/transfer_models.dart';
+import '../../transfer/presentation/export_dialog.dart';
 import '../../query_builder/domain/sql_query_models.dart';
 import '../../query_builder/presentation/sql_query_builder_view.dart';
 import '../application/editor_tabs.dart';
@@ -379,6 +381,12 @@ class QueryResultArea extends ConsumerWidget {
       body = ResultGrid(
         key: ValueKey(active.resultId),
         resultId: active.resultId!,
+        onExport: () => unawaited(
+          showExportDialog(
+            context,
+            ResultExportSource(title: 'result', resultId: active.resultId!),
+          ),
+        ),
       );
     } else if (active != null && run.phase == RunPhase.finished) {
       body = Center(

@@ -211,6 +211,12 @@ class FakeCoreConnection implements CoreConnection {
   ) => throw UnimplementedError();
 
   @override
+  Stream<ImportResponse> importFile(
+    Stream<ImportRequest> requests,
+    CancellationToken cancel,
+  ) => throw UnimplementedError('use a fake transfer repository');
+
+  @override
   Future<void> close() async {
     closed = true;
     if (hangOnClose) return Completer<void>().future;

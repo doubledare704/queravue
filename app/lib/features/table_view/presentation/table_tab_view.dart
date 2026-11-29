@@ -8,6 +8,8 @@ import '../../editor/domain/query_models.dart';
 import '../../grid/application/result_window.dart';
 import '../../grid/presentation/result_grid.dart';
 import '../../schema/domain/schema_models.dart';
+import '../../transfer/application/transfer_capabilities.dart';
+import '../../transfer/presentation/transfer_flows.dart';
 import '../application/pending_changes_controller.dart';
 import '../application/table_tab_controller.dart';
 import '../domain/table_models.dart';
@@ -41,6 +43,9 @@ class _TableTabViewState extends ConsumerState<TableTabView> {
     final scheme = theme.colorScheme;
     final details = state.tableDetails;
     final columns = details?.columns ?? const [];
+    final canExport = ref
+        .watch(transferCapabilitiesProvider(widget.tab.connectionId))
+        .runsSql;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -232,6 +237,16 @@ class _TableTabViewState extends ConsumerState<TableTabView> {
                   onSort: controller.toggleSort,
                   canEdit: state.canEdit,
                   tableDetails: details,
+                  onExport: canExport
+                      ? () => unawaited(
+                          exportTableFlow(
+                            context,
+                            ref,
+                            widget.tab.connectionId,
+                            widget.tab.tableRef!,
+                          ),
+                        )
+                      : null,
                   pendingChanges: pendingChanges,
                   onRowSelected: (r) {
                     setState(() => _selectedRowIndex = r);

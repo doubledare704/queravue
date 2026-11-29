@@ -38,6 +38,7 @@ class ResultGrid extends ConsumerStatefulWidget {
     this.onRowSelected,
     this.pendingChanges,
     this.tableDetails,
+    this.onExport,
   });
 
   final String resultId;
@@ -49,6 +50,7 @@ class ResultGrid extends ConsumerStatefulWidget {
   final ValueChanged<int>? onRowSelected;
   final PendingChangesState? pendingChanges;
   final TableDetails? tableDetails;
+  final VoidCallback? onExport;
 
   @override
   ConsumerState<ResultGrid> createState() => _ResultGridState();
@@ -572,6 +574,7 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
           _GridToolbar(
             selection: sel,
             hasRows: win.rowCount > 0,
+            onExport: widget.onExport,
             onCopy: (f, h) => unawaited(_copy(format: f, header: h)),
             onCopyAll: (f, h) =>
                 unawaited(_copy(format: f, header: h, all: true)),
@@ -714,12 +717,14 @@ class _GridToolbar extends StatelessWidget {
   const _GridToolbar({
     required this.selection,
     required this.hasRows,
+    required this.onExport,
     required this.onCopy,
     required this.onCopyAll,
   });
 
   final GridSelection? selection;
   final bool hasRows;
+  final VoidCallback? onExport;
   final void Function(CopyFormat format, bool header) onCopy;
   final void Function(CopyFormat format, bool header) onCopyAll;
 
@@ -738,6 +743,14 @@ class _GridToolbar extends StatelessWidget {
               style: label,
             ),
           ),
+          if (onExport != null)
+            IconButton(
+              key: const Key('grid-export'),
+              tooltip: 'Export…',
+              visualDensity: VisualDensity.compact,
+              onPressed: hasRows ? onExport : null,
+              icon: const Icon(Icons.file_download_outlined, size: 16),
+            ),
           PopupMenuButton<(CopyFormat, bool, bool)>(
             key: const Key('grid-copy-menu'),
             tooltip: 'Copy',

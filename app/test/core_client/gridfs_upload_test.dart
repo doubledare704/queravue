@@ -11,77 +11,7 @@ import 'package:queravue/core_client/gen/queravue/v1/gridfs.pb.dart';
 import 'package:queravue/core_client/gridfs_upload.dart';
 import 'package:queravue/features/connections/domain/cancellation.dart';
 
-class _TestH2Server {
-  _TestH2Server._(this.socket, this.address, this.port, this._tempDir);
-
-  final ServerSocket socket;
-  final InternetAddress address;
-  final int port;
-  final Directory? _tempDir;
-  final List<ServerTransportConnection> _connections = [];
-  final List<Socket> _rawSockets = [];
-  StreamSubscription<Socket>? _sub;
-  int connectionCount = 0;
-
-  static Future<_TestH2Server> start(
-    InternetAddress address,
-    Future<void> Function(ServerTransportStream stream) onStream, {
-    bool rawAcceptOnly = false,
-  }) async {
-    final socket = await ServerSocket.bind(address, 0);
-    final server = _TestH2Server._(socket, address, socket.port, null);
-    server._listen(onStream, rawAcceptOnly: rawAcceptOnly);
-    return server;
-  }
-
-  static Future<_TestH2Server> startUnix(
-    Future<void> Function(ServerTransportStream stream) onStream,
-  ) async {
-    final dir = await Directory.systemTemp.createTemp('queravue-h2-');
-    final addr = InternetAddress(
-      '${dir.path}/core.sock',
-      type: InternetAddressType.unix,
-    );
-    final socket = await ServerSocket.bind(addr, 0);
-    final server = _TestH2Server._(socket, addr, 0, dir);
-    server._listen(onStream);
-    return server;
-  }
-
-  void _listen(
-    Future<void> Function(ServerTransportStream stream) onStream, {
-    bool rawAcceptOnly = false,
-  }) {
-    _sub = socket.listen((client) {
-      connectionCount++;
-      _rawSockets.add(client);
-      if (rawAcceptOnly) return;
-      final conn = ServerTransportConnection.viaSocket(client);
-      _connections.add(conn);
-      conn.incomingStreams.listen(
-        (stream) => unawaited(onStream(stream)),
-        onError: (_) {},
-      );
-    });
-  }
-
-  Future<void> close() async {
-    await _sub?.cancel();
-    for (final conn in _connections) {
-      await conn
-          .terminate()
-          .then<void>((_) {}, onError: (Object _) {})
-          .timeout(const Duration(milliseconds: 100), onTimeout: () {});
-    }
-    for (final s in _rawSockets) {
-      s.destroy();
-    }
-    await socket.close();
-    if (_tempDir != null && _tempDir.existsSync()) {
-      await _tempDir.delete(recursive: true);
-    }
-  }
-}
+import '../support/test_h2_server.dart';
 
 class _FakeHandle implements CoreHandle {
   _FakeHandle(this.socketPath, {this.token = 'secret-token'});
@@ -105,14 +35,6 @@ class _FakeHandle implements CoreHandle {
   Future<void> shutdown({
     Duration timeout = const Duration(seconds: 3),
   }) async {}
-}
-
-Uint8List _frameMessage(List<int> payload, {int compressed = 0}) {
-  final out = Uint8List(5 + payload.length);
-  out[0] = compressed;
-  out.buffer.asByteData().setUint32(1, payload.length);
-  out.setRange(5, out.length, payload);
-  return out;
 }
 
 Future<({Map<String, String> headers, List<UploadRequest> requests})>
@@ -223,7 +145,7 @@ void main() {
     test(
       'GrpcCoreConnection.connect supports loopback TCP endpoints',
       () async {
-        final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+        final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
           stream,
         ) async {
           await _readAllRequests(stream);
@@ -231,7 +153,9 @@ void main() {
             Header.ascii(':status', '200'),
             Header.ascii('content-type', 'application/grpc'),
           ]);
-          stream.sendData(_frameMessage(_okResponse('"tcp"').writeToBuffer()));
+          stream.sendData(
+            frameGrpcMessage(_okResponse('"tcp"').writeToBuffer()),
+          );
           stream.sendHeaders([
             Header.ascii('grpc-status', '0'),
           ], endStream: true);
@@ -275,7 +199,7 @@ void main() {
     test('uploads over Unix socket with expected headers and token', () async {
       late Map<String, String> receivedHeaders;
       late List<UploadRequest> receivedRequests;
-      final server = await _TestH2Server.startUnix((stream) async {
+      final server = await TestH2Server.startUnix((stream) async {
         final read = await _readAllRequests(stream);
         receivedHeaders = read.headers;
         receivedRequests = read.requests;
@@ -283,7 +207,9 @@ void main() {
           Header.ascii(':status', '200'),
           Header.ascii('content-type', 'application/grpc'),
         ]);
-        stream.sendData(_frameMessage(_okResponse('"unix"').writeToBuffer()));
+        stream.sendData(
+          frameGrpcMessage(_okResponse('"unix"').writeToBuffer()),
+        );
         stream.sendHeaders([Header.ascii('grpc-status', '0')], endStream: true);
       });
       addTearDown(server.close);
@@ -314,13 +240,13 @@ void main() {
           InternetAddress.loopbackIPv6,
         ]) {
           late Map<String, String> headers;
-          final server = await _TestH2Server.start(addr, (stream) async {
+          final server = await TestH2Server.start(addr, (stream) async {
             headers = (await _readAllRequests(stream)).headers;
             stream.sendHeaders([
               Header.ascii(':status', '200'),
               Header.ascii('content-type', 'application/grpc'),
             ]);
-            stream.sendData(_frameMessage(_okResponse().writeToBuffer()));
+            stream.sendData(frameGrpcMessage(_okResponse().writeToBuffer()));
             stream.sendHeaders([
               Header.ascii('grpc-status', '0'),
             ], endStream: true);
@@ -366,7 +292,7 @@ void main() {
 
     test('surfaces trailers-only UNAUTHENTICATED while streaming and redacts token', () async {
       const secret = 'super-secret-token-xyz';
-      final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+      final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
         stream,
       ) async {
         final firstHeader = Completer<void>();
@@ -425,7 +351,7 @@ void main() {
     });
 
     test('maps HTTP 401 without grpc-status to UNAUTHENTICATED', () async {
-      final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+      final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
         stream,
       ) async {
         await _readAllRequests(stream);
@@ -459,7 +385,7 @@ void main() {
     test(
       'handles trailers-only gRPC error and malformed grpc-message',
       () async {
-        final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+        final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
           stream,
         ) async {
           await _readAllRequests(stream);
@@ -490,7 +416,7 @@ void main() {
     );
 
     test('rejects trailers-only OK with no response message', () async {
-      final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+      final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
         stream,
       ) async {
         await _readAllRequests(stream);
@@ -517,7 +443,7 @@ void main() {
     });
 
     test('rejects empty UploadResponse with neither file nor error', () async {
-      final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+      final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
         stream,
       ) async {
         await _readAllRequests(stream);
@@ -525,7 +451,7 @@ void main() {
           Header.ascii(':status', '200'),
           Header.ascii('content-type', 'application/grpc'),
         ]);
-        stream.sendData(_frameMessage(UploadResponse().writeToBuffer()));
+        stream.sendData(frameGrpcMessage(UploadResponse().writeToBuffer()));
         stream.sendHeaders([Header.ascii('grpc-status', '0')], endStream: true);
       });
       addTearDown(server.close);
@@ -550,7 +476,7 @@ void main() {
         final releaseTrailers = Completer<void>();
         var closeWithoutTrailers = false;
         final dataSent = Completer<void>();
-        final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+        final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
           stream,
         ) async {
           await _readAllRequests(stream);
@@ -561,7 +487,7 @@ void main() {
             Header.ascii('grpc-status', '0'),
           ]);
           stream.sendData(
-            _frameMessage(_okResponse('"gated"').writeToBuffer()),
+            frameGrpcMessage(_okResponse('"gated"').writeToBuffer()),
           );
           if (!dataSent.isCompleted) dataSent.complete();
           await releaseTrailers.future;
@@ -595,20 +521,19 @@ void main() {
         // Now close after DATA without trailers.
         final releaseSecond = Completer<void>();
         closeWithoutTrailers = true;
-        final server2 = await _TestH2Server.start(
-          InternetAddress.loopbackIPv4,
-          (stream) async {
-            await _readAllRequests(stream);
-            stream.sendHeaders([
-              Header.ascii(':status', '200'),
-              Header.ascii('content-type', 'application/grpc'),
-              Header.ascii('grpc-status', '0'),
-            ]);
-            stream.sendData(_frameMessage(_okResponse().writeToBuffer()));
-            await releaseSecond.future;
-            await stream.outgoingMessages.close();
-          },
-        );
+        final server2 = await TestH2Server.start(InternetAddress.loopbackIPv4, (
+          stream,
+        ) async {
+          await _readAllRequests(stream);
+          stream.sendHeaders([
+            Header.ascii(':status', '200'),
+            Header.ascii('content-type', 'application/grpc'),
+            Header.ascii('grpc-status', '0'),
+          ]);
+          stream.sendData(frameGrpcMessage(_okResponse().writeToBuffer()));
+          await releaseSecond.future;
+          await stream.outgoingMessages.close();
+        });
         addTearDown(server2.close);
 
         releaseSecond.complete();
@@ -643,7 +568,7 @@ void main() {
       ];
 
       for (final (httpStatus, contentType, expectedCode) in cases) {
-        final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+        final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
           stream,
         ) async {
           await _readAllRequests(stream);
@@ -669,7 +594,7 @@ void main() {
     });
 
     test('reassembles 1-byte fragmented response and rejects bad framing', () async {
-      final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+      final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
         stream,
       ) async {
         await _readAllRequests(stream);
@@ -677,7 +602,7 @@ void main() {
           Header.ascii(':status', '200'),
           Header.ascii('content-type', 'application/grpc'),
         ]);
-        final framed = _frameMessage(_okResponse('"frag"').writeToBuffer());
+        final framed = frameGrpcMessage(_okResponse('"frag"').writeToBuffer());
         for (final byte in framed) {
           stream.sendData([byte]);
         }
@@ -695,22 +620,19 @@ void main() {
       expect(resp.file.idEjson, '"frag"');
 
       // Oversized length prefix (> 48 MiB) must be rejected before allocation.
-      final oversized = await _TestH2Server.start(
-        InternetAddress.loopbackIPv4,
-        (stream) async {
-          await _readAllRequests(stream);
-          stream.sendHeaders([
-            Header.ascii(':status', '200'),
-            Header.ascii('content-type', 'application/grpc'),
-          ]);
-          final prefix = Uint8List(5);
-          prefix.buffer.asByteData().setUint32(1, (48 << 20) + 1);
-          stream.sendData(prefix);
-          stream.sendHeaders([
-            Header.ascii('grpc-status', '0'),
-          ], endStream: true);
-        },
-      );
+      final oversized = await TestH2Server.start(InternetAddress.loopbackIPv4, (
+        stream,
+      ) async {
+        await _readAllRequests(stream);
+        stream.sendHeaders([
+          Header.ascii(':status', '200'),
+          Header.ascii('content-type', 'application/grpc'),
+        ]);
+        final prefix = Uint8List(5);
+        prefix.buffer.asByteData().setUint32(1, (48 << 20) + 1);
+        stream.sendData(prefix);
+        stream.sendHeaders([Header.ascii('grpc-status', '0')], endStream: true);
+      });
       addTearDown(oversized.close);
 
       await expectLater(
@@ -731,7 +653,7 @@ void main() {
       );
 
       // Compressed response flag must be rejected.
-      final compressed = await _TestH2Server.start(
+      final compressed = await TestH2Server.start(
         InternetAddress.loopbackIPv4,
         (stream) async {
           await _readAllRequests(stream);
@@ -740,7 +662,7 @@ void main() {
             Header.ascii('content-type', 'application/grpc'),
           ]);
           stream.sendData(
-            _frameMessage(_okResponse().writeToBuffer(), compressed: 1),
+            frameGrpcMessage(_okResponse().writeToBuffer(), compressed: 1),
           );
           stream.sendHeaders([
             Header.ascii('grpc-status', '0'),
@@ -766,7 +688,7 @@ void main() {
     test(
       'returns early in-band UploadResponse when server replies before EOF',
       () async {
-        final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+        final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
           stream,
         ) async {
           final gotHeader = Completer<void>();
@@ -782,7 +704,7 @@ void main() {
             Header.ascii('content-type', 'application/grpc'),
           ]);
           stream.sendData(
-            _frameMessage(
+            frameGrpcMessage(
               UploadResponse(
                 error: GridFsError(
                   kind:
@@ -835,7 +757,7 @@ void main() {
       final serverReceivedFirst = Completer<void>();
       late StreamSubscription<GrpcMessage> serverSub;
       var serverBytes = 0;
-      final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+      final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
         stream,
       ) async {
         final decoder = GrpcHttpDecoder();
@@ -858,7 +780,7 @@ void main() {
                   Header.ascii('content-type', 'application/grpc'),
                 ]);
                 stream.sendData(
-                  _frameMessage(_okResponse('"32m"').writeToBuffer()),
+                  frameGrpcMessage(_okResponse('"32m"').writeToBuffer()),
                 );
                 stream.sendHeaders([
                   Header.ascii('grpc-status', '0'),
@@ -903,7 +825,7 @@ void main() {
 
   group('uploadGridFs cancellation, timeouts, and errors', () {
     test('cancelling before connect opens zero connections', () async {
-      final server = await _TestH2Server.start(
+      final server = await TestH2Server.start(
         InternetAddress.loopbackIPv4,
         (_) async {},
       );
@@ -929,7 +851,7 @@ void main() {
         final serverTerminated = Completer<int?>();
         final firstData = Completer<void>();
         late StreamSubscription<StreamMessage> sub;
-        final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+        final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
           stream,
         ) async {
           stream.onTerminated = (code) {
@@ -985,7 +907,7 @@ void main() {
       () async {
         final serverTerminated = Completer<int?>();
         final eofSeen = Completer<void>();
-        final server = await _TestH2Server.start(InternetAddress.loopbackIPv4, (
+        final server = await TestH2Server.start(InternetAddress.loopbackIPv4, (
           stream,
         ) async {
           stream.onTerminated = (code) {
@@ -1014,7 +936,7 @@ void main() {
     );
 
     test('times out when server never sends SETTINGS or trailers', () async {
-      final silentServer = await _TestH2Server.start(
+      final silentServer = await TestH2Server.start(
         InternetAddress.loopbackIPv4,
         (_) async {},
         rawAcceptOnly: true,
@@ -1039,7 +961,7 @@ void main() {
         ),
       );
 
-      final stallAfterData = await _TestH2Server.start(
+      final stallAfterData = await TestH2Server.start(
         InternetAddress.loopbackIPv4,
         (stream) async {
           await _readAllRequests(stream);
@@ -1047,7 +969,7 @@ void main() {
             Header.ascii(':status', '200'),
             Header.ascii('content-type', 'application/grpc'),
           ]);
-          stream.sendData(_frameMessage(_okResponse().writeToBuffer()));
+          stream.sendData(frameGrpcMessage(_okResponse().writeToBuffer()));
         },
       );
       addTearDown(stallAfterData.close);
@@ -1100,7 +1022,7 @@ void main() {
       () async {
         final zoneErrors = <Object>[];
         await runZonedGuarded(() async {
-          final server = await _TestH2Server.start(
+          final server = await TestH2Server.start(
             InternetAddress.loopbackIPv4,
             (stream) async {
               final gotOne = Completer<void>();

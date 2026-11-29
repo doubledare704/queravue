@@ -4,6 +4,7 @@ import 'package:grpc/grpc.dart';
 
 import '../features/connections/domain/cancellation.dart';
 import 'core_launcher.dart';
+import 'grpc_stream.dart';
 import 'gridfs_upload.dart';
 import 'gen/queravue/v1/completion.pbgrpc.dart';
 import 'gen/queravue/v1/diagram.pbgrpc.dart';
@@ -115,6 +116,11 @@ abstract interface class CoreConnection {
     CancellationToken cancel,
   );
 
+  Stream<ImportResponse> importFile(
+    Stream<ImportRequest> requests,
+    CancellationToken cancel,
+  );
+
   /// Closes the underlying channel.
   Future<void> close();
 }
@@ -176,6 +182,7 @@ class GrpcCoreConnection implements CoreConnection {
   }
 
   static const _clientVersion = '0.1.0';
+  static const _importIdleTimeout = Duration(minutes: 30);
 
   final ClientChannel _channel;
   final CoreEndpoint _endpoint;
@@ -297,6 +304,22 @@ class GrpcCoreConnection implements CoreConnection {
     requests,
     cancel,
     port: _endpoint.port,
+  );
+
+  @override
+  Stream<ImportResponse> importFile(
+    Stream<ImportRequest> requests,
+    CancellationToken cancel,
+  ) => bidirectionalGrpcCall<ImportRequest, ImportResponse>(
+    address: _endpoint.address,
+    token: _token,
+    path: '/queravue.v1.TransferService/Import',
+    requests: requests,
+    decode: ImportResponse.fromBuffer,
+    cancel: cancel,
+    label: 'Import',
+    port: _endpoint.port,
+    idleTimeout: _importIdleTimeout,
   );
 
   @override
