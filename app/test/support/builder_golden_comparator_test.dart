@@ -41,14 +41,14 @@ void main() {
 
       expect(
         await comparator.compare(
-          await imageWithChangedPixels(20),
+          await imageWithChangedPixels(100),
           Uri.parse('golden.png'),
         ),
         isTrue,
       );
       await expectLater(
         comparator.compare(
-          await imageWithChangedPixels(60),
+          await imageWithChangedPixels(300),
           Uri.parse('golden.png'),
         ),
         throwsFlutterError,
