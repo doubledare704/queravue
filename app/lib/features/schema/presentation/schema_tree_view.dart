@@ -9,6 +9,7 @@ import '../../documents/pipeline_builder/application/pipeline_builder_controller
 import '../../documents/pipeline_builder/presentation/pipeline_builder_view.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../gridfs/presentation/gridfs_tree_menu.dart';
+import '../../mock_data/application/mock_data_support.dart';
 import '../../mongo_sql/application/mongo_sql_actions.dart';
 import '../../mongo_sql/application/mongo_sql_controller.dart';
 import '../../transfer/application/import_state.dart';
@@ -483,6 +484,8 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
       child: Text('Query with SQL'),
     );
     final items = <PopupMenuEntry<String>>[];
+    final mockSupport = ref.read(mockDataSupportProvider(widget.connectionId));
+    final mockData = mockSupport.any;
 
     final docs = ref
         .read(schemaTreeProvider(widget.connectionId))
@@ -512,6 +515,13 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
             ? transfer.loadsDocuments
             : node.type.isTable && transfer.canImport)
           const PopupMenuItem(value: 'import', child: Text('Import…')),
+        if (docs
+            ? mockSupport.collections && node.type.isCollection
+            : mockSupport.tables && node.type.isTable)
+          const PopupMenuItem(
+            value: 'mock-data',
+            child: Text('Generate mock data…'),
+          ),
         const PopupMenuDivider(),
         const PopupMenuItem(value: 'copy', child: Text('Copy name')),
         const PopupMenuItem(value: 'refresh', child: Text('Refresh')),
@@ -534,6 +544,14 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
           : node is SchemaNamespaceNode && transfer.canCreateTables) {
         items.add(
           const PopupMenuItem(value: 'import-new', child: Text('Import file…')),
+        );
+      }
+      if (mockData && (node is SchemaNamespaceNode || node is DatabaseNode)) {
+        items.add(
+          const PopupMenuItem(
+            value: 'mock-data',
+            child: Text('Generate mock data…'),
+          ),
         );
       }
       items.addAll([
@@ -675,6 +693,13 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
             ),
           );
         }
+      case 'mock-data':
+        ref
+            .read(editorTabsProvider.notifier)
+            .openMockData(
+              widget.connectionId,
+              targets: [if (node is ObjectNode) node.tableRef],
+            );
       case 'refresh':
         await controller.refresh(node.key);
     }

@@ -150,7 +150,7 @@ Order: PR 1, 2 and 5 can start as soon as PR 0 merges; PR 5 develops against a f
 - **Faker dependency** size and determinism: checked in PR 5. If it doesn't hold up, the needed kinds are written in-house.
 
 ## Open questions
-1. Should mock specs and import mappings be saveable in the workspace (ADR 0011), for example `*.mock.json`? Proposed: yes for mock specs in PR 7, and import mappings later with the task manager (It. 15).
+1. Should mock specs and import mappings be saveable in the workspace (ADR 0011), for example `*.mock.json`? Decided: yes for mock specs, done in PR 7 as `.queravue/mock/*.mock.json` (see `docs/mock-data-app.md`); import mappings later with the task manager (It. 15).
 2. Scheduled exports in It. 15 will run in core without a save dialog. Proposed: keep the bytes-over-gRPC rule for now and decide a core-owned export directory in the It. 15 ADR.
 3. Excel (`.xlsx`) import/export is not in the PRD; leave it out unless asked.
 

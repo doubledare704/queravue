@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../gridfs/presentation/gridfs_tab.dart';
+import '../../mock_data/presentation/mock_data_tab.dart';
 import '../../../shared/panes/pane_sizes.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connection_session.dart';
@@ -418,6 +419,8 @@ class _TabView extends StatelessWidget {
       ? DiagramTabView(tab: tab)
       : tab.isGridFs
       ? GridFsTab(tab: tab)
+      : tab.isMockData
+      ? MockDataTab(tab: tab)
       : tab.isCollection
       ? AdminHost(
           tab: tab,
@@ -499,6 +502,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.terminal
                   : tab.isGridFs
                   ? Icons.folder_outlined
+                  : tab.isMockData
+                  ? Icons.auto_awesome_outlined
                   : tab.isCollection
                   ? Icons.data_object
                   : tab.isTable

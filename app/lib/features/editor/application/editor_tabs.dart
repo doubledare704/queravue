@@ -19,6 +19,7 @@ enum TabKind {
   diagram,
   gridFs,
   mongoSql,
+  mockData,
 }
 
 /// One workspace tab (SQL editor or Table browser/editor).
@@ -32,6 +33,7 @@ class EditorTab {
     this.newTable = false,
     this.shellDatabase = '',
     this.diagramFile,
+    this.mockTargets = const [],
     CodeLineEditingController? controller,
   }) : controller = controller ?? CodeLineEditingController();
 
@@ -47,6 +49,9 @@ class EditorTab {
 
   /// For a diagram tab: the saved diagram it shows, if any.
   final FilePath? diagramFile;
+
+  /// For a mock data tab: the tables or collections it opened with.
+  final List<TableRef> mockTargets;
   final CodeLineEditingController controller;
 
   bool get isQuery => kind == TabKind.query;
@@ -57,6 +62,7 @@ class EditorTab {
   bool get isMongoSql => kind == TabKind.mongoSql;
   bool get isDiagram => kind == TabKind.diagram;
   bool get isGridFs => kind == TabKind.gridFs;
+  bool get isMockData => kind == TabKind.mockData;
 
   /// The same tab, with its editor kept, under a new title.
   EditorTab withTitle(String newTitle) =>
@@ -76,6 +82,7 @@ class EditorTab {
         newTable: newTable,
         shellDatabase: shellDatabase,
         diagramFile: diagramFile,
+        mockTargets: mockTargets,
         controller: controller,
       );
 }
@@ -302,6 +309,43 @@ class EditorTabs extends Notifier<EditorTabsState> {
     select(tab.id);
     return tab;
   }
+
+  /// Opens a mock data tab for [targets]; without targets, the connection's
+  /// existing mock data tab is focused if there is one.
+  EditorTab openMockData(
+    String connectionId, {
+    List<TableRef> targets = const [],
+  }) {
+    final existing = state.tabs
+        .where(
+          (t) =>
+              t.isMockData &&
+              t.connectionId == connectionId &&
+              (targets.isEmpty || _sameTargets(t.mockTargets, targets)),
+        )
+        .firstOrNull;
+    if (existing != null) {
+      select(existing.id);
+      return existing;
+    }
+    final named = targets.length == 1 ? ': ${targets.single.table}' : '';
+    final tab = EditorTab(
+      id: 'tab-${++_seq}',
+      connectionId: connectionId,
+      title: 'Mock data$named',
+      kind: TabKind.mockData,
+      mockTargets: targets,
+    );
+    _live.add(tab);
+    state = EditorTabsState(
+      tabs: [...state.tabs, tab],
+      activeByConnection: {...state.activeByConnection, connectionId: tab.id},
+    );
+    return tab;
+  }
+
+  bool _sameTargets(List<TableRef> a, List<TableRef> b) =>
+      a.length == b.length && a.toSet().containsAll(b);
 
   /// Opens a Mongo shell tab for [connectionId] and makes it active.
   EditorTab openShell(String connectionId, {String database = ''}) {
