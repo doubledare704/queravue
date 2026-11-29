@@ -111,3 +111,50 @@ Gate: an RSS peak at most 60 MiB above the baseline. The import, CSV, NDJSON and
 - Peak disk is the DuckDB file plus the Parquet file, 1.6 times the Parquet size for this table. Wide rows of long text compress differently, so the ratio varies.
 - A second Parquet export right after the first grew RSS by another 20.5 MiB (105.7 → 126.3 MiB): macOS keeps the freed pages resident, so the peak does not return to the baseline between transfers, but it does not double either. The test asserts it stays inside the same allowance.
 - The default build shows the same CSV, NDJSON and SQL numbers; those formats never load DuckDB.
+
+## Lane A: app, release build, during a transfer
+
+Apple M4 Pro (arm64, macOS 27.2.1), Flutter 3.47.9, 2026-11-29, two runs. A release build of `app/perf/transfer_memory_main.dart`: the real app and `QueravueApp` with the real sidecar and the docker PostgreSQL, a temporary empty config dir and `QUERAVUE_E2E=1` so the window is drawn, as in the Iteration 12 release run. The scenario (`app/perf/transfer_memory_scenario.dart`) drives the same controllers the dialogs use (`ExportController`, `ImportController`) and samples `ps -o rss=` for the app and the sidecar every 100 ms during each operation, and `footprint` at each checkpoint.
+
+```bash
+make perf-transfer-release
+```
+
+The script (`dev/perf-release-transfer.sh`) builds the sidecar and the release app, runs the scenario and prints the Markdown tables; it also writes `app/build/perf/transfer-memory.md.categories.txt` with the `footprint` categories of every checkpoint. Fixtures: a 1,000,000-row table (bigint, text, numeric, timestamptz, boolean, text, about 100 bytes a row) exported to CSV and to NDJSON, and a generated 1 GiB CSV (about 11.07M rows, made by `awk` outside the app) imported into a new table. Each checkpoint waits 10 s first, and the last one 20 s after disconnecting.
+
+### Operations
+
+| Operation | Run | App RSS before | App RSS peak | App RSS after | Core RSS peak | Time |
+|---|---|---:|---:|---:|---:|---:|
+| Export 1M rows to CSV | 1 | 161.8 | 174.8 | 171.1 | 54.5 | under 1 s |
+| Export 1M rows to CSV | 2 | 169.2 | 181.2 | 181.2 | 55.1 | under 1 s |
+| Export 1M rows to NDJSON | 1 | 171.0 | 177.4 | 172.9 | 56.7 | 1 s |
+| Export 1M rows to NDJSON | 2 | 181.1 | 181.4 | 179.7 | 56.9 | 1 s |
+| Import 1 GiB CSV | 1 | 181.3 | 190.6 | 141.6 | 68.5 | 72 s |
+| Import 1 GiB CSV | 2 | 188.0 | 192.4 | 141.9 | 69.1 | 74 s |
+
+All values are MiB except the time. The core's baseline before the import was 56.7 and 56.9 MiB, so the import raised the core's peak by 11.8 and 12.2 MiB.
+
+### Checkpoints (run 1 / run 2)
+
+| Checkpoint | App RSS | App footprint | Core RSS | Combined RSS |
+|---|---:|---:|---:|---:|
+| idle 30 s after launch | 159.3 / 166.6 | 101.6 / 103.8 | 35.9 / 37.1 | 195.2 / 203.7 |
+| PostgreSQL connection open | 160.9 / 168.2 | 103.0 / 105.3 | 42.4 / 42.6 | 203.3 / 210.7 |
+| after CSV export | 171.0 / 181.1 | 112.8 / 117.9 | 54.5 / 55.1 | 225.5 / 236.3 |
+| after NDJSON export | 172.8 / 179.7 | 114.7 / 116.4 | 56.7 / 56.9 | 229.5 / 236.5 |
+| after 1 GiB import | 141.5 / 141.8 | 127.0 / 127.5 | 57.3 / 56.4 | 198.9 / 198.2 |
+| 20 s after disconnecting | 141.6 / 141.8 | 127.0 / 127.5 | 57.4 / 56.8 | 199.0 / 198.6 |
+
+### Reading the numbers
+- **The app does not grow with the file.** The 1 GiB import raised app RSS by 9.3 and 4.4 MiB over where it started, and the 91 MiB CSV export by 13.0 and 12.0 MiB, so the cost is about one chunk in flight plus UI state, not the size of the file. The first export pays most of it: the NDJSON export after it raised RSS by 6.4 and 0.3 MiB.
+- **Peak over idle.** The app's RSS peak was 190.6 and 192.4 MiB, which is 31.3 and 25.8 MiB above its idle value 30 s after launch.
+- **RSS falls, footprint does not.** After the import the app's RSS read 141.5 and 141.8 MiB, below idle, because macOS compresses idle pages. The footprint, which is the stable measure (see `iteration-12.md`), ended 25.4 and 23.7 MiB above idle: `Malloc Small` went from 23 and 25 MB to 34 and 40 MB, and the Dart heap (`Untagged`) from 14 MB in both runs to 32 and 25 MB. Allocator caches and warm-up, as in Iteration 12, not data held for the transfer.
+- **The core keeps its pages too.** Its RSS went from 36 to 57 MiB over the exports and stayed there, as in Lane F: macOS keeps freed pages resident. During the import it peaked about 12 MiB over that, near the +16.7 MiB measured in process in Lane F.
+- **Idle is still over budget.** The app and sidecar together idle at 195 to 204 MiB RSS here against the 150 MB budget, the gap recorded in `iteration-12-app-idle.md`. The transfers add to it by an amount that does not depend on the file size, and nothing is returned after disconnecting.
+
+### Limits of this run
+- The scenario drives the controllers, not the dialogs, so the cost of widgets rebuilding on progress events is not in the numbers. Progress state changes a few times a second.
+- Two runs on one machine. RSS swings by tens of MiB between identical launches (Iteration 12), so the differences between operations are more reliable than the absolute values; the two runs agree within 7 MiB on every peak.
+- The time column is whole seconds, so the exports read as under 1 s and 1 s. Lane F has them to a tenth of a second.
+- PostgreSQL only; Parquet and the Mongo variants were not run.

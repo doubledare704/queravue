@@ -132,12 +132,23 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 
 ## Phase D — Data tooling (it. 13–16)
 
-### It. 13 — Import/export + mock data
-- Import/export CSV, JSON/NDJSON, SQL dump, Parquet (DuckDB).
-- Mock data generator: per-column faker rules, FK-aware, bulk insert with progress.
-- **Done when:** you can generate 1M realistic rows into Postgres and Mongo in reasonable time.
+### It. 13 — Import/export + mock data ✅ done
+- ✅ Import/export CSV, TSV, JSON/NDJSON, SQL dump, Parquet (DuckDB).
+- ✅ Mock data generator: per-column faker rules, FK-aware, bulk insert with progress.
+- ✅ **Done when:** you can generate 1M realistic rows into Postgres and Mongo in reasonable time. 1M orders with a foreign key load into PostgreSQL in about 5.5 s and 1M documents into MongoDB in about 15.7 s, with core RSS at most 12 MiB over its baseline.
 
-**Plan:** `docs/plans/iteration-13.md`. Decisions in ADRs 0024 (import and export) and 0025 (mock data); the additive contract (`TransferService`, `MockDataService`, capabilities `bulk_load` and `document_load`, protocol version 13) landed in PR 0.
+**Status:** done in PRs #81 to #91 (ADRs 0024 and 0025, protocol version 13): the contract; `dataformat`; bulk loaders on every SQL engine and the Mongo family; the generator; `TransferService`; the import/export UI and the mock data designer; this close-out. Plan: `docs/plans/iteration-13.md`. Behaviour: [import and export](docs/import-export.md), [mock data (core)](docs/mock-data.md), [mock data designer (app)](docs/mock-data-app.md), [bulk loading](docs/engines/bulk-loading.md). Measurements: [Iteration 13](docs/perf/iteration-13.md).
+
+**Known gaps (carry forward):**
+
+- **Parquet export misses the core memory gate.** The peak is 63 to 67 MiB over the baseline against 60 MiB, because loading DuckDB the first time costs about 23 MiB; `memory_limit` barely moves it. Accepted: the test allows Parquet 25 MiB more than the other formats. The CSV, NDJSON and SQL exports and the 1 GiB CSV import stay inside 60 MiB.
+- **No `single_transaction` import.** The loaders commit per batch and none can span batches, so the request is rejected as `UNSUPPORTED`.
+- **No dry run for a new table's DDL.** The summary returns the DDL that ran; the app previews it first with `SchemaDesignService.PreviewDDL`. A dry run needs a proto field.
+- **No cancel RPC.** Cancelling cancels the call, so a summary cannot reach the app; it shows "at least N rows" from the last progress event. This holds for import, export and mock data.
+- CSV into a collection writes text fields only (no type inference). A table export from the table tab has no filter or sort yet. Composite foreign keys get no mock rule, and the faker has the `en` locale only. The schema tree has no multi-select, so mock data targets are picked in a dialog.
+- ClickHouse `LoadStats.Rows` is rows in accepted blocks, not a server count.
+- Not run: Parquet and Mongo end-to-end tests in the app, the Parquet tests outside the cgo CI job, and the app against engines other than PostgreSQL, SQLite and MongoDB.
+- **App memory stays over the idle budget** (see It. 12). On a release build, a 1M-row export and a 1 GiB import took the app's RSS peak to 190.6 and 192.4 MiB (26 to 31 MiB over idle) in two runs. It does not grow with the file, but its footprint ends about 24 MiB above idle and the sidecar keeps about 20 MiB of its pages. See [Lane A](docs/perf/iteration-13.md#lane-a-app-release-build-during-a-transfer).
 
 ### It. 14 — Profiler, monitoring, clusters
 - Explain-plan visualizer (Postgres, MySQL, Mongo, SQL Server).
