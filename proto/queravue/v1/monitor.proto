@@ -1,0 +1,519 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "queravue/v1/stats.proto";
+
+// MonitorService reports server metrics, running activity, slow queries and
+// cluster topology (ADR 0027). Metrics and activity need the "monitor"
+// capability, slow queries "slow_queries" and topology "topology". Sampling
+// uses a separate monitoring connection, so it never waits behind the
+// session's running statement. Failures the user can act on are returned
+// in-band as MonitorError. Unknown sessions are NOT_FOUND and sessions without
+// the needed capability are FAILED_PRECONDITION.
+service MonitorService {
+  // ListMetrics returns the metrics the session's engine reports.
+  rpc ListMetrics(ListMetricsRequest) returns (ListMetricsResponse);
+
+  // WatchMetrics streams samples until the call is cancelled. The first
+  // message is a backfill from the core's recent history.
+  rpc WatchMetrics(WatchMetricsRequest) returns (stream WatchMetricsResponse);
+
+  // ListActivity returns the server's sessions and running statements,
+  // without the monitoring connection itself.
+  rpc ListActivity(ListActivityRequest) returns (ListActivityResponse);
+
+  // CancelActivity cancels or terminates one running activity. Always needs
+  // confirmed.
+  rpc CancelActivity(CancelActivityRequest) returns (CancelActivityResponse);
+
+  // GetSlowQuerySources reports which slow-query sources exist and whether
+  // they are on.
+  rpc GetSlowQuerySources(GetSlowQuerySourcesRequest) returns (GetSlowQuerySourcesResponse);
+
+  // ListSlowQueries returns the slowest statements from the available
+  // sources, capped by limit.
+  rpc ListSlowQueries(ListSlowQueriesRequest) returns (ListSlowQueriesResponse);
+
+  // GetTopology returns the replica set, sharded cluster or replication
+  // layout the session's server belongs to.
+  rpc GetTopology(GetTopologyRequest) returns (GetTopologyResponse);
+}
+
+// MonitorErrorKind classifies a monitoring failure.
+enum MonitorErrorKind {
+  // Unclassified failure.
+  MONITOR_ERROR_KIND_UNSPECIFIED = 0;
+  // Nothing changed. Repeat with confirmed=true after the user agrees;
+  // operation says what needs confirming.
+  MONITOR_ERROR_KIND_CONFIRMATION_REQUIRED = 1;
+  // The engine or server version cannot answer this call.
+  MONITOR_ERROR_KIND_UNSUPPORTED = 2;
+  // The source exists but is off, for example pg_stat_statements not loaded
+  // or the Mongo profiler at level 0. hint says how to turn it on.
+  MONITOR_ERROR_KIND_UNAVAILABLE = 3;
+  // The user lacks a grant; hint names it, for example pg_read_all_stats or
+  // clusterMonitor.
+  MONITOR_ERROR_KIND_PERMISSION = 4;
+  // Server unreachable, or the connection or tunnel was lost.
+  MONITOR_ERROR_KIND_NETWORK = 5;
+  // The call exceeded its time limit.
+  MONITOR_ERROR_KIND_TIMEOUT = 6;
+  // The call was cancelled.
+  MONITOR_ERROR_KIND_CANCELED = 7;
+  // The server rejected the call; message carries its explanation.
+  MONITOR_ERROR_KIND_SERVER = 8;
+}
+
+// MonitorError describes a failure. The message never contains secrets or row
+// data.
+message MonitorError {
+  // Failure class.
+  MonitorErrorKind kind = 1;
+  // Human-readable detail, safe to show.
+  string message = 2;
+  // For UNAVAILABLE and PERMISSION: the setting, command or grant that fixes
+  // it.
+  string hint = 3;
+  // For CONFIRMATION_REQUIRED: what needs confirming, for example "terminate
+  // backend 4242".
+  string operation = 4;
+}
+
+// MetricUnit says how to format a value.
+enum MetricUnit {
+  // Not set. Shown as a plain number.
+  METRIC_UNIT_UNSPECIFIED = 0;
+  // A count.
+  METRIC_UNIT_COUNT = 1;
+  // Events per second.
+  METRIC_UNIT_PER_SECOND = 2;
+  // Bytes.
+  METRIC_UNIT_BYTES = 3;
+  // A ratio from 0 to 1, shown as a percentage.
+  METRIC_UNIT_PERCENT = 4;
+  // Milliseconds.
+  METRIC_UNIT_MILLISECONDS = 5;
+  // Seconds.
+  METRIC_UNIT_SECONDS = 6;
+}
+
+// MetricKind says how the server reports a metric.
+enum MetricKind {
+  // Not set. Treated as GAUGE.
+  METRIC_KIND_UNSPECIFIED = 0;
+  // A current value.
+  METRIC_KIND_GAUGE = 1;
+  // A monotonically growing counter; samples carry the rate over the last
+  // interval, computed by core.
+  METRIC_KIND_COUNTER = 2;
+}
+
+// MetricGroup places a metric on the dashboard.
+enum MetricGroup {
+  // Not set. Shown under OTHER.
+  METRIC_GROUP_UNSPECIFIED = 0;
+  // Connections and sessions.
+  METRIC_GROUP_CONNECTIONS = 1;
+  // Queries, operations and transactions.
+  METRIC_GROUP_THROUGHPUT = 2;
+  // Buffer and cache efficiency.
+  METRIC_GROUP_CACHE = 3;
+  // Memory use.
+  METRIC_GROUP_MEMORY = 4;
+  // Replication state and lag.
+  METRIC_GROUP_REPLICATION = 5;
+  // Disk and storage.
+  METRIC_GROUP_STORAGE = 6;
+  // Locks and waits.
+  METRIC_GROUP_LOCKS = 7;
+  // Anything else.
+  METRIC_GROUP_OTHER = 8;
+}
+
+// MetricDescriptor describes one metric.
+message MetricDescriptor {
+  // Stable key. Shared keys such as "connections.active" or
+  // "cache.hit_ratio" mean the same on every engine; others are
+  // engine-prefixed.
+  string key = 1;
+  // Label to show.
+  string label = 2;
+  // Unit of the sampled value.
+  MetricUnit unit = 3;
+  // How the server reports it.
+  MetricKind kind = 4;
+  // Dashboard group.
+  MetricGroup group = 5;
+  // Longer explanation for a tooltip; may be empty.
+  string description = 6;
+}
+
+// MetricValue is one metric in a sample.
+message MetricValue {
+  // MetricDescriptor key.
+  string key = 1;
+  // Value in the descriptor's unit; unset when unknown or after a counter
+  // reset.
+  optional double value = 2;
+}
+
+// MetricSample is every metric at one instant.
+message MetricSample {
+  // Sample time, Unix milliseconds.
+  int64 unix_ms = 1;
+  // Values; a metric missing from the list is unknown.
+  repeated MetricValue values = 2;
+}
+
+// ListMetricsRequest names the session.
+message ListMetricsRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+}
+
+// ListMetricsResponse lists the metrics.
+message ListMetricsResponse {
+  // Metrics in display order.
+  repeated MetricDescriptor metrics = 1;
+  // Set when the monitoring connection could not be opened.
+  MonitorError error = 2;
+}
+
+// WatchMetricsRequest starts a watch.
+message WatchMetricsRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Sampling interval in milliseconds; 0 means 2000, values under 1000 are
+  // raised to 1000.
+  uint32 interval_ms = 2;
+}
+
+// MetricBackfill is the first message of a watch.
+message MetricBackfill {
+  // Metrics in display order.
+  repeated MetricDescriptor metrics = 1;
+  // Recent samples, oldest first, at most 15 minutes.
+  repeated MetricSample samples = 2;
+  // Effective sampling interval in milliseconds.
+  uint32 interval_ms = 3;
+}
+
+// WatchMetricsResponse is one watch event.
+message WatchMetricsResponse {
+  // Exactly one is set.
+  oneof event {
+    // Descriptors and recent history; always first.
+    MetricBackfill backfill = 1;
+    // A new sample.
+    MetricSample sample = 2;
+    // A sampling failure. Sampling continues with backoff unless the kind is
+    // NETWORK, which ends the stream.
+    MonitorError error = 3;
+  }
+}
+
+// Activity is one server session or running statement.
+message Activity {
+  // Engine id to pass to CancelActivity: a backend pid, process id, spid or
+  // Mongo opid.
+  string id = 1;
+  // User name.
+  string user = 2;
+  // Database.
+  string database = 3;
+  // Client address or application name.
+  string client = 4;
+  // State as the server names it, for example "active" or "idle in
+  // transaction".
+  string state = 5;
+  // Statement text. Shown to the user, never logged.
+  string query = 6;
+  // When the current statement or transaction started, Unix milliseconds.
+  optional int64 started_unix_ms = 7;
+  // How long it has run, in milliseconds.
+  optional double duration_ms = 8;
+  // What it waits on, if anything.
+  string wait = 9;
+  // Engine-specific figures.
+  repeated StatEntry details = 10;
+  // CancelActivity can stop it.
+  bool cancellable = 11;
+}
+
+// ListActivityRequest names the session.
+message ListActivityRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Include idle sessions as well as running statements.
+  bool include_idle = 2;
+}
+
+// ListActivityResponse lists the activity.
+message ListActivityResponse {
+  // Activities, longest running first.
+  repeated Activity activities = 1;
+  // Set when the list could not be read.
+  MonitorError error = 2;
+}
+
+// CancelActivityRequest stops one activity.
+message CancelActivityRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Activity id from ListActivity.
+  string activity_id = 2;
+  // End the whole server session, not only its current statement.
+  bool terminate = 3;
+  // The user agreed. Without it the call returns CONFIRMATION_REQUIRED.
+  bool confirmed = 4;
+}
+
+// CancelActivityResponse reports the result.
+message CancelActivityResponse {
+  // Set when nothing was cancelled.
+  MonitorError error = 1;
+}
+
+// SlowQuerySourceKind names where slow queries come from.
+enum SlowQuerySourceKind {
+  // Not set.
+  SLOW_QUERY_SOURCE_KIND_UNSPECIFIED = 0;
+  // Aggregated statement statistics, such as pg_stat_statements or the
+  // performance_schema digest summary.
+  SLOW_QUERY_SOURCE_KIND_STATEMENT_SUMMARY = 1;
+  // A profiler of individual slow operations, such as Mongo system.profile.
+  SLOW_QUERY_SOURCE_KIND_PROFILER = 2;
+  // A server slow log, such as Redis SLOWLOG.
+  SLOW_QUERY_SOURCE_KIND_SLOWLOG = 3;
+  // Statements running now for longer than a threshold.
+  SLOW_QUERY_SOURCE_KIND_RUNNING = 4;
+}
+
+// SlowQuerySource is one source and its state.
+message SlowQuerySource {
+  // Source kind.
+  SlowQuerySourceKind kind = 1;
+  // Name to show, for example "pg_stat_statements".
+  string name = 2;
+  // The source can be read now.
+  bool available = 3;
+  // Why it cannot be read, with a hint, when available is false.
+  MonitorError reason = 4;
+}
+
+// GetSlowQuerySourcesRequest names the session.
+message GetSlowQuerySourcesRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+}
+
+// GetSlowQuerySourcesResponse lists the sources.
+message GetSlowQuerySourcesResponse {
+  // Sources the engine has, available or not.
+  repeated SlowQuerySource sources = 1;
+  // Set when the sources could not be checked.
+  MonitorError error = 2;
+}
+
+// SlowQuerySort orders slow queries.
+enum SlowQuerySort {
+  // Not set. Treated as TOTAL_TIME.
+  SLOW_QUERY_SORT_UNSPECIFIED = 0;
+  // Total time over all calls, descending.
+  SLOW_QUERY_SORT_TOTAL_TIME = 1;
+  // Mean time per call, descending.
+  SLOW_QUERY_SORT_MEAN_TIME = 2;
+  // Number of calls, descending.
+  SLOW_QUERY_SORT_CALLS = 3;
+}
+
+// SlowQuery is one statement shape and its timings. Figures a source does not
+// keep are unset.
+message SlowQuery {
+  // Stable id of the normalised statement, such as a query id or digest.
+  string fingerprint = 1;
+  // Normalised text with literals replaced by placeholders. Shown, never
+  // logged.
+  string text = 2;
+  // One concrete statement, when the source keeps one. Shown, never logged.
+  string sample = 3;
+  // Number of calls.
+  optional uint64 calls = 4;
+  // Total time over all calls, milliseconds.
+  optional double total_ms = 5;
+  // Mean time per call, milliseconds.
+  optional double mean_ms = 6;
+  // Longest call, milliseconds.
+  optional double max_ms = 7;
+  // Rows or documents returned or affected, over all calls.
+  optional uint64 rows = 8;
+  // Database.
+  string database = 9;
+  // User.
+  string user = 10;
+  // First seen, Unix milliseconds.
+  optional int64 first_seen_unix_ms = 11;
+  // Last seen, Unix milliseconds.
+  optional int64 last_seen_unix_ms = 12;
+  // Source it came from.
+  SlowQuerySourceKind source = 13;
+  // For a Mongo source: the collection the operation ran on.
+  string collection = 14;
+  // Engine-specific figures.
+  repeated StatEntry details = 15;
+}
+
+// ListSlowQueriesRequest selects slow queries.
+message ListSlowQueriesRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Order; UNSPECIFIED means TOTAL_TIME.
+  SlowQuerySort sort = 2;
+  // Maximum rows; 0 means 50, values over 500 are lowered to 500.
+  uint32 limit = 3;
+  // Only this database; empty means all.
+  string database = 4;
+  // Only these sources; empty means every available one.
+  repeated SlowQuerySourceKind sources = 5;
+}
+
+// ListSlowQueriesResponse lists slow queries.
+message ListSlowQueriesResponse {
+  // Slow queries in the requested order.
+  repeated SlowQuery queries = 1;
+  // Set when no source could be read.
+  MonitorError error = 2;
+}
+
+// TopologyKind is the shape of a deployment.
+enum TopologyKind {
+  // Not set.
+  TOPOLOGY_KIND_UNSPECIFIED = 0;
+  // A single server.
+  TOPOLOGY_KIND_STANDALONE = 1;
+  // A Mongo replica set.
+  TOPOLOGY_KIND_REPLICA_SET = 2;
+  // A sharded Mongo cluster.
+  TOPOLOGY_KIND_SHARDED = 3;
+  // A primary with streaming replicas (Postgres, MySQL, Redis replication).
+  TOPOLOGY_KIND_PRIMARY_REPLICA = 4;
+  // A Redis Cluster.
+  TOPOLOGY_KIND_REDIS_CLUSTER = 5;
+  // Redis behind Sentinel.
+  TOPOLOGY_KIND_SENTINEL = 6;
+}
+
+// TopologyGroupKind is what a group of members is.
+enum TopologyGroupKind {
+  // Not set.
+  TOPOLOGY_GROUP_KIND_UNSPECIFIED = 0;
+  // A replica set or a primary with its replicas.
+  TOPOLOGY_GROUP_KIND_REPLICA_SET = 1;
+  // One shard of a sharded cluster or a Redis Cluster.
+  TOPOLOGY_GROUP_KIND_SHARD = 2;
+  // Config servers of a sharded cluster.
+  TOPOLOGY_GROUP_KIND_CONFIG = 3;
+  // Query routers (mongos).
+  TOPOLOGY_GROUP_KIND_ROUTERS = 4;
+  // Sentinels.
+  TOPOLOGY_GROUP_KIND_SENTINELS = 5;
+}
+
+// TopologyRole is a member's role.
+enum TopologyRole {
+  // Not set or unknown.
+  TOPOLOGY_ROLE_UNSPECIFIED = 0;
+  // Accepts writes: a Mongo primary, a Postgres or MySQL primary, a Redis
+  // master.
+  TOPOLOGY_ROLE_PRIMARY = 1;
+  // A Mongo secondary.
+  TOPOLOGY_ROLE_SECONDARY = 2;
+  // A Mongo arbiter.
+  TOPOLOGY_ROLE_ARBITER = 3;
+  // A hidden Mongo member.
+  TOPOLOGY_ROLE_HIDDEN = 4;
+  // A delayed Mongo member.
+  TOPOLOGY_ROLE_DELAYED = 5;
+  // A query router (mongos).
+  TOPOLOGY_ROLE_ROUTER = 6;
+  // A config server.
+  TOPOLOGY_ROLE_CONFIG = 7;
+  // A streaming replica (Postgres, MySQL, Redis).
+  TOPOLOGY_ROLE_REPLICA = 8;
+  // A Redis Sentinel.
+  TOPOLOGY_ROLE_SENTINEL = 9;
+}
+
+// TopologyMember is one server in a deployment. Figures the server does not
+// report are unset.
+message TopologyMember {
+  // Id unique within the topology.
+  string id = 1;
+  // host:port as the server advertises it.
+  string address = 2;
+  // Role.
+  TopologyRole role = 3;
+  // State as the server names it, for example "SECONDARY", "RECOVERING" or
+  // "streaming".
+  string state = 4;
+  // The member is reachable and healthy.
+  bool healthy = 5;
+  // Replication lag behind the primary, seconds.
+  optional double lag_seconds = 6;
+  // Address of the member it replicates from; empty if none.
+  string sync_source = 7;
+  // Election priority (Mongo).
+  optional double priority = 8;
+  // Votes (Mongo).
+  optional uint32 votes = 9;
+  // Server version.
+  string version = 10;
+  // Uptime, seconds.
+  optional uint64 uptime_seconds = 11;
+  // The session talks to this member.
+  bool is_current = 12;
+  // Engine-specific figures, such as Redis slot ranges or chunk counts.
+  repeated StatEntry details = 13;
+}
+
+// TopologyGroup is a set of members, such as one replica set or shard.
+message TopologyGroup {
+  // Name, for example the replica set or shard name.
+  string name = 1;
+  // What the group is.
+  TopologyGroupKind kind = 2;
+  // Members in the server's order.
+  repeated TopologyMember members = 3;
+  // Engine-specific figures for the group, such as a shard's chunk count.
+  repeated StatEntry details = 4;
+}
+
+// Topology is a deployment's layout.
+message Topology {
+  // Shape of the deployment.
+  TopologyKind kind = 1;
+  // Groups of members.
+  repeated TopologyGroup groups = 2;
+  // Id of the member the session talks to; empty if unknown.
+  string current_member_id = 3;
+  // Read preference of the connection, for example "secondaryPreferred";
+  // empty where the engine has none.
+  string read_preference = 4;
+  // Engine-specific figures, such as the balancer state.
+  repeated StatEntry details = 5;
+}
+
+// GetTopologyRequest names the session.
+message GetTopologyRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+}
+
+// GetTopologyResponse carries the topology or an error.
+message GetTopologyResponse {
+  // Topology; unset when error is set.
+  Topology topology = 1;
+  // Why the topology could not be read.
+  MonitorError error = 2;
+}

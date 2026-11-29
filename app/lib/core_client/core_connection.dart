@@ -12,8 +12,10 @@ import 'gen/queravue/v1/connections.pbgrpc.dart';
 import 'gen/queravue/v1/core.pbgrpc.dart';
 import 'gen/queravue/v1/design.pbgrpc.dart';
 import 'gen/queravue/v1/document.pbgrpc.dart';
+import 'gen/queravue/v1/explain.pbgrpc.dart';
 import 'gen/queravue/v1/gridfs.pbgrpc.dart';
 import 'gen/queravue/v1/mockdata.pbgrpc.dart';
+import 'gen/queravue/v1/monitor.pbgrpc.dart';
 import 'gen/queravue/v1/transfer.pbgrpc.dart';
 import 'gen/queravue/v1/history.pbgrpc.dart';
 import 'gen/queravue/v1/index.pbgrpc.dart';
@@ -111,6 +113,10 @@ abstract interface class CoreConnection {
 
   MockDataServiceClient get mockDataService;
 
+  ExplainServiceClient get explainService;
+
+  MonitorServiceClient get monitorService;
+
   Future<UploadResponse> uploadGridFsFile(
     Stream<UploadRequest> requests,
     CancellationToken cancel,
@@ -157,6 +163,8 @@ class GrpcCoreConnection implements CoreConnection {
     gridFsService = GridFsServiceClient(_channel, options: _auth);
     transferService = TransferServiceClient(_channel, options: _auth);
     mockDataService = MockDataServiceClient(_channel, options: _auth);
+    explainService = ExplainServiceClient(_channel, options: _auth);
+    monitorService = MonitorServiceClient(_channel, options: _auth);
   }
 
   /// Connects to [handle]'s socket. The connection is lazy; the first RPC
@@ -293,6 +301,12 @@ class GrpcCoreConnection implements CoreConnection {
 
   @override
   late final MockDataServiceClient mockDataService;
+
+  @override
+  late final ExplainServiceClient explainService;
+
+  @override
+  late final MonitorServiceClient monitorService;
 
   @override
   Future<UploadResponse> uploadGridFsFile(

@@ -46,6 +46,14 @@ const (
 	CapBulkLoad Capability = "bulk_load"
 	// CapDocumentLoad: DocumentLoader (Iteration 13, ADR 0024).
 	CapDocumentLoad Capability = "document_load"
+	// CapExplain: Explainer (Iteration 14, ADR 0026).
+	CapExplain Capability = "explain"
+	// CapMonitor: Monitor (Iteration 14, ADR 0027).
+	CapMonitor Capability = "monitor"
+	// CapSlowQueries: SlowQueryLister (Iteration 14, ADR 0027).
+	CapSlowQueries Capability = "slow_queries"
+	// CapTopology: TopologyInspector (Iteration 14, ADR 0027).
+	CapTopology Capability = "topology"
 )
 
 // CapabilitiesWithoutInterface lists capabilities that core implements on its
@@ -69,6 +77,10 @@ var CapabilityInterfaces = map[Capability]reflect.Type{
 	CapGridFS:          reflect.TypeFor[GridFS](),
 	CapBulkLoad:        reflect.TypeFor[RowLoader](),
 	CapDocumentLoad:    reflect.TypeFor[DocumentLoader](),
+	CapExplain:         reflect.TypeFor[Explainer](),
+	CapMonitor:         reflect.TypeFor[Monitor](),
+	CapSlowQueries:     reflect.TypeFor[SlowQueryLister](),
+	CapTopology:        reflect.TypeFor[TopologyInspector](),
 }
 
 // CapabilityAlternatives lists further Conn interfaces that provide a

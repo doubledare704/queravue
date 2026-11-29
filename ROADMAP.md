@@ -156,6 +156,8 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 - Replica set / sharded cluster topology view.
 - **Done when:** the slowest queries in a test workload can be found and explained in the app.
 
+**Plan:** `docs/plans/iteration-14.md`. Decisions in ADRs 0026 (explain plans) and 0027 (monitoring and topology); the additive contract (`ExplainService`, `MonitorService`, capabilities `explain`, `monitor`, `slow_queries`, `topology`, protocol version 14) landed in PR 0.
+
 ### It. 15 — Task manager + notifications
 - Core-side scheduler: cron/interval jobs (run script, export, import, compare).
 - Task history, logs, retries; desktop notifications + webhook.

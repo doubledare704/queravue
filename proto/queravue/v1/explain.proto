@@ -1,0 +1,282 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "queravue/v1/stats.proto";
+
+// ExplainService returns query plans as one normalised tree for every engine
+// (ADR 0026). The UI offers it only when the connection reports the "explain"
+// capability. Failures the user can act on are returned in-band as
+// ExplainError. Unknown sessions are NOT_FOUND and sessions without the
+// capability are FAILED_PRECONDITION.
+service ExplainService {
+  // GetExplainOptions reports which modes the session's engine supports.
+  rpc GetExplainOptions(GetExplainOptionsRequest) returns (GetExplainOptionsResponse);
+
+  // Explain plans, or in ANALYZE mode runs, one statement and returns its plan.
+  // ANALYZE runs on the session's statement slot; QueryService.Cancel or
+  // cancelling the call stops it.
+  rpc Explain(ExplainRequest) returns (ExplainResponse);
+}
+
+// ExplainMode selects whether the statement runs.
+enum ExplainMode {
+  // Not set. Treated as ESTIMATE.
+  EXPLAIN_MODE_UNSPECIFIED = 0;
+  // The planner's plan; the statement does not run.
+  EXPLAIN_MODE_ESTIMATE = 1;
+  // The statement runs and the plan carries actual rows and times. Writes run
+  // in a transaction that is rolled back, and need confirmed.
+  EXPLAIN_MODE_ANALYZE = 2;
+}
+
+// ExplainErrorKind classifies a failed explain.
+enum ExplainErrorKind {
+  // Unclassified failure.
+  EXPLAIN_ERROR_KIND_UNSPECIFIED = 0;
+  // Nothing ran. Repeat with confirmed=true after the user agrees; operation
+  // says what needs confirming.
+  EXPLAIN_ERROR_KIND_CONFIRMATION_REQUIRED = 1;
+  // The engine cannot explain this statement in this mode, for example
+  // ANALYZE of a write on an engine without transactional DML, or any DDL.
+  EXPLAIN_ERROR_KIND_UNSUPPORTED = 2;
+  // The statement or command is malformed.
+  EXPLAIN_ERROR_KIND_INVALID = 3;
+  // The server rejected the explain; message carries its explanation.
+  EXPLAIN_ERROR_KIND_SERVER = 4;
+  // The explain was cancelled.
+  EXPLAIN_ERROR_KIND_CANCELED = 5;
+  // The explain exceeded its time limit.
+  EXPLAIN_ERROR_KIND_TIMEOUT = 6;
+}
+
+// ExplainError describes why no plan was returned. The message never contains
+// secrets or row data.
+message ExplainError {
+  // Failure class.
+  ExplainErrorKind kind = 1;
+  // Human-readable detail, safe to show.
+  string message = 2;
+  // For CONFIRMATION_REQUIRED: what needs confirming, for example "run an
+  // UPDATE inside a rolled-back transaction".
+  string operation = 3;
+}
+
+// GetExplainOptionsRequest names the session.
+message GetExplainOptionsRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+}
+
+// GetExplainOptionsResponse lists what the session's engine supports.
+message GetExplainOptionsResponse {
+  // Supported modes; ESTIMATE is always present.
+  repeated ExplainMode modes = 1;
+  // ANALYZE of write statements is possible, inside a rolled-back transaction.
+  bool analyze_writes = 2;
+}
+
+// SqlExplainTarget is one SQL statement.
+message SqlExplainTarget {
+  // Statement text, without an EXPLAIN prefix.
+  string text = 1;
+  // Database to run in; empty means the session's current database.
+  string database = 2;
+}
+
+// MongoExplainTarget is one Mongo command.
+message MongoExplainTarget {
+  // Database name.
+  string database = 1;
+  // Collection name.
+  string collection = 2;
+  // Command name: find, aggregate, count, distinct, update or delete.
+  string command = 3;
+  // The command body as relaxed or canonical Extended JSON, for example
+  // {"filter": {...}, "sort": {...}} for find or {"pipeline": [...]} for
+  // aggregate.
+  string body_json = 4;
+}
+
+// ExplainTarget is the statement to explain.
+message ExplainTarget {
+  // Exactly one is set.
+  oneof target {
+    // A SQL statement.
+    SqlExplainTarget sql = 1;
+    // A Mongo command.
+    MongoExplainTarget mongo = 2;
+  }
+}
+
+// ExplainRequest asks for one plan.
+message ExplainRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Statement to explain.
+  ExplainTarget target = 2;
+  // Mode; UNSPECIFIED means ESTIMATE.
+  ExplainMode mode = 3;
+  // The user agreed to run the statement (ANALYZE of a write, or ANALYZE on a
+  // connection flagged production).
+  bool confirmed = 4;
+}
+
+// ExplainResponse carries the plan or an error.
+message ExplainResponse {
+  // Exactly one is set.
+  oneof result {
+    // The plan.
+    Plan plan = 1;
+    // Why no plan was returned.
+    ExplainError error = 2;
+  }
+}
+
+// PlanOperation is a normalised operator category shared by every engine.
+enum PlanOperation {
+  // Not set.
+  PLAN_OPERATION_UNSPECIFIED = 0;
+  // Full scan of a table or collection.
+  PLAN_OPERATION_SCAN = 1;
+  // Index scan that also reads the table.
+  PLAN_OPERATION_INDEX_SCAN = 2;
+  // Index scan answered from the index alone.
+  PLAN_OPERATION_INDEX_ONLY_SCAN = 3;
+  // Fetch of rows or documents by key, such as a Mongo FETCH or a key lookup.
+  PLAN_OPERATION_LOOKUP = 4;
+  // Join of two inputs, including Mongo $lookup.
+  PLAN_OPERATION_JOIN = 5;
+  // Sort.
+  PLAN_OPERATION_SORT = 6;
+  // Grouping or aggregation.
+  PLAN_OPERATION_AGGREGATE = 7;
+  // Filter over an input.
+  PLAN_OPERATION_FILTER = 8;
+  // Limit or offset.
+  PLAN_OPERATION_LIMIT = 9;
+  // Materialisation, hashing or buffering of an input.
+  PLAN_OPERATION_MATERIALIZE = 10;
+  // Union or append of inputs.
+  PLAN_OPERATION_UNION = 11;
+  // Data exchange between workers, nodes or shards.
+  PLAN_OPERATION_EXCHANGE = 12;
+  // Insert, update or delete.
+  PLAN_OPERATION_WRITE = 13;
+  // Anything else; label carries the engine's name.
+  PLAN_OPERATION_OTHER = 14;
+}
+
+// PlanFindingKind is a hint core derives from a plan.
+enum PlanFindingKind {
+  // Not set.
+  PLAN_FINDING_KIND_UNSPECIFIED = 0;
+  // The node with the largest self time, or the largest cost when estimated.
+  PLAN_FINDING_KIND_HOTTEST_NODE = 1;
+  // A full scan over a table or collection estimated at more than 10,000 rows.
+  PLAN_FINDING_KIND_FULL_SCAN_LARGE = 2;
+  // Actual rows differ from estimated rows by a factor of at least 10.
+  PLAN_FINDING_KIND_MISESTIMATE = 3;
+  // A sort spilled to disk or sorted many rows in memory.
+  PLAN_FINDING_KIND_SORT_SPILL = 4;
+  // A scan filters on columns that no index of the table leads with.
+  PLAN_FINDING_KIND_NO_INDEX_FOR_FILTER = 5;
+}
+
+// PlanRawFormat is the format of the native plan text.
+enum PlanRawFormat {
+  // Not set.
+  PLAN_RAW_FORMAT_UNSPECIFIED = 0;
+  // Plain text.
+  PLAN_RAW_FORMAT_TEXT = 1;
+  // JSON or Extended JSON.
+  PLAN_RAW_FORMAT_JSON = 2;
+  // XML, such as SQL Server showplan.
+  PLAN_RAW_FORMAT_XML = 3;
+}
+
+// PlanNode is one operator. Figures the engine does not report are unset,
+// never zero.
+message PlanNode {
+  // Id unique within the plan; findings refer to it.
+  string id = 1;
+  // Normalised category.
+  PlanOperation operation = 2;
+  // The engine's own operator name, for example "Hash Join" or "IXSCAN".
+  string label = 3;
+  // Table or collection the node reads or writes; empty if none.
+  string object = 4;
+  // Index the node uses; empty if none.
+  string index = 5;
+  // Planner's estimated output rows.
+  optional double estimated_rows = 6;
+  // Planner's estimated cost before the first row, in engine units.
+  optional double estimated_startup_cost = 7;
+  // Planner's estimated total cost, in engine units.
+  optional double estimated_total_cost = 8;
+  // Actual output rows per loop (ANALYZE only).
+  optional double actual_rows = 9;
+  // Times the node ran (ANALYZE only).
+  optional double actual_loops = 10;
+  // Actual time per loop including children, in milliseconds (ANALYZE only).
+  optional double actual_total_ms = 11;
+  // Time spent in this node alone over all loops, in milliseconds. Derived by
+  // core.
+  optional double self_ms = 12;
+  // Share of the plan's total self time or cost spent here, 0 to 1. Derived
+  // by core.
+  optional double time_share = 13;
+  // Actual rows divided by estimated rows. Derived by core (ANALYZE only).
+  optional double misestimate_factor = 14;
+  // Main I/O figure, for example "shared hit 120 read 4" or "docs examined
+  // 1000000".
+  string io = 15;
+  // Engine-specific figures, such as filter conditions or sort keys.
+  repeated StatEntry details = 16;
+  // Inputs of this node.
+  repeated PlanNode children = 17;
+}
+
+// PlanFinding is a hint attached to a node.
+message PlanFinding {
+  // Node the finding refers to.
+  string node_id = 1;
+  // Finding class.
+  PlanFindingKind kind = 2;
+  // Short explanation, safe to show.
+  string message = 3;
+}
+
+// ShardPlan is the plan one shard ran, for a sharded Mongo cluster.
+message ShardPlan {
+  // Shard name.
+  string shard = 1;
+  // Root of that shard's winning plan.
+  PlanNode root = 2;
+}
+
+// Plan is a normalised query plan.
+message Plan {
+  // Root of the winning plan. On a sharded cluster it is the merge stage and
+  // shards hold the per-shard plans.
+  PlanNode root = 1;
+  // Mode the plan was produced in.
+  ExplainMode mode = 2;
+  // Planning time in milliseconds, when reported.
+  optional double planning_ms = 3;
+  // Execution time in milliseconds (ANALYZE only).
+  optional double execution_ms = 4;
+  // Plans the optimizer considered and rejected (Mongo).
+  repeated PlanNode rejected = 5;
+  // Per-shard plans (sharded Mongo).
+  repeated ShardPlan shards = 6;
+  // Hints derived by core.
+  repeated PlanFinding findings = 7;
+  // Notes for the user, for example "ran inside a transaction that was rolled
+  // back".
+  repeated string warnings = 8;
+  // The plan as the server returned it.
+  string raw = 9;
+  // Format of raw.
+  PlanRawFormat raw_format = 10;
+}
