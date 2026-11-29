@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../gridfs/presentation/gridfs_tab.dart';
 import '../../mock_data/presentation/mock_data_tab.dart';
+import '../../monitor/presentation/monitor_tab_view.dart';
 import '../../../shared/panes/pane_sizes.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connection_session.dart';
@@ -37,14 +38,14 @@ class Workspace extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = ref.watch(selectedConnectionProvider);
-    if (id != null && ref.watch(hasKeyValueProvider(id))) {
+    final tabs = id == null
+        ? const <EditorTab>[]
+        : ref.watch(editorTabsProvider).tabsFor(id);
+    if (id != null && ref.watch(hasKeyValueProvider(id)) && tabs.isEmpty) {
       final session = ref.watch(connectionSessionProvider(id)).sessionId;
       if (session == null) return const ConnectionDetails();
       return KeyValueWorkspace(key: ValueKey(session), session: session);
     }
-    final tabs = id == null
-        ? const <EditorTab>[]
-        : ref.watch(editorTabsProvider).tabsFor(id);
     if (id == null || tabs.isEmpty) return const ConnectionDetails();
     final layout = ref.watch(editorLayoutProvider).of(id);
     final byId = {for (final t in tabs) t.id: t};
@@ -341,7 +342,10 @@ class _GroupPane extends ConsumerWidget {
                       openShellTab(ref);
                     },
                   ),
-                if (!ref.watch(connectionIsDocumentOnlyProvider(connectionId)))
+                if (!ref.watch(
+                      connectionIsDocumentOnlyProvider(connectionId),
+                    ) &&
+                    !ref.watch(hasKeyValueProvider(connectionId)))
                   IconButton(
                     key: Key(index == 0 ? 'new-tab' : 'new-tab-$index'),
                     tooltip: 'New query tab (${primaryLabel}T)',
@@ -421,6 +425,8 @@ class _TabView extends StatelessWidget {
       ? GridFsTab(tab: tab)
       : tab.isMockData
       ? MockDataTab(tab: tab)
+      : tab.isMonitor
+      ? MonitorTabView(tab: tab)
       : tab.isCollection
       ? AdminHost(
           tab: tab,
@@ -504,6 +510,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.folder_outlined
                   : tab.isMockData
                   ? Icons.auto_awesome_outlined
+                  : tab.isMonitor
+                  ? Icons.monitor_heart_outlined
                   : tab.isCollection
                   ? Icons.data_object
                   : tab.isTable

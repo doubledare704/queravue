@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: perf-idle-release perf-transfer-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -86,6 +86,9 @@ perf-idle-release: ## App memory on a macOS release build with the real core and
 
 perf-transfer-release: ## App memory during a 1M-row export and a 1 GiB import on a macOS release build with the real core and docker Postgres
 	dev/perf-release-transfer.sh
+
+perf-monitor-release: ## App memory with the monitoring dashboard open for 10 minutes on a macOS release build with the real core and docker Postgres
+	dev/perf-release-monitor.sh
 
 lint: lint-proto lint-core lint-app ## Run all linters
 
