@@ -13,9 +13,10 @@ import '../domain/models.dart';
 /// Filter, sort, projection, skip and limit inputs of a collection tab, with
 /// the parse errors reported by the core shown under the offending field.
 class DocumentQueryBar extends ConsumerStatefulWidget {
-  const DocumentQueryBar({super.key, required this.tabId});
+  const DocumentQueryBar({super.key, required this.tabId, this.explain});
 
   final String tabId;
+  final Widget? explain;
 
   @override
   ConsumerState<DocumentQueryBar> createState() => _DocumentQueryBarState();
@@ -254,6 +255,7 @@ class _DocumentQueryBarState extends ConsumerState<DocumentQueryBar> {
                     icon: const Icon(Icons.tune),
                     tooltip: 'Visual filter builder',
                   ),
+                ?widget.explain,
                 if (state.isLoading && state.showCancel)
                   OutlinedButton.icon(
                     key: const Key('doc-cancel'),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../explain/presentation/explain_menu.dart';
 import '../../../shared/panes/editor_over_output.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connections_controller.dart';
@@ -92,6 +93,7 @@ class _ShellTabViewState extends ConsumerState<ShellTabView> {
                   dimension: 14,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
+              ExplainMenu(tab: tab),
               const Spacer(),
               IconButton(
                 key: const Key('shell-clear'),

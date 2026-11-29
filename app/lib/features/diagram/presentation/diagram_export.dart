@@ -100,12 +100,16 @@ void _writeTable(
   ColorScheme colors,
 ) {
   final isView = table.isView;
-  final header = table.isExternal
+  final header = table.highlighted
+      ? colors.errorContainer
+      : table.isExternal
       ? colors.surfaceContainerHighest
       : isView
       ? colors.tertiaryContainer
       : colors.primaryContainer;
-  final onHeader = table.isExternal
+  final onHeader = table.highlighted
+      ? colors.onErrorContainer
+      : table.isExternal
       ? colors.onSurfaceVariant
       : isView
       ? colors.onTertiaryContainer
@@ -132,7 +136,7 @@ void _writeTable(
     );
   _writeText(
     out,
-    _fit(table.name, w - 20, 13, bold: true),
+    _fit(table.displayName, w - 20, 13, bold: true),
     x: x + 10,
     y: y + tableHeaderHeight / 2,
     size: 13,
