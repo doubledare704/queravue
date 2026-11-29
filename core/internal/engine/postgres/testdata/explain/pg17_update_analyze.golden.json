@@ -1,0 +1,135 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 13,
+    "Label": "Update",
+    "Object": "items",
+    "Index": "",
+    "EstimatedRows": 0,
+    "EstimatedStartupCost": 0,
+    "EstimatedTotalCost": 378,
+    "ActualRows": 0,
+    "ActualLoops": 1,
+    "ActualTotalMs": 0.487,
+    "IO": "shared hit 137",
+    "Details": [
+      {
+        "Key": "actual_startup_time",
+        "Label": "Actual Startup Time",
+        "Value": "0.486"
+      },
+      {
+        "Key": "alias",
+        "Label": "Alias",
+        "Value": "items"
+      },
+      {
+        "Key": "async_capable",
+        "Label": "Async Capable",
+        "Value": "false"
+      },
+      {
+        "Key": "operation",
+        "Label": "Operation",
+        "Value": "Update"
+      },
+      {
+        "Key": "parallel_aware",
+        "Label": "Parallel Aware",
+        "Value": "false"
+      },
+      {
+        "Key": "plan_width",
+        "Label": "Plan Width",
+        "Value": "0"
+      },
+      {
+        "Key": "schema",
+        "Label": "Schema",
+        "Value": "explain_it"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 1,
+        "Label": "Seq Scan",
+        "Object": "items",
+        "Index": "",
+        "EstimatedRows": 1,
+        "EstimatedStartupCost": 0,
+        "EstimatedTotalCost": 378,
+        "ActualRows": 1,
+        "ActualLoops": 1,
+        "ActualTotalMs": 0.466,
+        "IO": "shared hit 128",
+        "Details": [
+          {
+            "Key": "actual_startup_time",
+            "Label": "Actual Startup Time",
+            "Value": "0.003"
+          },
+          {
+            "Key": "alias",
+            "Label": "Alias",
+            "Value": "items"
+          },
+          {
+            "Key": "async_capable",
+            "Label": "Async Capable",
+            "Value": "false"
+          },
+          {
+            "Key": "filter",
+            "Label": "Filter",
+            "Value": "(items.label = 'item 5'::text)"
+          },
+          {
+            "Key": "filter_columns",
+            "Label": "Filter columns",
+            "Value": "label"
+          },
+          {
+            "Key": "output",
+            "Label": "Output",
+            "Value": "(val + 1), ctid"
+          },
+          {
+            "Key": "parallel_aware",
+            "Label": "Parallel Aware",
+            "Value": "false"
+          },
+          {
+            "Key": "parent_relationship",
+            "Label": "Parent Relationship",
+            "Value": "Outer"
+          },
+          {
+            "Key": "plan_width",
+            "Label": "Plan Width",
+            "Value": "10"
+          },
+          {
+            "Key": "rows_removed_by_filter",
+            "Label": "Rows Removed by Filter",
+            "Value": "19999"
+          },
+          {
+            "Key": "schema",
+            "Label": "Schema",
+            "Value": "explain_it"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0.021,
+  "ExecutionMs": 0.508,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

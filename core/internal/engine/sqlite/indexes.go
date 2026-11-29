@@ -161,7 +161,7 @@ func (c *Conn) TableStats(ctx context.Context, database, schema, table string) (
 		}
 	}
 	var stat sql.NullString
-	err := c.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT stat FROM %s.sqlite_stat1 WHERE tbl = ? AND idx IS NULL`, quoteIdent(target)), table).Scan(&stat)
+	err := c.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT stat FROM %s.sqlite_stat1 WHERE tbl = ? ORDER BY idx IS NULL DESC LIMIT 1`, quoteIdent(target)), table).Scan(&stat)
 	if err == nil && stat.Valid {
 		if n, perr := strconv.ParseInt(strings.Fields(stat.String)[0], 10, 64); perr == nil {
 			st.EstimatedRows = &n

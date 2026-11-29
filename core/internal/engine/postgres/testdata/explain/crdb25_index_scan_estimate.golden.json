@@ -1,0 +1,105 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 14,
+    "Label": "index join",
+    "Object": "items",
+    "Index": "items_pkey",
+    "EstimatedRows": 1,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "columns",
+        "Label": "columns",
+        "Value": "(id, val, label)"
+      },
+      {
+        "Key": "estimated_row_count",
+        "Label": "estimated row count",
+        "Value": "1"
+      },
+      {
+        "Key": "table",
+        "Label": "table",
+        "Value": "items@items_pkey"
+      },
+      {
+        "Key": "key_columns",
+        "Label": "key columns",
+        "Value": "id"
+      },
+      {
+        "Key": "parallel",
+        "Label": "parallel",
+        "Value": "yes"
+      },
+      {
+        "Key": "distribution",
+        "Label": "distribution",
+        "Value": "local"
+      },
+      {
+        "Key": "vectorized",
+        "Label": "vectorized",
+        "Value": "true"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 2,
+        "Label": "scan",
+        "Object": "items",
+        "Index": "items_val",
+        "EstimatedRows": 1,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "columns",
+            "Label": "columns",
+            "Value": "(id, val)"
+          },
+          {
+            "Key": "estimated_row_count",
+            "Label": "estimated row count",
+            "Value": "1 (\u003c0.01% of the table; stats collected 0 seconds ago)"
+          },
+          {
+            "Key": "table",
+            "Label": "table",
+            "Value": "items@items_val"
+          },
+          {
+            "Key": "spans",
+            "Label": "spans",
+            "Value": "/5-/6"
+          },
+          {
+            "Key": "sql_commands",
+            "Label": "SQL commands",
+            "Value": "CREATE INDEX ON defaultdb.explain_it.items (val) STORING (label) /* After successfully creating the replacement index, manually run: `ALTER INDEX defaultdb.explain_it.items@items_val NOT VISIBLE` and then, after verifying workload performance, manually run: `DROP INDEX defaultdb.explain_it.items@items_val` */;"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

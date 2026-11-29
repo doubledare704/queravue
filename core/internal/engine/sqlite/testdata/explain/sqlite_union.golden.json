@@ -1,0 +1,140 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 14,
+    "Label": "QUERY PLAN",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": null,
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 11,
+        "Label": "MERGE (UNION)",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "detail",
+            "Label": "Detail",
+            "Value": "MERGE (UNION)"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 14,
+            "Label": "LEFT",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "detail",
+                "Label": "Detail",
+                "Value": "LEFT"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 1,
+                "Label": "SCAN",
+                "Object": "items",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "detail",
+                    "Label": "Detail",
+                    "Value": "SCAN items"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          },
+          {
+            "ID": "n5",
+            "Operation": 14,
+            "Label": "RIGHT",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "detail",
+                "Label": "Detail",
+                "Value": "RIGHT"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n6",
+                "Operation": 1,
+                "Label": "SCAN",
+                "Object": "orders",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "detail",
+                    "Label": "Detail",
+                    "Value": "SCAN orders"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

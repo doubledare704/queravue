@@ -1,0 +1,145 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 7,
+    "Label": "HashAggregate",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 20000,
+    "EstimatedStartupCost": 478,
+    "EstimatedTotalCost": 728,
+    "ActualRows": 10,
+    "ActualLoops": 1,
+    "ActualTotalMs": 1.555,
+    "IO": "shared hit 128",
+    "Details": [
+      {
+        "Key": "actual_startup_time",
+        "Label": "Actual Startup Time",
+        "Value": "1.49"
+      },
+      {
+        "Key": "async_capable",
+        "Label": "Async Capable",
+        "Value": "false"
+      },
+      {
+        "Key": "disk_usage",
+        "Label": "Disk Usage",
+        "Value": "0"
+      },
+      {
+        "Key": "group_key",
+        "Label": "Group Key",
+        "Value": "(items.val % 10)"
+      },
+      {
+        "Key": "hashagg_batches",
+        "Label": "HashAgg Batches",
+        "Value": "1"
+      },
+      {
+        "Key": "output",
+        "Label": "Output",
+        "Value": "((val % 10)), count(*)"
+      },
+      {
+        "Key": "parallel_aware",
+        "Label": "Parallel Aware",
+        "Value": "false"
+      },
+      {
+        "Key": "partial_mode",
+        "Label": "Partial Mode",
+        "Value": "Simple"
+      },
+      {
+        "Key": "peak_memory_usage",
+        "Label": "Peak Memory Usage",
+        "Value": "793"
+      },
+      {
+        "Key": "plan_width",
+        "Label": "Plan Width",
+        "Value": "12"
+      },
+      {
+        "Key": "planned_partitions",
+        "Label": "Planned Partitions",
+        "Value": "0"
+      },
+      {
+        "Key": "strategy",
+        "Label": "Strategy",
+        "Value": "Hashed"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 1,
+        "Label": "Seq Scan",
+        "Object": "items",
+        "Index": "",
+        "EstimatedRows": 20000,
+        "EstimatedStartupCost": 0,
+        "EstimatedTotalCost": 378,
+        "ActualRows": 20000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 0.678,
+        "IO": "shared hit 128",
+        "Details": [
+          {
+            "Key": "actual_startup_time",
+            "Label": "Actual Startup Time",
+            "Value": "0.005"
+          },
+          {
+            "Key": "alias",
+            "Label": "Alias",
+            "Value": "items"
+          },
+          {
+            "Key": "async_capable",
+            "Label": "Async Capable",
+            "Value": "false"
+          },
+          {
+            "Key": "output",
+            "Label": "Output",
+            "Value": "(val % 10)"
+          },
+          {
+            "Key": "parallel_aware",
+            "Label": "Parallel Aware",
+            "Value": "false"
+          },
+          {
+            "Key": "parent_relationship",
+            "Label": "Parent Relationship",
+            "Value": "Outer"
+          },
+          {
+            "Key": "plan_width",
+            "Label": "Plan Width",
+            "Value": "4"
+          },
+          {
+            "Key": "schema",
+            "Label": "Schema",
+            "Value": "explain_it"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0.04,
+  "ExecutionMs": 1.572,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}
