@@ -92,7 +92,7 @@ func New(v Variant) *Engine {
 	}
 	var monitoring []engine.Capability
 	if v == VariantMongoDB {
-		monitoring = append(monitoring, engine.CapMonitor)
+		monitoring = append(monitoring, engine.CapMonitor, engine.CapSlowQueries, engine.CapTopology)
 	}
 	return &Engine{variant: v, desc: engine.Descriptor{
 		ID: id, DisplayName: name, Family: ID, SupportsURI: true,
@@ -205,7 +205,8 @@ func (e *Engine) Connect(ctx context.Context, cfg engine.Config, secret engine.S
 	if err != nil {
 		return nil, relabel(classify("connect", err, secret), e.desc.ID)
 	}
-	c := &Conn{variant: e.variant, id: e.desc.ID, secret: secret, client: client, defaultDB: cfg.Param(ParamDatabase, "")}
+	c := &Conn{variant: e.variant, id: e.desc.ID, secret: secret, client: client, defaultDB: cfg.Param(ParamDatabase, ""),
+		readPreference: cfg.Param(ParamReadPreference, "primary")}
 	// Connect is lazy: a ping forces server selection and authentication.
 	if err := client.Ping(ctx, nil); err != nil {
 		_ = client.Disconnect(context.Background())
@@ -219,10 +220,11 @@ func relabel(e *engine.Error, id string) *engine.Error { e.Engine = id; return e
 // Conn is a live MongoDB connection. The driver pools connections and is
 // safe for concurrent use.
 type Conn struct {
-	variant   Variant
-	id        string
-	secret    engine.Secret
-	defaultDB string
+	variant        Variant
+	id             string
+	secret         engine.Secret
+	defaultDB      string
+	readPreference string
 
 	mu     sync.Mutex
 	client *mongo.Client

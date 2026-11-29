@@ -206,8 +206,8 @@ func hasProcessPrivilege(privileges string) bool {
 	return false
 }
 
-func readMonitorRows(ctx context.Context, conn *sql.Conn, query string, visit func(map[string]string)) error {
-	rows, err := conn.QueryContext(ctx, query)
+func readMonitorRows(ctx context.Context, conn *sql.Conn, query string, visit func(map[string]string), args ...any) error {
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("query monitoring rows: %w", err)
 	}

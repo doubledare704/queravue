@@ -66,7 +66,7 @@ func New(v Variant) *Engine {
 	}
 	var monitoring []engine.Capability
 	if v == VariantPostgres {
-		monitoring = append(monitoring, engine.CapMonitor)
+		monitoring = append(monitoring, engine.CapMonitor, engine.CapSlowQueries, engine.CapTopology)
 	}
 	return &Engine{
 		variant: v,

@@ -73,6 +73,10 @@ func New(v Variant) *Engine {
 		id, name, port = IDTiDB, "TiDB", "4000"
 		example = "tidb://root@localhost:4000/test"
 	}
+	var insights []engine.Capability
+	if v != VariantTiDB {
+		insights = append(insights, engine.CapSlowQueries, engine.CapTopology)
+	}
 	return &Engine{
 		variant: v,
 		desc: engine.Descriptor{
@@ -91,7 +95,7 @@ func New(v Variant) *Engine {
 				{Key: ParamPassword, Label: "Password", Kind: engine.FieldPassword},
 				{Key: ParamTLS, Label: "TLS", Kind: engine.FieldSelect, Default: "preferred", Options: TLSModes},
 			},
-			Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad, engine.CapMonitor},
+			Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapIndexManager, engine.CapStats, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad, engine.CapMonitor}, insights...),
 		},
 	}
 }
