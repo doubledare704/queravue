@@ -12,13 +12,11 @@ name: queravue-dev
 
 services:
   postgres:
-    image: postgres:17.11
+    image: ${PG_IMAGE:-postgres:17.11}
     environment:
       POSTGRES_USER: ${PG_USER:-queravue}
       POSTGRES_PASSWORD: ${PG_PASSWORD:-queravue}
       POSTGRES_DB: ${PG_DB:-queravue}
-      PG_REPL_USER: ${PG_REPL_USER:-replicator}
-      PG_REPL_PASSWORD: ${PG_REPL_PASSWORD:-queravue_repl}
     command:
       - postgres
       - -c
@@ -50,14 +48,13 @@ services:
     # Streaming replica of postgres. Not started by a plain `up`; use `--profile postgres-replica`
     # or `make db-postgres-replica-up`.
     profiles: ["postgres-replica"]
-    image: postgres:17.11
+    image: ${PG_IMAGE:-postgres:17.11}
     depends_on:
       postgres: {condition: service_healthy}
     environment:
       PG_USER: ${PG_USER:-queravue}
       PG_PASSWORD: ${PG_PASSWORD:-queravue}
       PG_DB: ${PG_DB:-queravue}
-      PG_REPL_USER: ${PG_REPL_USER:-replicator}
       PG_REPL_PASSWORD: ${PG_REPL_PASSWORD:-queravue_repl}
     ports: ["127.0.0.1:${PG_REPLICA_PORT:-5433}:5432"]
     volumes:
@@ -349,18 +346,7 @@ services:
     command: ["--configdb", "cfgRS/mongo-cfg:27019", "--bind_ip_all", "--port", "27017"]
     ports: ["127.0.0.1:${MONGO_SHARDED_PORT:-27030}:27017"]
     healthcheck:
-      test:
-        - CMD
-        - mongosh
-        - --quiet
-        - --port
-        - "27017"
-        - --eval
-        - >-
-          const existing = new Set((db.adminCommand({listShards: 1}).shards || []).map(s => s._id));
-          if (!existing.has('shard1RS')) sh.addShard('shard1RS/mongo-shard1:27018');
-          if (!existing.has('shard2RS')) sh.addShard('shard2RS/mongo-shard2:27018');
-          quit(db.adminCommand({listShards: 1}).shards.length >= 2 ? 0 : 1);
+      test: ["CMD", "mongosh", "--quiet", "--port", "27017", "--eval", "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
       interval: 2s
       timeout: 10s
       retries: 40
@@ -478,7 +464,7 @@ services:
     environment:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Queravue_dev1}
     volumes: ["./seed/mssql:/seed:ro"]
-    entrypoint: ["/bin/bash", "-c", "/opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -b -i /seed/01_schema.sql"]
+    entrypoint: ["/bin/bash", "-c", "/opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -b -v MSSQL_SA_PASSWORD=\"$${MSSQL_SA_PASSWORD}\" -i /seed/01_schema.sql"]
     restart: "no"
 
   clickhouse:

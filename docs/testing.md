@@ -35,12 +35,14 @@ A plain `make db-up` (`docker compose -f dev/docker-compose.yml up -d --wait`) s
 |---|---|---|---|
 | `postgres-replica` | `make db-postgres-replica-up` / `db-postgres-replica-down` | `5432`, `5433` | PostgreSQL primary (`pg_stat_statements` preloaded) + streaming hot-standby replica (`pg_stat_replication` / `pg_stat_wal_receiver`). |
 | `mongo-rs3` | `make db-mongo-rs3-up` / `db-mongo-rs3-down` | `27021`–`27023` | 3-member MongoDB replica set (`rs3`) with one hidden delayed secondary (`secondaryDelaySecs: 5`), seeded `queravue.items`, and host-resolvable `localhost` member names for failover / `rs.stepDown()` tests. |
-| `mongo-sharded` | `make db-mongo-sharded-up` / `db-mongo-sharded-down` | `27030` | Sharded MongoDB cluster (`cfgRS`, `shard1RS`, `shard2RS`, `mongos`) with `queravue.events` sharded and split across both shards. |
+| `mongo-sharded` | `make db-mongo-sharded-up` / `db-mongo-sharded-down` | `27030` | Sharded MongoDB cluster (`cfgRS`, `shard1RS`, `shard2RS`, `mongos`) with `config.settings` `chunksize` set to `1` MiB and `queravue.events` sharded across both shards. |
 | `redis-cluster` | `make db-redis-cluster-up` / `db-redis-cluster-down` | `7000`–`7002` | 3-master Redis Cluster (`amd64` image) for cluster slot and topology tests. |
 | `seed` | `docker compose -f dev/docker-compose.yml --profile seed up <service>` | — | One-shot loaders for `mongo-seed`, `redis-seed`, and `mssql-seed` (plus grants for the `queravue` SQL Server login). |
 | `large-schema` | `docker compose -f dev/docker-compose.yml --profile large-schema up postgres-large-seed` | — | Loads the 500-table `large` schema into `postgres` for completion and diagram budgets. |
 | `documentdb` | `make db-only DB=documentdb` / `make test-docdb` | `10260` | DocumentDB Local gateway with self-signed TLS. |
 | `tls` / `ssh` | `dev/tls/gen.sh`, `--profile tls` / `--profile ssh` | `5443`, `3316`, `27018`, `9441`, `2222` | TLS-enabled variants and SSH bastion for `dev/run-connectivity-cell.sh`. |
+
+MySQL and PostgreSQL init scripts (`dev/seed/mysql/`, `dev/seed/postgres/init/`) run only on a fresh volume; drop and recreate `queravue-dev_mysql` or `queravue-dev_postgres` if upgrading an existing local volume to pick up new grants or extensions.
 
 ## Release-build memory
 `make perf-idle-release` builds the macOS release app with `app/perf/release_memory_main.dart`, runs a scripted scenario against the real core and the seeded docker Mongo (idle, connection, GridFS preview and transfers, SQL mode tab) and prints app and core RSS and footprint per checkpoint. Read footprint, not RSS: see `docs/perf/iteration-12.md`.

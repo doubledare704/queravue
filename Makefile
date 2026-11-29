@@ -10,7 +10,7 @@ DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver
 .PHONY: perf-idle-release perf-transfer-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 proto: ## Lint the contract and regenerate Go + Dart code
 	cd proto && buf format -w && buf lint && buf generate
@@ -119,8 +119,9 @@ db-only: ## Stop all test databases, then start only DB=<service>
 db-postgres-replica-up: ## Start PostgreSQL primary and streaming replica profile
 	$(COMPOSE) --profile postgres-replica up -d --wait --wait-timeout 300 postgres-replica
 
-db-postgres-replica-down: ## Stop and remove the PostgreSQL replica container
+db-postgres-replica-down: ## Stop and remove the PostgreSQL replica container and volume
 	$(COMPOSE) --profile postgres-replica rm -sf postgres-replica
+	docker volume rm -f queravue-dev_postgres-replica >/dev/null 2>&1 || true
 
 db-mongo-rs3-up: ## Start and seed the 3-member Mongo replica set profile
 	$(COMPOSE) --profile mongo-rs3 up -d --wait --wait-timeout 300 mongo-rs3-1 mongo-rs3-2 mongo-rs3-3

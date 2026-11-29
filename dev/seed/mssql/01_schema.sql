@@ -1,15 +1,20 @@
 -- Queravue seed data for SQL Server, mirroring seed/postgres.
 -- Run by the one-shot compose service:
 --   docker compose -f dev/docker-compose.yml --profile seed up mssql-seed
--- (or sqlcmd -S localhost -U sa -C -i dev/seed/mssql/01_schema.sql)
+-- (or sqlcmd -S localhost -U sa -C -v MSSQL_SA_PASSWORD=Queravue_dev1 -i dev/seed/mssql/01_schema.sql)
 SET NOCOUNT ON;
 GO
 IF DB_ID(N'queravue') IS NULL CREATE DATABASE queravue;
 GO
 USE master;
 GO
+DECLARE @pw NVARCHAR(128) = N'$(MSSQL_SA_PASSWORD)';
+DECLARE @sql NVARCHAR(MAX);
 IF SUSER_ID(N'queravue') IS NULL
-    CREATE LOGIN [queravue] WITH PASSWORD = N'Queravue_dev1', DEFAULT_DATABASE = [queravue], CHECK_POLICY = OFF;
+    SET @sql = N'CREATE LOGIN [queravue] WITH PASSWORD = ' + QUOTENAME(@pw, '''') + N', DEFAULT_DATABASE = [queravue], CHECK_POLICY = OFF;';
+ELSE
+    SET @sql = N'ALTER LOGIN [queravue] WITH PASSWORD = ' + QUOTENAME(@pw, '''') + N', DEFAULT_DATABASE = [queravue], CHECK_POLICY = OFF;';
+EXEC (@sql);
 GO
 GRANT VIEW SERVER STATE TO [queravue];
 GO
@@ -18,7 +23,11 @@ GO
 IF DATABASE_PRINCIPAL_ID(N'queravue') IS NULL
     CREATE USER [queravue] FOR LOGIN [queravue];
 GO
-ALTER ROLE db_owner ADD MEMBER [queravue];
+IF IS_ROLEMEMBER(N'db_owner', N'queravue') = 1
+    ALTER ROLE db_owner DROP MEMBER [queravue];
+GO
+ALTER ROLE db_datareader ADD MEMBER [queravue];
+GRANT SHOWPLAN TO [queravue];
 GO
 DROP VIEW IF EXISTS customer_order_summary_view;
 DROP TABLE IF EXISTS order_items;

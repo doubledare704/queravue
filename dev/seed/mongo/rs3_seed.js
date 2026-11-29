@@ -1,7 +1,5 @@
-// Seed for the 3-member Mongo replica set fixture (mongo-rs3 profile).
-// Idempotent: drops and recreates queravue.items.
 const qv = db.getSiblingDB('queravue');
-qv.dropDatabase();
+qv.items.drop();
 
 const docs = [];
 const categories = ['alpha', 'beta', 'gamma', 'delta'];

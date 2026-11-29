@@ -1,5 +1,3 @@
-// Seed for the sharded Mongo cluster fixture (mongo-sharded profile).
-// Enables sharding on `queravue` and shards `queravue.events` across both shards.
 function mustOK(res, label) {
   if (!res || res.ok !== 1) {
     throw new Error(label + ' failed: ' + JSON.stringify(res));
@@ -69,11 +67,10 @@ cfg.chunks
     chunkCounts[row._id] = row.chunks;
   });
 
-const stats = qv.events.stats();
 const shardDocs = {};
-for (const [shardName, shardStats] of Object.entries(stats.shards || {})) {
-  shardDocs[shardName] = shardStats.count;
-}
+qv.events.aggregate([{ $collStats: { storageStats: {} } }]).forEach((doc) => {
+  shardDocs[doc.shard] = doc.storageStats.count;
+});
 
 print('sharded seeded: total=' + qv.events.countDocuments() +
       ' chunks=' + JSON.stringify(chunkCounts) +
