@@ -19,6 +19,7 @@ import '../../mongo_sql/application/mongo_sql_controller.dart';
 import '../../mongo_sql/domain/mongo_sql_translation.dart';
 import '../../query_builder/application/sql_query_builder_controller.dart';
 import '../domain/mongo_explain_target.dart';
+import '../presentation/plan_file_flows.dart';
 import 'plan_controller.dart';
 
 final connectionCanExplainProvider = Provider.family<bool, String>(
@@ -29,6 +30,7 @@ final connectionCanExplainProvider = Provider.family<bool, String>(
 
 const explainChord = KeyChord(LogicalKeyboardKey.f7);
 const explainAnalyzeChord = KeyChord(LogicalKeyboardKey.f7, shift: true);
+const openPlanChord = KeyChord(LogicalKeyboardKey.f7, primary: true);
 
 bool openExplain(
   BuildContext context,
@@ -202,4 +204,39 @@ List<AppAction> explainActions() => [
         if (tab != null) explainEditorTab(context, ref, tab, mode: mode);
       },
     ),
+];
+
+EditorTab? activePlanTab(ActionWatch watch) {
+  final tab = _active(watch);
+  return tab != null && tab.isPlan ? tab : null;
+}
+
+bool canSaveActivePlan(ActionWatch watch) {
+  final tab = activePlanTab(watch);
+  if (tab == null) return false;
+  final state = watch(planControllerProvider(tab.id));
+  return state.plan != null && !state.busy;
+}
+
+List<AppAction> planFileActions() => [
+  AppAction(
+    id: 'explain.savePlan',
+    title: 'Save plan…',
+    subtitle: 'Write the plan to a .plan.json workspace file',
+    category: ActionCategory.workspace,
+    hideWhenDisabled: true,
+    enabledWhen: canSaveActivePlan,
+    run: (context, ref) async {
+      final tab = activePlanTab(ref.read);
+      if (tab != null) await savePlanFlow(context, ref, tab.id);
+    },
+  ),
+  AppAction(
+    id: 'explain.openPlan',
+    title: 'Open plan…',
+    subtitle: 'Show a saved .plan.json file read-only',
+    category: ActionCategory.workspace,
+    defaultChord: openPlanChord,
+    run: openPlanFlow,
+  ),
 ];

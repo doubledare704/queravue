@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core_client/gen/queravue/v1/explain.pb.dart';
+import '../../workspace/domain/workspace_models.dart';
 import '../application/plan_controller.dart';
 import 'plan_view.dart';
 
@@ -17,33 +19,36 @@ class PlanTab extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          child: Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final mode in state.modes)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
-                    label: Text(
-                      mode == explainAnalyze ? 'Analyze' : 'Estimate',
+        if (state.file case final file?)
+          _ReadOnlyBanner(file: file, mode: state.mode)
+        else
+          Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final mode in state.modes)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(
+                      label: Text(
+                        mode == explainAnalyze ? 'Analyze' : 'Estimate',
+                      ),
+                      selected: state.mode == mode,
+                      onSelected: state.busy || state.confirmation != null
+                          ? null
+                          : (_) => controller.run(mode),
                     ),
-                    selected: state.mode == mode,
-                    onSelected: state.busy || state.confirmation != null
-                        ? null
-                        : (_) => controller.run(mode),
                   ),
-                ),
-              if (state.canCancel)
-                TextButton(
-                  onPressed: controller.cancel,
-                  child: const Text('Cancel'),
-                ),
-            ],
+                if (state.canCancel)
+                  TextButton(
+                    onPressed: controller.cancel,
+                    child: const Text('Cancel'),
+                  ),
+              ],
+            ),
           ),
-        ),
         if (state.busy) const LinearProgressIndicator(),
         if (state.problem case final message?)
           Padding(
@@ -66,6 +71,39 @@ class PlanTab extends ConsumerWidget {
             child: PlanView(key: ObjectKey(scene), scene: scene),
           ),
       ],
+    );
+  }
+}
+
+class _ReadOnlyBanner extends StatelessWidget {
+  const _ReadOnlyBanner({required this.file, required this.mode});
+
+  final FilePath file;
+  final ExplainMode? mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final modeLabel = mode == explainAnalyze ? 'Analyze' : 'Estimate';
+    return Material(
+      key: const Key('plan-read-only'),
+      color: scheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline, size: 16, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Saved plan · $modeLabel · ${file.path} · read-only',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

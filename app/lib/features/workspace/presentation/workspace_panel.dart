@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../explain/domain/plan_file.dart';
 import '../application/sidebar_mode.dart';
 import '../application/workspace_controller.dart';
 import '../domain/workspace_models.dart';
@@ -192,15 +193,18 @@ class WorkspaceRowTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final isRoot = row.entry == null;
+    final isPlan = !row.isDir && isPlanFileName(row.name);
     final icon = row.isDir
         ? (row.expanded ? Icons.folder_open : Icons.folder)
+        : isPlan
+        ? Icons.analytics_outlined
         : switch (row.entry!.kind) {
             FileKind.sql => Icons.code,
             FileKind.mongo => Icons.terminal,
             FileKind.other => Icons.description_outlined,
           };
     final scriptKind = row.entry?.kind ?? FileKind.other;
-    final canOpen = !row.isDir && scriptKind != FileKind.other;
+    final canOpen = !row.isDir && (scriptKind != FileKind.other || isPlan);
     final title = row.entry?.meta.title ?? '';
     final path = row.file.path;
     return InkWell(

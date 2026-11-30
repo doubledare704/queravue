@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../explain/application/explain_actions.dart';
+import '../../explain/presentation/plan_file_flows.dart';
 import '../../../shared/actions/app_action.dart';
 import '../../../shared/actions/key_chord.dart';
 import '../../../shared/panes/pane_sizes.dart';
@@ -66,9 +67,11 @@ bool _canExportDiagram(ActionWatch watch) =>
     _diagramShows(watch, (s) => !s.isEmpty);
 
 bool _inSavableTab(ActionWatch watch) =>
-    _inScriptTab(watch) || _inDiagramTab(watch);
+    _inScriptTab(watch) || _inDiagramTab(watch) || canSaveActivePlan(watch);
 
 Future<void> _save(BuildContext context, WidgetRef ref, {required bool as}) {
+  final plan = activePlanTab(ref.read);
+  if (plan != null) return savePlanFlow(context, ref, plan.id);
   final diagram = activeDiagramTab(ref);
   if (diagram != null) {
     return saveDiagramFlow(context, ref, diagram.id, saveAs: as);
@@ -532,5 +535,6 @@ final builtinActionsProvider = Provider<List<AppAction>>(
       run: showKeybindingsDialog,
     ),
     ...explainActions(),
+    ...planFileActions(),
   ],
 );

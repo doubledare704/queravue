@@ -10,6 +10,7 @@ import '../../connections/application/connections_controller.dart';
 import '../../connections/domain/models.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../editor/application/layout_persistence.dart';
+import '../../explain/application/plan_file_opener.dart';
 import '../data/workspace_repository.dart';
 import '../domain/file_header.dart';
 import '../domain/workspace_models.dart';
@@ -321,6 +322,7 @@ class FileOpener {
 
   Future<OpenOutcome> open(FilePath file) async {
     if (isSavedDiagramPath(file)) return openSavedDiagram(_ref.read, file);
+    if (isPlanFilePath(file)) return openPlanFile(_ref.read, file);
     final persistence = _ref.read(layoutPersistenceProvider);
     final restored = persistence.unloadedTabFor(file);
     if (restored != null) {
@@ -357,7 +359,7 @@ class FileOpener {
         : fileKindOf(file.name);
     if (kind == FileKind.other) {
       return const OpenFailed(
-        'Only .sql and .mongo.js files open in an editor.',
+        'Only .sql, .mongo.js and .plan.json files open in a tab.',
       );
     }
     // Right after startup the connections and engines may still be loading,

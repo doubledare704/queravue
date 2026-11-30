@@ -7,7 +7,9 @@ import '../../../core_client/gen/queravue/v1/explain.pb.dart';
 import '../../connections/domain/cancellation.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../editor/data/query_repository.dart';
+import '../../workspace/domain/workspace_models.dart';
 import '../data/explain_repository.dart';
+import '../domain/plan_file.dart';
 import '../domain/plan_scene.dart';
 
 const explainEstimate = ExplainMode.EXPLAIN_MODE_ESTIMATE;
@@ -27,6 +29,7 @@ class PlanState {
     this.confirmation,
     this.busy = false,
     this.canCancel = false,
+    this.file,
   });
 
   final List<ExplainMode> modes;
@@ -36,6 +39,9 @@ class PlanState {
   final String? confirmation;
   final bool busy;
   final bool canCancel;
+  final FilePath? file;
+
+  bool get isReadOnly => file != null;
 }
 
 class PlanController extends Notifier<PlanState> {
@@ -115,6 +121,27 @@ class PlanController extends Notifier<PlanState> {
     } catch (error) {
       if (ref.mounted) state = PlanState(problem: _message(error));
     }
+  }
+
+  void showFile(FilePath file, PlanFile saved) {
+    if (_target != null) return;
+    _target = saved.target;
+    state = PlanState(
+      mode: saved.mode,
+      plan: PlanScene(saved.plan),
+      file: file,
+    );
+  }
+
+  PlanFile? get snapshot {
+    final target = _target;
+    final scene = state.plan;
+    if (target == null || scene == null || state.busy) return null;
+    return PlanFile(
+      target: target,
+      mode: state.mode ?? scene.plan.mode,
+      plan: scene.plan,
+    );
   }
 
   Future<void> run(ExplainMode mode) => _run(mode, confirmed: false);
