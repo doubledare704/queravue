@@ -1,0 +1,199 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 13,
+    "Label": "Update",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 0,
+    "ActualLoops": 1,
+    "ActualTotalMs": 39.4,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "task",
+        "Label": "Task",
+        "Value": "root"
+      },
+      {
+        "Key": "operator_info",
+        "Label": "Operator info",
+        "Value": "N/A"
+      },
+      {
+        "Key": "execution_info",
+        "Label": "Execution info",
+        "Value": "time:39.4ms, loops:2, RU:45.249253"
+      },
+      {
+        "Key": "memory",
+        "Label": "Memory",
+        "Value": "1.90 MB"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 14,
+        "Label": "SelectLock",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 20,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 13334,
+        "ActualLoops": 1,
+        "ActualTotalMs": 9.42,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "task",
+            "Label": "Task",
+            "Value": "root"
+          },
+          {
+            "Key": "operator_info",
+            "Label": "Operator info",
+            "Value": "for update 0"
+          },
+          {
+            "Key": "execution_info",
+            "Label": "Execution info",
+            "Value": "time:9.42ms, loops:15"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 12,
+            "Label": "TableReader",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 20,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 13334,
+            "ActualLoops": 1,
+            "ActualTotalMs": 2.1,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "task",
+                "Label": "Task",
+                "Value": "root"
+              },
+              {
+                "Key": "operator_info",
+                "Label": "Operator info",
+                "Value": "data:Selection_9"
+              },
+              {
+                "Key": "execution_info",
+                "Label": "Execution info",
+                "Value": "time:2.1ms, loops:15, cop_task: {num: 7, max: 1.39ms, min: 84.8µs, avg: 527.9µs, p95: 1.39ms, tot_proc: 2ms, copr_cache_hit_ratio: 0.00, build_task_duration: 1.71µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:7, total_time:3.67ms}}"
+              },
+              {
+                "Key": "memory",
+                "Label": "Memory",
+                "Value": "617.6 KB"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 8,
+                "Label": "Selection",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": 20,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 13334,
+                "ActualLoops": 1,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "task",
+                    "Label": "Task",
+                    "Value": "cop[tikv]"
+                  },
+                  {
+                    "Key": "filter",
+                    "Label": "Filter",
+                    "Value": "eq(explain_it.orders.status, \"open\")"
+                  },
+                  {
+                    "Key": "filter_columns",
+                    "Label": "Filter columns",
+                    "Value": "status,open"
+                  },
+                  {
+                    "Key": "execution_info",
+                    "Label": "Execution info",
+                    "Value": "tikv_task:{proc max:1.36ms, min:77.5µs, avg: 515.2µs, p80:1.04ms, p95:1.36ms, iters:0, tasks:7}, time_detail: {total_process_time: 2ms}"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "n5",
+                    "Operation": 1,
+                    "Label": "TableFullScan",
+                    "Object": "orders",
+                    "Index": "",
+                    "EstimatedRows": 20000,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 20000,
+                    "ActualLoops": 1,
+                    "ActualTotalMs": null,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "access_object",
+                        "Label": "Access object",
+                        "Value": "table:orders"
+                      },
+                      {
+                        "Key": "task",
+                        "Label": "Task",
+                        "Value": "cop[tikv]"
+                      },
+                      {
+                        "Key": "operator_info",
+                        "Label": "Operator info",
+                        "Value": "keep order:false, stats:partial[status:unInitialized]"
+                      },
+                      {
+                        "Key": "execution_info",
+                        "Label": "Execution info",
+                        "Value": "tikv_task:{proc max:1.36ms, min:77.5µs, avg: 515.2µs, p80:1.04ms, p95:1.36ms, iters:0, tasks:7}"
+                      },
+                      {
+                        "Key": "filter_columns",
+                        "Label": "Filter columns",
+                        "Value": "status,open"
+                      }
+                    ],
+                    "Children": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": 39.4,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

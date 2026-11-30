@@ -32,6 +32,15 @@ Connection form: host, port (1433), database (optional), user (`sa`), password (
 - Strings are sent as `nvarchar`; comparing against a `varchar` column can prevent an index seek.
 - The Docker image is amd64 only and runs under emulation on Apple Silicon (enable Rosetta in OrbStack / Docker Desktop).
 
+## Explain plans
+Capability `explain`; design in ADR 0026, shared notes in [explain-plans.md](explain-plans.md).
+- Estimate sends `SET SHOWPLAN_XML ON`, the statement, then `SET SHOWPLAN_XML OFF`. Analyze sends `SET STATISTICS XML ON`, runs the statement (its rows are read and dropped) and takes the XML plan from the last result set. The `OFF` is sent on a context that a cancel does not end, so a cancelled explain never leaves a session where every statement returns a plan instead of running.
+- Analyze of a write runs in `BEGIN TRANSACTION` and is always rolled back. It is refused when `@@TRANCOUNT` is above zero.
+- `RelOp` becomes a node: `PhysicalOp` and `LogicalOp` decide the operation, `EstimateRows` and `EstimatedTotalSubtreeCost` the estimates. Actuals come from `RunTimeInformation`: rows and executions are summed over threads, elapsed time is the slowest thread's, divided by executions to give a per-loop figure.
+- Missing-index hints become `missing_index` details on the root node.
+- A sort warns `SpillToTempDb`/`SortSpillDetails` as `spilled_to_disk`. Predicates become `filter` and `filter_columns` (bracketed identifiers).
+- `Explain` runs in the session's database; another database in the target is `UNSUPPORTED`.
+
 ## Testing
 ```bash
 docker compose -f dev/docker-compose.yml up -d --wait mssql

@@ -1,0 +1,26 @@
+{
+  "query_optimization": {
+    "r_total_time_ms": 0.010779048
+  },
+  "query_block": {
+    "select_id": 1,
+    "r_total_time_ms": 10.59438387,
+    "table": {
+      "update": 1,
+      "table_name": "orders",
+      "access_type": "index",
+      "key": "PRIMARY",
+      "key_length": "",
+      "used_key_parts": ["id"],
+      "rows": 19742,
+      "r_rows": 20000,
+      "r_filtered": 66.67,
+      "r_total_time_ms": 9.325380735,
+      "r_engine_stats": {
+        "pages_accessed": 40171,
+        "pages_updated": 26815
+      },
+      "attached_condition": "orders.`status` = 'open'"
+    }
+  }
+}

@@ -94,6 +94,10 @@ func New(v Variant) *Engine {
 	if v == VariantMongoDB {
 		monitoring = append(monitoring, engine.CapMonitor, engine.CapSlowQueries, engine.CapTopology)
 	}
+	var explaining []engine.Capability
+	if v == VariantMongoDB || v == VariantDocumentDB {
+		explaining = append(explaining, engine.CapExplain)
+	}
 	return &Engine{variant: v, desc: engine.Descriptor{
 		ID: id, DisplayName: name, Family: ID, SupportsURI: true,
 		SupportsSSH: true,
@@ -114,7 +118,7 @@ func New(v Variant) *Engine {
 			{Key: ParamDirect, Label: "Direct connection", Kind: engine.FieldBoolean, Default: "false"},
 			{Key: ParamReadPreference, Label: "Read preference", Kind: engine.FieldSelect, Default: "primary", Options: ReadPreferences},
 		},
-		Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapSchemaInspector, engine.CapDocumentStore, engine.CapShell, engine.CapIndexManager, engine.CapStats, engine.CapValidation, engine.CapSchemaGraph, engine.CapGridFS, engine.CapDocumentLoad}, monitoring...),
+		Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapSchemaInspector, engine.CapDocumentStore, engine.CapShell, engine.CapIndexManager, engine.CapStats, engine.CapValidation, engine.CapSchemaGraph, engine.CapGridFS, engine.CapDocumentLoad}, append(monitoring, explaining...)...),
 	}}
 }
 

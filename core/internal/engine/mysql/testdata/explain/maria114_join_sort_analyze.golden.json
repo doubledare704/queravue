@@ -1,0 +1,204 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 14,
+    "Label": "Query block",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "cost",
+        "Label": "cost",
+        "Value": "32.958761"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 6,
+        "Label": "Sort",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 10000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 0.376848894,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "r_buffer_size",
+            "Label": "r_buffer_size",
+            "Value": "215Kb"
+          },
+          {
+            "Key": "r_sort_mode",
+            "Label": "r_sort_mode",
+            "Value": "sort_key,rowid"
+          },
+          {
+            "Key": "r_used_priority_queue",
+            "Label": "r_used_priority_queue",
+            "Value": "false"
+          },
+          {
+            "Key": "sort_key",
+            "Label": "sort_key",
+            "Value": "o.total desc"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 10,
+            "Label": "Temporary table",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": null,
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 5,
+                "Label": "Nested loop",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": null,
+                "Children": [
+                  {
+                    "ID": "n5",
+                    "Operation": 1,
+                    "Label": "Table scan on c",
+                    "Object": "c",
+                    "Index": "",
+                    "EstimatedRows": 500,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 500,
+                    "ActualLoops": 1,
+                    "ActualTotalMs": 0.054605488,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "cost",
+                        "Label": "cost",
+                        "Value": "0.0940644"
+                      },
+                      {
+                        "Key": "filtered",
+                        "Label": "filtered",
+                        "Value": "100"
+                      },
+                      {
+                        "Key": "possible_keys",
+                        "Label": "possible_keys",
+                        "Value": "PRIMARY"
+                      },
+                      {
+                        "Key": "r_filtered",
+                        "Label": "r_filtered",
+                        "Value": "50"
+                      },
+                      {
+                        "Key": "filter",
+                        "Label": "Filter",
+                        "Value": "c.region = 'eu'"
+                      },
+                      {
+                        "Key": "filter_columns",
+                        "Label": "Filter columns",
+                        "Value": "region"
+                      }
+                    ],
+                    "Children": null
+                  },
+                  {
+                    "ID": "n6",
+                    "Operation": 2,
+                    "Label": "Index ref on o using orders_customer",
+                    "Object": "o",
+                    "Index": "orders_customer",
+                    "EstimatedRows": 39,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 40,
+                    "ActualLoops": 250,
+                    "ActualTotalMs": 0.015368750192,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "cost",
+                        "Label": "cost",
+                        "Value": "19.8771904"
+                      },
+                      {
+                        "Key": "filtered",
+                        "Label": "filtered",
+                        "Value": "100"
+                      },
+                      {
+                        "Key": "key_length",
+                        "Label": "key_length",
+                        "Value": "5"
+                      },
+                      {
+                        "Key": "possible_keys",
+                        "Label": "possible_keys",
+                        "Value": "orders_customer"
+                      },
+                      {
+                        "Key": "r_filtered",
+                        "Label": "r_filtered",
+                        "Value": "100"
+                      },
+                      {
+                        "Key": "ref",
+                        "Label": "ref",
+                        "Value": "explain_it.c.id"
+                      },
+                      {
+                        "Key": "used_key_parts",
+                        "Label": "used_key_parts",
+                        "Value": "customer_id"
+                      }
+                    ],
+                    "Children": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0.028326336,
+  "ExecutionMs": 4.486757918,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

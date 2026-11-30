@@ -1,0 +1,92 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 14,
+    "Label": "Query block",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": null,
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 13,
+        "Label": "Update on orders",
+        "Object": "orders",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "verb",
+            "Label": "Statement",
+            "Value": "update"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 2,
+            "Label": "Index scan on orders using PRIMARY",
+            "Object": "orders",
+            "Index": "PRIMARY",
+            "EstimatedRows": 3322,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "filtered",
+                "Label": "filtered",
+                "Value": "100.00"
+              },
+              {
+                "Key": "key_length",
+                "Label": "key_length",
+                "Value": "4"
+              },
+              {
+                "Key": "used_key_parts",
+                "Label": "used_key_parts",
+                "Value": "id"
+              },
+              {
+                "Key": "filter",
+                "Label": "Filter",
+                "Value": "(`explain_it`.`orders`.`status` = 'open')"
+              },
+              {
+                "Key": "filter_columns",
+                "Label": "Filter columns",
+                "Value": "status"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

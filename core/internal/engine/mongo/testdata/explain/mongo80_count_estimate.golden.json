@@ -1,0 +1,90 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 7,
+    "Label": "COUNT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "is_cached",
+        "Label": "isCached",
+        "Value": "false"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 3,
+        "Label": "COUNT_SCAN",
+        "Object": "items",
+        "Index": "tag_1",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "index_bounds",
+            "Label": "indexBounds",
+            "Value": "{\"endKey\":{\"tag\":3},\"endKeyInclusive\":true,\"startKey\":{\"tag\":3},\"startKeyInclusive\":true}"
+          },
+          {
+            "Key": "index_version",
+            "Label": "indexVersion",
+            "Value": "2"
+          },
+          {
+            "Key": "is_multi_key",
+            "Label": "isMultiKey",
+            "Value": "false"
+          },
+          {
+            "Key": "is_partial",
+            "Label": "isPartial",
+            "Value": "false"
+          },
+          {
+            "Key": "is_sparse",
+            "Label": "isSparse",
+            "Value": "false"
+          },
+          {
+            "Key": "is_unique",
+            "Label": "isUnique",
+            "Value": "false"
+          },
+          {
+            "Key": "key_pattern",
+            "Label": "keyPattern",
+            "Value": "{\"tag\":1}"
+          },
+          {
+            "Key": "multi_key_paths",
+            "Label": "multiKeyPaths",
+            "Value": "{\"tag\":[]}"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 0
+}

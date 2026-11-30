@@ -1,0 +1,145 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "explain_it.items",
+    "parsedQuery": {
+      "label": {
+        "$gt": "item "
+      }
+    },
+    "indexFilterSet": false,
+    "queryHash": "1381BBD9",
+    "planCacheShapeHash": "1381BBD9",
+    "planCacheKey": "FDC12C5D",
+    "optimizationTimeMillis": 0,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "SORT",
+      "sortPattern": {
+        "label": -1
+      },
+      "memLimit": 104857600,
+      "limitAmount": 50,
+      "type": "simple",
+      "inputStage": {
+        "stage": "COLLSCAN",
+        "filter": {
+          "label": {
+            "$gt": "item "
+          }
+        },
+        "direction": "forward"
+      }
+    },
+    "rejectedPlans": []
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": 50,
+    "executionTimeMillis": 56,
+    "totalKeysExamined": 0,
+    "totalDocsExamined": 120000,
+    "executionStages": {
+      "isCached": false,
+      "stage": "SORT",
+      "nReturned": 50,
+      "executionTimeMillisEstimate": 54,
+      "works": 120052,
+      "advanced": 50,
+      "needTime": 120001,
+      "needYield": 0,
+      "saveState": 3,
+      "restoreState": 3,
+      "isEOF": 1,
+      "sortPattern": {
+        "label": -1
+      },
+      "memLimit": 104857600,
+      "limitAmount": 50,
+      "type": "simple",
+      "totalDataSizeSorted": 6650,
+      "usedDisk": false,
+      "spills": 0,
+      "spilledDataStorageSize": 0,
+      "inputStage": {
+        "stage": "COLLSCAN",
+        "filter": {
+          "label": {
+            "$gt": "item "
+          }
+        },
+        "nReturned": 120000,
+        "executionTimeMillisEstimate": 13,
+        "works": 120001,
+        "advanced": 120000,
+        "needTime": 0,
+        "needYield": 0,
+        "saveState": 3,
+        "restoreState": 3,
+        "isEOF": 1,
+        "direction": "forward",
+        "docsExamined": 120000
+      }
+    }
+  },
+  "queryShapeHash": "696334D1308EB4A8E45E59CFBF858CD319FAF8A5FC084A3ADE34A8D47CD64A40",
+  "command": {
+    "find": "items",
+    "filter": {
+      "label": {
+        "$gt": "item "
+      }
+    },
+    "sort": {
+      "label": -1
+    },
+    "limit": 50,
+    "$db": "explain_it"
+  },
+  "serverInfo": {
+    "host": "dfd226aee555",
+    "port": 27017,
+    "version": "8.0.34",
+    "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1.0,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": {
+        "t": 1795975539,
+        "i": 205
+      }
+    },
+    "signature": {
+      "hash": {
+        "$binary": {
+          "base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "subType": "00"
+        }
+      },
+      "keyId": 0
+    }
+  },
+  "operationTime": {
+    "$timestamp": {
+      "t": 1795975539,
+      "i": 205
+    }
+  }
+}

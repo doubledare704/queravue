@@ -1,0 +1,70 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 8,
+    "Label": "Filter: (orders.`status` = 'open')",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 332.20000495016575,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 468.45,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "filter",
+        "Label": "Filter",
+        "Value": "(orders.`status` = 'open')"
+      },
+      {
+        "Key": "filter_columns",
+        "Label": "Filter columns",
+        "Value": "status"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 1,
+        "Label": "Table scan on orders",
+        "Object": "orders",
+        "Index": "",
+        "EstimatedRows": 3322,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": 468.45,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "schema",
+            "Label": "Schema",
+            "Value": "explain_it"
+          },
+          {
+            "Key": "used_columns",
+            "Label": "used_columns",
+            "Value": "id, customer_id, status, total"
+          },
+          {
+            "Key": "filter_columns",
+            "Label": "Filter columns",
+            "Value": "status"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

@@ -1,0 +1,42 @@
+{
+  "query_optimization": {
+    "r_total_time_ms": 0.020764291
+  },
+  "query_block": {
+    "select_id": 1,
+    "cost": 16.46049613,
+    "r_loops": 1,
+    "r_total_time_ms": 2.919325551,
+    "filesort": {
+      "sort_key": "orders.`status`",
+      "r_loops": 1,
+      "r_total_time_ms": 0.002088963,
+      "r_used_priority_queue": false,
+      "r_output_rows": 2,
+      "r_buffer_size": "2Kb",
+      "r_sort_mode": "sort_key,rowid",
+      "temporary_table": {
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "orders",
+              "access_type": "ALL",
+              "loops": 1,
+              "r_loops": 1,
+              "rows": 19742,
+              "r_rows": 20000,
+              "cost": 3.3108616,
+              "r_table_time_ms": 0.728087104,
+              "r_other_time_ms": 2.186224936,
+              "r_engine_stats": {
+                "pages_accessed": 51
+              },
+              "filtered": 100,
+              "r_filtered": 100
+            }
+          }
+        ]
+      }
+    }
+  }
+}
