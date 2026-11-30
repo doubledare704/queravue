@@ -1,0 +1,39 @@
+[
+  {
+    "id": 0,
+    "operation": "SELECT STATEMENT",
+    "cost": 4,
+    "cardinality": 1,
+    "bytes": 5,
+    "cpu_cost": 228486,
+    "io_cost": 4,
+    "time": 1
+  },
+  {
+    "id": 1,
+    "parent_id": 0,
+    "operation": "SORT",
+    "options": "AGGREGATE",
+    "cardinality": 1,
+    "bytes": 5,
+    "qblock_name": "SEL$1"
+  },
+  {
+    "id": 2,
+    "parent_id": 1,
+    "operation": "INDEX",
+    "options": "RANGE SCAN",
+    "object_owner": "QUERAVUE",
+    "object_name": "SYS_C008744",
+    "object_type": "INDEX (UNIQUE)",
+    "object_alias": "\"million_items\"@\"SEL$1\"",
+    "cost": 4,
+    "cardinality": 999,
+    "bytes": 4995,
+    "cpu_cost": 228486,
+    "io_cost": 4,
+    "time": 1,
+    "access_predicates": "\"id\"\u003c1000",
+    "qblock_name": "SEL$1"
+  }
+]

@@ -1,0 +1,148 @@
+{
+  "Root": {
+    "ID": "0",
+    "Operation": 14,
+    "Label": "SELECT STATEMENT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 1000000,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 3658,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "bytes",
+        "Label": "Bytes",
+        "Value": "5000000"
+      },
+      {
+        "Key": "cpu_cost",
+        "Label": "CPU cost",
+        "Value": "1143298342"
+      },
+      {
+        "Key": "io_cost",
+        "Label": "I/O cost",
+        "Value": "3639"
+      },
+      {
+        "Key": "time_seconds",
+        "Label": "Time (s)",
+        "Value": "1"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "1",
+        "Operation": 7,
+        "Label": "HASH GROUP BY",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 1000000,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": 3658,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "bytes",
+            "Label": "Bytes",
+            "Value": "5000000"
+          },
+          {
+            "Key": "cpu_cost",
+            "Label": "CPU cost",
+            "Value": "1143298342"
+          },
+          {
+            "Key": "io_cost",
+            "Label": "I/O cost",
+            "Value": "3639"
+          },
+          {
+            "Key": "time_seconds",
+            "Label": "Time (s)",
+            "Value": "1"
+          },
+          {
+            "Key": "query_block",
+            "Label": "Query block",
+            "Value": "SEL$1"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "2",
+            "Operation": 3,
+            "Label": "INDEX FAST FULL SCAN",
+            "Object": "",
+            "Index": "idx_million_items_val",
+            "EstimatedRows": 1000000,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 620,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Owner",
+                "Value": "QUERAVUE"
+              },
+              {
+                "Key": "object_type",
+                "Label": "Object type",
+                "Value": "INDEX"
+              },
+              {
+                "Key": "object_alias",
+                "Label": "Alias",
+                "Value": "\"million_items\"@\"SEL$1\""
+              },
+              {
+                "Key": "bytes",
+                "Label": "Bytes",
+                "Value": "5000000"
+              },
+              {
+                "Key": "cpu_cost",
+                "Label": "CPU cost",
+                "Value": "136201276"
+              },
+              {
+                "Key": "io_cost",
+                "Label": "I/O cost",
+                "Value": "618"
+              },
+              {
+                "Key": "time_seconds",
+                "Label": "Time (s)",
+                "Value": "1"
+              },
+              {
+                "Key": "query_block",
+                "Label": "Query block",
+                "Value": "SEL$1"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

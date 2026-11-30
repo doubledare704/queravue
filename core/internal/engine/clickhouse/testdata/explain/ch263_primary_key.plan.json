@@ -1,0 +1,48 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Expression",
+      "Node Id": "Expression_8",
+      "Description": "(Project names + Projection)",
+      "Plans": [
+        {
+          "Node Type": "Aggregating",
+          "Node Id": "Aggregating_4",
+          "Plans": [
+            {
+              "Node Type": "Expression",
+              "Node Id": "Expression_3",
+              "Description": "Before GROUP BY",
+              "Plans": [
+                {
+                  "Node Type": "Filter",
+                  "Node Id": "Filter_7",
+                  "Description": "(WHERE + Change column names to column identifiers)",
+                  "Plans": [
+                    {
+                      "Node Type": "ReadFromMergeTree",
+                      "Node Id": "ReadFromMergeTree_0",
+                      "Description": "queravue.qx_events",
+                      "Indexes": [
+                        {
+                          "Type": "PrimaryKey",
+                          "Keys": ["user_id"],
+                          "Condition": "(user_id in (-Inf, 99])",
+                          "Search Algorithm": "binary search",
+                          "Initial Parts": 1,
+                          "Selected Parts": 1,
+                          "Initial Granules": 24,
+                          "Selected Granules": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

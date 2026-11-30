@@ -1,0 +1,123 @@
+{
+  "Root": {
+    "ID": "",
+    "Operation": 13,
+    "Label": "UPDATE",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 1,
+    "ActualLoops": null,
+    "ActualTotalMs": 0.166667,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "intermediate_size_bytes",
+        "Label": "intermediate_size_bytes",
+        "Value": "8"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "",
+        "Operation": 14,
+        "Label": "PROJECTION",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 12000,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 300,
+        "ActualLoops": null,
+        "ActualTotalMs": 0.073458,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "projections",
+            "Label": "Projections",
+            "Value": "(n + 1), rowid"
+          },
+          {
+            "Key": "intermediate_size_bytes",
+            "Label": "intermediate_size_bytes",
+            "Value": "4800"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "",
+            "Operation": 1,
+            "Label": "TABLE_SCAN",
+            "Object": "orders",
+            "Index": "",
+            "EstimatedRows": 12000,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 300,
+            "ActualLoops": null,
+            "ActualTotalMs": 0.051,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Schema",
+                "Value": "main"
+              },
+              {
+                "Key": "filter",
+                "Label": "Filter",
+                "Value": "(item_id \u003c 100)"
+              },
+              {
+                "Key": "filter_columns",
+                "Label": "Filter columns",
+                "Value": "item_id"
+              },
+              {
+                "Key": "projections",
+                "Label": "Projections",
+                "Value": "n"
+              },
+              {
+                "Key": "type",
+                "Label": "Type",
+                "Value": "Sequential Scan"
+              },
+              {
+                "Key": "rows_scanned",
+                "Label": "Rows scanned",
+                "Value": "51808"
+              },
+              {
+                "Key": "intermediate_size_bytes",
+                "Label": "intermediate_size_bytes",
+                "Value": "4800"
+              },
+              {
+                "Key": "row_groups_scanned",
+                "Label": "row_groups_scanned",
+                "Value": "1"
+              },
+              {
+                "Key": "total_row_groups_to_scan",
+                "Label": "total_row_groups_to_scan",
+                "Value": "1"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 2,
+  "PlanningMs": 0.075875,
+  "ExecutionMs": 0.386042,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

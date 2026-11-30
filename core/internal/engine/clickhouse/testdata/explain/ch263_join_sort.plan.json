@@ -1,0 +1,119 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Expression",
+      "Node Id": "Expression_12",
+      "Description": "Project names",
+      "Plans": [
+        {
+          "Node Type": "Limit",
+          "Node Id": "Limit_11",
+          "Description": "preliminary LIMIT",
+          "Plans": [
+            {
+              "Node Type": "Sorting",
+              "Node Id": "Sorting_10",
+              "Description": "Sorting for ORDER BY",
+              "Plans": [
+                {
+                  "Node Type": "Expression",
+                  "Node Id": "Expression_19",
+                  "Description": "(Before ORDER BY + Projection)",
+                  "Plans": [
+                    {
+                      "Node Type": "Aggregating",
+                      "Node Id": "Aggregating_7",
+                      "Plans": [
+                        {
+                          "Node Type": "Expression",
+                          "Node Id": "Expression_27",
+                          "Plans": [
+                            {
+                              "Node Type": "Join",
+                              "Node Id": "Join_25",
+                              "Description": "JOIN FillRightFirst",
+                              "Plans": [
+                                {
+                                  "Node Type": "Expression",
+                                  "Node Id": "Expression_23",
+                                  "Description": "Left Pre Join Actions",
+                                  "Plans": [
+                                    {
+                                      "Node Type": "Filter",
+                                      "Node Id": "Filter_28",
+                                      "Plans": [
+                                        {
+                                          "Node Type": "ReadFromMergeTree",
+                                          "Node Id": "ReadFromMergeTree_0",
+                                          "Description": "queravue.qx_events",
+                                          "Indexes": [
+                                            {
+                                              "Type": "PrimaryKey",
+                                              "Keys": ["user_id"],
+                                              "Condition": "(user_id in (-Inf, 99])",
+                                              "Search Algorithm": "binary search",
+                                              "Initial Parts": 1,
+                                              "Selected Parts": 1,
+                                              "Initial Granules": 24,
+                                              "Selected Granules": 1
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "Node Type": "Expression",
+                                  "Node Id": "Expression_24",
+                                  "Description": "Right Pre Join Actions",
+                                  "Plans": [
+                                    {
+                                      "Node Type": "BuildRuntimeFilter",
+                                      "Node Id": "BuildRuntimeFilter_21",
+                                      "Description": "Build runtime join filter on __table2.id",
+                                      "Plans": [
+                                        {
+                                          "Node Type": "Expression",
+                                          "Node Id": "Expression_29",
+                                          "Description": "(WHERE + Change column names to column identifiers)",
+                                          "Plans": [
+                                            {
+                                              "Node Type": "ReadFromMergeTree",
+                                              "Node Id": "ReadFromMergeTree_2",
+                                              "Description": "queravue.qx_users",
+                                              "Indexes": [
+                                                {
+                                                  "Type": "PrimaryKey",
+                                                  "Keys": ["id"],
+                                                  "Condition": "(id in (-Inf, 99])",
+                                                  "Search Algorithm": "binary search",
+                                                  "Initial Parts": 1,
+                                                  "Selected Parts": 1,
+                                                  "Initial Granules": 1,
+                                                  "Selected Granules": 1
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

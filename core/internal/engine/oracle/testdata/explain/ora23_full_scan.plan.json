@@ -1,0 +1,30 @@
+[
+  {
+    "id": 0,
+    "operation": "SELECT STATEMENT",
+    "cost": 1032,
+    "cardinality": 1,
+    "bytes": 22,
+    "cpu_cost": 266990258,
+    "io_cost": 1028,
+    "time": 1
+  },
+  {
+    "id": 1,
+    "parent_id": 0,
+    "operation": "TABLE ACCESS",
+    "options": "FULL",
+    "object_owner": "QUERAVUE",
+    "object_name": "million_items",
+    "object_type": "TABLE",
+    "object_alias": "\"million_items\"@\"SEL$1\"",
+    "cost": 1032,
+    "cardinality": 1,
+    "bytes": 22,
+    "cpu_cost": 266990258,
+    "io_cost": 1028,
+    "time": 1,
+    "filter_predicates": "\"label\"='item 5'",
+    "qblock_name": "SEL$1"
+  }
+]

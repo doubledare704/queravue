@@ -1,0 +1,128 @@
+{
+  "Root": {
+    "ID": "Expression_8",
+    "Operation": 14,
+    "Label": "Expression",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "description",
+        "Label": "Description",
+        "Value": "(Project names + Projection)"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "Aggregating_4",
+        "Operation": 7,
+        "Label": "Aggregating",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": null,
+        "Children": [
+          {
+            "ID": "Expression_3",
+            "Operation": 14,
+            "Label": "Expression",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "description",
+                "Label": "Description",
+                "Value": "Before GROUP BY"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "Filter_7",
+                "Operation": 8,
+                "Label": "Filter",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "description",
+                    "Label": "Description",
+                    "Value": "(WHERE + Change column names to column identifiers)"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "ReadFromMergeTree_0",
+                    "Operation": 2,
+                    "Label": "ReadFromMergeTree",
+                    "Object": "qx_events",
+                    "Index": "primary key (user_id)",
+                    "EstimatedRows": null,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": null,
+                    "ActualLoops": null,
+                    "ActualTotalMs": null,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "schema",
+                        "Label": "Database",
+                        "Value": "queravue"
+                      },
+                      {
+                        "Key": "index_primary_key_user_id",
+                        "Label": "Index primary key (user_id)",
+                        "Value": "(user_id in (-Inf, 99]); 1 of 1 parts; 1 of 24 granules"
+                      },
+                      {
+                        "Key": "description",
+                        "Label": "Description",
+                        "Value": "queravue.qx_events"
+                      }
+                    ],
+                    "Children": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

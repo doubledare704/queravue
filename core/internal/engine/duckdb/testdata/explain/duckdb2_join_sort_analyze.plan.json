@@ -1,0 +1,214 @@
+{
+    "io": {
+        "total_bytes_read": 0,
+        "total_bytes_written": 0
+    },
+    "operator": [
+        {
+            "extra_info": {},
+            "intermediate_rows": 0,
+            "intermediate_size_bytes": 0,
+            "timing": 0.0,
+            "type": "RESULT_COLLECTOR",
+            "children": [
+                {
+                    "extra_info": {},
+                    "intermediate_rows": 0,
+                    "intermediate_size_bytes": 0,
+                    "timing": 0.0,
+                    "type": "EXECUTE",
+                    "children": [
+                        {
+                            "extra_info": {},
+                            "intermediate_rows": 0,
+                            "intermediate_size_bytes": 0,
+                            "timing": 2.08e-7,
+                            "type": "EXPLAIN_ANALYZE",
+                            "children": [
+                                {
+                                    "extra_info": {
+                                        "Projections": [
+                                            "__internal_decompress_string(#0)",
+                                            "CAST(#1 AS BIGINT)"
+                                        ],
+                                        "Estimated Cardinality": "498"
+                                    },
+                                    "intermediate_rows": 600,
+                                    "intermediate_size_bytes": 14400,
+                                    "timing": 0.000002083,
+                                    "type": "PROJECTION",
+                                    "children": [
+                                        {
+                                            "extra_info": {
+                                                "Order By": "n ASC",
+                                                "Estimated Cardinality": "498"
+                                            },
+                                            "intermediate_rows": 600,
+                                            "intermediate_size_bytes": 10200,
+                                            "timing": 0.000115333,
+                                            "type": "ORDER_BY",
+                                            "children": [
+                                                {
+                                                    "extra_info": {
+                                                        "Projections": [
+                                                            "__internal_compress_string_uhugeint(#0)",
+                                                            "CAST(#1 AS TINYINT)"
+                                                        ],
+                                                        "Estimated Cardinality": "498"
+                                                    },
+                                                    "intermediate_rows": 600,
+                                                    "intermediate_size_bytes": 10200,
+                                                    "timing": 0.000013083,
+                                                    "type": "PROJECTION",
+                                                    "children": [
+                                                        {
+                                                            "extra_info": {
+                                                                "Projections": [
+                                                                    "label",
+                                                                    "n"
+                                                                ],
+                                                                "Estimated Cardinality": "498"
+                                                            },
+                                                            "intermediate_rows": 600,
+                                                            "intermediate_size_bytes": 16904,
+                                                            "timing": 1.25e-7,
+                                                            "type": "PROJECTION",
+                                                            "children": [
+                                                                {
+                                                                    "extra_info": {
+                                                                        "Join Type": "INNER",
+                                                                        "Conditions": "item_id = id",
+                                                                        "Estimated Cardinality": "498"
+                                                                    },
+                                                                    "intermediate_rows": 600,
+                                                                    "intermediate_size_bytes": 16904,
+                                                                    "timing": 0.00025783299999999996,
+                                                                    "type": "HASH_JOIN",
+                                                                    "children": [
+                                                                        {
+                                                                            "extra_info": {
+                                                                                "Table": "memory.main.orders",
+                                                                                "Type": "Sequential Scan",
+                                                                                "Projections": [
+                                                                                    "item_id",
+                                                                                    "n"
+                                                                                ],
+                                                                                "Dynamic Filters": "optional: item_id IN PRF(id)",
+                                                                                "Estimated Cardinality": "60000"
+                                                                            },
+                                                                            "intermediate_rows": 600,
+                                                                            "intermediate_size_bytes": 9600,
+                                                                            "row_groups_scanned": 1,
+                                                                            "rows_scanned": 60000,
+                                                                            "timing": 0.00007033599999999999,
+                                                                            "total_row_groups_to_scan": 1,
+                                                                            "type": "TABLE_SCAN"
+                                                                        },
+                                                                        {
+                                                                            "extra_info": {
+                                                                                "Table": "memory.main.items",
+                                                                                "Type": "Sequential Scan",
+                                                                                "Projections": [
+                                                                                    "id",
+                                                                                    "label"
+                                                                                ],
+                                                                                "Filters": "(val = 5)",
+                                                                                "Estimated Cardinality": "205"
+                                                                            },
+                                                                            "intermediate_rows": 200,
+                                                                            "intermediate_size_bytes": 4800,
+                                                                            "row_groups_scanned": 1,
+                                                                            "rows_scanned": 20000,
+                                                                            "timing": 0.000059915000000000005,
+                                                                            "total_row_groups_to_scan": 1,
+                                                                            "type": "TABLE_SCAN"
+                                                                        }
+                                                                    ]
+                                                                }
+                                                            ]
+                                                        }
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "optimizer": {
+        "aggregate_function_rewriter": 0.000001042,
+        "aggregate_reuse": 7.91e-7,
+        "build_side_probe_side": 0.000002333,
+        "column_lifetime": 0.000002375,
+        "common_aggregate": 3.75e-7,
+        "common_subexpressions": 2.09e-7,
+        "common_subplan": 0.000005875,
+        "cte_filter_pusher": 1.25e-7,
+        "cte_inlining": 8.3e-8,
+        "deliminator": 2.51e-7,
+        "duplicate_groups": 6.25e-7,
+        "empty_result_pullup": 1.25e-7,
+        "expression_rewriter": 0.000007584,
+        "filter_pullup": 2.09e-7,
+        "filter_pushdown": 0.000009209,
+        "grouping_sets": 2.09e-7,
+        "in_clause": 1.66e-7,
+        "join_elimination": 9.58e-7,
+        "join_filter_pushdown": 0.000005792,
+        "join_order": 0.000017,
+        "late_materialization": 1.67e-7,
+        "limit_pushdown": 8.3e-8,
+        "outer_join_simplification": 8.75e-7,
+        "partial_aggregate_pushdown": 3.33e-7,
+        "partitioned_execution": 8.3e-8,
+        "projection_placement": 0.000001166,
+        "projection_pullup": 5.83e-7,
+        "redundant_order_keys": 6.25e-7,
+        "regex_range": 4.2e-8,
+        "reorder_filter": 4.16e-7,
+        "row_group_pruner": 8.3e-8,
+        "row_number_rewriter": 1.25e-7,
+        "sampling_pushdown": 8.3e-8,
+        "scalar_fn_pushdown": 8.3e-8,
+        "statistics_propagation": 0.0000195,
+        "top_n": 8.4e-8,
+        "top_n_window_elimination": 3.33e-7,
+        "total_time": 0.00010025,
+        "type_pushdown": 4.2e-8,
+        "unnest_rewriter": 1.67e-7,
+        "unused_columns": 0.000003541,
+        "window_self_join": 8.3e-8
+    },
+    "physical_planner": {
+        "column_binding": 0.0000015,
+        "create_plan": 0.000009,
+        "resolve_types": 2.91e-7,
+        "total_time": 0.000012
+    },
+    "planner": {
+        "binding_time": 0.00006125,
+        "total_time": 0.000060334
+    },
+    "query": {
+        "cpu_time": 0.0005189159999999999,
+        "sql": "EXPLAIN ANALYZE (FORMAT JSON) SELECT i.label, o.n FROM items i JOIN orders o ON o.item_id = i.id WHERE i.val = 5 ORDER BY o.n",
+        "total_intermediate_rows": 3800,
+        "total_intermediate_size_bytes": 83008,
+        "total_row_groups_scanned": 2,
+        "total_row_groups_to_scan": 2,
+        "total_rows_scanned": 80000,
+        "total_time": 0.001254125
+    },
+    "system": {
+        "blocked_thread_time": 0.0,
+        "peak_buffer_memory": 9148704,
+        "peak_streaming_buffer_size": 0,
+        "peak_temp_dir_size": 0,
+        "total_memory_allocated": 4718592
+    }
+}

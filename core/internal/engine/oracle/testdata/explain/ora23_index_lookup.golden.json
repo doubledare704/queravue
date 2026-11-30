@@ -1,0 +1,163 @@
+{
+  "Root": {
+    "ID": "0",
+    "Operation": 14,
+    "Label": "SELECT STATEMENT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 1,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 4,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "bytes",
+        "Label": "Bytes",
+        "Value": "22"
+      },
+      {
+        "Key": "cpu_cost",
+        "Label": "CPU cost",
+        "Value": "28876"
+      },
+      {
+        "Key": "io_cost",
+        "Label": "I/O cost",
+        "Value": "4"
+      },
+      {
+        "Key": "time_seconds",
+        "Label": "Time (s)",
+        "Value": "1"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "1",
+        "Operation": 4,
+        "Label": "TABLE ACCESS BY INDEX ROWID BATCHED",
+        "Object": "million_items",
+        "Index": "",
+        "EstimatedRows": 1,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": 4,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "schema",
+            "Label": "Owner",
+            "Value": "QUERAVUE"
+          },
+          {
+            "Key": "object_type",
+            "Label": "Object type",
+            "Value": "TABLE"
+          },
+          {
+            "Key": "object_alias",
+            "Label": "Alias",
+            "Value": "\"million_items\"@\"SEL$1\""
+          },
+          {
+            "Key": "bytes",
+            "Label": "Bytes",
+            "Value": "22"
+          },
+          {
+            "Key": "cpu_cost",
+            "Label": "CPU cost",
+            "Value": "28876"
+          },
+          {
+            "Key": "io_cost",
+            "Label": "I/O cost",
+            "Value": "4"
+          },
+          {
+            "Key": "time_seconds",
+            "Label": "Time (s)",
+            "Value": "1"
+          },
+          {
+            "Key": "query_block",
+            "Label": "Query block",
+            "Value": "SEL$1"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "2",
+            "Operation": 2,
+            "Label": "INDEX RANGE SCAN",
+            "Object": "",
+            "Index": "idx_million_items_val",
+            "EstimatedRows": 1,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 3,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Owner",
+                "Value": "QUERAVUE"
+              },
+              {
+                "Key": "access",
+                "Label": "Access",
+                "Value": "\"val\"=5"
+              },
+              {
+                "Key": "object_type",
+                "Label": "Object type",
+                "Value": "INDEX"
+              },
+              {
+                "Key": "object_alias",
+                "Label": "Alias",
+                "Value": "\"million_items\"@\"SEL$1\""
+              },
+              {
+                "Key": "cpu_cost",
+                "Label": "CPU cost",
+                "Value": "21564"
+              },
+              {
+                "Key": "io_cost",
+                "Label": "I/O cost",
+                "Value": "3"
+              },
+              {
+                "Key": "time_seconds",
+                "Label": "Time (s)",
+                "Value": "1"
+              },
+              {
+                "Key": "query_block",
+                "Label": "Query block",
+                "Value": "SEL$1"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

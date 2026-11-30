@@ -1,0 +1,115 @@
+{
+  "Root": {
+    "ID": "0",
+    "Operation": 14,
+    "Label": "SELECT STATEMENT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 1,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 1032,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "bytes",
+        "Label": "Bytes",
+        "Value": "22"
+      },
+      {
+        "Key": "cpu_cost",
+        "Label": "CPU cost",
+        "Value": "266990258"
+      },
+      {
+        "Key": "io_cost",
+        "Label": "I/O cost",
+        "Value": "1028"
+      },
+      {
+        "Key": "time_seconds",
+        "Label": "Time (s)",
+        "Value": "1"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "1",
+        "Operation": 1,
+        "Label": "TABLE ACCESS FULL",
+        "Object": "million_items",
+        "Index": "",
+        "EstimatedRows": 1,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": 1032,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "schema",
+            "Label": "Owner",
+            "Value": "QUERAVUE"
+          },
+          {
+            "Key": "filter",
+            "Label": "Filter",
+            "Value": "\"label\"='item 5'"
+          },
+          {
+            "Key": "filter_columns",
+            "Label": "Filter columns",
+            "Value": "label"
+          },
+          {
+            "Key": "object_type",
+            "Label": "Object type",
+            "Value": "TABLE"
+          },
+          {
+            "Key": "object_alias",
+            "Label": "Alias",
+            "Value": "\"million_items\"@\"SEL$1\""
+          },
+          {
+            "Key": "bytes",
+            "Label": "Bytes",
+            "Value": "22"
+          },
+          {
+            "Key": "cpu_cost",
+            "Label": "CPU cost",
+            "Value": "266990258"
+          },
+          {
+            "Key": "io_cost",
+            "Label": "I/O cost",
+            "Value": "1028"
+          },
+          {
+            "Key": "time_seconds",
+            "Label": "Time (s)",
+            "Value": "1"
+          },
+          {
+            "Key": "query_block",
+            "Label": "Query block",
+            "Value": "SEL$1"
+          }
+        ],
+        "Children": null
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

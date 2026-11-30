@@ -1,0 +1,30 @@
+[
+    {
+        "name": "PROJECTION",
+        "children": [
+            {
+                "name": "SEQ_SCAN",
+                "children": [],
+                "extra_info": {
+                    "Table": "memory.main.orders",
+                    "Type": "Sequential Scan",
+                    "Projections": [
+                        "n",
+                        "id",
+                        "item_id"
+                    ],
+                    "Filters": "(n = 5)",
+                    "Estimated Cardinality": "613"
+                }
+            }
+        ],
+        "extra_info": {
+            "Projections": [
+                "id",
+                "item_id",
+                "n"
+            ],
+            "Estimated Cardinality": "613"
+        }
+    }
+]

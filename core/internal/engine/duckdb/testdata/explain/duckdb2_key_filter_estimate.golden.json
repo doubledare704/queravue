@@ -1,0 +1,52 @@
+{
+  "Root": {
+    "ID": "",
+    "Operation": 1,
+    "Label": "SEQ_SCAN",
+    "Object": "keyed",
+    "Index": "",
+    "EstimatedRows": 1,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "schema",
+        "Label": "Schema",
+        "Value": "main"
+      },
+      {
+        "Key": "filter",
+        "Label": "Filter",
+        "Value": "(id = 42)"
+      },
+      {
+        "Key": "filter_columns",
+        "Label": "Filter columns",
+        "Value": "id"
+      },
+      {
+        "Key": "projections",
+        "Label": "Projections",
+        "Value": "id, v"
+      },
+      {
+        "Key": "type",
+        "Label": "Type",
+        "Value": "Sequential Scan"
+      }
+    ],
+    "Children": null
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

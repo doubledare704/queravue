@@ -31,7 +31,7 @@ type Engine struct{ desc engine.Descriptor }
 // New returns the DuckDB engine.
 func New() *Engine {
 	desc := descriptor()
-	desc.Capabilities = append(desc.Capabilities, engine.CapBulkLoad)
+	desc.Capabilities = append(desc.Capabilities, engine.CapBulkLoad, engine.CapExplain)
 	return &Engine{desc: desc}
 }
 
