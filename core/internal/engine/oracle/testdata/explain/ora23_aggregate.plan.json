@@ -1,0 +1,42 @@
+[
+  {
+    "id": 0,
+    "operation": "SELECT STATEMENT",
+    "cost": 3658,
+    "cardinality": 1000000,
+    "bytes": 5000000,
+    "cpu_cost": 1143298342,
+    "io_cost": 3639,
+    "time": 1
+  },
+  {
+    "id": 1,
+    "parent_id": 0,
+    "operation": "HASH",
+    "options": "GROUP BY",
+    "cost": 3658,
+    "cardinality": 1000000,
+    "bytes": 5000000,
+    "cpu_cost": 1143298342,
+    "io_cost": 3639,
+    "time": 1,
+    "qblock_name": "SEL$1"
+  },
+  {
+    "id": 2,
+    "parent_id": 1,
+    "operation": "INDEX",
+    "options": "FAST FULL SCAN",
+    "object_owner": "QUERAVUE",
+    "object_name": "idx_million_items_val",
+    "object_type": "INDEX",
+    "object_alias": "\"million_items\"@\"SEL$1\"",
+    "cost": 620,
+    "cardinality": 1000000,
+    "bytes": 5000000,
+    "cpu_cost": 136201276,
+    "io_cost": 618,
+    "time": 1,
+    "qblock_name": "SEL$1"
+  }
+]

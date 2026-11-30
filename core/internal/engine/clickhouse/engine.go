@@ -60,7 +60,7 @@ func New() *Engine {
 			{Key: ParamPassword, Label: "Password", Kind: engine.FieldPassword},
 			{Key: ParamTLS, Label: "TLS", Kind: engine.FieldSelect, Default: "disable", Options: TLSModes},
 		},
-		Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad},
+		Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapCompletion, engine.CapFormat, engine.CapSchemaGraph, engine.CapBulkLoad, engine.CapExplain},
 	}}
 }
 

@@ -1,0 +1,38 @@
+[
+  {
+    "id": 0,
+    "operation": "UPDATE STATEMENT",
+    "cost": 4,
+    "cardinality": 9,
+    "bytes": 153,
+    "cpu_cost": 32386,
+    "io_cost": 4,
+    "time": 1
+  },
+  {
+    "id": 1,
+    "parent_id": 0,
+    "operation": "UPDATE",
+    "object_owner": "QUERAVUE",
+    "object_name": "million_items",
+    "qblock_name": "UPD$1"
+  },
+  {
+    "id": 2,
+    "parent_id": 1,
+    "operation": "INDEX",
+    "options": "RANGE SCAN",
+    "object_owner": "QUERAVUE",
+    "object_name": "idx_million_items_val",
+    "object_type": "INDEX",
+    "object_alias": "\"million_items\"@\"UPD$1\"",
+    "cost": 3,
+    "cardinality": 9,
+    "bytes": 153,
+    "cpu_cost": 23364,
+    "io_cost": 3,
+    "time": 1,
+    "access_predicates": "\"val\"\u003c10",
+    "qblock_name": "UPD$1"
+  }
+]

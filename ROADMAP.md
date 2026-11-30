@@ -161,7 +161,7 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 **Known gaps (carry forward):**
 
 - **Plan compare.** `*.plan.json` files can be saved and opened read-only (follow-up to PR 6b); side-by-side compare of two plans is still open and belongs to It. 16.
-- **No explainers for DuckDB, ClickHouse and Oracle** (PR 3, a stretch, was not built). Those engines show no Explain.
+- **DuckDB, ClickHouse and Oracle explain** came after close-out (PR 3). ClickHouse and Oracle are estimate only, and DuckDB and ClickHouse plans carry no costs, so their estimates have no hottest node.
 - **Normalised slow-query text.** A PostgreSQL `pg_stat_statements` row (only `$n`) opens the SQL editor, not a plan; `GetExplainOptions` has no generic-plan flag. A contract change is needed.
 - **Estimate-mode hottest node follows each node's own cost,** so a parent such as a Gather Merge can win. The exit test analyses; in an analysed SQL Server sort the hottest node is `Parallelism (Gather Streams)` and `SORT_SPILL` sits on the sort below it. An unindexed Mongo `$lookup` gets no `NO_INDEX_FOR_FILTER`.
 - **MySQL replication topology** is tested only against captured output; the dev user lacks `REPLICATION CLIENT`.

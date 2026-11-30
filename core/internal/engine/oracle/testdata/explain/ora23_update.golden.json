@@ -1,0 +1,138 @@
+{
+  "Root": {
+    "ID": "0",
+    "Operation": 14,
+    "Label": "UPDATE STATEMENT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 9,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 4,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "bytes",
+        "Label": "Bytes",
+        "Value": "153"
+      },
+      {
+        "Key": "cpu_cost",
+        "Label": "CPU cost",
+        "Value": "32386"
+      },
+      {
+        "Key": "io_cost",
+        "Label": "I/O cost",
+        "Value": "4"
+      },
+      {
+        "Key": "time_seconds",
+        "Label": "Time (s)",
+        "Value": "1"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "1",
+        "Operation": 13,
+        "Label": "UPDATE",
+        "Object": "million_items",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "schema",
+            "Label": "Owner",
+            "Value": "QUERAVUE"
+          },
+          {
+            "Key": "query_block",
+            "Label": "Query block",
+            "Value": "UPD$1"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "2",
+            "Operation": 3,
+            "Label": "INDEX RANGE SCAN",
+            "Object": "",
+            "Index": "idx_million_items_val",
+            "EstimatedRows": 9,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 3,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Owner",
+                "Value": "QUERAVUE"
+              },
+              {
+                "Key": "access",
+                "Label": "Access",
+                "Value": "\"val\"\u003c10"
+              },
+              {
+                "Key": "object_type",
+                "Label": "Object type",
+                "Value": "INDEX"
+              },
+              {
+                "Key": "object_alias",
+                "Label": "Alias",
+                "Value": "\"million_items\"@\"UPD$1\""
+              },
+              {
+                "Key": "bytes",
+                "Label": "Bytes",
+                "Value": "153"
+              },
+              {
+                "Key": "cpu_cost",
+                "Label": "CPU cost",
+                "Value": "23364"
+              },
+              {
+                "Key": "io_cost",
+                "Label": "I/O cost",
+                "Value": "3"
+              },
+              {
+                "Key": "time_seconds",
+                "Label": "Time (s)",
+                "Value": "1"
+              },
+              {
+                "Key": "query_block",
+                "Label": "Query block",
+                "Value": "UPD$1"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

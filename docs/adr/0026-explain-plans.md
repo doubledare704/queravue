@@ -61,7 +61,7 @@ Each engine package parses its own format into the shared tree, and each parser 
 | MongoDB | `explain` with `queryPlanner` | `executionStats`, `allPlansExecution` | winning and rejected plans, aggregation stages, `shards` on mongos |
 | DocumentDB, Cosmos DB | as MongoDB where accepted | as MongoDB where accepted | rejection becomes `UNSUPPORTED` (ADR 0012 §3) |
 | SQLite | `EXPLAIN QUERY PLAN` | — | |
-| DuckDB, ClickHouse, Oracle | `EXPLAIN (FORMAT JSON)`, `EXPLAIN json=1`, `EXPLAIN PLAN` with `DBMS_XPLAN` | DuckDB `EXPLAIN ANALYZE` | not gated in iteration 14 |
+| DuckDB, ClickHouse, Oracle | `EXPLAIN (FORMAT JSON)`; `EXPLAIN json = 1, indexes = 1` plus `EXPLAIN ESTIMATE` for rows; `EXPLAIN PLAN` read from `PLAN_TABLE`, with `DBMS_XPLAN` as the raw text | DuckDB `EXPLAIN ANALYZE (FORMAT JSON)` | not gated in iteration 14; built after close-out in PR 3 |
 
 ### 5. Safety
 `ESTIMATE` never runs the statement. `ANALYZE` does, so:
@@ -81,7 +81,7 @@ Both calls are unary, and cancelling the call cancels the context. A 500-node pl
 
 ## Deviations from the proposal
 What shipped in iteration 14 differs from the text above in these ways. Behaviour is in [Explain plans](../explain.md) and [engines/explain-plans.md](../engines/explain-plans.md).
-- **DuckDB, ClickHouse and Oracle have no explainer (§4).** The stretch PR 3 was not built. Their descriptors do not declare `explain`, so the app offers nothing there.
+- **DuckDB, ClickHouse and Oracle explainers came after close-out (§4).** The stretch PR 3 landed after iteration 14 closed. ClickHouse also runs `EXPLAIN ESTIMATE` for row counts, and Oracle builds the tree from `PLAN_TABLE` rather than parsing `DBMS_XPLAN` text.
 - **No `*.plan.json` save or open.** The plan can be copied from the Raw tab, but a plan cannot be saved to the workspace or compared with another yet.
 - **Normalised slow-query text opens the editor, not a generic plan.** `GetExplainOptions` has no flag for `GENERIC_PLAN`, so a slow-query row with only `$n` or `?` placeholders (PostgreSQL `pg_stat_statements`) opens the SQL editor with a notice. Rows that carry a sample, or text without placeholders, open the plan view. A flag needs a contract change.
 - **The sort finding has a number.** `SORT_SPILL` also fires for an in-memory sort of more than 100,000 rows (§3).

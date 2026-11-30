@@ -1,0 +1,274 @@
+{
+  "Root": {
+    "ID": "",
+    "Operation": 14,
+    "Label": "PROJECTION",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 498,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 600,
+    "ActualLoops": null,
+    "ActualTotalMs": 0.5187079999999998,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "projections",
+        "Label": "Projections",
+        "Value": "__internal_decompress_string(#0), CAST(#1 AS BIGINT)"
+      },
+      {
+        "Key": "intermediate_size_bytes",
+        "Label": "intermediate_size_bytes",
+        "Value": "14400"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "",
+        "Operation": 6,
+        "Label": "ORDER_BY",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 498,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 600,
+        "ActualLoops": null,
+        "ActualTotalMs": 0.5166249999999999,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "order_by",
+            "Label": "Order By",
+            "Value": "n ASC"
+          },
+          {
+            "Key": "intermediate_size_bytes",
+            "Label": "intermediate_size_bytes",
+            "Value": "10200"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "",
+            "Operation": 14,
+            "Label": "PROJECTION",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 498,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 600,
+            "ActualLoops": null,
+            "ActualTotalMs": 0.4012919999999999,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "projections",
+                "Label": "Projections",
+                "Value": "__internal_compress_string_uhugeint(#0), CAST(#1 AS TINYINT)"
+              },
+              {
+                "Key": "intermediate_size_bytes",
+                "Label": "intermediate_size_bytes",
+                "Value": "10200"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "",
+                "Operation": 14,
+                "Label": "PROJECTION",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": 498,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 600,
+                "ActualLoops": null,
+                "ActualTotalMs": 0.3882089999999999,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "projections",
+                    "Label": "Projections",
+                    "Value": "label, n"
+                  },
+                  {
+                    "Key": "intermediate_size_bytes",
+                    "Label": "intermediate_size_bytes",
+                    "Value": "16904"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "",
+                    "Operation": 5,
+                    "Label": "HASH_JOIN",
+                    "Object": "",
+                    "Index": "",
+                    "EstimatedRows": 498,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 600,
+                    "ActualLoops": null,
+                    "ActualTotalMs": 0.38808399999999993,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "conditions",
+                        "Label": "Conditions",
+                        "Value": "item_id = id"
+                      },
+                      {
+                        "Key": "join_type",
+                        "Label": "Join Type",
+                        "Value": "INNER"
+                      },
+                      {
+                        "Key": "intermediate_size_bytes",
+                        "Label": "intermediate_size_bytes",
+                        "Value": "16904"
+                      }
+                    ],
+                    "Children": [
+                      {
+                        "ID": "",
+                        "Operation": 1,
+                        "Label": "TABLE_SCAN",
+                        "Object": "orders",
+                        "Index": "",
+                        "EstimatedRows": 60000,
+                        "EstimatedStartupCost": null,
+                        "EstimatedTotalCost": null,
+                        "ActualRows": 600,
+                        "ActualLoops": null,
+                        "ActualTotalMs": 0.07033599999999998,
+                        "IO": "",
+                        "Details": [
+                          {
+                            "Key": "schema",
+                            "Label": "Schema",
+                            "Value": "main"
+                          },
+                          {
+                            "Key": "dynamic_filters",
+                            "Label": "Dynamic Filters",
+                            "Value": "optional: item_id IN PRF(id)"
+                          },
+                          {
+                            "Key": "projections",
+                            "Label": "Projections",
+                            "Value": "item_id, n"
+                          },
+                          {
+                            "Key": "type",
+                            "Label": "Type",
+                            "Value": "Sequential Scan"
+                          },
+                          {
+                            "Key": "rows_scanned",
+                            "Label": "Rows scanned",
+                            "Value": "60000"
+                          },
+                          {
+                            "Key": "intermediate_size_bytes",
+                            "Label": "intermediate_size_bytes",
+                            "Value": "9600"
+                          },
+                          {
+                            "Key": "row_groups_scanned",
+                            "Label": "row_groups_scanned",
+                            "Value": "1"
+                          },
+                          {
+                            "Key": "total_row_groups_to_scan",
+                            "Label": "total_row_groups_to_scan",
+                            "Value": "1"
+                          }
+                        ],
+                        "Children": null
+                      },
+                      {
+                        "ID": "",
+                        "Operation": 1,
+                        "Label": "TABLE_SCAN",
+                        "Object": "items",
+                        "Index": "",
+                        "EstimatedRows": 205,
+                        "EstimatedStartupCost": null,
+                        "EstimatedTotalCost": null,
+                        "ActualRows": 200,
+                        "ActualLoops": null,
+                        "ActualTotalMs": 0.059915,
+                        "IO": "",
+                        "Details": [
+                          {
+                            "Key": "schema",
+                            "Label": "Schema",
+                            "Value": "main"
+                          },
+                          {
+                            "Key": "filter",
+                            "Label": "Filter",
+                            "Value": "(val = 5)"
+                          },
+                          {
+                            "Key": "filter_columns",
+                            "Label": "Filter columns",
+                            "Value": "val"
+                          },
+                          {
+                            "Key": "projections",
+                            "Label": "Projections",
+                            "Value": "id, label"
+                          },
+                          {
+                            "Key": "type",
+                            "Label": "Type",
+                            "Value": "Sequential Scan"
+                          },
+                          {
+                            "Key": "rows_scanned",
+                            "Label": "Rows scanned",
+                            "Value": "20000"
+                          },
+                          {
+                            "Key": "intermediate_size_bytes",
+                            "Label": "intermediate_size_bytes",
+                            "Value": "4800"
+                          },
+                          {
+                            "Key": "row_groups_scanned",
+                            "Label": "row_groups_scanned",
+                            "Value": "1"
+                          },
+                          {
+                            "Key": "total_row_groups_to_scan",
+                            "Label": "total_row_groups_to_scan",
+                            "Value": "1"
+                          }
+                        ],
+                        "Children": null
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 2,
+  "PlanningMs": 0.072334,
+  "ExecutionMs": 1.254125,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

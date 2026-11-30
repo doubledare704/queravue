@@ -1,0 +1,204 @@
+{
+  "Root": {
+    "ID": "",
+    "Operation": 14,
+    "Label": "PROJECTION",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 498,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "projections",
+        "Label": "Projections",
+        "Value": "__internal_decompress_string(#0), CAST(#1 AS BIGINT)"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "",
+        "Operation": 6,
+        "Label": "ORDER_BY",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 498,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "order_by",
+            "Label": "Order By",
+            "Value": "n ASC"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "",
+            "Operation": 14,
+            "Label": "PROJECTION",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 498,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "projections",
+                "Label": "Projections",
+                "Value": "__internal_compress_string_uhugeint(#0), CAST(#1 AS TINYINT)"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "",
+                "Operation": 14,
+                "Label": "PROJECTION",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": 498,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "projections",
+                    "Label": "Projections",
+                    "Value": "label, n"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "",
+                    "Operation": 5,
+                    "Label": "HASH_JOIN",
+                    "Object": "",
+                    "Index": "",
+                    "EstimatedRows": 498,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": null,
+                    "ActualLoops": null,
+                    "ActualTotalMs": null,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "conditions",
+                        "Label": "Conditions",
+                        "Value": "item_id = id"
+                      },
+                      {
+                        "Key": "join_type",
+                        "Label": "Join Type",
+                        "Value": "INNER"
+                      }
+                    ],
+                    "Children": [
+                      {
+                        "ID": "",
+                        "Operation": 1,
+                        "Label": "SEQ_SCAN",
+                        "Object": "orders",
+                        "Index": "",
+                        "EstimatedRows": 60000,
+                        "EstimatedStartupCost": null,
+                        "EstimatedTotalCost": null,
+                        "ActualRows": null,
+                        "ActualLoops": null,
+                        "ActualTotalMs": null,
+                        "IO": "",
+                        "Details": [
+                          {
+                            "Key": "schema",
+                            "Label": "Schema",
+                            "Value": "main"
+                          },
+                          {
+                            "Key": "projections",
+                            "Label": "Projections",
+                            "Value": "item_id, n"
+                          },
+                          {
+                            "Key": "type",
+                            "Label": "Type",
+                            "Value": "Sequential Scan"
+                          }
+                        ],
+                        "Children": null
+                      },
+                      {
+                        "ID": "",
+                        "Operation": 1,
+                        "Label": "SEQ_SCAN",
+                        "Object": "items",
+                        "Index": "",
+                        "EstimatedRows": 205,
+                        "EstimatedStartupCost": null,
+                        "EstimatedTotalCost": null,
+                        "ActualRows": null,
+                        "ActualLoops": null,
+                        "ActualTotalMs": null,
+                        "IO": "",
+                        "Details": [
+                          {
+                            "Key": "schema",
+                            "Label": "Schema",
+                            "Value": "main"
+                          },
+                          {
+                            "Key": "filter",
+                            "Label": "Filter",
+                            "Value": "(val = 5)"
+                          },
+                          {
+                            "Key": "filter_columns",
+                            "Label": "Filter columns",
+                            "Value": "val"
+                          },
+                          {
+                            "Key": "projections",
+                            "Label": "Projections",
+                            "Value": "id, label"
+                          },
+                          {
+                            "Key": "type",
+                            "Label": "Type",
+                            "Value": "Sequential Scan"
+                          }
+                        ],
+                        "Children": null
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

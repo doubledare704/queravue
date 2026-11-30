@@ -1,0 +1,165 @@
+{
+  "Root": {
+    "ID": "Union_10",
+    "Operation": 11,
+    "Label": "Union",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": null,
+    "Children": [
+      {
+        "ID": "Expression_12",
+        "Operation": 14,
+        "Label": "Expression",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "description",
+            "Label": "Description",
+            "Value": "(Project names + Projection)"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "Filter_11",
+            "Operation": 8,
+            "Label": "Filter",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "description",
+                "Label": "Description",
+                "Value": "(WHERE + Change column names to column identifiers)"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "ReadFromMergeTree_0",
+                "Operation": 1,
+                "Label": "ReadFromMergeTree",
+                "Object": "qx_events",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": null,
+                "ActualLoops": null,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "schema",
+                    "Label": "Database",
+                    "Value": "queravue"
+                  },
+                  {
+                    "Key": "index_primary_key",
+                    "Label": "Index primary key",
+                    "Value": "true; 1 of 1 parts; 24 of 24 granules"
+                  },
+                  {
+                    "Key": "index_kind_idx",
+                    "Label": "Index kind_idx",
+                    "Value": "1 of 1 parts; 24 of 24 granules"
+                  },
+                  {
+                    "Key": "description",
+                    "Label": "Description",
+                    "Value": "queravue.qx_events"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "ID": "Expression_15",
+        "Operation": 14,
+        "Label": "Expression",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "description",
+            "Label": "Description",
+            "Value": "(Conversion before UNION + (Project names + (Projection + Change column names to column identifiers)))"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "ReadFromMergeTree_5",
+            "Operation": 1,
+            "Label": "ReadFromMergeTree",
+            "Object": "qx_users",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Database",
+                "Value": "queravue"
+              },
+              {
+                "Key": "index_primary_key",
+                "Label": "Index primary key",
+                "Value": "true; 1 of 1 parts; 1 of 1 granules"
+              },
+              {
+                "Key": "description",
+                "Label": "Description",
+                "Value": "queravue.qx_users"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

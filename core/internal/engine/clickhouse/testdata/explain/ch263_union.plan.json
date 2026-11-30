@@ -1,0 +1,70 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Union",
+      "Node Id": "Union_10",
+      "Plans": [
+        {
+          "Node Type": "Expression",
+          "Node Id": "Expression_12",
+          "Description": "(Project names + Projection)",
+          "Plans": [
+            {
+              "Node Type": "Filter",
+              "Node Id": "Filter_11",
+              "Description": "(WHERE + Change column names to column identifiers)",
+              "Plans": [
+                {
+                  "Node Type": "ReadFromMergeTree",
+                  "Node Id": "ReadFromMergeTree_0",
+                  "Description": "queravue.qx_events",
+                  "Indexes": [
+                    {
+                      "Type": "PrimaryKey",
+                      "Condition": "true",
+                      "Initial Parts": 1,
+                      "Selected Parts": 1,
+                      "Initial Granules": 24,
+                      "Selected Granules": 24
+                    },
+                    {
+                      "Type": "Skip",
+                      "Name": "kind_idx",
+                      "Description": "bloom_filter GRANULARITY 1",
+                      "Initial Parts": 1,
+                      "Selected Parts": 1,
+                      "Initial Granules": 24,
+                      "Selected Granules": 24
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Node Type": "Expression",
+          "Node Id": "Expression_15",
+          "Description": "(Conversion before UNION + (Project names + (Projection + Change column names to column identifiers)))",
+          "Plans": [
+            {
+              "Node Type": "ReadFromMergeTree",
+              "Node Id": "ReadFromMergeTree_5",
+              "Description": "queravue.qx_users",
+              "Indexes": [
+                {
+                  "Type": "PrimaryKey",
+                  "Condition": "true",
+                  "Initial Parts": 1,
+                  "Selected Parts": 1,
+                  "Initial Granules": 1,
+                  "Selected Granules": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

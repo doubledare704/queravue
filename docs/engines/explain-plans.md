@@ -1,6 +1,6 @@
 # Explain plans
 
-Design: ADR 0026. Code: `core/internal/explain` (engine-neutral), `core/internal/api/explain_service.go`, and `explain*.go` in `core/internal/engine/{postgres,sqlite,mysql,mssql,mongo}`.
+Design: ADR 0026. Code: `core/internal/explain` (engine-neutral), `core/internal/api/explain_service.go`, and `explain*.go` in `core/internal/engine/{postgres,sqlite,mysql,mssql,mongo,duckdb,clickhouse,oracle}`.
 
 ## Detail keys findings rely on
 Explainers put these on `PlanNode.Details`; every other key is engine-specific and only shown.
@@ -52,11 +52,33 @@ Code: `core/internal/engine/mssql/explain*.go`. Details in [mssql.md](mssql.md#e
 ## MongoDB
 Code: `core/internal/engine/mongo/explain*.go`. Details in [mongodb.md](mongodb.md#explain-plans) and [documentdb.md](documentdb.md#explain).
 
+## DuckDB
+Code: `core/internal/engine/duckdb/explain*.go`. `Explain` needs the `duckdb` build tag; the JSON parser does not, so its goldens run in every build.
+- Estimate: `EXPLAIN (FORMAT JSON)`. Analyze: `EXPLAIN ANALYZE (FORMAT JSON)`. Both run on the work connection, so they see the session's settings.
+- Analyze always runs in `BEGIN TRANSACTION` … `ROLLBACK`; writes add the rolled-back warning. It is refused (`UNSUPPORTED`) when the session has an open transaction. The check compares two `current_transaction_id()` reads (equal inside a transaction), because a failed `BEGIN` would abort the user's transaction.
+- DuckDB reports each operator's own time in seconds. The parser turns it into a node total (own time plus children), as for CockroachDB. `RESULT_COLLECTOR`, `EXECUTE` and `EXPLAIN_ANALYZE` wrappers are dropped.
+- DuckDB 2.x names an operator by `type` and drops the `operator_` prefix of 1.x (`operator_timing`, `operator_cardinality`); the parser reads both. Planning time is `planner` plus `physical_planner`, and execution time is `query.total_time` (1.x: `latency`).
+- `Estimated Cardinality` is the estimate; there is no cost, so estimate-mode plans have no hottest node. `Table` (`catalog.schema.table`) gives the object and schema; `Filters` gives `filter` and `filter_columns`. DuckDB has no stats or index lookups here, so `FULL_SCAN_LARGE` uses the scan's own estimate and `NO_INDEX_FOR_FILTER` never fires.
+- DuckDB 2.0 plans a primary-key point lookup on these test tables as a filtered `SEQ_SCAN`; an `Index Scan` type maps to `INDEX_SCAN` when it appears.
+
+## ClickHouse
+Code: `core/internal/engine/clickhouse/explain*.go`. Estimate only: ClickHouse cannot roll back a write, so Analyze is not offered.
+- `EXPLAIN json = 1, indexes = 1`. ClickHouse accepts only `SELECT` there; anything else is a server error.
+- The plan has no rows or costs. A second, best-effort `EXPLAIN ESTIMATE` gives the rows each table read will touch (after index pruning), and they go on the read node when exactly one node reads that table. Without costs or times, there is no hottest node.
+- `ReadFromMergeTree` becomes a scan of the table in its `Description` (`database.table`, the database goes in `schema`). It becomes `INDEX_SCAN` when an index selects fewer granules than it started with; the first such index names it. Each index adds a detail with its condition and the parts and granules kept.
+- `Node Id` is kept as the node id. There is no filter text without `actions = 1`, so `NO_INDEX_FOR_FILTER` never fires.
+
+## Oracle
+Code: `core/internal/engine/oracle/explain*.go`. Estimate only.
+- `EXPLAIN PLAN SET STATEMENT_ID = 'QV…' FOR …` with a random hex id, then the tree is read from `PLAN_TABLE` (latest `plan_id` for that id) and the Raw tab shows `DBMS_XPLAN.DISPLAY('PLAN_TABLE', id, 'ALL')`.
+- The statement's `PLAN_TABLE` rows are deleted afterwards, also after an error or a cancel. Both run on the session's connection, inside its transaction when one is open, so the user's `COMMIT` or `ROLLBACK` is unaffected.
+- `TABLE ACCESS … ROWID` is a lookup; an `INDEX` step under it is an index scan, any other `INDEX` step is index-only. `object_owner` is the `schema` for stats and index lookups, `filter_predicates` give `filter_columns`, `access_predicates`, bytes, CPU and I/O cost and the estimated time are details. Cost and cardinality are the estimates.
+
 ## Safety summary
 `ESTIMATE` never runs the statement. `ANALYZE` of a write needs `confirmed` on every connection, any `ANALYZE` on a production connection needs it, and DDL is never analysed. Only analysed statements enter the query history, as the user wrote them.
 
 ## Goldens
-Captured native plans live in each package's `testdata/explain/` (`*.plan.json` or `*.plan.txt`) next to the parsed tree (`*.golden.json`). Files are named after the server major version (`pg17_`, `crdb25_`, `my84_`, `maria114_`, `tidb85_`, `mssql16_`, `mongo80_`).
+Captured native plans live in each package's `testdata/explain/` (`*.plan.json` or `*.plan.txt`) next to the parsed tree (`*.golden.json`). Files are named after the server major version (`pg17_`, `crdb25_`, `my84_`, `maria114_`, `tidb85_`, `mssql16_`, `mongo80_`, `duckdb2_`, `ch263_`, `ora23_`). Oracle's capture is the `PLAN_TABLE` rows as JSON, not the `DBMS_XPLAN` text.
 
 ```bash
 cd core && go test ./internal/engine/postgres -run TestExplainGoldens
@@ -67,3 +89,11 @@ cd core && go test ./internal/engine/sqlite -run TestExplainGoldens -update
 The second command needs `make db-up` and rewrites the captures from the docker databases. Review the diff before committing.
 
 The MySQL family, SQL Server and Mongo packages use the same `-update` flow (`TestIntegrationCaptureExplainGoldens`). The Mongo captures include the sharded cluster, so run `make db-mongo-sharded-up` first.
+
+DuckDB, ClickHouse and Oracle capture from their own tests:
+
+```bash
+cd core && CGO_ENABLED=1 go test -tags duckdb ./internal/engine/duckdb -run TestCaptureExplainPlans -args -update
+cd core && go test -tags integration ./internal/engine/clickhouse -run TestIntegrationExplainEstimates -args -update
+cd core && go test -tags integration ./internal/engine/oracle -run TestIntegrationExplainEstimates -args -update
+```

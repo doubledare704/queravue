@@ -1,0 +1,84 @@
+[
+    {
+        "name": "PROJECTION",
+        "children": [
+            {
+                "name": "ORDER_BY",
+                "children": [
+                    {
+                        "name": "PROJECTION",
+                        "children": [
+                            {
+                                "name": "PROJECTION",
+                                "children": [
+                                    {
+                                        "name": "HASH_JOIN",
+                                        "children": [
+                                            {
+                                                "name": "SEQ_SCAN",
+                                                "children": [],
+                                                "extra_info": {
+                                                    "Table": "memory.main.orders",
+                                                    "Type": "Sequential Scan",
+                                                    "Projections": [
+                                                        "item_id",
+                                                        "n"
+                                                    ],
+                                                    "Estimated Cardinality": "60000"
+                                                }
+                                            },
+                                            {
+                                                "name": "SEQ_SCAN",
+                                                "children": [],
+                                                "extra_info": {
+                                                    "Table": "memory.main.items",
+                                                    "Type": "Sequential Scan",
+                                                    "Projections": [
+                                                        "id",
+                                                        "label"
+                                                    ],
+                                                    "Filters": "(val = 5)",
+                                                    "Estimated Cardinality": "205"
+                                                }
+                                            }
+                                        ],
+                                        "extra_info": {
+                                            "Join Type": "INNER",
+                                            "Conditions": "item_id = id",
+                                            "Estimated Cardinality": "498"
+                                        }
+                                    }
+                                ],
+                                "extra_info": {
+                                    "Projections": [
+                                        "label",
+                                        "n"
+                                    ],
+                                    "Estimated Cardinality": "498"
+                                }
+                            }
+                        ],
+                        "extra_info": {
+                            "Projections": [
+                                "__internal_compress_string_uhugeint(#0)",
+                                "CAST(#1 AS TINYINT)"
+                            ],
+                            "Estimated Cardinality": "498"
+                        }
+                    }
+                ],
+                "extra_info": {
+                    "Order By": "n ASC",
+                    "Estimated Cardinality": "498"
+                }
+            }
+        ],
+        "extra_info": {
+            "Projections": [
+                "__internal_decompress_string(#0)",
+                "CAST(#1 AS BIGINT)"
+            ],
+            "Estimated Cardinality": "498"
+        }
+    }
+]

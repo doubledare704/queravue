@@ -45,4 +45,4 @@ A slow-query row whose text has only placeholders (`$1`, `?`) and no sample open
 - Side-by-side compare of two plans is not built yet (iteration 16).
 
 ## Known limits
-See "Known gaps" in the ROADMAP entry for iteration 14. In short: plans cannot be compared side by side yet, and DuckDB, ClickHouse and Oracle have no explainer.
+See "Known gaps" in the ROADMAP entry for iteration 14. In short: plans cannot be compared side by side yet. ClickHouse and Oracle offer estimates only, and DuckDB and ClickHouse plans have no costs, so their estimates show no hottest node.

@@ -1,0 +1,138 @@
+{
+  "Root": {
+    "ID": "0",
+    "Operation": 14,
+    "Label": "SELECT STATEMENT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 1,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 4,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "bytes",
+        "Label": "Bytes",
+        "Value": "5"
+      },
+      {
+        "Key": "cpu_cost",
+        "Label": "CPU cost",
+        "Value": "228486"
+      },
+      {
+        "Key": "io_cost",
+        "Label": "I/O cost",
+        "Value": "4"
+      },
+      {
+        "Key": "time_seconds",
+        "Label": "Time (s)",
+        "Value": "1"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "1",
+        "Operation": 7,
+        "Label": "SORT AGGREGATE",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 1,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "bytes",
+            "Label": "Bytes",
+            "Value": "5"
+          },
+          {
+            "Key": "query_block",
+            "Label": "Query block",
+            "Value": "SEL$1"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "2",
+            "Operation": 3,
+            "Label": "INDEX RANGE SCAN",
+            "Object": "",
+            "Index": "SYS_C008744",
+            "EstimatedRows": 999,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 4,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Owner",
+                "Value": "QUERAVUE"
+              },
+              {
+                "Key": "access",
+                "Label": "Access",
+                "Value": "\"id\"\u003c1000"
+              },
+              {
+                "Key": "object_type",
+                "Label": "Object type",
+                "Value": "INDEX (UNIQUE)"
+              },
+              {
+                "Key": "object_alias",
+                "Label": "Alias",
+                "Value": "\"million_items\"@\"SEL$1\""
+              },
+              {
+                "Key": "bytes",
+                "Label": "Bytes",
+                "Value": "4995"
+              },
+              {
+                "Key": "cpu_cost",
+                "Label": "CPU cost",
+                "Value": "228486"
+              },
+              {
+                "Key": "io_cost",
+                "Label": "I/O cost",
+                "Value": "4"
+              },
+              {
+                "Key": "time_seconds",
+                "Label": "Time (s)",
+                "Value": "1"
+              },
+              {
+                "Key": "query_block",
+                "Label": "Query block",
+                "Value": "SEL$1"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 1,
+  "PlanningMs": null,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 1
+}

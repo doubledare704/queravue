@@ -1,0 +1,16 @@
+[
+    {
+        "name": "SEQ_SCAN",
+        "children": [],
+        "extra_info": {
+            "Table": "memory.main.keyed",
+            "Type": "Sequential Scan",
+            "Projections": [
+                "id",
+                "v"
+            ],
+            "Filters": "(id = 42)",
+            "Estimated Cardinality": "1"
+        }
+    }
+]
