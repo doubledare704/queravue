@@ -66,6 +66,32 @@ void main() {
     });
   });
 
+  group('placeholder detection', () {
+    test('ignores literals, comments and JSONB operators', () {
+      for (final sql in [
+        r"SELECT '$10', 'why?' FROM t",
+        'SELECT 1 -- ?',
+        'SELECT 1 /* \$1 */',
+        r'SELECT $$ ? $$',
+        'SELECT data ?| array[\'a\'] FROM t',
+        'SELECT x::int FROM t',
+      ]) {
+        expect(hasPlaceholders(sql), isFalse, reason: sql);
+      }
+    });
+
+    test('finds numbered, positional and named placeholders', () {
+      for (final sql in [
+        r'SELECT * FROM t WHERE a = $1',
+        'SELECT * FROM t WHERE a = ?',
+        'SELECT * FROM t WHERE a = :id',
+        'SELECT * FROM t WHERE a = @p1',
+      ]) {
+        expect(hasPlaceholders(sql), isTrue, reason: sql);
+      }
+    });
+  });
+
   group('Mongo slow queries', () {
     SlowQueryEntry profiler(String command, {String collection = 'orders'}) =>
         SlowQueryEntry(

@@ -16,7 +16,15 @@ final class OpenInEditor extends SlowQueryExplainRoute {
   final String? notice;
 }
 
-final _placeholder = RegExp(r'\$\d+|\?');
+final _literalsAndComments = RegExp(
+  r''''(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|--[^\n]*|/\*[\s\S]*?\*/|(\$[A-Za-z_]*\$)[\s\S]*?\1''',
+);
+final _placeholder = RegExp(
+  r'\$\d+|\?(?![|&])|(?<![:\w@]):[A-Za-z_]\w*|(?<![@\w])@[A-Za-z_]\w*',
+);
+
+bool hasPlaceholders(String sql) =>
+    _placeholder.hasMatch(sql.replaceAll(_literalsAndComments, ' '));
 
 const normalisedTextNotice =
     'Only normalised text is available. Fill in the values, then explain it.';
@@ -28,7 +36,7 @@ SlowQueryExplainRoute routeSlowQueryExplain({
 }) {
   if (!canExplain) return const OpenInEditor();
   if (isSqlConnection) {
-    if (query.sample.isEmpty && _placeholder.hasMatch(query.text)) {
+    if (query.sample.isEmpty && hasPlaceholders(query.text)) {
       return const OpenInEditor(notice: normalisedTextNotice);
     }
     final text = query.displayText.trim();

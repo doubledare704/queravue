@@ -142,7 +142,14 @@ ExplainTarget mongoHistoryExplainTarget(String text, String defaultDatabase) {
   return shellExplainTarget(text, defaultDatabase);
 }
 
-const _profilerCommands = {'find', 'aggregate', 'count', 'distinct'};
+const _profilerCommands = {
+  'find',
+  'aggregate',
+  'count',
+  'distinct',
+  'update',
+  'delete',
+};
 const _profilerEnvelopeKeys = {
   r'$db',
   'lsid',
@@ -175,11 +182,32 @@ ExplainTarget? mongoProfilerExplainTarget(
       : target is String
       ? target
       : '';
-  if (name.isEmpty || database.isEmpty) return null;
+  final databaseName = database.isNotEmpty
+      ? database
+      : decoded[r'$db'] is String
+      ? decoded[r'$db'] as String
+      : '';
+  if (name.isEmpty || databaseName.isEmpty) return null;
   final body = {
     for (final entry in decoded.entries)
       if (entry.key != command && !_profilerEnvelopeKeys.contains(entry.key))
         entry.key: entry.value,
   };
-  return mongoTarget(database, name, command, jsonEncode(body));
+  _flattenWriteBody(command, body);
+  return mongoTarget(databaseName, name, command, jsonEncode(body));
+}
+
+void _flattenWriteBody(String command, Map<String, Object?> body) {
+  final key = switch (command) {
+    'update' => 'updates',
+    'delete' => 'deletes',
+    _ => null,
+  };
+  if (key == null) return;
+  final entries = body.remove(key);
+  if (entries is List<Object?> &&
+      entries.isNotEmpty &&
+      entries.first is Map<String, Object?>) {
+    body.addAll(entries.first! as Map<String, Object?>);
+  }
 }
