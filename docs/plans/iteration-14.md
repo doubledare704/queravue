@@ -363,7 +363,7 @@ Done when: `cd app && flutter analyze && flutter test` are green and a PR titled
 What batch 1 left open:
 - `GetSlowQuerySources`, `ListSlowQueries` and `GetTopology` are still `UNIMPLEMENTED`.
 - The app's Mongo explain entry points have no core explainer behind them.
-- "Explain" on a slow query only opens the editor (`explainSlowQueryProvider` in `app/lib/features/monitor/application/monitor_actions.dart`).
+- "Explain" on a slow query opens the plan view since PR 6b (`routeSlowQueryExplain` in `app/lib/features/monitor/application/slow_query_explain.dart`). Normalised SQL text with placeholders still opens the editor, because `GetExplainOptions` has no generic-plan flag. Mongo entries are read as the profiler `command` document as JSON (`{"find":"c",...}`).
 - Saving a plan as `*.plan.json` was deferred.
 
 | Job | PR | Area | Depends on | Can run now |

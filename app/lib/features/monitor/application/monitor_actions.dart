@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,29 +7,55 @@ import '../../../shared/actions/key_chord.dart';
 import '../../connections/application/connection_session.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_tabs.dart';
+import '../../explain/application/explain_actions.dart';
 import '../domain/monitor_models.dart';
 import 'activity_controller.dart';
 import 'metrics_controller.dart';
 import 'monitor_capabilities.dart';
 import 'slow_queries_controller.dart';
+import 'slow_query_explain.dart';
 import 'topology_controller.dart';
 
 typedef ExplainSlowQueryCallback = void Function(
+  BuildContext context,
   WidgetRef ref, {
   required String connectionId,
   required SlowQueryEntry query,
 });
 
-// PR 6 overrides or points this callback at the plan view.
 final explainSlowQueryProvider = Provider<ExplainSlowQueryCallback>(
-  (ref) => defaultExplainSlowQuery,
+  (ref) => explainSlowQuery,
 );
 
-void defaultExplainSlowQuery(
+void explainSlowQuery(
+  BuildContext context,
   WidgetRef ref, {
   required String connectionId,
   required SlowQueryEntry query,
 }) {
+  final route = routeSlowQueryExplain(
+    query: query,
+    canExplain: ref.read(connectionCanExplainProvider(connectionId)),
+    isSqlConnection: !ref.read(connectionIsDocumentOnlyProvider(connectionId)),
+  );
+  switch (route) {
+    case ExplainInPlanView(:final target):
+      if (openExplain(context, ref, connectionId, () => target)) return;
+      openSlowQueryInEditor(ref, connectionId, query);
+    case OpenInEditor(:final notice):
+      openSlowQueryInEditor(ref, connectionId, query);
+      if (notice != null) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(notice)));
+      }
+  }
+}
+
+void openSlowQueryInEditor(
+  WidgetRef ref,
+  String connectionId,
+  SlowQueryEntry query,
+) {
   final text = query.displayText;
   final tabs = ref.read(editorTabsProvider.notifier);
   if (ref.read(connectionIsDocumentOnlyProvider(connectionId)) &&
