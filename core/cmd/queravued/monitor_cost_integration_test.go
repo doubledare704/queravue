@@ -132,57 +132,61 @@ func TestIntegrationMonitorSamplingCost(t *testing.T) {
 	t.Log("|---|---:|---:|---:|---:|")
 	for _, tc := range cases {
 		for _, interval := range []time.Duration{2 * time.Second, time.Second} {
-			cc, ctx, stop := startCoreRPC(t.Context(), t, t.TempDir(), "memory")
-			id := tc.target.open(ctx, t, cc)
-			counters := tc.counters(t)
-			watchCtx, cancel := context.WithCancel(ctx)
-			watch, err := queravuev1.NewMonitorServiceClient(cc).WatchMetrics(watchCtx, &queravuev1.WatchMetricsRequest{SessionId: id, IntervalMs: uint32(interval / time.Millisecond)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			ticks := 0
-			var windowStart time.Time
-			var before serverCounters
-			var cpuBefore, cpuAfter float64
-			var after serverCounters
-			deadline := time.Now().Add(costWindow + 20*time.Second)
-			var windowEnd time.Time
-			for time.Now().Before(deadline) {
-				event, err := watch.Recv()
-				if err != nil {
-					t.Fatal(err)
-				}
-				if event.GetSample() == nil {
-					continue
-				}
-				if windowStart.IsZero() && ticks == 2 {
-					before, cpuBefore, windowStart = counters(ctx), cpuSeconds(), time.Now()
-					ticks = 0
-					continue
-				}
-				ticks++
-				if windowStart.IsZero() {
-					continue
-				}
-				if time.Since(windowStart) >= costWindow {
-					after, windowEnd, cpuAfter = counters(ctx), time.Now(), cpuSeconds()
-					break
-				}
-			}
-			cancel()
-			stop()
-			window := windowEnd.Sub(windowStart)
-			if window == 0 {
-				t.Fatalf("%s: no window", tc.name)
-			}
-			cpu := (cpuAfter - cpuBefore) / window.Seconds() * 100
-			perTick := float64(window) / float64(interval)
-			statements := (after.statements - before.statements) / perTick
-			server := "n/a"
-			if before.timed {
-				server = fmt.Sprintf("%.2f", (after.serverMs-before.serverMs)/perTick)
-			}
-			t.Logf("| %s | %s | %.2f | %s | %.2f %% |", tc.name, interval, statements, server, cpu)
+			t.Run(fmt.Sprintf("%s/%s", tc.name, interval), func(t *testing.T) {
+				statements, server, cpu := measureCost(t, tc.target, tc.counters, interval)
+				t.Logf("| %s | %s | %.2f | %s | %.2f %% |", tc.name, interval, statements, server, cpu)
+			})
 		}
 	}
+}
+
+func measureCost(t *testing.T, target monitorTarget, newCounters func(*testing.T) func(context.Context) serverCounters, interval time.Duration) (statements float64, server string, cpu float64) {
+	t.Helper()
+	cc, ctx, stop := startCoreRPC(t.Context(), t, t.TempDir(), "memory")
+	defer stop()
+	id := target.open(ctx, t, cc)
+	counters := newCounters(t)
+	watchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	watch, err := queravuev1.NewMonitorServiceClient(cc).WatchMetrics(watchCtx, &queravuev1.WatchMetricsRequest{SessionId: id, IntervalMs: uint32(interval / time.Millisecond)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const warmUpTicks = 2
+	ticks, warm := 0, 0
+	var windowStart, windowEnd time.Time
+	var before, after serverCounters
+	var cpuBefore, cpuAfter float64
+	deadline := time.Now().Add(costWindow + 20*time.Second)
+	for time.Now().Before(deadline) && windowEnd.IsZero() {
+		event, err := watch.Recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.GetSample() == nil {
+			continue
+		}
+		switch {
+		case windowStart.IsZero() && warm < warmUpTicks:
+			warm++
+			if warm == warmUpTicks {
+				before, cpuBefore, windowStart = counters(ctx), cpuSeconds(), time.Now()
+			}
+		case !windowStart.IsZero():
+			ticks++
+			if time.Since(windowStart) >= costWindow {
+				after, windowEnd, cpuAfter = counters(ctx), time.Now(), cpuSeconds()
+			}
+		}
+	}
+	if windowEnd.IsZero() || ticks == 0 {
+		t.Fatal("the measurement window did not complete")
+	}
+	cpu = (cpuAfter - cpuBefore) / windowEnd.Sub(windowStart).Seconds() * 100
+	statements = (after.statements - before.statements) / float64(ticks)
+	server = "n/a"
+	if before.timed {
+		server = fmt.Sprintf("%.2f", (after.serverMs-before.serverMs)/float64(ticks))
+	}
+	return statements, server, cpu
 }

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,13 +22,9 @@ import (
 const workloadDir = "../../../dev/workload"
 
 type plantedExpectation struct {
-	Match      string          `json:"match"`
-	Command    string          `json:"command"`
-	Collection string          `json:"collection"`
-	Text       string          `json:"text"`
-	Body       json.RawMessage `json:"body"`
-	Culprit    string          `json:"culprit"`
-	Finding    string          `json:"finding"`
+	Match   string `json:"match"`
+	Culprit string `json:"culprit"`
+	Finding string `json:"finding"`
 }
 
 func loadPlanted(t *testing.T, engineID string) map[string]plantedExpectation {
@@ -72,7 +69,7 @@ func workloadTarget(engineID string) monitorTarget {
 	return monitorPostgresTarget()
 }
 
-func TestIntegrationWorkloadExitFindsAndExplainsPlantedQueries(t *testing.T) {
+func TestIntegrationWorkloadExit(t *testing.T) {
 	for _, tc := range []struct{ engineID, workloadID, database string }{
 		{"postgres", "postgres", ""},
 		{"mysql", "mysql", "queravue"},
@@ -103,7 +100,7 @@ func TestIntegrationWorkloadExitFindsAndExplainsPlantedQueries(t *testing.T) {
 					continue
 				}
 				resp, err := explainWhenFree(ctx, explainClient, &queravuev1.ExplainRequest{
-					SessionId: id, Target: explainTargetOf(tc.engineID, tc.database, want, found),
+					SessionId: id, Target: explainTargetOf(tc.engineID, tc.database, found),
 					Mode: queravuev1.ExplainMode_EXPLAIN_MODE_ANALYZE,
 				})
 				if err != nil || resp.GetError() != nil {
@@ -121,7 +118,7 @@ func TestIntegrationWorkloadExitFindsAndExplainsPlantedQueries(t *testing.T) {
 func explainWhenFree(ctx context.Context, client queravuev1.ExplainServiceClient, req *queravuev1.ExplainRequest) (*queravuev1.ExplainResponse, error) {
 	for {
 		resp, err := client.Explain(ctx, req)
-		if status.Code(err) != codes.FailedPrecondition || ctx.Err() != nil {
+		if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "already running") || ctx.Err() != nil {
 			return resp, err
 		}
 		time.Sleep(500 * time.Millisecond)
@@ -140,10 +137,11 @@ func findPlanted(queries []*queravuev1.SlowQuery, match string) *queravuev1.Slow
 	return nil
 }
 
-func explainTargetOf(engineID, database string, want plantedExpectation, found *queravuev1.SlowQuery) *queravuev1.ExplainTarget {
+func explainTargetOf(engineID, database string, found *queravuev1.SlowQuery) *queravuev1.ExplainTarget {
 	if engineID == "mongodb" {
+		command, body := mongoCommandFromProfilerSample(found.GetSample())
 		return &queravuev1.ExplainTarget{Target: &queravuev1.ExplainTarget_Mongo{Mongo: &queravuev1.MongoExplainTarget{
-			Database: database, Collection: want.Collection, Command: want.Command, BodyJson: string(want.Body),
+			Database: found.GetDatabase(), Collection: found.GetCollection(), Command: command, BodyJson: body,
 		}}}
 	}
 	text := found.GetSample()
@@ -151,6 +149,29 @@ func explainTargetOf(engineID, database string, want plantedExpectation, found *
 		text = found.GetText()
 	}
 	return &queravuev1.ExplainTarget{Target: &queravuev1.ExplainTarget_Sql{Sql: &queravuev1.SqlExplainTarget{Text: text, Database: database}}}
+}
+
+func mongoCommandFromProfilerSample(sample string) (string, string) {
+	var command map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(sample), &command); err != nil {
+		return "", sample
+	}
+	name := ""
+	body := map[string]json.RawMessage{}
+	for key, value := range command {
+		switch {
+		case key == "find" || key == "aggregate" || key == "count" || key == "distinct":
+			name = key
+		case strings.HasPrefix(key, "$"), key == "lsid", key == "cursor" && name == "aggregate":
+		default:
+			body[key] = value
+		}
+	}
+	if name == "aggregate" {
+		body["cursor"] = json.RawMessage("{}")
+	}
+	encoded, _ := json.Marshal(body)
+	return name, string(encoded)
 }
 
 func findingsText(plan *queravuev1.Plan) string {
@@ -190,8 +211,8 @@ func assertCulprit(t *testing.T, name string, plan *queravuev1.Plan, want plante
 		return
 	}
 	t.Logf("%s: hottest %s (%s)", name, hottest.GetLabel(), hottest.GetOperation())
-	if got := strings.TrimPrefix(hottest.GetOperation().String(), "PLAN_OPERATION_"); got != want.Culprit {
-		t.Errorf("%s: hottest node is %s (%s), want a %s", name, hottest.GetLabel(), got, want.Culprit)
+	if got := strings.TrimPrefix(hottest.GetOperation().String(), "PLAN_OPERATION_"); !slices.Contains(strings.Split(want.Culprit, "|"), got) {
+		t.Errorf("%s: hottest node is %s (%s), want one of %s", name, hottest.GetLabel(), got, want.Culprit)
 	}
 	if want.Finding == "" {
 		return

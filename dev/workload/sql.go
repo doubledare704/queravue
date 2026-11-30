@@ -71,9 +71,14 @@ func (r *sqlRunner) tableRows(ctx context.Context) int {
 
 func (r *sqlRunner) setup(ctx context.Context, rows int, resetStats bool) error {
 	if r.tableRows(ctx) != rows {
+		conn, err := r.db.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = conn.Close() }()
 		for _, stmt := range r.rebuild(rows) {
-			if err := r.exec(ctx, stmt); err != nil {
-				return err
+			if _, err := conn.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("%s: %w", r.engine, err)
 			}
 		}
 	}
@@ -108,7 +113,7 @@ func (r *sqlRunner) rebuild(rows int) []string {
 			"CREATE TABLE workload_users (id INT PRIMARY KEY, name VARCHAR(40))",
 			"CREATE TABLE workload_regions (id INT PRIMARY KEY, name VARCHAR(40))",
 			"CREATE TABLE workload_events (id INT PRIMARY KEY, user_id INT, kind VARCHAR(8), payload VARCHAR(40), created DATETIME)",
-			"SET SESSION cte_max_recursion_depth = 5000000",
+			fmt.Sprintf("SET SESSION cte_max_recursion_depth = %d", max(rows+1, 1000)),
 			"INSERT INTO workload_users WITH RECURSIVE n(g) AS (SELECT 1 UNION ALL SELECT g + 1 FROM n WHERE g < 1000) SELECT g, CONCAT('user ', g) FROM n",
 			"INSERT INTO workload_regions WITH RECURSIVE n(g) AS (SELECT 1 UNION ALL SELECT g + 1 FROM n WHERE g < 20) SELECT g, CONCAT('region ', g) FROM n",
 			fmt.Sprintf(`INSERT INTO workload_events WITH RECURSIVE n(g) AS (SELECT 1 UNION ALL SELECT g + 1 FROM n WHERE g < %d)
@@ -142,12 +147,13 @@ func (r *sqlRunner) resetStatistics() []string {
 }
 
 func (r *sqlRunner) cheap(ctx context.Context, n int) error {
-	stmts := []string{
-		"SELECT name FROM workload_users WHERE id = %d",
-		"SELECT COUNT(*) FROM workload_regions",
-		"SELECT id, kind FROM workload_events WHERE id = %d",
+	switch n % 3 {
+	case 0:
+		return r.drain(ctx, fmt.Sprintf("SELECT name FROM workload_users WHERE id = %d", 1+n%900))
+	case 1:
+		return r.drain(ctx, "SELECT COUNT(*) FROM workload_regions")
 	}
-	return r.drain(ctx, fmt.Sprintf(stmts[n%len(stmts)], 1+n%900))
+	return r.drain(ctx, fmt.Sprintf("SELECT id, kind FROM workload_events WHERE id = %d", 1+n%900))
 }
 
 func (r *sqlRunner) planted(ctx context.Context, _ string, q plantedQuery) error {

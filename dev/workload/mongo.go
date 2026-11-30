@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -84,6 +85,18 @@ func (r *mongoRunner) planted(ctx context.Context, _ string, q plantedQuery) err
 	if err := bson.UnmarshalExtJSON(q.Body, false, &command); err != nil {
 		return err
 	}
-	var result bson.Raw
-	return r.db.RunCommand(ctx, command).Decode(&result)
+	var result struct {
+		Cursor struct {
+			ID         int64  `bson:"id"`
+			Collection string `bson:"ns"`
+		}
+	}
+	if err := r.db.RunCommand(ctx, command).Decode(&result); err != nil {
+		return err
+	}
+	if result.Cursor.ID == 0 {
+		return nil
+	}
+	_, collection, _ := strings.Cut(result.Cursor.Collection, ".")
+	return r.db.RunCommand(ctx, bson.D{{Key: "killCursors", Value: collection}, {Key: "cursors", Value: bson.A{result.Cursor.ID}}}).Err()
 }

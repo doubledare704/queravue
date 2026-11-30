@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -75,6 +76,7 @@ func main() {
 	}
 
 	var wg sync.WaitGroup
+	var failed atomic.Bool
 	for name, q := range queries.all() {
 		wg.Add(1)
 		go func() {
@@ -83,6 +85,7 @@ func main() {
 				start := time.Now()
 				if err := r.planted(ctx, name, q); err != nil && ctx.Err() == nil {
 					slog.Error("planted query failed", "name", name, "err", err)
+					failed.Store(true)
 				}
 				slog.Info("planted", "name", name, "took", time.Since(start).Round(time.Millisecond))
 				if *once || sleep(ctx, *pause) {
@@ -105,6 +108,9 @@ func main() {
 	}
 	wg.Wait()
 	slog.Info("stopped")
+	if *once && failed.Load() {
+		os.Exit(1)
+	}
 }
 
 func sleep(ctx context.Context, d time.Duration) (cancelled bool) {

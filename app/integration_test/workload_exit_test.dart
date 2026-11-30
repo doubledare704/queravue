@@ -76,7 +76,7 @@ Future<bool> _reachable(String host, int port) async {
   }
 }
 
-Future<Process> _startWorkload(Directory tmp, String engine) async {
+Future<String> _prepareWorkload(Directory tmp, String engine) async {
   final binary = '${tmp.path}/workload';
   final build = await Process.run('go', [
     'build',
@@ -91,8 +91,11 @@ Future<Process> _startWorkload(Directory tmp, String engine) async {
     '-setup-only',
   ]);
   expect(prepared.exitCode, 0, reason: '${prepared.stderr}');
-  return Process.start(binary, ['-engine', engine, '-reset-stats=false']);
+  return binary;
 }
+
+Future<Process> _startWorkload(String binary, String engine) =>
+    Process.start(binary, ['-engine', engine, '-reset-stats=false']);
 
 Future<void> _stopWorkload(Process workload) async {
   workload.kill(ProcessSignal.sigint);
@@ -178,9 +181,12 @@ void main() {
         );
         expect(session, isNotNull);
 
+        final binary = (await tester.runAsync(
+          () => _prepareWorkload(tmp, engine),
+        ))!;
         final started = DateTime.now();
         final workload = (await tester.runAsync(
-          () => _startWorkload(tmp, engine),
+          () => _startWorkload(binary, engine),
         ))!;
         addTearDown(() => workload.kill(ProcessSignal.sigkill));
         unawaited(workload.stdout.drain<void>());
@@ -227,16 +233,11 @@ void main() {
           await settle(tester);
           final index = top().indexWhere(query.matches);
           expect(index, isNonNegative, reason: query.name);
-          await tapAndSettle(
-            tester,
-            find.byKey(Key('slow-query-explain-$index')),
-          );
+          final shownText = top()[index].displayText;
+          await tester.tap(find.byKey(Key('slow-query-explain-$index')));
+          await tester.pump();
           final tab = container.read(editorTabsProvider).activeFor(saved.id)!;
-          expect(
-            tab.isPlan,
-            isTrue,
-            reason: '${query.name}: ${top()[index].displayText}',
-          );
+          expect(tab.isPlan, isTrue, reason: '${query.name}: $shownText');
           final provider = planControllerProvider(tab.id);
           await pumpUntilServer(
             tester,
@@ -281,8 +282,8 @@ void _expectCulprit(_Planted query, Plan plan) {
     for (final shard in plan.shards) find(shard.root),
   ].nonNulls.first;
   expect(
-    node.operation.name.replaceFirst('PLAN_OPERATION_', ''),
-    query.culprit,
+    query.culprit.split('|'),
+    contains(node.operation.name.replaceFirst('PLAN_OPERATION_', '')),
     reason: '${query.name}: hottest node ${node.label}',
   );
   final expected = query.finding;

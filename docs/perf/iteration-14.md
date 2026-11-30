@@ -104,14 +104,14 @@ Read these with care:
 The criterion (new primary in the view within 10 s of `rs.stepDown()`) holds for the unforced step-down. A forced step-down skips the hand-over to a caught-up secondary, so the others wait for the 10 s election timeout, and the view can take longer than 10 s. The existing test `TestIntegrationTopologySeesNewPrimaryAfterStepDown` uses `force: true` with a 10 s deadline, so it can fail on that timing; it passed in PR 5.
 
 ### Time from workload start to all planted queries in the top 5
-`make test-e2e-workload`: the clock starts before `go build` of the workload and its `-setup-only` reset, so the figures include both. The monitor tab refreshes slow queries every 2 s.
+`make test-e2e-workload`: the clock starts when the workload process starts, after its build and `-setup-only` reset. The test refreshes the slow-queries list every 2 s; the monitor tab itself loads it on open and on manual refresh.
 
 | Engine | Runs | Time to all three in the top 5 |
 |---|---:|---|
-| PostgreSQL | 2 | 5.9 s, 6.1 s |
-| MongoDB | 2 | 10.5 s, 13.4 s (one earlier run 13.9 s) |
+| PostgreSQL | 2 | 4.7 s, 4.8 s |
+| MongoDB | 2 | 8.7 s, 12.8 s |
 
-Both are far inside the 60 s limit. The core API exit test (`make test-integration-workload`) passes on PostgreSQL, MySQL, SQL Server and MongoDB.
+Both are far inside the 60 s limit. The core API exit test (`make test-integration-workload`) passes on PostgreSQL, MySQL, SQL Server and MongoDB. The join culprit may be the join or the scan under it (`JOIN|SCAN`): SQL Server picked either between runs.
 
 ```bash
 make perf-monitor-release

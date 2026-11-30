@@ -34,7 +34,7 @@ A slow-query row whose text has only placeholders (`$1`, `?`) and no sample open
 ## Reading a plan
 - **Tree** shows rows with cost and time bars; **Graph** reuses the diagram canvas (pan, zoom, SVG and PNG export). A finding in the list selects its node.
 - The details pane shows loops, rows (estimated and actual), I/O and the engine's own figures such as the filter or sort key.
-- Estimate mode has no time, so `HOTTEST_NODE` follows cost there and can point at an inclusive node. Analyze the statement to see where the time went; the exit test asserts on analysed plans for that reason.
+- Estimate mode has no time, so `HOTTEST_NODE` follows each node's own cost (its cost minus its children's) there, and a parent such as a Gather Merge can win on the cost the planner gives it. Analyze the statement to see where the time went; the exit test asserts on analysed plans for that reason.
 
 ## Known limits
 See "Known gaps" in the ROADMAP entry for iteration 14. In short: plans cannot be saved or opened as files yet, and DuckDB, ClickHouse and Oracle have no explainer.
