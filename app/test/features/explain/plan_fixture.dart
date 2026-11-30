@@ -1,6 +1,15 @@
 import 'package:queravue/core_client/gen/queravue/v1/explain.pb.dart';
 import 'package:queravue/core_client/gen/queravue/v1/stats.pb.dart';
 import 'package:queravue/features/explain/application/plan_controller.dart';
+import 'package:queravue/features/explain/domain/plan_file.dart';
+
+PlanFile sqlPlanFile() => PlanFile(
+  target: ExplainTarget(
+    sql: SqlExplainTarget(text: 'SELECT * FROM orders', database: 'shop'),
+  ),
+  mode: explainAnalyze,
+  plan: fixturePlan(),
+);
 
 Plan fixturePlan({ExplainMode mode = explainAnalyze}) => Plan(
   mode: mode,

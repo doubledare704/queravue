@@ -36,5 +36,13 @@ A slow-query row whose text has only placeholders (`$1`, `?`) and no sample open
 - The details pane shows loops, rows (estimated and actual), I/O and the engine's own figures such as the filter or sort key.
 - Estimate mode has no time, so `HOTTEST_NODE` follows each node's own cost (its cost minus its children's) there, and a parent such as a Gather Merge can win on the cost the planner gives it. Analyze the statement to see where the time went; the exit test asserts on analysed plans for that reason.
 
+## Plan files
+- **Save plan…** (palette, or `Cmd/Ctrl+S` in a plan tab) writes the shown plan to a `*.plan.json` workspace file. The default path is `plans/<statement>.plan.json` in the first workspace root; folders are created as needed, and an existing file is replaced only after a confirmation.
+- **Open plan…** (`Cmd/Ctrl+F7`) lists the `*.plan.json` files in each root's `plans/` folder and accepts any other workspace path. Clicking a `*.plan.json` in the workspace tree opens it too.
+- An opened file shows in a read-only plan tab that reuses the plan view. It opens no session, runs nothing and offers no Estimate, Analyze or Cancel. Opening the same file again focuses its tab. Plan tabs live in a connection's tab bar, so the file borrows the selected connection (or the first one) as its host. Plan tabs are not restored after a restart.
+- The file is JSON: `format` (`queravue.plan`), `version` (1), `mode` (the `ExplainMode` name), `target` (the `ExplainTarget`) and `plan` (the `Plan`), both in the protobuf JSON mapping. No credentials or connection details are stored; the query text is.
+- A file that is not JSON, has another `format`, a different `version`, an unknown mode, or a missing or malformed plan is refused with a message naming the file. Unknown fields inside `target` and `plan` are ignored, so additive contract changes keep old files readable.
+- Side-by-side compare of two plans is not built yet (iteration 16).
+
 ## Known limits
-See "Known gaps" in the ROADMAP entry for iteration 14. In short: plans cannot be saved or opened as files yet, and DuckDB, ClickHouse and Oracle have no explainer.
+See "Known gaps" in the ROADMAP entry for iteration 14. In short: plans cannot be compared side by side yet, and DuckDB, ClickHouse and Oracle have no explainer.
