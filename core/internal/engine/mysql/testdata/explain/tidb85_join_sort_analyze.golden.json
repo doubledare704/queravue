@@ -1,0 +1,359 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 6,
+    "Label": "Sort",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 20,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 10000,
+    "ActualLoops": 1,
+    "ActualTotalMs": 9.91,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "task",
+        "Label": "Task",
+        "Value": "root"
+      },
+      {
+        "Key": "operator_info",
+        "Label": "Operator info",
+        "Value": "explain_it.orders.total:desc"
+      },
+      {
+        "Key": "execution_info",
+        "Label": "Execution info",
+        "Value": "time:9.91ms, loops:11, RU:14.589050"
+      },
+      {
+        "Key": "memory",
+        "Label": "Memory",
+        "Value": "716.3 KB"
+      },
+      {
+        "Key": "disk",
+        "Label": "Disk",
+        "Value": "0 Bytes"
+      },
+      {
+        "Key": "spilled_to_disk",
+        "Label": "Spilled to disk",
+        "Value": "false"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 5,
+        "Label": "IndexHashJoin",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 20,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 10000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 8.34,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "task",
+            "Label": "Task",
+            "Value": "root"
+          },
+          {
+            "Key": "operator_info",
+            "Label": "Operator info",
+            "Value": "inner join, inner:IndexLookUp_16, outer key:explain_it.customers.id, inner key:explain_it.orders.customer_id, equal cond:eq(explain_it.customers.id, explain_it.orders.customer_id)"
+          },
+          {
+            "Key": "execution_info",
+            "Label": "Execution info",
+            "Value": "time:8.34ms, loops:11, inner:{total:8.24ms, concurrency:5, task:1, construct:37µs, fetch:7.06ms, build:14.8µs, join:1.14ms}"
+          },
+          {
+            "Key": "memory",
+            "Label": "Memory",
+            "Value": "599.8 KB"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 12,
+            "Label": "TableReader",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 0.5,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 250,
+            "ActualLoops": 1,
+            "ActualTotalMs": 0.0723,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "task",
+                "Label": "Task",
+                "Value": "root"
+              },
+              {
+                "Key": "operator_info",
+                "Label": "Operator info",
+                "Value": "data:Selection_48"
+              },
+              {
+                "Key": "execution_info",
+                "Label": "Execution info",
+                "Value": "time:72.3µs, loops:3, cop_task: {num: 2, max: 76.2µs, min: 44.1µs, avg: 60.1µs, p95: 76.2µs, copr_cache_hit_ratio: 0.00, build_task_duration: 3.83µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:2, total_time:115.8µs}}"
+              },
+              {
+                "Key": "memory",
+                "Label": "Memory",
+                "Value": "7.83 KB"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 8,
+                "Label": "Selection",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": 0.5,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 250,
+                "ActualLoops": 1,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "task",
+                    "Label": "Task",
+                    "Value": "cop[tikv]"
+                  },
+                  {
+                    "Key": "filter",
+                    "Label": "Filter",
+                    "Value": "eq(explain_it.customers.region, \"eu\")"
+                  },
+                  {
+                    "Key": "filter_columns",
+                    "Label": "Filter columns",
+                    "Value": "region,eu"
+                  },
+                  {
+                    "Key": "execution_info",
+                    "Label": "Execution info",
+                    "Value": "tikv_task:{proc max:70µs, min:38.3µs, avg: 54.1µs, p80:70µs, p95:70µs, iters:0, tasks:2}"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "n5",
+                    "Operation": 1,
+                    "Label": "TableFullScan",
+                    "Object": "c",
+                    "Index": "",
+                    "EstimatedRows": 500,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 500,
+                    "ActualLoops": 1,
+                    "ActualTotalMs": null,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "access_object",
+                        "Label": "Access object",
+                        "Value": "table:c"
+                      },
+                      {
+                        "Key": "task",
+                        "Label": "Task",
+                        "Value": "cop[tikv]"
+                      },
+                      {
+                        "Key": "operator_info",
+                        "Label": "Operator info",
+                        "Value": "keep order:false, stats:partial[region:unInitialized]"
+                      },
+                      {
+                        "Key": "execution_info",
+                        "Label": "Execution info",
+                        "Value": "tikv_task:{proc max:70µs, min:38.3µs, avg: 54.1µs, p80:70µs, p95:70µs, iters:0, tasks:2}"
+                      },
+                      {
+                        "Key": "filter_columns",
+                        "Label": "Filter columns",
+                        "Value": "region,eu"
+                      }
+                    ],
+                    "Children": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "ID": "n6",
+            "Operation": 12,
+            "Label": "IndexLookUp",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 20,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 10000,
+            "ActualLoops": 1,
+            "ActualTotalMs": 6.98,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "task",
+                "Label": "Task",
+                "Value": "root"
+              },
+              {
+                "Key": "execution_info",
+                "Label": "Execution info",
+                "Value": "time:6.98ms, loops:11, index_task: {total_time: 5.05ms, fetch_handle: 5.05ms, build: 625ns, wait: 1.04µs}, table_task: {total_time: 7.94ms, num: 4, concurrency: 5}, next: {wait_index: 2.8ms, wait_table_lookup_build: 652µs, wait_table_lookup_resp: 3.35ms}"
+              },
+              {
+                "Key": "memory",
+                "Label": "Memory",
+                "Value": "1.87 MB"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n7",
+                "Operation": 8,
+                "Label": "Selection",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": 20,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 10000,
+                "ActualLoops": 1,
+                "ActualTotalMs": 4.9,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "task",
+                    "Label": "Task",
+                    "Value": "cop[tikv]"
+                  },
+                  {
+                    "Key": "filter",
+                    "Label": "Filter",
+                    "Value": "not(isnull(explain_it.orders.customer_id))"
+                  },
+                  {
+                    "Key": "filter_columns",
+                    "Label": "Filter columns",
+                    "Value": "customer_id"
+                  },
+                  {
+                    "Key": "execution_info",
+                    "Label": "Execution info",
+                    "Value": "time:4.9ms, loops:12, cop_task: {num: 4, max: 1.16ms, min: 378.7µs, avg: 856.9µs, p95: 1.16ms, tot_proc: 2ms, copr_cache_hit_ratio: 0.00, build_task_duration: 7.83µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:4, total_time:3.42ms}}, tikv_task:{proc max:1.14ms, min:373.5µs, avg: 849.5µs, p80:1.14ms, p95:1.14ms, iters:0, tasks:4}, time_detail: {total_process_time: 2ms}"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "n8",
+                    "Operation": 2,
+                    "Label": "IndexRangeScan",
+                    "Object": "o",
+                    "Index": "orders_customer",
+                    "EstimatedRows": 20,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 10000,
+                    "ActualLoops": 1,
+                    "ActualTotalMs": null,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "access_object",
+                        "Label": "Access object",
+                        "Value": "table:o, index:orders_customer(customer_id)"
+                      },
+                      {
+                        "Key": "task",
+                        "Label": "Task",
+                        "Value": "cop[tikv]"
+                      },
+                      {
+                        "Key": "operator_info",
+                        "Label": "Operator info",
+                        "Value": "range: decided by [eq(explain_it.orders.customer_id, explain_it.customers.id)], keep order:false"
+                      },
+                      {
+                        "Key": "execution_info",
+                        "Label": "Execution info",
+                        "Value": "tikv_task:{proc max:1.14ms, min:373.5µs, avg: 849.5µs, p80:1.14ms, p95:1.14ms, iters:0, tasks:4}"
+                      }
+                    ],
+                    "Children": null
+                  }
+                ]
+              },
+              {
+                "ID": "n9",
+                "Operation": 4,
+                "Label": "TableRowIDScan",
+                "Object": "o",
+                "Index": "",
+                "EstimatedRows": 20,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 10000,
+                "ActualLoops": 1,
+                "ActualTotalMs": 6.18,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "access_object",
+                    "Label": "Access object",
+                    "Value": "table:o"
+                  },
+                  {
+                    "Key": "task",
+                    "Label": "Task",
+                    "Value": "cop[tikv]"
+                  },
+                  {
+                    "Key": "operator_info",
+                    "Label": "Operator info",
+                    "Value": "keep order:false"
+                  },
+                  {
+                    "Key": "execution_info",
+                    "Label": "Execution info",
+                    "Value": "time:6.18ms, loops:14, cop_task: {num: 4, max: 1.05ms, min: 266.6µs, avg: 645µs, p95: 1.05ms, tot_proc: 1ms, copr_cache_hit_ratio: 0.00, build_task_duration: 153.6µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:4, total_time:2.57ms}}, tikv_task:{proc max:1.03ms, min:261.4µs, avg: 633.8µs, p80:1.03ms, p95:1.03ms, iters:0, tasks:4}, time_detail: {total_process_time: 1ms}"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": 9.91,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

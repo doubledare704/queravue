@@ -1,0 +1,665 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 6,
+    "Label": "$sort",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 97,
+    "ActualLoops": 1,
+    "ActualTotalMs": 9,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "sort",
+        "Label": "$sort",
+        "Value": "{\"sortKey\":{\"c\":-1}}"
+      },
+      {
+        "Key": "spilled_data_storage_size",
+        "Label": "spilledDataStorageSize",
+        "Value": "0"
+      },
+      {
+        "Key": "spills",
+        "Label": "spills",
+        "Value": "0"
+      },
+      {
+        "Key": "total_data_size_sorted_bytes_estimate",
+        "Label": "totalDataSizeSortedBytesEstimate",
+        "Value": "24541"
+      },
+      {
+        "Key": "used_disk",
+        "Label": "usedDisk",
+        "Value": "false"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 14,
+        "Label": "project",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 97,
+        "ActualLoops": 1,
+        "ActualTotalMs": 5,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "closes",
+            "Label": "closes",
+            "Value": "1"
+          },
+          {
+            "Key": "is_eof",
+            "Label": "isEOF",
+            "Value": "1"
+          },
+          {
+            "Key": "opens",
+            "Label": "opens",
+            "Value": "1"
+          },
+          {
+            "Key": "plan_node_id",
+            "Label": "planNodeId",
+            "Value": "4"
+          },
+          {
+            "Key": "projections",
+            "Label": "projections",
+            "Value": "{\"13\":\"newObj(\\\"_id\\\", s10, \\\"c\\\", s12) \"}"
+          },
+          {
+            "Key": "restore_state",
+            "Label": "restoreState",
+            "Value": "3"
+          },
+          {
+            "Key": "save_state",
+            "Label": "saveState",
+            "Value": "3"
+          },
+          {
+            "Key": "n_returned",
+            "Label": "nReturned",
+            "Value": "97"
+          },
+          {
+            "Key": "total_keys_examined",
+            "Label": "totalKeysExamined",
+            "Value": "12000"
+          },
+          {
+            "Key": "total_docs_examined",
+            "Label": "totalDocsExamined",
+            "Value": "12000"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 14,
+            "Label": "project",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 97,
+            "ActualLoops": 1,
+            "ActualTotalMs": 5,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "closes",
+                "Label": "closes",
+                "Value": "1"
+              },
+              {
+                "Key": "is_eof",
+                "Label": "isEOF",
+                "Value": "1"
+              },
+              {
+                "Key": "opens",
+                "Label": "opens",
+                "Value": "1"
+              },
+              {
+                "Key": "plan_node_id",
+                "Label": "planNodeId",
+                "Value": "4"
+              },
+              {
+                "Key": "projections",
+                "Label": "projections",
+                "Value": "{\"12\":\"(convert ( s11, int32) ?: s11) \"}"
+              },
+              {
+                "Key": "restore_state",
+                "Label": "restoreState",
+                "Value": "3"
+              },
+              {
+                "Key": "save_state",
+                "Label": "saveState",
+                "Value": "3"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 7,
+                "Label": "group",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": null,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 97,
+                "ActualLoops": 1,
+                "ActualTotalMs": 5,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "closes",
+                    "Label": "closes",
+                    "Value": "1"
+                  },
+                  {
+                    "Key": "expressions",
+                    "Label": "expressions",
+                    "Value": "{\"11\":\"count() \",\"initExprs\":{\"11\":null}}"
+                  },
+                  {
+                    "Key": "group_by_slots",
+                    "Label": "groupBySlots",
+                    "Value": "10"
+                  },
+                  {
+                    "Key": "is_eof",
+                    "Label": "isEOF",
+                    "Value": "1"
+                  },
+                  {
+                    "Key": "merging_exprs",
+                    "Label": "mergingExprs",
+                    "Value": "{\"9\":\"sum(s9) \"}"
+                  },
+                  {
+                    "Key": "opens",
+                    "Label": "opens",
+                    "Value": "1"
+                  },
+                  {
+                    "Key": "plan_node_id",
+                    "Label": "planNodeId",
+                    "Value": "4"
+                  },
+                  {
+                    "Key": "restore_state",
+                    "Label": "restoreState",
+                    "Value": "3"
+                  },
+                  {
+                    "Key": "save_state",
+                    "Label": "saveState",
+                    "Value": "3"
+                  },
+                  {
+                    "Key": "spilled_bytes",
+                    "Label": "spilledBytes",
+                    "Value": "0"
+                  },
+                  {
+                    "Key": "spilled_data_storage_size",
+                    "Label": "spilledDataStorageSize",
+                    "Value": "0"
+                  },
+                  {
+                    "Key": "spilled_records",
+                    "Label": "spilledRecords",
+                    "Value": "0"
+                  },
+                  {
+                    "Key": "spills",
+                    "Label": "spills",
+                    "Value": "0"
+                  },
+                  {
+                    "Key": "used_disk",
+                    "Label": "usedDisk",
+                    "Value": "false"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "n5",
+                    "Operation": 14,
+                    "Label": "project",
+                    "Object": "",
+                    "Index": "",
+                    "EstimatedRows": null,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 12000,
+                    "ActualLoops": 1,
+                    "ActualTotalMs": 5,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "closes",
+                        "Label": "closes",
+                        "Value": "1"
+                      },
+                      {
+                        "Key": "is_eof",
+                        "Label": "isEOF",
+                        "Value": "1"
+                      },
+                      {
+                        "Key": "opens",
+                        "Label": "opens",
+                        "Value": "1"
+                      },
+                      {
+                        "Key": "plan_node_id",
+                        "Label": "planNodeId",
+                        "Value": "4"
+                      },
+                      {
+                        "Key": "projections",
+                        "Label": "projections",
+                        "Value": "{\"10\":\"(s8 ?: null) \"}"
+                      },
+                      {
+                        "Key": "restore_state",
+                        "Label": "restoreState",
+                        "Value": "3"
+                      },
+                      {
+                        "Key": "save_state",
+                        "Label": "saveState",
+                        "Value": "3"
+                      }
+                    ],
+                    "Children": [
+                      {
+                        "ID": "n6",
+                        "Operation": 5,
+                        "Label": "nlj",
+                        "Object": "",
+                        "Index": "",
+                        "EstimatedRows": null,
+                        "EstimatedStartupCost": null,
+                        "EstimatedTotalCost": null,
+                        "ActualRows": 12000,
+                        "ActualLoops": 1,
+                        "ActualTotalMs": 5,
+                        "IO": "",
+                        "Details": [
+                          {
+                            "Key": "closes",
+                            "Label": "closes",
+                            "Value": "1"
+                          },
+                          {
+                            "Key": "collection_scans",
+                            "Label": "collectionScans",
+                            "Value": "0"
+                          },
+                          {
+                            "Key": "collection_seeks",
+                            "Label": "collectionSeeks",
+                            "Value": "12000"
+                          },
+                          {
+                            "Key": "index_scans",
+                            "Label": "indexScans",
+                            "Value": "0"
+                          },
+                          {
+                            "Key": "index_seeks",
+                            "Label": "indexSeeks",
+                            "Value": "1"
+                          },
+                          {
+                            "Key": "indexes_used",
+                            "Label": "indexesUsed",
+                            "Value": "tag_1"
+                          },
+                          {
+                            "Key": "inner_closes",
+                            "Label": "innerCloses",
+                            "Value": "1"
+                          },
+                          {
+                            "Key": "inner_opens",
+                            "Label": "innerOpens",
+                            "Value": "12000"
+                          },
+                          {
+                            "Key": "is_eof",
+                            "Label": "isEOF",
+                            "Value": "1"
+                          },
+                          {
+                            "Key": "opens",
+                            "Label": "opens",
+                            "Value": "1"
+                          },
+                          {
+                            "Key": "outer_correlated",
+                            "Label": "outerCorrelated",
+                            "Value": "1, 2, 3, 4, 5"
+                          },
+                          {
+                            "Key": "outer_projects",
+                            "Label": "outerProjects",
+                            "Value": ""
+                          },
+                          {
+                            "Key": "plan_node_id",
+                            "Label": "planNodeId",
+                            "Value": "2"
+                          },
+                          {
+                            "Key": "restore_state",
+                            "Label": "restoreState",
+                            "Value": "3"
+                          },
+                          {
+                            "Key": "save_state",
+                            "Label": "saveState",
+                            "Value": "3"
+                          },
+                          {
+                            "Key": "total_docs_examined",
+                            "Label": "totalDocsExamined",
+                            "Value": "12000"
+                          },
+                          {
+                            "Key": "total_keys_examined",
+                            "Label": "totalKeysExamined",
+                            "Value": "12000"
+                          }
+                        ],
+                        "Children": [
+                          {
+                            "ID": "n7",
+                            "Operation": 2,
+                            "Label": "ixseek",
+                            "Object": "items",
+                            "Index": "tag_1",
+                            "EstimatedRows": null,
+                            "EstimatedStartupCost": null,
+                            "EstimatedTotalCost": null,
+                            "ActualRows": 12000,
+                            "ActualLoops": 1,
+                            "ActualTotalMs": 0,
+                            "IO": "keys examined 12000",
+                            "Details": [
+                              {
+                                "Key": "closes",
+                                "Label": "closes",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "index_ident_slot",
+                                "Label": "indexIdentSlot",
+                                "Value": "3"
+                              },
+                              {
+                                "Key": "index_key_slot",
+                                "Label": "indexKeySlot",
+                                "Value": "4"
+                              },
+                              {
+                                "Key": "index_keys_to_include",
+                                "Label": "indexKeysToInclude",
+                                "Value": "00000000000000000000000000000000"
+                              },
+                              {
+                                "Key": "is_eof",
+                                "Label": "isEOF",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "num_reads",
+                                "Label": "numReads",
+                                "Value": "12001"
+                              },
+                              {
+                                "Key": "opens",
+                                "Label": "opens",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "output_slots",
+                                "Label": "outputSlots",
+                                "Value": ""
+                              },
+                              {
+                                "Key": "plan_node_id",
+                                "Label": "planNodeId",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "record_id_slot",
+                                "Label": "recordIdSlot",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "restore_state",
+                                "Label": "restoreState",
+                                "Value": "3"
+                              },
+                              {
+                                "Key": "save_state",
+                                "Label": "saveState",
+                                "Value": "3"
+                              },
+                              {
+                                "Key": "seek_key_high",
+                                "Label": "seekKeyHigh",
+                                "Value": "KS(2B06FE04) "
+                              },
+                              {
+                                "Key": "seek_key_low",
+                                "Label": "seekKeyLow",
+                                "Value": "KS(2B060104) "
+                              },
+                              {
+                                "Key": "seeks",
+                                "Label": "seeks",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "snapshot_id_slot",
+                                "Label": "snapshotIdSlot",
+                                "Value": "2"
+                              }
+                            ],
+                            "Children": null
+                          },
+                          {
+                            "ID": "n8",
+                            "Operation": 9,
+                            "Label": "limit",
+                            "Object": "",
+                            "Index": "",
+                            "EstimatedRows": null,
+                            "EstimatedStartupCost": null,
+                            "EstimatedTotalCost": null,
+                            "ActualRows": 12000,
+                            "ActualLoops": 1,
+                            "ActualTotalMs": 5,
+                            "IO": "",
+                            "Details": [
+                              {
+                                "Key": "closes",
+                                "Label": "closes",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "is_eof",
+                                "Label": "isEOF",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "limit",
+                                "Label": "limit",
+                                "Value": "1"
+                              },
+                              {
+                                "Key": "opens",
+                                "Label": "opens",
+                                "Value": "12000"
+                              },
+                              {
+                                "Key": "plan_node_id",
+                                "Label": "planNodeId",
+                                "Value": "2"
+                              },
+                              {
+                                "Key": "restore_state",
+                                "Label": "restoreState",
+                                "Value": "3"
+                              },
+                              {
+                                "Key": "save_state",
+                                "Label": "saveState",
+                                "Value": "3"
+                              }
+                            ],
+                            "Children": [
+                              {
+                                "ID": "n9",
+                                "Operation": 4,
+                                "Label": "seek",
+                                "Object": "items",
+                                "Index": "",
+                                "EstimatedRows": null,
+                                "EstimatedStartupCost": null,
+                                "EstimatedTotalCost": null,
+                                "ActualRows": 12000,
+                                "ActualLoops": 1,
+                                "ActualTotalMs": 5,
+                                "IO": "",
+                                "Details": [
+                                  {
+                                    "Key": "closes",
+                                    "Label": "closes",
+                                    "Value": "1"
+                                  },
+                                  {
+                                    "Key": "index_ident_slot",
+                                    "Label": "indexIdentSlot",
+                                    "Value": "3"
+                                  },
+                                  {
+                                    "Key": "index_key_pattern_slot",
+                                    "Label": "indexKeyPatternSlot",
+                                    "Value": "5"
+                                  },
+                                  {
+                                    "Key": "index_key_slot",
+                                    "Label": "indexKeySlot",
+                                    "Value": "4"
+                                  },
+                                  {
+                                    "Key": "is_eof",
+                                    "Label": "isEOF",
+                                    "Value": "0"
+                                  },
+                                  {
+                                    "Key": "num_reads",
+                                    "Label": "numReads",
+                                    "Value": "12000"
+                                  },
+                                  {
+                                    "Key": "opens",
+                                    "Label": "opens",
+                                    "Value": "12000"
+                                  },
+                                  {
+                                    "Key": "plan_node_id",
+                                    "Label": "planNodeId",
+                                    "Value": "2"
+                                  },
+                                  {
+                                    "Key": "record_id_slot",
+                                    "Label": "recordIdSlot",
+                                    "Value": "7"
+                                  },
+                                  {
+                                    "Key": "record_slot",
+                                    "Label": "recordSlot",
+                                    "Value": "6"
+                                  },
+                                  {
+                                    "Key": "restore_state",
+                                    "Label": "restoreState",
+                                    "Value": "3"
+                                  },
+                                  {
+                                    "Key": "save_state",
+                                    "Label": "saveState",
+                                    "Value": "3"
+                                  },
+                                  {
+                                    "Key": "scan_field_names",
+                                    "Label": "scanFieldNames",
+                                    "Value": "n"
+                                  },
+                                  {
+                                    "Key": "scan_field_slots",
+                                    "Label": "scanFieldSlots",
+                                    "Value": "8"
+                                  },
+                                  {
+                                    "Key": "seek_record_id_slot",
+                                    "Label": "seekRecordIdSlot",
+                                    "Value": "1"
+                                  },
+                                  {
+                                    "Key": "snapshot_id_slot",
+                                    "Label": "snapshotIdSlot",
+                                    "Value": "2"
+                                  }
+                                ],
+                                "Children": null
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0,
+  "ExecutionMs": 9,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 0
+}

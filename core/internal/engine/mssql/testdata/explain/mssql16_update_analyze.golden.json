@@ -1,0 +1,178 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 13,
+    "Label": "Clustered Index Update",
+    "Object": "orders",
+    "Index": "PK__orders__3213E83F25799616",
+    "EstimatedRows": 13334,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 0.497917,
+    "ActualRows": 13334,
+    "ActualLoops": 1,
+    "ActualTotalMs": 17,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "avgrowsize",
+        "Label": "AvgRowSize",
+        "Value": "9"
+      },
+      {
+        "Key": "estimatecpu",
+        "Label": "EstimateCPU",
+        "Value": "0.013334"
+      },
+      {
+        "Key": "estimateio",
+        "Label": "EstimateIO",
+        "Value": "0.386145"
+      },
+      {
+        "Key": "estimatedexecutionmode",
+        "Label": "EstimatedExecutionMode",
+        "Value": "Row"
+      },
+      {
+        "Key": "parallel",
+        "Label": "Parallel",
+        "Value": "0"
+      },
+      {
+        "Key": "schema",
+        "Label": "Schema",
+        "Value": "explain_it"
+      },
+      {
+        "Key": "missing_index",
+        "Label": "Missing index (impact 12.6262%)",
+        "Value": "orders EQUALITY (status) INCLUDE (total)"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 14,
+        "Label": "Compute Scalar",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 13334,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": 0.0984376,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "avgrowsize",
+            "Label": "AvgRowSize",
+            "Value": "20"
+          },
+          {
+            "Key": "estimatecpu",
+            "Label": "EstimateCPU",
+            "Value": "0.0013334"
+          },
+          {
+            "Key": "estimateio",
+            "Label": "EstimateIO",
+            "Value": "0"
+          },
+          {
+            "Key": "estimatedexecutionmode",
+            "Label": "EstimatedExecutionMode",
+            "Value": "Row"
+          },
+          {
+            "Key": "parallel",
+            "Label": "Parallel",
+            "Value": "0"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 1,
+            "Label": "Clustered Index Scan",
+            "Object": "orders",
+            "Index": "PK__orders__3213E83F25799616",
+            "EstimatedRows": 13334,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 0.0875042,
+            "ActualRows": 13334,
+            "ActualLoops": 1,
+            "ActualTotalMs": 4,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "avgrowsize",
+                "Label": "AvgRowSize",
+                "Value": "28"
+              },
+              {
+                "Key": "estimatecpu",
+                "Label": "EstimateCPU",
+                "Value": "0.022157"
+              },
+              {
+                "Key": "estimateio",
+                "Label": "EstimateIO",
+                "Value": "0.0653472"
+              },
+              {
+                "Key": "estimatedexecutionmode",
+                "Label": "EstimatedExecutionMode",
+                "Value": "Row"
+              },
+              {
+                "Key": "estimatedrowsread",
+                "Label": "EstimatedRowsRead",
+                "Value": "20000"
+              },
+              {
+                "Key": "parallel",
+                "Label": "Parallel",
+                "Value": "0"
+              },
+              {
+                "Key": "tablecardinality",
+                "Label": "TableCardinality",
+                "Value": "20000"
+              },
+              {
+                "Key": "schema",
+                "Label": "Schema",
+                "Value": "explain_it"
+              },
+              {
+                "Key": "filter",
+                "Label": "Filter",
+                "Value": "[queravue].[explain_it].[orders].[status]='open'"
+              },
+              {
+                "Key": "filter_columns",
+                "Label": "Filter columns",
+                "Value": "status"
+              },
+              {
+                "Key": "actual_rows_read",
+                "Label": "Rows read",
+                "Value": "20000"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 1,
+  "ExecutionMs": 18,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 3
+}

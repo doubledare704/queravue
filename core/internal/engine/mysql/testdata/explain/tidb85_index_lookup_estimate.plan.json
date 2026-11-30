@@ -1,0 +1,24 @@
+[
+    {
+        "id": "IndexLookUp_10",
+        "estRows": "40.00",
+        "taskType": "root",
+        "subOperators": [
+            {
+                "id": "IndexRangeScan_8(Build)",
+                "estRows": "40.00",
+                "taskType": "cop[tikv]",
+                "accessObject": "table:orders, index:orders_customer(customer_id)",
+                "operatorInfo": "range:[5,5], keep order:false"
+            },
+            {
+                "id": "TableRowIDScan_9(Probe)",
+                "estRows": "40.00",
+                "taskType": "cop[tikv]",
+                "accessObject": "table:orders",
+                "operatorInfo": "keep order:false"
+            }
+        ]
+    }
+]
+

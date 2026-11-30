@@ -1,0 +1,268 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 13,
+    "Label": "UPDATE",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 0,
+    "ActualLoops": 1,
+    "ActualTotalMs": 43,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "advanced",
+        "Label": "advanced",
+        "Value": "0"
+      },
+      {
+        "Key": "is_cached",
+        "Label": "isCached",
+        "Value": "false"
+      },
+      {
+        "Key": "is_eof",
+        "Label": "isEOF",
+        "Value": "1"
+      },
+      {
+        "Key": "n_matched",
+        "Label": "nMatched",
+        "Value": "12000"
+      },
+      {
+        "Key": "n_would_modify",
+        "Label": "nWouldModify",
+        "Value": "12000"
+      },
+      {
+        "Key": "n_would_upsert",
+        "Label": "nWouldUpsert",
+        "Value": "0"
+      },
+      {
+        "Key": "need_time",
+        "Label": "needTime",
+        "Value": "12000"
+      },
+      {
+        "Key": "need_yield",
+        "Label": "needYield",
+        "Value": "0"
+      },
+      {
+        "Key": "restore_state",
+        "Label": "restoreState",
+        "Value": "3"
+      },
+      {
+        "Key": "save_state",
+        "Label": "saveState",
+        "Value": "3"
+      },
+      {
+        "Key": "works",
+        "Label": "works",
+        "Value": "12001"
+      },
+      {
+        "Key": "n_returned",
+        "Label": "nReturned",
+        "Value": "0"
+      },
+      {
+        "Key": "total_keys_examined",
+        "Label": "totalKeysExamined",
+        "Value": "12000"
+      },
+      {
+        "Key": "total_docs_examined",
+        "Label": "totalDocsExamined",
+        "Value": "12000"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 4,
+        "Label": "FETCH",
+        "Object": "items",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 12000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 20,
+        "IO": "docs examined 12000",
+        "Details": [
+          {
+            "Key": "advanced",
+            "Label": "advanced",
+            "Value": "12000"
+          },
+          {
+            "Key": "already_has_obj",
+            "Label": "alreadyHasObj",
+            "Value": "0"
+          },
+          {
+            "Key": "is_eof",
+            "Label": "isEOF",
+            "Value": "1"
+          },
+          {
+            "Key": "need_time",
+            "Label": "needTime",
+            "Value": "0"
+          },
+          {
+            "Key": "need_yield",
+            "Label": "needYield",
+            "Value": "0"
+          },
+          {
+            "Key": "restore_state",
+            "Label": "restoreState",
+            "Value": "12003"
+          },
+          {
+            "Key": "save_state",
+            "Label": "saveState",
+            "Value": "12003"
+          },
+          {
+            "Key": "works",
+            "Label": "works",
+            "Value": "12001"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 2,
+            "Label": "IXSCAN",
+            "Object": "items",
+            "Index": "tag_1",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 12000,
+            "ActualLoops": 1,
+            "ActualTotalMs": 10,
+            "IO": "keys examined 12000",
+            "Details": [
+              {
+                "Key": "advanced",
+                "Label": "advanced",
+                "Value": "12000"
+              },
+              {
+                "Key": "direction",
+                "Label": "direction",
+                "Value": "forward"
+              },
+              {
+                "Key": "dups_dropped",
+                "Label": "dupsDropped",
+                "Value": "0"
+              },
+              {
+                "Key": "dups_tested",
+                "Label": "dupsTested",
+                "Value": "0"
+              },
+              {
+                "Key": "index_bounds",
+                "Label": "indexBounds",
+                "Value": "{\"tag\":[\"[3, 3]\"]}"
+              },
+              {
+                "Key": "index_version",
+                "Label": "indexVersion",
+                "Value": "2"
+              },
+              {
+                "Key": "is_eof",
+                "Label": "isEOF",
+                "Value": "1"
+              },
+              {
+                "Key": "is_multi_key",
+                "Label": "isMultiKey",
+                "Value": "false"
+              },
+              {
+                "Key": "is_partial",
+                "Label": "isPartial",
+                "Value": "false"
+              },
+              {
+                "Key": "is_sparse",
+                "Label": "isSparse",
+                "Value": "false"
+              },
+              {
+                "Key": "is_unique",
+                "Label": "isUnique",
+                "Value": "false"
+              },
+              {
+                "Key": "key_pattern",
+                "Label": "keyPattern",
+                "Value": "{\"tag\":1}"
+              },
+              {
+                "Key": "multi_key_paths",
+                "Label": "multiKeyPaths",
+                "Value": "{\"tag\":[]}"
+              },
+              {
+                "Key": "need_time",
+                "Label": "needTime",
+                "Value": "0"
+              },
+              {
+                "Key": "need_yield",
+                "Label": "needYield",
+                "Value": "0"
+              },
+              {
+                "Key": "restore_state",
+                "Label": "restoreState",
+                "Value": "12003"
+              },
+              {
+                "Key": "save_state",
+                "Label": "saveState",
+                "Value": "12003"
+              },
+              {
+                "Key": "seeks",
+                "Label": "seeks",
+                "Value": "1"
+              },
+              {
+                "Key": "works",
+                "Label": "works",
+                "Value": "12001"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0,
+  "ExecutionMs": 47,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 0
+}

@@ -117,6 +117,16 @@ docker compose -f dev/docker-compose.yml up -d --wait mongo
 cd core && go test -count=1 -tags=integration ./internal/mongosql/...
 ```
 
+## Explain plans
+Capability `explain` (MongoDB and DocumentDB); design in ADR 0026, shared notes in [explain-plans.md](explain-plans.md).
+- The target's `command` is `find`, `aggregate`, `count`, `distinct`, `update` or `delete`, and `body_json` holds its arguments: `filter`, `projection`, `sort`, `skip`, `limit`, `hint` for find; `pipeline` for aggregate; `filter` for count; `key` and `filter` for distinct; `filter`, `update`, `multi`, `upsert` for update; `filter` and `multi` for delete.
+- Estimate runs the `explain` command with `queryPlanner`, Analyze with `executionStats`. Explaining `update` and `delete` never writes, so Analyze of them needs no confirmation.
+- The winning plan (or, for Analyze, `executionStages`) becomes the tree. `nReturned` and `executionTimeMillisEstimate` are the actual rows and time, `keysExamined` and `docsExamined` the `io` string. `rejectedPlans` fill `Plan.Rejected`.
+- Aggregations: the `$cursor` plan is the leaf and each later stage a parent (`$group`, `$sort`, `$lookup`, ...). Slot-based stages (`group`, `nlj`, `ixseek`, ...) of an `executionStats` reply are read by their lower-case names.
+- On mongos, a find has a `SHARD_MERGE` root and `Plan.Shards` holds each shard's plan (`winningPlan.shards`, or `executionStages.shards` for Analyze). An aggregation has a `Merge on mongos` root (plus the `mergerPart` stages) and one plan per entry of `shards`.
+- Findings: `COLLSCAN` over a large collection is `FULL_SCAN_LARGE`, a filter no index leads with is `NO_INDEX_FOR_FILTER` (`filter_columns` lists the top-level fields of the filter), and a `SORT` over more than 100,000 documents, or one with `usedDisk`, is `SORT_SPILL`. An estimate has no row counts, so it carries no sort finding.
+- `allPlansExecution` is not requested; it adds trial statistics of the rejected plans and costs another run.
+
 ## Limitations
 - Table view columns come from a sample of 100 documents (`$sample`, with a fallback to the first documents).
 - Kerberos, LDAP and AWS IAM authentication are not exposed.

@@ -1,0 +1,314 @@
+{
+  "explainVersion": "2",
+  "stages": [
+    {
+      "$cursor": {
+        "queryPlanner": {
+          "namespace": "explain_it.items",
+          "parsedQuery": {
+            "tag": {
+              "$eq": 3
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "F3BEBB08",
+          "planCacheShapeHash": "F3BEBB08",
+          "planCacheKey": "8A173620",
+          "optimizationTimeMillis": 0,
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "queryPlan": {
+              "stage": "GROUP",
+              "planNodeId": 4,
+              "inputStage": {
+                "stage": "FETCH",
+                "planNodeId": 2,
+                "inputStage": {
+                  "stage": "IXSCAN",
+                  "planNodeId": 1,
+                  "keyPattern": {
+                    "tag": 1
+                  },
+                  "indexName": "tag_1",
+                  "isMultiKey": false,
+                  "multiKeyPaths": {
+                    "tag": []
+                  },
+                  "isUnique": false,
+                  "isSparse": false,
+                  "isPartial": false,
+                  "indexVersion": 2,
+                  "direction": "forward",
+                  "indexBounds": {
+                    "tag": [
+                      "[3, 3]"
+                    ]
+                  }
+                }
+              }
+            },
+            "slotBasedPlan": {
+              "slots": "$$RESULT=s13 env: { s5 = {\"tag\" : 1} }",
+              "stages": "[4] project [s13 = newObj(\"_id\", s10, \"c\", s12)] \n[4] project [s12 = (convert ( s11, int32) ?: s11)] \n[4] group [s10] [s11 = count()] spillSlots[s9] mergingExprs[sum(s9)] \n[4] project [s10 = (s8 ?: null)] \n[2] nlj inner [] [s1, s2, s3, s4, s5] \n    left \n        [1] ixseek KS(2B060104) KS(2B06FE04) s4 s1 s2 s3 [] @\"929a30fc-bb1f-42d1-8c51-aaeccfbf0963\" @\"tag_1\" true \n    right \n        [2] limit 1ll \n        [2] seek s1 s6 s7 s2 s3 s4 s5 none none [s8 = n] @\"929a30fc-bb1f-42d1-8c51-aaeccfbf0963\" true false \n"
+            }
+          },
+          "rejectedPlans": []
+        },
+        "executionStats": {
+          "executionSuccess": true,
+          "nReturned": 97,
+          "executionTimeMillis": 9,
+          "totalKeysExamined": 12000,
+          "totalDocsExamined": 12000,
+          "executionStages": {
+            "stage": "project",
+            "planNodeId": 4,
+            "nReturned": 97,
+            "executionTimeMillisEstimate": 5,
+            "opens": 1,
+            "closes": 1,
+            "saveState": 3,
+            "restoreState": 3,
+            "isEOF": 1,
+            "projections": {
+              "13": "newObj(\"_id\", s10, \"c\", s12) "
+            },
+            "inputStage": {
+              "stage": "project",
+              "planNodeId": 4,
+              "nReturned": 97,
+              "executionTimeMillisEstimate": 5,
+              "opens": 1,
+              "closes": 1,
+              "saveState": 3,
+              "restoreState": 3,
+              "isEOF": 1,
+              "projections": {
+                "12": "(convert ( s11, int32) ?: s11) "
+              },
+              "inputStage": {
+                "stage": "group",
+                "planNodeId": 4,
+                "nReturned": 97,
+                "executionTimeMillisEstimate": 5,
+                "opens": 1,
+                "closes": 1,
+                "saveState": 3,
+                "restoreState": 3,
+                "isEOF": 1,
+                "groupBySlots": [
+                  10
+                ],
+                "expressions": {
+                  "11": "count() ",
+                  "initExprs": {
+                    "11": null
+                  }
+                },
+                "mergingExprs": {
+                  "9": "sum(s9) "
+                },
+                "usedDisk": false,
+                "spills": 0,
+                "spilledBytes": 0,
+                "spilledRecords": 0,
+                "spilledDataStorageSize": 0,
+                "inputStage": {
+                  "stage": "project",
+                  "planNodeId": 4,
+                  "nReturned": 12000,
+                  "executionTimeMillisEstimate": 5,
+                  "opens": 1,
+                  "closes": 1,
+                  "saveState": 3,
+                  "restoreState": 3,
+                  "isEOF": 1,
+                  "projections": {
+                    "10": "(s8 ?: null) "
+                  },
+                  "inputStage": {
+                    "stage": "nlj",
+                    "planNodeId": 2,
+                    "nReturned": 12000,
+                    "executionTimeMillisEstimate": 5,
+                    "opens": 1,
+                    "closes": 1,
+                    "saveState": 3,
+                    "restoreState": 3,
+                    "isEOF": 1,
+                    "totalDocsExamined": 12000,
+                    "totalKeysExamined": 12000,
+                    "collectionScans": 0,
+                    "collectionSeeks": 12000,
+                    "indexScans": 0,
+                    "indexSeeks": 1,
+                    "indexesUsed": [
+                      "tag_1"
+                    ],
+                    "innerOpens": 12000,
+                    "innerCloses": 1,
+                    "outerProjects": [],
+                    "outerCorrelated": [
+                      1,
+                      2,
+                      3,
+                      4,
+                      5
+                    ],
+                    "outerStage": {
+                      "stage": "ixseek",
+                      "planNodeId": 1,
+                      "nReturned": 12000,
+                      "executionTimeMillisEstimate": 0,
+                      "opens": 1,
+                      "closes": 1,
+                      "saveState": 3,
+                      "restoreState": 3,
+                      "isEOF": 1,
+                      "indexName": "tag_1",
+                      "keysExamined": 12000,
+                      "seeks": 1,
+                      "numReads": 12001,
+                      "indexKeySlot": 4,
+                      "recordIdSlot": 1,
+                      "snapshotIdSlot": 2,
+                      "indexIdentSlot": 3,
+                      "outputSlots": [],
+                      "indexKeysToInclude": "00000000000000000000000000000000",
+                      "seekKeyLow": "KS(2B060104) ",
+                      "seekKeyHigh": "KS(2B06FE04) "
+                    },
+                    "innerStage": {
+                      "stage": "limit",
+                      "planNodeId": 2,
+                      "nReturned": 12000,
+                      "executionTimeMillisEstimate": 5,
+                      "opens": 12000,
+                      "closes": 1,
+                      "saveState": 3,
+                      "restoreState": 3,
+                      "isEOF": 1,
+                      "limit": 1,
+                      "inputStage": {
+                        "stage": "seek",
+                        "planNodeId": 2,
+                        "nReturned": 12000,
+                        "executionTimeMillisEstimate": 5,
+                        "opens": 12000,
+                        "closes": 1,
+                        "saveState": 3,
+                        "restoreState": 3,
+                        "isEOF": 0,
+                        "numReads": 12000,
+                        "recordSlot": 6,
+                        "recordIdSlot": 7,
+                        "seekRecordIdSlot": 1,
+                        "snapshotIdSlot": 2,
+                        "indexIdentSlot": 3,
+                        "indexKeySlot": 4,
+                        "indexKeyPatternSlot": 5,
+                        "scanFieldNames": [
+                          "n"
+                        ],
+                        "scanFieldSlots": [
+                          8
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "nReturned": 97,
+      "executionTimeMillisEstimate": 9
+    },
+    {
+      "$sort": {
+        "sortKey": {
+          "c": -1
+        }
+      },
+      "totalDataSizeSortedBytesEstimate": 24541,
+      "usedDisk": false,
+      "spills": 0,
+      "spilledDataStorageSize": 0,
+      "nReturned": 97,
+      "executionTimeMillisEstimate": 9
+    }
+  ],
+  "queryShapeHash": "739F7358ADA2FDB7136FB5E85BE110CE297EDE2BEBC46E71EB6876BF383D647C",
+  "serverInfo": {
+    "host": "dfd226aee555",
+    "port": 27017,
+    "version": "8.0.34",
+    "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "command": {
+    "aggregate": "items",
+    "pipeline": [
+      {
+        "$match": {
+          "tag": 3
+        }
+      },
+      {
+        "$group": {
+          "_id": "$n",
+          "c": {
+            "$sum": 1
+          }
+        }
+      },
+      {
+        "$sort": {
+          "c": -1
+        }
+      }
+    ],
+    "cursor": {},
+    "$db": "explain_it"
+  },
+  "ok": 1.0,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": {
+        "t": 1795975539,
+        "i": 205
+      }
+    },
+    "signature": {
+      "hash": {
+        "$binary": {
+          "base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "subType": "00"
+        }
+      },
+      "keyId": 0
+    }
+  },
+  "operationTime": {
+    "$timestamp": {
+      "t": 1795975539,
+      "i": 205
+    }
+  }
+}

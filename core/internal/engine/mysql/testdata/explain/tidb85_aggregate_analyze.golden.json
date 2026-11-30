@@ -1,0 +1,199 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 14,
+    "Label": "Projection",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": 16000,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 2,
+    "ActualLoops": 1,
+    "ActualTotalMs": 4.45,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "task",
+        "Label": "Task",
+        "Value": "root"
+      },
+      {
+        "Key": "operator_info",
+        "Label": "Operator info",
+        "Value": "explain_it.orders.status, Column#5"
+      },
+      {
+        "Key": "execution_info",
+        "Label": "Execution info",
+        "Value": "time:4.45ms, loops:3, RU:1.809768, Concurrency:5"
+      },
+      {
+        "Key": "memory",
+        "Label": "Memory",
+        "Value": "33.4 KB"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 7,
+        "Label": "HashAgg",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 16000,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 2,
+        "ActualLoops": 1,
+        "ActualTotalMs": 4.44,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "task",
+            "Label": "Task",
+            "Value": "root"
+          },
+          {
+            "Key": "operator_info",
+            "Label": "Operator info",
+            "Value": "group by:explain_it.orders.status, funcs:count(Column#6)-\u003eColumn#5, funcs:firstrow(explain_it.orders.status)-\u003eexplain_it.orders.status"
+          },
+          {
+            "Key": "execution_info",
+            "Label": "Execution info",
+            "Value": "time:4.44ms, loops:3, partial_worker:{wall_time:4.431096ms, concurrency:5, task_num:1, tot_wait:4.412389ms, tot_exec:5.458µs, tot_time:22.102316ms, max:4.420555ms, p95:4.420555ms}, final_worker:{wall_time:4.442264ms, concurrency:5, task_num:5, tot_wait:1.209µs, tot_exec:83ns, tot_time:22.140692ms, max:4.431013ms, p95:4.431013ms}"
+          },
+          {
+            "Key": "memory",
+            "Label": "Memory",
+            "Value": "93.4 KB"
+          },
+          {
+            "Key": "disk",
+            "Label": "Disk",
+            "Value": "0 Bytes"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 12,
+            "Label": "TableReader",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 16000,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": 2,
+            "ActualLoops": 1,
+            "ActualTotalMs": 4.41,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "task",
+                "Label": "Task",
+                "Value": "root"
+              },
+              {
+                "Key": "operator_info",
+                "Label": "Operator info",
+                "Value": "data:HashAgg_5"
+              },
+              {
+                "Key": "execution_info",
+                "Label": "Execution info",
+                "Value": "time:4.41ms, loops:2, cop_task: {num: 1, max: 4.4ms, proc_keys: 0, tot_proc: 4ms, copr_cache_hit_ratio: 0.00, build_task_duration: 2µs, max_distsql_concurrency: 1}, rpc_info:{Cop:{num_rpc:1, total_time:4.4ms}}"
+              },
+              {
+                "Key": "memory",
+                "Label": "Memory",
+                "Value": "260 Bytes"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 7,
+                "Label": "HashAgg",
+                "Object": "",
+                "Index": "",
+                "EstimatedRows": 16000,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": null,
+                "ActualRows": 2,
+                "ActualLoops": 1,
+                "ActualTotalMs": null,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "task",
+                    "Label": "Task",
+                    "Value": "cop[tikv]"
+                  },
+                  {
+                    "Key": "operator_info",
+                    "Label": "Operator info",
+                    "Value": "group by:explain_it.orders.status, funcs:count(1)-\u003eColumn#6"
+                  },
+                  {
+                    "Key": "execution_info",
+                    "Label": "Execution info",
+                    "Value": "tikv_task:{time:4.39ms, loops:0}, time_detail: {total_process_time: 4ms}"
+                  }
+                ],
+                "Children": [
+                  {
+                    "ID": "n5",
+                    "Operation": 1,
+                    "Label": "TableFullScan",
+                    "Object": "orders",
+                    "Index": "",
+                    "EstimatedRows": 20000,
+                    "EstimatedStartupCost": null,
+                    "EstimatedTotalCost": null,
+                    "ActualRows": 20000,
+                    "ActualLoops": 1,
+                    "ActualTotalMs": null,
+                    "IO": "",
+                    "Details": [
+                      {
+                        "Key": "access_object",
+                        "Label": "Access object",
+                        "Value": "table:orders"
+                      },
+                      {
+                        "Key": "task",
+                        "Label": "Task",
+                        "Value": "cop[tikv]"
+                      },
+                      {
+                        "Key": "operator_info",
+                        "Label": "Operator info",
+                        "Value": "keep order:false"
+                      },
+                      {
+                        "Key": "execution_info",
+                        "Label": "Execution info",
+                        "Value": "tikv_task:{time:4.39ms, loops:0}"
+                      }
+                    ],
+                    "Children": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": 4.45,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

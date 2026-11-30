@@ -1,0 +1,82 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 1,
+    "Label": "Clustered Index Scan",
+    "Object": "orders",
+    "Index": "PK__orders__3213E83F25799616",
+    "EstimatedRows": 13334,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": 0.0875042,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "avgrowsize",
+        "Label": "AvgRowSize",
+        "Value": "32"
+      },
+      {
+        "Key": "estimatecpu",
+        "Label": "EstimateCPU",
+        "Value": "0.022157"
+      },
+      {
+        "Key": "estimateio",
+        "Label": "EstimateIO",
+        "Value": "0.0653472"
+      },
+      {
+        "Key": "estimatedexecutionmode",
+        "Label": "EstimatedExecutionMode",
+        "Value": "Row"
+      },
+      {
+        "Key": "estimatedrowsread",
+        "Label": "EstimatedRowsRead",
+        "Value": "20000"
+      },
+      {
+        "Key": "parallel",
+        "Label": "Parallel",
+        "Value": "0"
+      },
+      {
+        "Key": "tablecardinality",
+        "Label": "TableCardinality",
+        "Value": "20000"
+      },
+      {
+        "Key": "schema",
+        "Label": "Schema",
+        "Value": "explain_it"
+      },
+      {
+        "Key": "filter",
+        "Label": "Filter",
+        "Value": "[queravue].[explain_it].[orders].[status]='open'"
+      },
+      {
+        "Key": "filter_columns",
+        "Label": "Filter columns",
+        "Value": "status"
+      },
+      {
+        "Key": "missing_index",
+        "Label": "Missing index (impact 60.9288%)",
+        "Value": "orders EQUALITY (status) INCLUDE (customer_id, total)"
+      }
+    ],
+    "Children": null
+  },
+  "Mode": 0,
+  "PlanningMs": 15,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 3
+}

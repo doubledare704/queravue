@@ -1,0 +1,117 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 9,
+    "Label": "LIMIT",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": null,
+    "ActualLoops": null,
+    "ActualTotalMs": null,
+    "IO": "",
+    "Details": [
+      {
+        "Key": "is_cached",
+        "Label": "isCached",
+        "Value": "false"
+      },
+      {
+        "Key": "limit_amount",
+        "Label": "limitAmount",
+        "Value": "10"
+      }
+    ],
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 4,
+        "Label": "FETCH",
+        "Object": "items",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": null,
+        "ActualLoops": null,
+        "ActualTotalMs": null,
+        "IO": "",
+        "Details": null,
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 2,
+            "Label": "IXSCAN",
+            "Object": "items",
+            "Index": "val_1",
+            "EstimatedRows": null,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": null,
+            "ActualRows": null,
+            "ActualLoops": null,
+            "ActualTotalMs": null,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "direction",
+                "Label": "direction",
+                "Value": "forward"
+              },
+              {
+                "Key": "index_bounds",
+                "Label": "indexBounds",
+                "Value": "{\"val\":[\"(100000, inf.0]\"]}"
+              },
+              {
+                "Key": "index_version",
+                "Label": "indexVersion",
+                "Value": "2"
+              },
+              {
+                "Key": "is_multi_key",
+                "Label": "isMultiKey",
+                "Value": "false"
+              },
+              {
+                "Key": "is_partial",
+                "Label": "isPartial",
+                "Value": "false"
+              },
+              {
+                "Key": "is_sparse",
+                "Label": "isSparse",
+                "Value": "false"
+              },
+              {
+                "Key": "is_unique",
+                "Label": "isUnique",
+                "Value": "false"
+              },
+              {
+                "Key": "key_pattern",
+                "Label": "keyPattern",
+                "Value": "{\"val\":1}"
+              },
+              {
+                "Key": "multi_key_paths",
+                "Label": "multiKeyPaths",
+                "Value": "{\"val\":[]}"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": 0,
+  "ExecutionMs": null,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 0
+}

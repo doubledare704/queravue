@@ -1,0 +1,20 @@
+{
+  "query": "/* select#1 */ select `explain_it`.`orders`.`id` AS `id`,`explain_it`.`orders`.`customer_id` AS `customer_id`,`explain_it`.`orders`.`status` AS `status`,`explain_it`.`orders`.`total` AS `total` from `explain_it`.`orders` where (`explain_it`.`orders`.`customer_id` = 5)",
+  "covering": false,
+  "operation": "Index lookup on orders using orders_customer (customer_id=5)",
+  "index_name": "orders_customer",
+  "query_type": "select",
+  "table_name": "orders",
+  "access_type": "index",
+  "schema_name": "explain_it",
+  "used_columns": [
+    "id",
+    "customer_id",
+    "status",
+    "total"
+  ],
+  "estimated_rows": 40.0,
+  "lookup_condition": "customer_id=5",
+  "index_access_type": "index_lookup",
+  "estimated_total_cost": 14.0
+}

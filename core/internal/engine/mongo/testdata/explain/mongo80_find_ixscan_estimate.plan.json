@@ -1,0 +1,106 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "explain_it.items",
+    "parsedQuery": {
+      "val": {
+        "$gt": 100000
+      }
+    },
+    "indexFilterSet": false,
+    "queryHash": "BFB6D271",
+    "planCacheShapeHash": "BFB6D271",
+    "planCacheKey": "2F5F9C31",
+    "optimizationTimeMillis": 0,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "limitAmount": 10,
+      "inputStage": {
+        "stage": "FETCH",
+        "inputStage": {
+          "stage": "IXSCAN",
+          "keyPattern": {
+            "val": 1
+          },
+          "indexName": "val_1",
+          "isMultiKey": false,
+          "multiKeyPaths": {
+            "val": []
+          },
+          "isUnique": false,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": 2,
+          "direction": "forward",
+          "indexBounds": {
+            "val": [
+              "(100000, inf.0]"
+            ]
+          }
+        }
+      }
+    },
+    "rejectedPlans": []
+  },
+  "queryShapeHash": "CFE3FED0BFE30FFF81443CB26121D1B78F488D97F047BF41718BB12EAA4E0B8D",
+  "command": {
+    "find": "items",
+    "filter": {
+      "val": {
+        "$gt": 100000
+      }
+    },
+    "sort": {
+      "val": 1
+    },
+    "limit": 10,
+    "$db": "explain_it"
+  },
+  "serverInfo": {
+    "host": "dfd226aee555",
+    "port": 27017,
+    "version": "8.0.34",
+    "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1.0,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": {
+        "t": 1795975539,
+        "i": 205
+      }
+    },
+    "signature": {
+      "hash": {
+        "$binary": {
+          "base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "subType": "00"
+        }
+      },
+      "keyId": 0
+    }
+  },
+  "operationTime": {
+    "$timestamp": {
+      "t": 1795975539,
+      "i": 205
+    }
+  }
+}

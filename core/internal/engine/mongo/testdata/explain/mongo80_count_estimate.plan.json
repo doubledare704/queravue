@@ -1,0 +1,99 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "explain_it.items",
+    "parsedQuery": {
+      "tag": {
+        "$eq": 3
+      }
+    },
+    "indexFilterSet": false,
+    "queryHash": "0FD24B92",
+    "planCacheShapeHash": "0FD24B92",
+    "planCacheKey": "8AC43499",
+    "optimizationTimeMillis": 0,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "COUNT",
+      "inputStage": {
+        "stage": "COUNT_SCAN",
+        "keyPattern": {
+          "tag": 1
+        },
+        "indexName": "tag_1",
+        "isMultiKey": false,
+        "multiKeyPaths": {
+          "tag": []
+        },
+        "isUnique": false,
+        "isSparse": false,
+        "isPartial": false,
+        "indexVersion": 2,
+        "indexBounds": {
+          "startKey": {
+            "tag": 3
+          },
+          "startKeyInclusive": true,
+          "endKey": {
+            "tag": 3
+          },
+          "endKeyInclusive": true
+        }
+      }
+    },
+    "rejectedPlans": []
+  },
+  "command": {
+    "count": "items",
+    "query": {
+      "tag": 3
+    },
+    "$db": "explain_it"
+  },
+  "serverInfo": {
+    "host": "dfd226aee555",
+    "port": 27017,
+    "version": "8.0.34",
+    "gitVersion": "51db4515a6597aedcf6188ee4e48a27e65b065ae"
+  },
+  "serverParameters": {
+    "internalQueryFacetBufferSizeBytes": 104857600,
+    "internalQueryFacetMaxOutputDocSizeBytes": 104857600,
+    "internalLookupStageIntermediateDocumentMaxSizeBytes": 104857600,
+    "internalDocumentSourceGroupMaxMemoryBytes": 104857600,
+    "internalQueryMaxBlockingSortMemoryUsageBytes": 104857600,
+    "internalQueryProhibitBlockingMergeOnMongoS": 0,
+    "internalQueryMaxAddToSetBytes": 104857600,
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes": 104857600,
+    "internalQueryFrameworkControl": "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex": 1
+  },
+  "ok": 1.0,
+  "$clusterTime": {
+    "clusterTime": {
+      "$timestamp": {
+        "t": 1795975539,
+        "i": 205
+      }
+    },
+    "signature": {
+      "hash": {
+        "$binary": {
+          "base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "subType": "00"
+        }
+      },
+      "keyId": 0
+    }
+  },
+  "operationTime": {
+    "$timestamp": {
+      "t": 1795975539,
+      "i": 205
+    }
+  }
+}

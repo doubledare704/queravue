@@ -1,0 +1,71 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 1,
+    "Label": "Table scan on \u003ctemporary\u003e",
+    "Object": "\u003ctemporary\u003e",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 2,
+    "ActualLoops": 1,
+    "ActualTotalMs": 7.1987309999999995,
+    "IO": "",
+    "Details": null,
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 7,
+        "Label": "Aggregate using temporary table",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": null,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": null,
+        "ActualRows": 2,
+        "ActualLoops": 1,
+        "ActualTotalMs": 7.197855000000001,
+        "IO": "",
+        "Details": null,
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 1,
+            "Label": "Table scan on orders",
+            "Object": "orders",
+            "Index": "",
+            "EstimatedRows": 3322,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 468.45000000000005,
+            "ActualRows": 20000,
+            "ActualLoops": 1,
+            "ActualTotalMs": 1.2147919999999999,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Schema",
+                "Value": "explain_it"
+              },
+              {
+                "Key": "used_columns",
+                "Label": "used_columns",
+                "Value": "id, status"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": 7.1987309999999995,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

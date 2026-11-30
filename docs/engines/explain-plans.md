@@ -1,6 +1,6 @@
-# Explain plans: PostgreSQL, CockroachDB, SQLite
+# Explain plans
 
-Design: ADR 0026. Code: `core/internal/explain` (engine-neutral), `core/internal/api/explain_service.go`, and `explain*.go` in `core/internal/engine/{postgres,sqlite}`.
+Design: ADR 0026. Code: `core/internal/explain` (engine-neutral), `core/internal/api/explain_service.go`, and `explain*.go` in `core/internal/engine/{postgres,sqlite,mysql,mssql,mongo}`.
 
 ## Detail keys findings rely on
 Explainers put these on `PlanNode.Details`; every other key is engine-specific and only shown.
@@ -10,7 +10,7 @@ Explainers put these on `PlanNode.Details`; every other key is engine-specific a
 | `schema` | schema of `Object` | stats and index lookups |
 | `schema_unknown` | the schema could not be determined | skips stats and index lookups |
 | `filter` | filter text of a scan | display |
-| `filter_columns` | comma-separated columns the filter mentions (`explain.FilterColumns`) | `NO_INDEX_FOR_FILTER` |
+| `filter_columns` | comma-separated columns the filter mentions (`explain.FilterColumns`, `FilterColumnsBracketed` for SQL Server, `MongoFilterColumns` for Mongo) | `NO_INDEX_FOR_FILTER` |
 | `spilled_to_disk` | `true` or `false` for a sort | `SORT_SPILL` |
 
 ## Derived figures
@@ -38,11 +38,25 @@ Explainers put these on `PlanNode.Details`; every other key is engine-specific a
 - There are no row estimates and no filter text, so `FULL_SCAN_LARGE` needs `sqlite_stat1` (run `ANALYZE`), and `NO_INDEX_FOR_FILTER` never fires.
 - SQLite prints a query alias where one is used (`SCAN o`), so stats lookups on an aliased scan fail and its findings are dropped.
 
+## MySQL family
+Code: `core/internal/engine/mysql/explain*.go`. Details per server in [mysql.md](mysql.md#explain-plans).
+- MySQL 8.4 uses the version 2 JSON format (`explain_json_format_version = 2`) for both `EXPLAIN FORMAT=JSON` and `EXPLAIN ANALYZE FORMAT=JSON`; the session variable is put back afterwards. A server that rejects the variable falls back to `EXPLAIN FORMAT=TREE` and the `EXPLAIN ANALYZE` text tree, read through `explain.BuildTree` (best effort).
+- MariaDB 11.4 uses `EXPLAIN FORMAT=JSON` and `ANALYZE FORMAT=JSON`; TiDB 8.5 uses `FORMAT='tidb_json'` with and without `ANALYZE`.
+- ANALYZE of a write runs in `START TRANSACTION` … `ROLLBACK`. It is refused (`UNSUPPORTED`) when the session has an open transaction or autocommit is off, because `START TRANSACTION` would commit it, and when a table the statement names is not InnoDB.
+
+## SQL Server
+Code: `core/internal/engine/mssql/explain*.go`. Details in [mssql.md](mssql.md#explain-plans).
+- Estimate: `SET SHOWPLAN_XML ON`. Analyze: `SET STATISTICS XML ON`. Both run on the session's connection and are always turned off again, also after an error or a cancel.
+- ANALYZE of a write runs in `BEGIN TRANSACTION` … `ROLLBACK`, and is refused when `@@TRANCOUNT` is above zero.
+
+## MongoDB
+Code: `core/internal/engine/mongo/explain*.go`. Details in [mongodb.md](mongodb.md#explain-plans) and [documentdb.md](documentdb.md#explain).
+
 ## Safety summary
 `ESTIMATE` never runs the statement. `ANALYZE` of a write needs `confirmed` on every connection, any `ANALYZE` on a production connection needs it, and DDL is never analysed. Only analysed statements enter the query history, as the user wrote them.
 
 ## Goldens
-Captured native plans live in each package's `testdata/explain/` (`*.plan.json` or `*.plan.txt`) next to the parsed tree (`*.golden.json`). Files are named after the server major version (`pg17_`, `crdb25_`).
+Captured native plans live in each package's `testdata/explain/` (`*.plan.json` or `*.plan.txt`) next to the parsed tree (`*.golden.json`). Files are named after the server major version (`pg17_`, `crdb25_`, `my84_`, `maria114_`, `tidb85_`, `mssql16_`, `mongo80_`).
 
 ```bash
 cd core && go test ./internal/engine/postgres -run TestExplainGoldens
@@ -51,3 +65,5 @@ cd core && go test ./internal/engine/sqlite -run TestExplainGoldens -update
 ```
 
 The second command needs `make db-up` and rewrites the captures from the docker databases. Review the diff before committing.
+
+The MySQL family, SQL Server and Mongo packages use the same `-update` flow (`TestIntegrationCaptureExplainGoldens`). The Mongo captures include the sharded cluster, so run `make db-mongo-sharded-up` first.

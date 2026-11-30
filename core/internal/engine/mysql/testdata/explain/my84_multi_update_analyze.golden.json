@@ -1,0 +1,152 @@
+{
+  "Root": {
+    "ID": "n1",
+    "Operation": 13,
+    "Label": "Update o (buffered)",
+    "Object": "",
+    "Index": "",
+    "EstimatedRows": null,
+    "EstimatedStartupCost": null,
+    "EstimatedTotalCost": null,
+    "ActualRows": 0,
+    "ActualLoops": 1,
+    "ActualTotalMs": 4.761015,
+    "IO": "",
+    "Details": null,
+    "Children": [
+      {
+        "ID": "n2",
+        "Operation": 5,
+        "Label": "Nested loop inner join",
+        "Object": "",
+        "Index": "",
+        "EstimatedRows": 332.2000076204539,
+        "EstimatedStartupCost": null,
+        "EstimatedTotalCost": 167.02000266715888,
+        "ActualRows": 10000,
+        "ActualLoops": 1,
+        "ActualTotalMs": 4.622187,
+        "IO": "",
+        "Details": [
+          {
+            "Key": "join_algorithm",
+            "Label": "join_algorithm",
+            "Value": "nested_loop"
+          },
+          {
+            "Key": "join_type",
+            "Label": "join_type",
+            "Value": "inner join"
+          }
+        ],
+        "Children": [
+          {
+            "ID": "n3",
+            "Operation": 8,
+            "Label": "Filter: (c.region = 'eu')",
+            "Object": "",
+            "Index": "",
+            "EstimatedRows": 50.00000074505806,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 50.75,
+            "ActualRows": 250,
+            "ActualLoops": 1,
+            "ActualTotalMs": 0.088591,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "filter",
+                "Label": "Filter",
+                "Value": "(c.region = 'eu')"
+              },
+              {
+                "Key": "filter_columns",
+                "Label": "Filter columns",
+                "Value": "region"
+              }
+            ],
+            "Children": [
+              {
+                "ID": "n4",
+                "Operation": 1,
+                "Label": "Table scan on c",
+                "Object": "customers",
+                "Index": "",
+                "EstimatedRows": 500,
+                "EstimatedStartupCost": null,
+                "EstimatedTotalCost": 50.75,
+                "ActualRows": 500,
+                "ActualLoops": 1,
+                "ActualTotalMs": 0.066832,
+                "IO": "",
+                "Details": [
+                  {
+                    "Key": "schema",
+                    "Label": "Schema",
+                    "Value": "explain_it"
+                  },
+                  {
+                    "Key": "used_columns",
+                    "Label": "used_columns",
+                    "Value": "id, region"
+                  },
+                  {
+                    "Key": "filter_columns",
+                    "Label": "Filter columns",
+                    "Value": "region"
+                  }
+                ],
+                "Children": null
+              }
+            ]
+          },
+          {
+            "ID": "n5",
+            "Operation": 2,
+            "Label": "Index lookup on o using orders_customer (customer_id=c.id)",
+            "Object": "orders",
+            "Index": "orders_customer",
+            "EstimatedRows": 6.644000053405762,
+            "EstimatedStartupCost": null,
+            "EstimatedTotalCost": 1.6742880132602453,
+            "ActualRows": 40,
+            "ActualLoops": 250,
+            "ActualTotalMs": 0.017079384,
+            "IO": "",
+            "Details": [
+              {
+                "Key": "schema",
+                "Label": "Schema",
+                "Value": "explain_it"
+              },
+              {
+                "Key": "index_access_type",
+                "Label": "index_access_type",
+                "Value": "index_lookup"
+              },
+              {
+                "Key": "lookup_condition",
+                "Label": "lookup_condition",
+                "Value": "customer_id=c.id"
+              },
+              {
+                "Key": "used_columns",
+                "Label": "used_columns",
+                "Value": "id, customer_id, status, total"
+              }
+            ],
+            "Children": null
+          }
+        ]
+      }
+    ]
+  },
+  "Mode": 0,
+  "PlanningMs": null,
+  "ExecutionMs": 4.761015,
+  "Rejected": null,
+  "Shards": null,
+  "Warnings": null,
+  "Raw": "",
+  "RawFormat": 2
+}

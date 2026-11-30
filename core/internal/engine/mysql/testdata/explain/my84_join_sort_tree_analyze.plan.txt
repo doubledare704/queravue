@@ -1,0 +1,7 @@
+-> Sort: o.total DESC  (actual time=4.86..5.01 rows=10000 loops=1)
+    -> Stream results  (cost=167 rows=332) (actual time=0.0103..3.96 rows=10000 loops=1)
+        -> Nested loop inner join  (cost=167 rows=332) (actual time=0.00958..3.6 rows=10000 loops=1)
+            -> Filter: (c.region = 'eu')  (cost=50.8 rows=50) (actual time=0.00392..0.0547 rows=250 loops=1)
+                -> Table scan on c  (cost=50.8 rows=500) (actual time=0.00375..0.0369 rows=500 loops=1)
+            -> Index lookup on o using orders_customer (customer_id=c.id)  (cost=1.67 rows=6.64) (actual time=0.00273..0.0132 rows=40 loops=250)
+
