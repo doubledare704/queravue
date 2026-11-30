@@ -30,6 +30,17 @@ func NewMonitorService(s *session.Manager) *MonitorService {
 	return &MonitorService{sessions: s, monitors: monitor.NewManager(nil)}
 }
 
+func (h *MonitorService) lookupCapability(id string, capability engine.Capability) (*session.Session, error) {
+	s, err := h.sessions.Get(id)
+	if err != nil {
+		return nil, status.Error(codes.NotFound, "session not found")
+	}
+	if !s.Desc.HasCapability(capability) {
+		return nil, status.Errorf(codes.FailedPrecondition, "session does not support %s", capability)
+	}
+	return s, nil
+}
+
 func (h *MonitorService) lookup(id string) (*session.Session, engine.Monitor, error) {
 	s, err := h.sessions.Get(id)
 	if err != nil {
@@ -165,4 +176,92 @@ func activityDuration(d *time.Duration) time.Duration {
 		return -1
 	}
 	return *d
+}
+
+func withCapability[T any](ctx context.Context, h *MonitorService, s *session.Session, fn func(context.Context, T) error) error {
+	err := h.monitors.WithMonitor(ctx, s, func(ctx context.Context, conn engine.Conn, _ engine.Monitor) error {
+		target, ok := engine.As[T](conn)
+		if !ok {
+			return engine.Errorf(engine.KindUnsupported, s.Desc.ID, "monitor", "this monitoring source is unavailable on the connection")
+		}
+		return fn(ctx, target)
+	})
+	if errors.Is(err, session.ErrNotFound) {
+		return status.Error(codes.NotFound, "session not found")
+	}
+	return err
+}
+
+func isStatusError(err error) bool {
+	if err == nil {
+		return false
+	}
+	_, ok := status.FromError(err)
+	return ok
+}
+
+// GetSlowQuerySources reports each source with its state and fix.
+func (h *MonitorService) GetSlowQuerySources(ctx context.Context, req *queravuev1.GetSlowQuerySourcesRequest) (*queravuev1.GetSlowQuerySourcesResponse, error) {
+	s, err := h.lookupCapability(req.GetSessionId(), engine.CapSlowQueries)
+	if err != nil {
+		return nil, err
+	}
+	var sources []engine.SlowQuerySource
+	err = withCapability(ctx, h, s, func(ctx context.Context, lister engine.SlowQueryLister) error {
+		var err error
+		sources, err = lister.SlowQuerySources(ctx)
+		return err
+	})
+	if isStatusError(err) {
+		return nil, err
+	}
+	out := &queravuev1.GetSlowQuerySourcesResponse{Error: toMonitorError(err)}
+	for _, source := range sources {
+		out.Sources = append(out.Sources, slowQuerySourceToProto(source))
+	}
+	return out, nil
+}
+
+// ListSlowQueries sorts and limits what the sources return.
+func (h *MonitorService) ListSlowQueries(ctx context.Context, req *queravuev1.ListSlowQueriesRequest) (*queravuev1.ListSlowQueriesResponse, error) {
+	s, err := h.lookupCapability(req.GetSessionId(), engine.CapSlowQueries)
+	if err != nil {
+		return nil, err
+	}
+	query := slowQueryRequest(req)
+	var queries []engine.SlowQuery
+	err = withCapability(ctx, h, s, func(ctx context.Context, lister engine.SlowQueryLister) error {
+		var err error
+		queries, err = lister.ListSlowQueries(ctx, query)
+		return err
+	})
+	if isStatusError(err) {
+		return nil, err
+	}
+	out := &queravuev1.ListSlowQueriesResponse{Error: toMonitorError(err)}
+	for _, q := range selectSlowQueries(queries, query) {
+		out.Queries = append(out.Queries, slowQueryToProto(q))
+	}
+	return out, nil
+}
+
+// GetTopology reads the layout fresh on every call.
+func (h *MonitorService) GetTopology(ctx context.Context, req *queravuev1.GetTopologyRequest) (*queravuev1.GetTopologyResponse, error) {
+	s, err := h.lookupCapability(req.GetSessionId(), engine.CapTopology)
+	if err != nil {
+		return nil, err
+	}
+	var topology engine.Topology
+	err = withCapability(ctx, h, s, func(ctx context.Context, inspector engine.TopologyInspector) error {
+		var err error
+		topology, err = inspector.Topology(ctx)
+		return err
+	})
+	if isStatusError(err) {
+		return nil, err
+	}
+	if err != nil {
+		return &queravuev1.GetTopologyResponse{Error: toMonitorError(err)}, nil
+	}
+	return &queravuev1.GetTopologyResponse{Topology: topologyToProto(topology)}, nil
 }
