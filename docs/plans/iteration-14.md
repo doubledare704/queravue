@@ -1,6 +1,6 @@
 # Iteration 14 plan — Profiler, monitoring, clusters
 
-**Status:** In progress · 2026-11-29 · Protocol version 14 · Iteration 13 is done (PRs #81 to #93); PR 0 (ADRs 0026 and 0027, contract) in review
+**Status:** Done · 2026-11-30 · Protocol version 14 · PRs 0 to 2, 4 to 8 merged (#94 to #103 and the close-out); PR 3 (stretch) not built. Results in `docs/perf/iteration-14.md`; deviations in ADRs 0026 and 0027.
 
 ## Goal (from ROADMAP)
 - Explain-plan visualizer (Postgres, MySQL, Mongo, SQL Server).
