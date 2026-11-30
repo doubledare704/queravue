@@ -21,6 +21,7 @@ const (
 	rolledBackWarning   = "The statement ran inside a transaction that was rolled back, so its changes were not kept."
 	singleTableWarning  = "MySQL cannot measure a single-table UPDATE or DELETE, so this is the estimated plan."
 	rollbackTimeout     = 10 * time.Second
+	maxStatementNames   = 5000
 	notExecutableMarker = "<not executable by iterator executor>"
 )
 
@@ -98,20 +99,7 @@ func (c *Conn) explainStatement(ctx context.Context, conn *sql.Conn, stmt string
 		defer cancel()
 		_, _ = conn.ExecContext(rctx, "ROLLBACK")
 	}()
-	measured, err := c.readPlan(ctx, conn, stmt, true)
-	if err != nil {
-		return engine.Plan{}, err
-	}
-	if measured.Root.Label == notExecutableMarker {
-		estimate, err := c.readPlan(ctx, conn, stmt, false)
-		if err != nil {
-			return engine.Plan{}, err
-		}
-		estimate.Warnings = append(estimate.Warnings, singleTableWarning)
-		estimate.Mode = engine.ExplainEstimate
-		return estimate, nil
-	}
-	return measured, nil
+	return c.readPlan(ctx, conn, stmt, true)
 }
 
 func (c *Conn) readPlan(ctx context.Context, conn *sql.Conn, stmt string, analyze bool) (engine.Plan, error) {
@@ -162,6 +150,9 @@ func (c *Conn) requireRollback(ctx context.Context, conn *sql.Conn, stmt string)
 		return nil
 	}
 	names := statementNames(stmt)
+	if len(names) > maxStatementNames {
+		return engine.Errorf(engine.KindUnsupported, c.id, "explain", "the statement is too large to check its tables for rollback; use the estimated plan")
+	}
 	if len(names) == 0 {
 		return engine.Errorf(engine.KindUnsupported, c.id, "explain", "the tables this statement writes could not be identified, so it cannot be analysed safely")
 	}
@@ -184,7 +175,10 @@ func (c *Conn) requireRollback(ctx context.Context, conn *sql.Conn, stmt string)
 			return c.execError(ctx, err)
 		}
 		found = true
-		if storage.Valid && !strings.EqualFold(storage.String, "InnoDB") && !strings.EqualFold(storage.String, "XtraDB") {
+		if !storage.Valid {
+			return engine.Errorf(engine.KindUnsupported, c.id, "explain", "%s is a view, whose base tables may not roll back; use the estimated plan", name)
+		}
+		if !strings.EqualFold(storage.String, "InnoDB") && !strings.EqualFold(storage.String, "XtraDB") {
 			return engine.Errorf(engine.KindUnsupported, c.id, "explain", "table %s uses the %s storage engine, which cannot roll back; use the estimated plan", name, storage.String)
 		}
 	}
@@ -209,7 +203,7 @@ func statementNames(stmt string) []string {
 		default:
 			continue
 		}
-		if name != "" && !seen[name] && len(out) < 200 {
+		if name != "" && !seen[name] {
 			seen[name] = true
 			out = append(out, name)
 		}

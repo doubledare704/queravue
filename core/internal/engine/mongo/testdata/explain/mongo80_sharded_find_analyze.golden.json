@@ -37,16 +37,6 @@
         "Key": "n_returned",
         "Label": "nReturned",
         "Value": "2500"
-      },
-      {
-        "Key": "total_keys_examined",
-        "Label": "totalKeysExamined",
-        "Value": "2500"
-      },
-      {
-        "Key": "total_docs_examined",
-        "Label": "totalDocsExamined",
-        "Value": "2500"
       }
     ],
     "Children": null

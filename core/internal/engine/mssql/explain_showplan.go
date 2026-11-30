@@ -243,7 +243,8 @@ func applyRunTime(n *engine.PlanNode, rel *xmlElement) {
 	if info == nil {
 		return
 	}
-	var rows, executions, elapsed float64
+	var rows, executions, elapsed, rowsRead float64
+	var readReported bool
 	for _, t := range info.children {
 		if v := attrNumber(t, "ActualRows"); v != nil {
 			rows += *v
@@ -255,8 +256,12 @@ func applyRunTime(n *engine.PlanNode, rel *xmlElement) {
 			elapsed = max(elapsed, *v)
 		}
 		if v := attrNumber(t, "ActualRowsRead"); v != nil {
-			n.Details = append(n.Details, engine.StatEntry{Key: "actual_rows_read", Label: "Rows read", Value: strconv.FormatFloat(*v, 'f', -1, 64)})
+			rowsRead += *v
+			readReported = true
 		}
+	}
+	if readReported {
+		n.Details = append(n.Details, engine.StatEntry{Key: "actual_rows_read", Label: "Rows read", Value: strconv.FormatFloat(rowsRead, 'f', -1, 64)})
 	}
 	if executions == 0 {
 		return

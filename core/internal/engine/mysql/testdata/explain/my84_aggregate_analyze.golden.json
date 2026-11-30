@@ -12,18 +12,7 @@
     "ActualLoops": 1,
     "ActualTotalMs": 7.1987309999999995,
     "IO": "",
-    "Details": [
-      {
-        "Key": "query_type",
-        "Label": "query_type",
-        "Value": "select"
-      },
-      {
-        "Key": "query_type",
-        "Label": "Query type",
-        "Value": "select"
-      }
-    ],
+    "Details": null,
     "Children": [
       {
         "ID": "n2",

@@ -78,7 +78,7 @@ func (r planReader) readQueryPlanner(doc map[string]any) (engine.Plan, error) {
 	if r.analyze && exec != nil {
 		plan.ExecutionMs = explain.Number(exec, "executionTimeMillis")
 		for _, key := range []string{"nReturned", "totalKeysExamined", "totalDocsExamined"} {
-			if v := explain.Number(exec, key); v != nil {
+			if v := explain.Number(exec, key); v != nil && !hasDetail(plan.Root, snakeCase(key)) {
 				plan.Root.Details = append(plan.Root.Details, engine.StatEntry{Key: snakeCase(key), Label: key, Value: explain.FormatValue(*v)})
 			}
 		}
@@ -187,7 +187,11 @@ func (r planReader) readShardedAggregate(doc map[string]any) (engine.Plan, error
 		merge.Details = append(merge.Details, engine.StatEntry{Key: "merge_type", Label: "Merge type", Value: mt})
 	}
 	var root = merge
-	for _, s := range listOf(doc["mergerPart"]) {
+	mergerPart := listOf(asMap(doc["splitPipeline"])["mergerPart"])
+	if mergerPart == nil {
+		mergerPart = listOf(doc["mergerPart"])
+	}
+	for _, s := range mergerPart {
 		if stage := asMap(s); stage != nil {
 			node := r.pipelineStageNode(stage)
 			node.Children = []engine.PlanNode{root}
@@ -330,4 +334,13 @@ func snakeCase(label string) string {
 		prev = r
 	}
 	return strings.TrimSuffix(b.String(), "_")
+}
+
+func hasDetail(n engine.PlanNode, key string) bool {
+	for _, d := range n.Details {
+		if d.Key == key {
+			return true
+		}
+	}
+	return false
 }

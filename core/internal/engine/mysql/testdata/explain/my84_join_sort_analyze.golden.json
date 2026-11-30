@@ -14,19 +14,9 @@
     "IO": "",
     "Details": [
       {
-        "Key": "query_type",
-        "Label": "query_type",
-        "Value": "select"
-      },
-      {
         "Key": "sort_fields",
         "Label": "sort_fields",
         "Value": "o.total DESC"
-      },
-      {
-        "Key": "query_type",
-        "Label": "Query type",
-        "Value": "select"
       }
     ],
     "Children": [

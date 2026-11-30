@@ -18,7 +18,7 @@ var mysqlConsumedKeys = map[string]bool{
 	"operation": true, "inputs": true, "query": true, "table_name": true, "schema_name": true, "index_name": true,
 	"estimated_rows": true, "estimated_total_cost": true, "actual_rows": true, "actual_loops": true,
 	"actual_last_row_ms": true, "actual_first_row_ms": true, "access_type": true, "covering": true,
-	"condition": true, "alias": true,
+	"condition": true, "alias": true, "query_type": true,
 }
 
 func (c *Conn) mysqlPlan(ctx context.Context, conn *sql.Conn, stmt string, analyze bool) (engine.Plan, error) {
@@ -46,7 +46,8 @@ func (c *Conn) mysqlPlan(ctx context.Context, conn *sql.Conn, stmt string, analy
 			return engine.Plan{}, c.readError(err.Error(), err)
 		}
 		if analyze {
-			plan.Root.Label = notExecutableMarker
+			plan.Mode = engine.ExplainEstimate
+			plan.Warnings = append(plan.Warnings, singleTableWarning)
 		}
 	}
 	return plan, nil
@@ -66,7 +67,8 @@ func (c *Conn) withJSONFormatVersion2(ctx context.Context, conn *sql.Conn, fn fu
 		return "", errJSONVersion2Unavailable
 	}
 	defer func() {
-		rctx := context.WithoutCancel(ctx)
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+		defer cancel()
 		_, _ = conn.ExecContext(rctx, "SET SESSION explain_json_format_version = "+previous)
 	}()
 	return fn()
@@ -81,9 +83,6 @@ func parseMySQLJSON(raw string) (engine.Plan, error) {
 		return engine.Plan{}, errors.New("the plan has no root operation")
 	}
 	plan := engine.Plan{Root: mysqlJSONNode(doc), Raw: raw, RawFormat: engine.PlanRawJSON, ExecutionMs: explain.Number(doc, "actual_last_row_ms")}
-	if t := explain.Text(doc, "query_type"); t != "" && plan.Root.Label != notExecutableMarker {
-		plan.Root.Details = append(plan.Root.Details, engine.StatEntry{Key: "query_type", Label: "Query type", Value: t})
-	}
 	explain.PushFilterColumnsToScans(&plan.Root)
 	explain.AssignIDs(&plan)
 	return plan, nil
@@ -127,13 +126,11 @@ func mysqlOperation(operation, accessType string, covering bool) engine.PlanOper
 		return engine.PlanScan
 	case strings.HasPrefix(op, "covering index"):
 		return engine.PlanIndexOnlyScan
-	case strings.Contains(op, "index"), strings.HasPrefix(op, "single-row"), strings.HasPrefix(op, "rows fetched"):
+	case strings.HasPrefix(op, "index"), strings.HasPrefix(op, "single-row"), strings.HasPrefix(op, "rows fetched"):
 		if covering {
 			return engine.PlanIndexOnlyScan
 		}
 		return engine.PlanIndexScan
-	case strings.Contains(op, "join"), strings.HasPrefix(op, "nested loop"), strings.HasPrefix(op, "hash join"):
-		return engine.PlanJoin
 	case strings.HasPrefix(op, "sort"):
 		return engine.PlanSort
 	case strings.HasPrefix(op, "filter"):
@@ -148,6 +145,8 @@ func mysqlOperation(operation, accessType string, covering bool) engine.PlanOper
 		return engine.PlanUnion
 	case strings.HasPrefix(op, "insert"), strings.HasPrefix(op, "update"), strings.HasPrefix(op, "delete"):
 		return engine.PlanWrite
+	case strings.HasPrefix(op, "nested loop"), strings.Contains(op, " join"):
+		return engine.PlanJoin
 	}
 	switch accessType {
 	case "table":

@@ -142,7 +142,7 @@ func TestParseMongoExplainReadsShardsAndPipelines(t *testing.T) {
 		t.Fatalf("pipeline = %+v", plan.Root)
 	}
 
-	mergedShards := decodeReply(t, `{"mergeType": "mongos", "mergerPart": [{"$group": {"_id": "$a"}}], "shards": {"s2": {"queryPlanner": {"namespace": "db.events", "winningPlan": {"stage": "COLLSCAN"}}}, "s1": {"stages": [{"$cursor": {"queryPlanner": {"winningPlan": {"stage": "COLLSCAN"}}}}]}}}`)
+	mergedShards := decodeReply(t, `{"mergeType": "mongos", "splitPipeline": {"mergerPart": [{"$group": {"_id": "$a"}}]}, "shards": {"s2": {"queryPlanner": {"namespace": "db.events", "winningPlan": {"stage": "COLLSCAN"}}}, "s1": {"stages": [{"$cursor": {"queryPlanner": {"winningPlan": {"stage": "COLLSCAN"}}}}]}}}`)
 	plan, err = parseMongoExplain(mergedShards, "events", engine.ExplainEstimate)
 	if err != nil {
 		t.Fatal(err)

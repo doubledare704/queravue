@@ -22,16 +22,6 @@
         "Key": "filter_columns",
         "Label": "Filter columns",
         "Value": "status"
-      },
-      {
-        "Key": "query_type",
-        "Label": "query_type",
-        "Value": "select"
-      },
-      {
-        "Key": "query_type",
-        "Label": "Query type",
-        "Value": "select"
       }
     ],
     "Children": [
