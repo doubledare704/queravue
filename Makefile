@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -83,6 +83,19 @@ test-perf-diagram: core ## Diagram budget: open, pan and zoom the 500-table sche
 
 test-e2e-transfer: db-up core ## CSV import, grid and CSV export on SQLite and the docker PostgreSQL
 	cd app && QUERAVUE_E2E=1 QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter test integration_test/transfer_test.dart -d macos
+
+test-perf-plan-graph: ## Plan graph budget: pan and zoom a 500-node plan (profile build, no core)
+	cd app && flutter drive --profile -d macos --driver=test_driver/perf_driver.dart --target=integration_test/plan_graph_perf_test.dart
+
+test-e2e-workload: db-up core ## Exit test: start the workload, find the three planted slow queries in the monitor and explain them (Postgres, and Mongo when up)
+	cd app && QUERAVUE_E2E=1 QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter test integration_test/workload_exit_test.dart -d macos
+
+test-integration-workload: db-up ## Exit test over the core API on Postgres, MySQL, SQL Server and Mongo
+	cd core && go test -tags integration -run TestIntegrationWorkloadExit -v ./cmd/queravued/
+
+workload: ## Run the slow-query workload until Ctrl-C: make workload ENGINE=postgres|mysql|mssql|mongo
+	@test -n "$(ENGINE)" || { echo "usage: make workload ENGINE=postgres|mysql|mssql|mongo"; exit 2; }
+	cd dev/workload && go run . -engine $(ENGINE)
 
 test-perf: db-up core ## Grid perf budget: 1M rows through the real core and Postgres (profile build)
 	cd app && QUERAVUE_E2E=1 flutter drive --profile -d macos --driver=test_driver/perf_driver.dart --target=integration_test/grid_perf_test.dart

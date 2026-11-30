@@ -129,13 +129,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: MySQL, service: mysql, pkg: mysql, test: TestIntegrationMySQL}
+          - {name: MySQL, service: mysql, pkg: mysql, test: TestIntegrationMySQL, workload: mysql}
           - {name: MariaDB, service: mariadb, pkg: mysql, test: TestIntegrationMariaDB}
           - {name: TiDB, service: tidb, pkg: mysql, test: TestIntegrationTiDB}
-          - {name: PostgreSQL, service: postgres, pkg: postgres, test: TestIntegrationSuitePostgres}
-          - {name: SQL Server, service: mssql, pkg: mssql, test: 'TestIntegration.*'}
+          - {name: PostgreSQL, service: postgres, pkg: postgres, test: TestIntegrationSuitePostgres, workload: postgres}
+          - {name: SQL Server, service: mssql, pkg: mssql, test: 'TestIntegration.*', workload: mssql}
           - {name: CockroachDB, service: cockroachdb, pkg: postgres, test: TestIntegrationSuiteCockroach}
-          - {name: MongoDB, service: mongo, pkg: mongo, test: 'TestIntegration.*'}
+          - {name: MongoDB, service: mongo, pkg: mongo, test: 'TestIntegration.*', workload: mongodb}
           - {name: DocumentDB, service: documentdb, pkg: mongo, test: TestSmokeDocumentDB}
     env:
       # MongoDB 8.x aborts at startup on the runners' Linux kernel 6.19+
@@ -195,6 +195,10 @@ jobs:
           # Read only by TestSmokeDocumentDB; dev-only credentials from compose.
           QV_DOCDB_URI: mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true
         run: go test -tags=integration -run '^${{ matrix.test }}$' ./internal/engine/${{ matrix.pkg }}/...
+      - name: Exit test over the core API (find and explain the planted slow queries)
+        if: matrix.workload != ''
+        working-directory: core
+        run: go test -count=1 -tags=integration -run '^TestIntegrationWorkloadExit$/^${{ matrix.workload }}$' ./cmd/queravued
       - name: Core budgets on 500 tables (completion 10 ms p95, schema graph 200 ms p95)
         if: matrix.service == 'postgres'
         working-directory: core
@@ -287,6 +291,11 @@ jobs:
         run: |
           export QUERAVUE_CONFIG_DIR="$RUNNER_TEMP/panels-config"
           flutter test integration_test/panels_test.dart -d macos
+      - name: Find and explain the planted slow queries (Mongo; Postgres is skipped without docker)
+        working-directory: app
+        run: |
+          export QUERAVUE_CONFIG_DIR="$RUNNER_TEMP/workload-config"
+          flutter test integration_test/workload_exit_test.dart -d macos
       - name: Draft tables and a relation on the diagram and apply them (SQLite)
         working-directory: app
         run: |

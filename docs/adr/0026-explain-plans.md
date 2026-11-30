@@ -1,6 +1,6 @@
 # ADR 0026 — Explain plans
 
-**Status:** Proposed · 2026-11-29
+**Status:** Accepted · 2026-11-30 (proposed 2026-11-29)
 
 ## Context
 Iteration 14 adds an explain-plan visualizer for PostgreSQL, MySQL, SQL Server and MongoDB, and its exit criterion is that the slowest queries of a test workload can be found and explained in the app. Every engine reports plans in its own format (JSON, XML, text trees, Mongo explain documents), and the UI must render all of them without checking an engine id. Running a statement to get actual figures executes it, so this needs safety rules. Related: ADR 0003 (capabilities), ADR 0006 (sessions and cancel), ADR 0009 §8 (production confirmation), ADR 0012 (index usage and table stats), ADR 0017 (diagram canvas), ADR 0021 and 0022 (generated MQL).
@@ -78,6 +78,16 @@ Each engine package parses its own format into the shared tree, and each parser 
 - `Explain(session, target, mode, confirmed)` returns a `Plan` or an in-band `ExplainError` (CONFIRMATION_REQUIRED, UNSUPPORTED, INVALID, SERVER, CANCELED, TIMEOUT).
 
 Both calls are unary, and cancelling the call cancels the context. A 500-node plan is tens of KiB, so plans do not stream. An unknown session is `NOT_FOUND`, and a session without `explain` gets `FAILED_PRECONDITION`.
+
+## Deviations from the proposal
+What shipped in iteration 14 differs from the text above in these ways. Behaviour is in [Explain plans](../explain.md) and [engines/explain-plans.md](../engines/explain-plans.md).
+- **DuckDB, ClickHouse and Oracle have no explainer (§4).** The stretch PR 3 was not built. Their descriptors do not declare `explain`, so the app offers nothing there.
+- **No `*.plan.json` save or open.** The plan can be copied from the Raw tab, but a plan cannot be saved to the workspace or compared with another yet.
+- **Normalised slow-query text opens the editor, not a generic plan.** `GetExplainOptions` has no flag for `GENERIC_PLAN`, so a slow-query row with only `$n` or `?` placeholders (PostgreSQL `pg_stat_statements`) opens the SQL editor with a notice. Rows that carry a sample, or text without placeholders, open the plan view. A flag needs a contract change.
+- **The sort finding has a number.** `SORT_SPILL` also fires for an in-memory sort of more than 100,000 rows (§3).
+- **Estimate-mode `HOTTEST_NODE` follows each node's own cost.** Self cost is the node's total cost minus its children's (`ownFigure`). On PostgreSQL the hottest node of an estimated sort is the node above the sort, because the planner attributes the larger own cost to it. On SQL Server an analysed sort has `Parallelism (Gather Streams)` as the hottest node, with `SORT_SPILL` on the sort below it. The exit test asserts the node operation per engine and records these cases.
+- **No finding for an unindexed Mongo `$lookup`.** The inner scan is the hottest node, but `NO_INDEX_FOR_FILTER` looks at the filter of a scan, and a `$lookup` has none.
+- **MySQL `EXPLAIN ANALYZE` uses JSON v2 on 8.4 (§4)**, with the tree text as the fallback, as PR 2 planned.
 
 ## Consequences
 - New `ExplainService` and capability `explain`; protocol version 14, shared with ADR 0027.

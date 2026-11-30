@@ -1,0 +1,22 @@
+{
+  "postgres": {
+    "scan": {"match": "payload = current_user", "text": "SELECT count(*) FROM workload_events WHERE payload = current_user", "culprit": "SCAN", "finding": "FULL_SCAN_LARGE"},
+    "join": {"match": "JOIN workload_events e ON e.user_id < r.id", "text": "SELECT count(*) FROM workload_regions r JOIN workload_events e ON e.user_id < r.id", "culprit": "JOIN|SCAN", "finding": "FULL_SCAN_LARGE"},
+    "sort": {"match": "ORDER BY payload", "text": "SELECT id, payload FROM workload_events ORDER BY payload", "culprit": "SORT", "finding": "SORT_SPILL"}
+  },
+  "mysql": {
+    "scan": {"match": "payload = 'needle'", "text": "SELECT COUNT(*) FROM workload_events WHERE payload = 'needle'", "culprit": "SCAN", "finding": "FULL_SCAN_LARGE"},
+    "join": {"match": "JOIN workload_events e ON e.user_id < r.id", "text": "SELECT COUNT(*) FROM workload_regions r JOIN workload_events e ON e.user_id < r.id", "culprit": "JOIN|SCAN", "finding": "FULL_SCAN_LARGE"},
+    "sort": {"match": "ORDER BY payload", "text": "SELECT id, payload FROM workload_events ORDER BY payload", "culprit": "SORT", "finding": "SORT_SPILL"}
+  },
+  "mssql": {
+    "scan": {"match": "payload = SYSTEM_USER", "text": "SELECT COUNT(*) FROM workload_events WHERE payload = SYSTEM_USER", "culprit": "SCAN", "finding": "FULL_SCAN_LARGE"},
+    "join": {"match": "JOIN workload_events e ON e.user_id < r.id", "text": "SELECT COUNT(*) FROM workload_regions r JOIN workload_events e ON e.user_id < r.id", "culprit": "JOIN|SCAN", "finding": "FULL_SCAN_LARGE"},
+    "sort": {"match": "ORDER BY payload", "text": "SELECT id, payload FROM workload_events ORDER BY payload", "culprit": "EXCHANGE", "finding": "SORT_SPILL"}
+  },
+  "mongo": {
+    "scan": {"match": "needle", "command": "find", "collection": "events", "body": {"find": "events", "filter": {"payload": "needle"}}, "culprit": "SCAN", "finding": "NO_INDEX_FOR_FILTER"},
+    "join": {"match": "$lookup", "command": "aggregate", "collection": "regions", "body": {"aggregate": "regions", "pipeline": [{"$lookup": {"from": "events", "localField": "id", "foreignField": "user_id", "as": "hits"}}, {"$project": {"n": {"$size": "$hits"}}}], "cursor": {}}, "culprit": "JOIN|SCAN"},
+    "sort": {"match": "sort", "command": "find", "collection": "events", "body": {"find": "events", "filter": {}, "sort": {"payload": -1}}, "culprit": "SORT", "finding": "SORT_SPILL"}
+  }
+}

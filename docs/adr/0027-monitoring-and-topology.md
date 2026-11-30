@@ -1,6 +1,6 @@
 # ADR 0027 — Server monitoring, slow queries and cluster topology
 
-**Status:** Proposed · 2026-11-29
+**Status:** Accepted · 2026-11-30 (proposed 2026-11-29)
 
 ## Context
 Iteration 14 adds a server monitoring dashboard (connections, throughput, slow queries, cache hit ratio) and a topology view for replica sets and sharded clusters. Sources differ by engine. Many of them need grants or extensions that managed servers often leave off. Monitoring must not wait behind a long user query, and it must stay within the PRD memory budgets while a dashboard is open for a long time. Related: ADR 0003 (capabilities), ADR 0006 (sessions), ADR 0012 §3 (`StatEntry`, unknown is unset), ADR 0018 (shared SSH tunnel), ADR 0020 (Redis topology), ADR 0026 (explain).
@@ -89,6 +89,16 @@ Lists are sorted by total time by default and capped at 50 rows by default, 500 
 - `GetTopology`.
 
 Failures are in-band `MonitorError`s: CONFIRMATION_REQUIRED, UNSUPPORTED, UNAVAILABLE, PERMISSION, NETWORK, TIMEOUT, CANCELED, SERVER. An unknown session is `NOT_FOUND`. A session without the capability a call needs gets `FAILED_PRECONDITION`.
+
+## Deviations from the proposal
+What shipped in iteration 14 differs from the text above in these ways. Behaviour is in [Monitoring](../monitoring.md); grants and quirks are in [engines/monitoring-grants.md](../engines/monitoring-grants.md).
+- **TiDB and CockroachDB declare no `slow_queries` or `topology` (§5).** CockroachDB declares no monitoring at all: its compatibility views returned no rows on 25.4. ClickHouse and Oracle are not covered (they were stretch).
+- **SQL Server topology is `STANDALONE`.** Availability Groups stay out of scope, as proposed.
+- **MySQL topology is tested on captured output only.** The dev `queravue` user lacks `REPLICATION CLIENT`, so the integration test skips.
+- **Mongo profiler through a router is unavailable (§5).** The source says to connect to a shard member.
+- **Mongo slow queries have a sample, not normalised text.** `text` is `<op> <ns>` and `sample` is the slowest entry's command, so Explain from a profiler row always has something to run.
+- **SQL Server lists a statement once per source.** `sys.dm_exec_query_stats` and Query Store both report it; `details.source` tells them apart.
+- **Topology is polled every 5 s by the app, as proposed (§9).** After `rs.stepDown()` the view shows the new primary on the first poll after the election; see [perf/iteration-14.md](../perf/iteration-14.md).
 
 ## Consequences
 - New `MonitorService` and capabilities `monitor`, `slow_queries` and `topology`; protocol version 14, shared with ADR 0026.

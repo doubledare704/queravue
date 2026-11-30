@@ -150,13 +150,25 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 - Not run: Parquet and Mongo end-to-end tests in the app, the Parquet tests outside the cgo CI job, and the app against engines other than PostgreSQL, SQLite and MongoDB.
 - **App memory stays over the idle budget** (see It. 12). On a release build, a 1M-row export and a 1 GiB import took the app's RSS peak to 190.6 and 192.4 MiB (26 to 31 MiB over idle) in two runs. It does not grow with the file, but its footprint ends about 24 MiB above idle and the sidecar keeps about 20 MiB of its pages. See [Lane A](docs/perf/iteration-13.md#lane-a-app-release-build-during-a-transfer).
 
-### It. 14 — Profiler, monitoring, clusters
-- Explain-plan visualizer (Postgres, MySQL, Mongo, SQL Server).
-- Server monitoring dashboard (connections, ops/sec, slow queries, cache hit).
-- Replica set / sharded cluster topology view.
-- **Done when:** the slowest queries in a test workload can be found and explained in the app.
+### It. 14 — Profiler, monitoring, clusters ✅ done
+- ✅ Explain-plan visualizer (Postgres, CockroachDB, SQLite, MySQL family, SQL Server, Mongo).
+- ✅ Server monitoring dashboard (connections, ops/sec, slow queries, cache hit) for Postgres, MySQL family, SQL Server, Mongo and Redis.
+- ✅ Replica set / sharded cluster topology view (plus Redis Cluster and Sentinel, Postgres and MySQL replication).
+- ✅ **Done when:** the slowest queries in a test workload can be found and explained in the app. `make workload ENGINE=…` plants a full scan, an unindexed join and an unindexed sort per engine. The app's monitor lists all three in the top 5 by total time about 5 s after the workload starts on Postgres and 9 to 13 s on Mongo, and Explain marks the culprit node as hottest with the expected finding (e2e on Postgres and Mongo; core API test on Postgres, MySQL, SQL Server and Mongo).
 
-**Plan:** `docs/plans/iteration-14.md`. Decisions in ADRs 0026 (explain plans) and 0027 (monitoring and topology); the additive contract (`ExplainService`, `MonitorService`, capabilities `explain`, `monitor`, `slow_queries`, `topology`, protocol version 14) landed in PR 0.
+**Status:** done in PRs #94 to #103 and this close-out (ADRs 0026 and 0027 accepted, protocol version 14): contract; explain core and explainers; monitoring core, slow queries and topology; dev fixtures; plan view; monitor tab; explain from a slow-query row; workload and exit tests. Plan: `docs/plans/iteration-14.md`. Behaviour: [explain](docs/explain.md), [monitoring](docs/monitoring.md), [grants and quirks](docs/engines/monitoring-grants.md), [explain engines](docs/engines/explain-plans.md), [slow queries and topology](docs/engines/slow-queries-and-topology.md). Measurements: [Iteration 14](docs/perf/iteration-14.md).
+
+**Known gaps (carry forward):**
+
+- **Plan files.** `*.plan.json` save, open and compare were left out of PR 6b.
+- **No explainers for DuckDB, ClickHouse and Oracle** (PR 3, a stretch, was not built). Those engines show no Explain.
+- **Normalised slow-query text.** A PostgreSQL `pg_stat_statements` row (only `$n`) opens the SQL editor, not a plan; `GetExplainOptions` has no generic-plan flag. A contract change is needed.
+- **Estimate-mode hottest node follows each node's own cost,** so a parent such as a Gather Merge can win. The exit test analyses; in an analysed SQL Server sort the hottest node is `Parallelism (Gather Streams)` and `SORT_SPILL` sits on the sort below it. An unindexed Mongo `$lookup` gets no `NO_INDEX_FOR_FILTER`.
+- **MySQL replication topology** is tested only against captured output; the dev user lacks `REPLICATION CLIENT`.
+- **Forced step-down timing.** The view shows the new primary within 10 s after `rs.stepDown()` (about 0.3 s election plus the 5 s poll), but after a forced step-down the election can take 9 to 11 s, and `TestIntegrationTopologySeesNewPrimaryAfterStepDown` (forced, 10 s deadline) can fail on it.
+- **App memory.** The 10-minute dashboard run passes the gate (+27.0 MiB over the baseline against 30 MiB, peak 193.8 MiB) but with 3 MiB to spare, and the peak is 40 MiB over idle. The run had no topology view open, and the "one query per source per tick" budget is not shown by the sampling-cost test (PostgreSQL issues about 3 statements per tick, SQL Server about 2).
+- **Not run:** TiDB, MariaDB, CockroachDB, DocumentDB and Cosmos DB explain and monitoring against the exit workload; the workload e2e on MySQL and SQL Server in the app (core API test only); the new CI steps (written, not run on a runner); sharded Mongo and Redis Cluster topology in the app; SSH-tunnelled monitoring in the app (core only).
+- Redis, Valkey: no explain. TiDB and CockroachDB: no slow queries or topology. ClickHouse and Oracle: no monitoring. SQL Server Availability Groups and PostgreSQL logical replication are out of scope.
 
 ### It. 15 — Task manager + notifications
 - Core-side scheduler: cron/interval jobs (run script, export, import, compare).
