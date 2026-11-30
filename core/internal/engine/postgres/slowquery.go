@@ -112,8 +112,8 @@ func (c *Conn) readStatements(ctx context.Context, database string) ([]engine.Sl
 			return nil, c.statementsError(err)
 		}
 		if q.Text == hiddenQueryText {
-			q.Text = ""
 			hidden++
+			continue
 		}
 		callsU, rowsU := uint64(max(calls, 0)), uint64(max(count, 0))
 		q.Calls, q.Rows, q.TotalMs, q.MeanMs, q.MaxMs = &callsU, &rowsU, &total, &mean, &maxMs
@@ -122,7 +122,7 @@ func (c *Conn) readStatements(ctx context.Context, database string) ([]engine.Sl
 	if err := rows.Err(); err != nil {
 		return nil, c.statementsError(err)
 	}
-	if len(out) > 0 && hidden == len(out) {
+	if len(out) == 0 && hidden > 0 {
 		return nil, &monitorutil.GrantError{Hint: "pg_read_all_stats"}
 	}
 	return out, nil
@@ -155,8 +155,8 @@ func (c *Conn) readRunning(ctx context.Context, database string) ([]engine.SlowQ
 			return nil, c.monitorError("read running queries", "pg_read_all_stats", err)
 		}
 		if q.Text == hiddenQueryText {
-			q.Text = ""
 			hidden++
+			continue
 		}
 		q.Sample = q.Text
 		one := uint64(1)
@@ -167,7 +167,7 @@ func (c *Conn) readRunning(ctx context.Context, database string) ([]engine.SlowQ
 	if err := rows.Err(); err != nil {
 		return nil, c.monitorError("read running queries", "pg_read_all_stats", err)
 	}
-	if len(out) > 0 && hidden == len(out) {
+	if len(out) == 0 && hidden > 0 {
 		return nil, &monitorutil.GrantError{Hint: "pg_read_all_stats"}
 	}
 	return out, nil

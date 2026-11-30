@@ -33,7 +33,7 @@ func TestIntegrationSlowQueriesFromStatements(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for range 3 {
-		if _, err := c.conn.Exec(ctx, "SELECT pg_sleep(0.05), 'qv-slow-marker'"); err != nil {
+		if _, err := c.conn.Exec(ctx, "SELECT pg_sleep(0.05) AS qv_slow_marker"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -46,7 +46,7 @@ func TestIntegrationSlowQueriesFromStatements(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range queries {
-		if strings.Contains(q.Text, "qv-slow-marker") || strings.Contains(q.Text, "pg_sleep($1)") {
+		if strings.Contains(q.Text, "qv_slow_marker") {
 			if q.Fingerprint == "" || q.Calls == nil || *q.Calls < 3 || q.MeanMs == nil || *q.MeanMs < 40 || q.MaxMs == nil || q.Database != params[ParamDatabase] {
 				t.Fatalf("statement = %+v", q)
 			}

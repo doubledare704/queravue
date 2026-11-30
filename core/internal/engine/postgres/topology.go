@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/monitorutil"
 )
 
 type serverFacts struct {
@@ -68,6 +69,13 @@ func buildTopology(self serverFacts, standbys []standbyRow, receiver *walReceive
 
 // Topology reads pg_stat_replication on a primary and pg_stat_wal_receiver on a standby.
 func (c *Conn) Topology(ctx context.Context) (engine.Topology, error) {
+	var member bool
+	if err := c.conn.QueryRow(ctx, "SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')").Scan(&member); err != nil {
+		return engine.Topology{}, c.monitorError("check replication grant", "pg_read_all_stats", err)
+	}
+	if !member {
+		return engine.Topology{}, &monitorutil.GrantError{Hint: "pg_read_all_stats"}
+	}
 	var self serverFacts
 	var host, port *string
 	err := c.conn.QueryRow(ctx, `

@@ -109,3 +109,11 @@ func TestSlowlogEntryToSlowQuery(t *testing.T) {
 		t.Fatalf("plain = %+v", plain)
 	}
 }
+
+func TestBuildClusterTopologyUsesTLSPortWhenPlainPortIsOff(t *testing.T) {
+	shards := []goredis.ClusterShard{{Nodes: []goredis.Node{{ID: "aaaaaaaaaaaa", IP: "10.0.0.1", TLSPort: 6380, Role: "master", Health: "online"}}}}
+	got := buildClusterTopology(shards, "10.0.0.1:6380")
+	if got.Groups[0].Members[0].Address != "10.0.0.1:6380" || got.CurrentMemberID != "aaaaaaaaaaaa" {
+		t.Fatalf("topology = %+v", got)
+	}
+}

@@ -77,6 +77,8 @@ func (c *Conn) profiledDatabases(ctx context.Context, only string) ([]string, er
 		}
 	}
 	var profiled []string
+	var denied error
+	checked := 0
 	for _, name := range names {
 		if profilerSkippedDatabases[name] {
 			continue
@@ -88,10 +90,20 @@ func (c *Conn) profiledDatabases(ctx context.Context, only string) ([]string, er
 		case errors.As(err, &commandErr) && commandErr.Code == codeCommandNotFound:
 			return nil, &monitorutil.UnavailableError{Message: "the profiler is not available through a router", Hint: profilerRouterHint}
 		case err != nil:
-			return nil, c.monitorError("read profiler level", "dbAdmin on "+name, err)
+			failure := c.monitorError("read profiler level", "dbAdmin on "+name, err)
+			var grant *monitorutil.GrantError
+			if only != "" || !errors.As(failure, &grant) {
+				return nil, failure
+			}
+			denied = failure
+			continue
 		case level.Was > 0:
 			profiled = append(profiled, name)
 		}
+		checked++
+	}
+	if checked == 0 && denied != nil {
+		return nil, denied
 	}
 	return profiled, nil
 }

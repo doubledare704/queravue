@@ -93,14 +93,16 @@ func (c *Conn) Topology(ctx context.Context) (engine.Topology, error) {
 	}
 	self.address = net.JoinHostPort(host, port)
 	statusQuery, replicasQuery := "SHOW REPLICA STATUS", "SHOW REPLICAS"
+	statusGrant, replicasGrant := "REPLICATION CLIENT", "REPLICATION SLAVE"
 	if c.variant == VariantMariaDB {
-		statusQuery, replicasQuery = "SHOW REPLICA STATUS", "SHOW SLAVE HOSTS"
+		replicasQuery = "SHOW SLAVE HOSTS"
+		statusGrant, replicasGrant = "REPLICA MONITOR", "REPLICATION MASTER ADMIN"
 	}
-	status, err := c.readRows(ctx, conn, statusQuery, "SHOW SLAVE STATUS", "REPLICATION CLIENT")
+	status, err := c.readRows(ctx, conn, statusQuery, "SHOW SLAVE STATUS", statusGrant)
 	if err != nil {
 		return engine.Topology{}, err
 	}
-	replicas, err := c.readRows(ctx, conn, replicasQuery, "SHOW SLAVE HOSTS", "REPLICATION SLAVE")
+	replicas, err := c.readRows(ctx, conn, replicasQuery, "SHOW SLAVE HOSTS", replicasGrant)
 	if err != nil {
 		return engine.Topology{}, err
 	}

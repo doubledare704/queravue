@@ -86,3 +86,13 @@ func TestBuildShardedTopology(t *testing.T) {
 		t.Fatalf("router = %+v", got.Groups[0].Members[0])
 	}
 }
+
+func TestBuildReplicaSetGroupIgnoresEpochOptime(t *testing.T) {
+	t0 := time.Unix(1700000000, 0)
+	group, _ := buildReplicaSetGroup(replStatus{Set: "rs", Members: []replStatusMember{
+		{Name: "a:1", Health: 1, State: 1, StateStr: "PRIMARY", OptimeDate: t0},
+		{Name: "b:1", Health: 1, State: 5, StateStr: "STARTUP2", OptimeDate: time.Unix(0, 0)}}}, replConfig{}, "")
+	if group.Members[1].LagSeconds != nil {
+		t.Fatalf("lag = %v", *group.Members[1].LagSeconds)
+	}
+}

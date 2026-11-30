@@ -80,6 +80,7 @@ func buildReplicaSetGroup(status replStatus, config replConfig, currentHost stri
 		configByHost[m.Host] = m
 	}
 	var primaryOptime time.Time
+	hasOptime := func(t time.Time) bool { return t.Unix() > 0 }
 	for _, m := range status.Members {
 		if m.State == stateNamePrimary && m.Health == 1 {
 			primaryOptime = m.OptimeDate
@@ -98,11 +99,11 @@ func buildReplicaSetGroup(status replStatus, config replConfig, currentHost stri
 			uptime := uint64(max(m.Uptime, 0))
 			member.UptimeSeconds = &uptime
 		}
-		if m.Health == 1 && !primaryOptime.IsZero() && !m.OptimeDate.IsZero() && m.State != stateNamePrimary {
+		if m.Health == 1 && hasOptime(primaryOptime) && hasOptime(m.OptimeDate) && m.State != stateNamePrimary {
 			lag := max(0, primaryOptime.Sub(m.OptimeDate).Seconds())
 			member.LagSeconds = &lag
 		}
-		if m.State == stateNamePrimary && !primaryOptime.IsZero() {
+		if m.State == stateNamePrimary && hasOptime(primaryOptime) {
 			zero := 0.0
 			member.LagSeconds = &zero
 		}

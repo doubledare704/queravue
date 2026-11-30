@@ -46,7 +46,11 @@ func buildClusterTopology(shards []goredis.ClusterShard, currentAddr string) eng
 		master := ""
 		group := engine.TopologyGroup{Kind: engine.TopologyGroupShard}
 		for _, n := range shard.Nodes {
-			address := net.JoinHostPort(cmpOr(n.IP, n.Endpoint, n.Hostname), strconv.FormatInt(n.Port, 10))
+			port := n.Port
+			if port == 0 {
+				port = n.TLSPort
+			}
+			address := net.JoinHostPort(cmpOr(n.IP, n.Endpoint, n.Hostname), strconv.FormatInt(port, 10))
 			member := engine.TopologyMember{ID: n.ID, Address: address, Role: engine.TopologyReplica, State: n.Health,
 				Healthy: n.Health == "online", IsCurrent: address == currentAddr,
 				Details: []engine.StatEntry{{Key: "replication_offset", Label: "Replication offset", Value: strconv.FormatInt(n.ReplicationOffset, 10)}}}

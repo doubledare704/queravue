@@ -18,6 +18,40 @@ const (
 	microsPerMs          = 1000.0
 )
 
+const queryStatsTail = `
+		SELECT CONVERT(varchar(34), qs.query_hash, 1),
+		       MAX(SUBSTRING(st.text, qs.statement_start_offset/2 + 1,
+		         CASE WHEN qs.statement_end_offset >= qs.statement_start_offset
+		              THEN (qs.statement_end_offset - qs.statement_start_offset) / 2 + 1
+		              ELSE LEN(st.text) END)),
+		       COALESCE(DB_NAME(qs.dbid), ''),
+		       SUM(qs.execution_count), SUM(qs.total_elapsed_time), MAX(qs.max_elapsed_time), SUM(qs.total_rows),
+		       MIN(qs.creation_time), MAX(qs.last_execution_time)
+		  FROM scoped qs
+		 CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
+		 WHERE qs.query_hash IS NOT NULL
+		 GROUP BY qs.query_hash, qs.dbid
+		 ORDER BY SUM(qs.total_elapsed_time) DESC
+		OFFSET 0 ROWS FETCH NEXT 500 ROWS ONLY`
+
+const planDatabase = `OUTER APPLY (SELECT TOP 1 CONVERT(int, pa.value) AS dbid
+		                FROM sys.dm_exec_plan_attributes(s.plan_handle) pa WHERE pa.attribute = 'dbid') d`
+
+// The busiest 2000 statements are scoped before the plan attributes are read.
+const queryStatsAllDatabases = `
+		WITH top_stats AS (
+		  SELECT TOP (2000) * FROM sys.dm_exec_query_stats ORDER BY total_elapsed_time DESC
+		), scoped AS (
+		  SELECT s.*, d.dbid FROM top_stats s ` + planDatabase + `
+		)` + queryStatsTail
+
+// A database filter is applied before the cut, so a busy neighbour cannot push it out.
+const queryStatsOneDatabase = `
+		WITH scoped AS (
+		  SELECT TOP (2000) s.*, d.dbid FROM sys.dm_exec_query_stats s ` + planDatabase + `
+		   WHERE d.dbid = DB_ID(@p1) ORDER BY s.total_elapsed_time DESC
+		)` + queryStatsTail
+
 // SlowQuerySources reports the plan cache statistics and Query Store.
 func (c *Conn) SlowQuerySources(ctx context.Context) ([]engine.SlowQuerySource, error) {
 	return monitorutil.ProbeSources(ctx,
@@ -70,27 +104,11 @@ func (c *Conn) readQueryStats(ctx context.Context, database string) ([]engine.Sl
 	if err != nil {
 		return nil, err
 	}
-	rows, err := conn.QueryContext(ctx, `
-		WITH top_stats AS (
-		  SELECT TOP (2000) * FROM sys.dm_exec_query_stats ORDER BY total_elapsed_time DESC
-		)
-		SELECT CONVERT(varchar(34), qs.query_hash, 1),
-		       MAX(SUBSTRING(st.text, qs.statement_start_offset/2 + 1,
-		         CASE WHEN qs.statement_end_offset >= qs.statement_start_offset
-		              THEN (qs.statement_end_offset - qs.statement_start_offset) / 2 + 1
-		              ELSE LEN(st.text) END)),
-		       COALESCE(DB_NAME(MAX(d.dbid)), ''),
-		       SUM(qs.execution_count), SUM(qs.total_elapsed_time), MAX(qs.max_elapsed_time), SUM(qs.total_rows),
-		       MIN(qs.creation_time), MAX(qs.last_execution_time)
-		  FROM top_stats qs
-		 CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
-		 OUTER APPLY (SELECT TOP 1 CONVERT(int, pa.value) AS dbid
-		                FROM sys.dm_exec_plan_attributes(qs.plan_handle) pa WHERE pa.attribute = 'dbid') d
-		 WHERE qs.query_hash IS NOT NULL
-		 GROUP BY qs.query_hash
-		HAVING @p1 = '' OR DB_NAME(MAX(d.dbid)) = @p1
-		 ORDER BY SUM(qs.total_elapsed_time) DESC
-		OFFSET 0 ROWS FETCH NEXT 500 ROWS ONLY`, database)
+	query := queryStatsAllDatabases
+	if database != "" {
+		query = queryStatsOneDatabase
+	}
+	rows, err := conn.QueryContext(ctx, query, database)
 	if err != nil {
 		return nil, c.monitorError(ctx, conn, "read query statistics", "", err)
 	}

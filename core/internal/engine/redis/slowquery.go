@@ -2,8 +2,10 @@ package redis
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -32,6 +34,10 @@ func (c *Conn) probeSlowlog(ctx context.Context) error {
 	if err := client.SlowLogGet(ctx, 1).Err(); err != nil {
 		return c.monitorError("check slow log", "+slowlog|get", err)
 	}
+	return slowlogDisabled(ctx, client)
+}
+
+func slowlogDisabled(ctx context.Context, client goredis.Cmdable) error {
 	threshold, err := client.ConfigGet(ctx, "slowlog-log-slower-than").Result()
 	if err != nil {
 		return nil
@@ -52,24 +58,36 @@ func (c *Conn) readSlowlog(ctx context.Context) ([]engine.SlowQuery, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := slowlogDisabled(ctx, root); err != nil {
+		return nil, err
+	}
 	cluster, isCluster := root.(*goredis.ClusterClient)
 	if !isCluster {
 		return c.slowlogOf(ctx, root, "")
 	}
+	var mu sync.Mutex
 	var all []engine.SlowQuery
-	var firstErr error
+	var failures []error
+	succeeded := 0
 	err = cluster.ForEachMaster(ctx, func(ctx context.Context, node *goredis.Client) error {
 		rows, err := c.slowlogOf(ctx, node, node.Options().Addr)
+		mu.Lock()
+		defer mu.Unlock()
 		if err != nil {
-			return err
+			failures = append(failures, err)
+			return nil
 		}
+		succeeded++
 		all = append(all, rows...)
 		return nil
 	})
-	if err != nil && firstErr == nil {
-		firstErr = c.monitorError("read slow log", "+slowlog|get", err)
+	if err != nil {
+		return nil, c.fail("read slow log", err)
 	}
-	return all, firstErr
+	if succeeded == 0 && len(failures) > 0 {
+		return nil, errors.Join(failures...)
+	}
+	return all, nil
 }
 
 func (c *Conn) slowlogOf(ctx context.Context, client goredis.Cmdable, node string) ([]engine.SlowQuery, error) {
