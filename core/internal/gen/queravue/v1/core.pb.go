@@ -26,6 +26,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// RunMode says who owns the core process.
+type RunMode int32
+
+const (
+	// Not set. Treat as CHILD.
+	RunMode_RUN_MODE_UNSPECIFIED RunMode = 0
+	// Started by the UI and stopped with it.
+	RunMode_RUN_MODE_CHILD RunMode = 1
+	// Long-lived background agent owned by the OS service manager.
+	RunMode_RUN_MODE_AGENT RunMode = 2
+)
+
+// Enum value maps for RunMode.
+var (
+	RunMode_name = map[int32]string{
+		0: "RUN_MODE_UNSPECIFIED",
+		1: "RUN_MODE_CHILD",
+		2: "RUN_MODE_AGENT",
+	}
+	RunMode_value = map[string]int32{
+		"RUN_MODE_UNSPECIFIED": 0,
+		"RUN_MODE_CHILD":       1,
+		"RUN_MODE_AGENT":       2,
+	}
+)
+
+func (x RunMode) Enum() *RunMode {
+	p := new(RunMode)
+	*p = x
+	return p
+}
+
+func (x RunMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RunMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_queravue_v1_core_proto_enumTypes[0].Descriptor()
+}
+
+func (RunMode) Type() protoreflect.EnumType {
+	return &file_queravue_v1_core_proto_enumTypes[0]
+}
+
+func (x RunMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RunMode.Descriptor instead.
+func (RunMode) EnumDescriptor() ([]byte, []int) {
+	return file_queravue_v1_core_proto_rawDescGZIP(), []int{0}
+}
+
 // HealthStatus is the core's self-reported state.
 type HealthStatus int32
 
@@ -63,11 +116,11 @@ func (x HealthStatus) String() string {
 }
 
 func (HealthStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_queravue_v1_core_proto_enumTypes[0].Descriptor()
+	return file_queravue_v1_core_proto_enumTypes[1].Descriptor()
 }
 
 func (HealthStatus) Type() protoreflect.EnumType {
-	return &file_queravue_v1_core_proto_enumTypes[0]
+	return &file_queravue_v1_core_proto_enumTypes[1]
 }
 
 func (x HealthStatus) Number() protoreflect.EnumNumber {
@@ -76,7 +129,7 @@ func (x HealthStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HealthStatus.Descriptor instead.
 func (HealthStatus) EnumDescriptor() ([]byte, []int) {
-	return file_queravue_v1_core_proto_rawDescGZIP(), []int{0}
+	return file_queravue_v1_core_proto_rawDescGZIP(), []int{1}
 }
 
 // HelloRequest identifies the connecting UI.
@@ -135,7 +188,12 @@ type HelloResponse struct {
 	ProtocolVersion uint32 `protobuf:"varint,2,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	// Core-level capability names, e.g. "health". Unknown names must be
 	// ignored by the UI. Engine capabilities are reported per connection.
-	Capabilities  []string `protobuf:"bytes,3,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	Capabilities []string `protobuf:"bytes,3,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	// Random id of this core process, new at every start. A client that
+	// attaches to a core compares it to tell a restart from a reconnect.
+	InstanceId string `protobuf:"bytes,4,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	// How this core was started.
+	RunMode       RunMode `protobuf:"varint,5,opt,name=run_mode,json=runMode,proto3,enum=queravue.v1.RunMode" json:"run_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -189,6 +247,20 @@ func (x *HelloResponse) GetCapabilities() []string {
 		return x.Capabilities
 	}
 	return nil
+}
+
+func (x *HelloResponse) GetInstanceId() string {
+	if x != nil {
+		return x.InstanceId
+	}
+	return ""
+}
+
+func (x *HelloResponse) GetRunMode() RunMode {
+	if x != nil {
+		return x.RunMode
+	}
+	return RunMode_RUN_MODE_UNSPECIFIED
 }
 
 // HealthRequest configures the heartbeat stream.
@@ -308,18 +380,25 @@ const file_queravue_v1_core_proto_rawDesc = "" +
 	"\n" +
 	"\x16queravue/v1/core.proto\x12\vqueravue.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"5\n" +
 	"\fHelloRequest\x12%\n" +
-	"\x0eclient_version\x18\x01 \x01(\tR\rclientVersion\"\x81\x01\n" +
+	"\x0eclient_version\x18\x01 \x01(\tR\rclientVersion\"\xd3\x01\n" +
 	"\rHelloResponse\x12!\n" +
 	"\fcore_version\x18\x01 \x01(\tR\vcoreVersion\x12)\n" +
 	"\x10protocol_version\x18\x02 \x01(\rR\x0fprotocolVersion\x12\"\n" +
-	"\fcapabilities\x18\x03 \x03(\tR\fcapabilities\"0\n" +
+	"\fcapabilities\x18\x03 \x03(\tR\fcapabilities\x12\x1f\n" +
+	"\vinstance_id\x18\x04 \x01(\tR\n" +
+	"instanceId\x12/\n" +
+	"\brun_mode\x18\x05 \x01(\x0e2\x14.queravue.v1.RunModeR\arunMode\"0\n" +
 	"\rHealthRequest\x12\x1f\n" +
 	"\vinterval_ms\x18\x01 \x01(\rR\n" +
 	"intervalMs\"\x85\x01\n" +
 	"\x0eHealthResponse\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x121\n" +
-	"\x06status\x18\x03 \x01(\x0e2\x19.queravue.v1.HealthStatusR\x06status*d\n" +
+	"\x06status\x18\x03 \x01(\x0e2\x19.queravue.v1.HealthStatusR\x06status*K\n" +
+	"\aRunMode\x12\x18\n" +
+	"\x14RUN_MODE_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eRUN_MODE_CHILD\x10\x01\x12\x12\n" +
+	"\x0eRUN_MODE_AGENT\x10\x02*d\n" +
 	"\fHealthStatus\x12\x1d\n" +
 	"\x19HEALTH_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15HEALTH_STATUS_SERVING\x10\x01\x12\x1a\n" +
@@ -341,28 +420,30 @@ func file_queravue_v1_core_proto_rawDescGZIP() []byte {
 	return file_queravue_v1_core_proto_rawDescData
 }
 
-var file_queravue_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_queravue_v1_core_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_queravue_v1_core_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_queravue_v1_core_proto_goTypes = []any{
-	(HealthStatus)(0),             // 0: queravue.v1.HealthStatus
-	(*HelloRequest)(nil),          // 1: queravue.v1.HelloRequest
-	(*HelloResponse)(nil),         // 2: queravue.v1.HelloResponse
-	(*HealthRequest)(nil),         // 3: queravue.v1.HealthRequest
-	(*HealthResponse)(nil),        // 4: queravue.v1.HealthResponse
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(RunMode)(0),                  // 0: queravue.v1.RunMode
+	(HealthStatus)(0),             // 1: queravue.v1.HealthStatus
+	(*HelloRequest)(nil),          // 2: queravue.v1.HelloRequest
+	(*HelloResponse)(nil),         // 3: queravue.v1.HelloResponse
+	(*HealthRequest)(nil),         // 4: queravue.v1.HealthRequest
+	(*HealthResponse)(nil),        // 5: queravue.v1.HealthResponse
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_queravue_v1_core_proto_depIdxs = []int32{
-	5, // 0: queravue.v1.HealthResponse.time:type_name -> google.protobuf.Timestamp
-	0, // 1: queravue.v1.HealthResponse.status:type_name -> queravue.v1.HealthStatus
-	1, // 2: queravue.v1.CoreService.Hello:input_type -> queravue.v1.HelloRequest
-	3, // 3: queravue.v1.CoreService.Health:input_type -> queravue.v1.HealthRequest
-	2, // 4: queravue.v1.CoreService.Hello:output_type -> queravue.v1.HelloResponse
-	4, // 5: queravue.v1.CoreService.Health:output_type -> queravue.v1.HealthResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0, // 0: queravue.v1.HelloResponse.run_mode:type_name -> queravue.v1.RunMode
+	6, // 1: queravue.v1.HealthResponse.time:type_name -> google.protobuf.Timestamp
+	1, // 2: queravue.v1.HealthResponse.status:type_name -> queravue.v1.HealthStatus
+	2, // 3: queravue.v1.CoreService.Hello:input_type -> queravue.v1.HelloRequest
+	4, // 4: queravue.v1.CoreService.Health:input_type -> queravue.v1.HealthRequest
+	3, // 5: queravue.v1.CoreService.Hello:output_type -> queravue.v1.HelloResponse
+	5, // 6: queravue.v1.CoreService.Health:output_type -> queravue.v1.HealthResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_queravue_v1_core_proto_init() }
@@ -375,7 +456,7 @@ func file_queravue_v1_core_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_queravue_v1_core_proto_rawDesc), len(file_queravue_v1_core_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,

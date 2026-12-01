@@ -4,6 +4,8 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -31,13 +33,20 @@ type CoreService struct {
 
 	// draining is closed when the server starts shutting down, so open Health
 	// streams can send a final DRAINING heartbeat and return.
-	draining <-chan struct{}
+	draining   <-chan struct{}
+	instanceID string
 }
 
 // NewCoreService returns a CoreService. Closing draining makes open Health
 // streams report HEALTH_STATUS_DRAINING and end.
 func NewCoreService(draining <-chan struct{}) *CoreService {
-	return &CoreService{draining: draining}
+	return &CoreService{draining: draining, instanceID: newInstanceID()}
+}
+
+func newInstanceID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // Hello returns the core version and capabilities.
@@ -46,6 +55,8 @@ func (s *CoreService) Hello(_ context.Context, _ *queravuev1.HelloRequest) (*que
 		CoreVersion:     version.Version,
 		ProtocolVersion: version.ProtocolVersion,
 		Capabilities:    []string{CapabilityHealth, CapabilityConnections, CapabilityQuery},
+		InstanceId:      s.instanceID,
+		RunMode:         queravuev1.RunMode_RUN_MODE_CHILD,
 	}, nil
 }
 

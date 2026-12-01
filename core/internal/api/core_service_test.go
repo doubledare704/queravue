@@ -22,11 +22,17 @@ func TestHello(t *testing.T) {
 	if resp.GetCoreVersion() != version.Version {
 		t.Errorf("core_version = %q, want %q", resp.GetCoreVersion(), version.Version)
 	}
-	if resp.GetProtocolVersion() != 14 || resp.GetProtocolVersion() != version.ProtocolVersion {
-		t.Errorf("protocol_version = %d, want 14 (%d)", resp.GetProtocolVersion(), version.ProtocolVersion)
+	if resp.GetProtocolVersion() != 15 || resp.GetProtocolVersion() != version.ProtocolVersion {
+		t.Errorf("protocol_version = %d, want 15 (%d)", resp.GetProtocolVersion(), version.ProtocolVersion)
 	}
 	if got := resp.GetCapabilities(); !slices.Equal(got, []string{CapabilityHealth, CapabilityConnections, CapabilityQuery}) {
 		t.Errorf("capabilities = %v, want [%s %s %s]", got, CapabilityHealth, CapabilityConnections, CapabilityQuery)
+	}
+	if resp.GetInstanceId() == "" || resp.GetInstanceId() != s.instanceID {
+		t.Errorf("instance_id = %q, want the service's stable non-empty id", resp.GetInstanceId())
+	}
+	if resp.GetRunMode() != queravuev1.RunMode_RUN_MODE_CHILD {
+		t.Errorf("run_mode = %v, want CHILD", resp.GetRunMode())
 	}
 }
 

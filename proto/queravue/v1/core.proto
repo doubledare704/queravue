@@ -34,6 +34,21 @@ message HelloResponse {
   // Core-level capability names, e.g. "health". Unknown names must be
   // ignored by the UI. Engine capabilities are reported per connection.
   repeated string capabilities = 3;
+  // Random id of this core process, new at every start. A client that
+  // attaches to a core compares it to tell a restart from a reconnect.
+  string instance_id = 4;
+  // How this core was started.
+  RunMode run_mode = 5;
+}
+
+// RunMode says who owns the core process.
+enum RunMode {
+  // Not set. Treat as CHILD.
+  RUN_MODE_UNSPECIFIED = 0;
+  // Started by the UI and stopped with it.
+  RUN_MODE_CHILD = 1;
+  // Long-lived background agent owned by the OS service manager.
+  RUN_MODE_AGENT = 2;
 }
 
 // HealthRequest configures the heartbeat stream.

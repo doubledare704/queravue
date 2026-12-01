@@ -175,7 +175,7 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 - Task history, logs, retries; desktop notifications + webhook.
 - **Done when:** a nightly export job runs while the UI is closed (core runs as a background agent).
 
-**Plan:** `docs/plans/iteration-15.md` (ADRs 0028 to 0033 drafted there; 0029 changes the security model and needs sign-off).
+**Plan:** `docs/plans/iteration-15.md`. Decisions in ADRs 0028 (agent lifecycle), 0029 (agent security, Proposed until spike S1), 0030 (jobs), 0031 (production), 0032 (notifications) and 0033 (logs and contract); the additive contract (`TaskService`, `AgentService`, protocol version 15) landed in PR 0. Capabilities `tasks` and `agent` are reported once their services are implemented.
 
 ### It. 16 — Data compare + real-time sync
 - Schema diff (SQL + Mongo validators/indexes) → migration script.

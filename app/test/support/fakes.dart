@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:queravue/core_client/core_connection.dart';
 import 'package:queravue/core_client/gen/queravue/v1/completion.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/diagram.pbgrpc.dart';
+import 'package:queravue/core_client/gen/queravue/v1/agent.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/connections.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/design.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/document.pbgrpc.dart';
@@ -12,6 +13,7 @@ import 'package:queravue/core_client/gen/queravue/v1/explain.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/gridfs.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/mockdata.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/monitor.pbgrpc.dart';
+import 'package:queravue/core_client/gen/queravue/v1/tasks.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/transfer.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/history.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/index.pbgrpc.dart';
@@ -213,6 +215,14 @@ class FakeCoreConnection implements CoreConnection {
   @override
   MonitorServiceClient get monitorService =>
       throw UnimplementedError('use a fake monitor repository');
+
+  @override
+  TaskServiceClient get taskService =>
+      throw UnimplementedError('use a fake task repository');
+
+  @override
+  AgentServiceClient get agentService =>
+      throw UnimplementedError('use a fake agent repository');
 
   @override
   Future<UploadResponse> uploadGridFsFile(

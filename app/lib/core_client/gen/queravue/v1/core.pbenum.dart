@@ -14,6 +14,34 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
+/// RunMode says who owns the core process.
+class RunMode extends $pb.ProtobufEnum {
+  /// Not set. Treat as CHILD.
+  static const RunMode RUN_MODE_UNSPECIFIED =
+      RunMode._(0, _omitEnumNames ? '' : 'RUN_MODE_UNSPECIFIED');
+
+  /// Started by the UI and stopped with it.
+  static const RunMode RUN_MODE_CHILD =
+      RunMode._(1, _omitEnumNames ? '' : 'RUN_MODE_CHILD');
+
+  /// Long-lived background agent owned by the OS service manager.
+  static const RunMode RUN_MODE_AGENT =
+      RunMode._(2, _omitEnumNames ? '' : 'RUN_MODE_AGENT');
+
+  static const $core.List<RunMode> values = <RunMode>[
+    RUN_MODE_UNSPECIFIED,
+    RUN_MODE_CHILD,
+    RUN_MODE_AGENT,
+  ];
+
+  static final $core.List<RunMode?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static RunMode? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const RunMode._(super.value, super.name);
+}
+
 /// HealthStatus is the core's self-reported state.
 class HealthStatus extends $pb.ProtobufEnum {
   /// Not set. Treat as unhealthy.

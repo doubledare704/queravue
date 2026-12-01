@@ -1,0 +1,1007 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "google/protobuf/timestamp.proto";
+import "queravue/v1/schema.proto";
+import "queravue/v1/table.proto";
+import "queravue/v1/transfer.proto";
+
+// TaskService manages scheduled jobs, their runs and logs, notification
+// channels and output roots (ADR 0030 to 0033).
+//
+// Failures the user can act on are returned in-band as TaskError. An unknown
+// id is NOT_FOUND; a core without the "tasks" capability is
+// FAILED_PRECONDITION.
+service TaskService {
+  // GetTaskCapabilities lists what this core build can schedule.
+  rpc GetTaskCapabilities(GetTaskCapabilitiesRequest) returns (GetTaskCapabilitiesResponse);
+
+  // ListJobs returns every job definition, including invalid ones.
+  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+
+  // GetJob returns one job.
+  rpc GetJob(GetJobRequest) returns (GetJobResponse);
+
+  // CreateJob validates and stores a job. A job that can write to a
+  // production connection returns CONFIRMATION_REQUIRED until confirmed.
+  rpc CreateJob(CreateJobRequest) returns (CreateJobResponse);
+
+  // UpdateJob replaces a job when expected_version matches (else CONFLICT).
+  rpc UpdateJob(UpdateJobRequest) returns (UpdateJobResponse);
+
+  // DeleteJob removes a job and its runs.
+  rpc DeleteJob(DeleteJobRequest) returns (DeleteJobResponse);
+
+  // SetJobEnabled turns a job on or off. Enabling may need confirmation.
+  rpc SetJobEnabled(SetJobEnabledRequest) returns (SetJobEnabledResponse);
+
+  // ValidateJob checks a job without storing or running it.
+  rpc ValidateJob(ValidateJobRequest) returns (ValidateJobResponse);
+
+  // PreviewSchedule returns the next fire instants of triggers in their
+  // zones with their UTC offsets, so DST is visible before saving.
+  rpc PreviewSchedule(PreviewScheduleRequest) returns (PreviewScheduleResponse);
+
+  // RunJobNow queues a manual run and returns its id.
+  rpc RunJobNow(RunJobNowRequest) returns (RunJobNowResponse);
+
+  // CancelRun cancels a queued or running run.
+  rpc CancelRun(CancelRunRequest) returns (CancelRunResponse);
+
+  // ListRuns pages run summaries, newest first.
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+
+  // GetRun returns one run with its summary and deliveries.
+  rpc GetRun(GetRunRequest) returns (GetRunResponse);
+
+  // StreamRunLogs replays stored lines from from_seq, then follows a live
+  // run until it ends or the client cancels. A finished run replays and ends.
+  rpc StreamRunLogs(StreamRunLogsRequest) returns (stream StreamRunLogsResponse);
+
+  // WatchTasks sends a snapshot of jobs and active runs, then job and run
+  // events until the client cancels.
+  rpc WatchTasks(WatchTasksRequest) returns (stream WatchTasksResponse);
+
+  // PruneRuns deletes finished runs of one job, or of all jobs.
+  rpc PruneRuns(PruneRunsRequest) returns (PruneRunsResponse);
+
+  // ListChannels returns notification channels without their secrets.
+  rpc ListChannels(ListChannelsRequest) returns (ListChannelsResponse);
+
+  // SaveChannel creates or updates a channel and stores its secrets in the
+  // keychain.
+  rpc SaveChannel(SaveChannelRequest) returns (SaveChannelResponse);
+
+  // DeleteChannel removes a channel, its secrets and its rules.
+  rpc DeleteChannel(DeleteChannelRequest) returns (DeleteChannelResponse);
+
+  // TestChannel sends a sample event through a channel.
+  rpc TestChannel(TestChannelRequest) returns (TestChannelResponse);
+
+  // GetOutputRoots returns the directories jobs may read and write.
+  rpc GetOutputRoots(GetOutputRootsRequest) returns (GetOutputRootsResponse);
+
+  // SetOutputRoots replaces the approved directories.
+  rpc SetOutputRoots(SetOutputRootsRequest) returns (SetOutputRootsResponse);
+}
+
+// JobKind says what a job does. The spec oneof of Job matches it.
+enum JobKind {
+  // Not set. Rejected.
+  JOB_KIND_UNSPECIFIED = 0;
+  // Run a SQL or Mongo script.
+  JOB_KIND_SCRIPT = 1;
+  // Export a table, collection or saved query to a file.
+  JOB_KIND_EXPORT = 2;
+  // Import a file into a table or collection.
+  JOB_KIND_IMPORT = 3;
+  // Reserved for iteration 16 (plan compare).
+  JOB_KIND_COMPARE = 4;
+}
+
+// OverlapPolicy says what a fire does while the job still runs.
+enum OverlapPolicy {
+  // Not set. Treated as SKIP.
+  OVERLAP_POLICY_UNSPECIFIED = 0;
+  // Record the new fire as SKIPPED.
+  OVERLAP_POLICY_SKIP = 1;
+  // Keep at most one waiting run.
+  OVERLAP_POLICY_QUEUE = 2;
+}
+
+// CatchUpPolicy says what a missed fire does.
+enum CatchUpPolicy {
+  // Not set. Treated as RUN_ONCE.
+  CATCH_UP_POLICY_UNSPECIFIED = 0;
+  // Record MISSED runs only.
+  CATCH_UP_POLICY_SKIP = 1;
+  // Run once when the latest missed fire is inside the catch-up window.
+  CATCH_UP_POLICY_RUN_ONCE = 2;
+}
+
+// MissingFilePolicy says what an import does when its file is absent.
+enum MissingFilePolicy {
+  // Not set. Treated as FAIL.
+  MISSING_FILE_POLICY_UNSPECIFIED = 0;
+  // The run fails.
+  MISSING_FILE_POLICY_FAIL = 1;
+  // The run is recorded SKIPPED.
+  MISSING_FILE_POLICY_SKIP = 2;
+}
+
+// RunStatus is the state of a run.
+enum RunStatus {
+  // Not set.
+  RUN_STATUS_UNSPECIFIED = 0;
+  // Inserted for a fire; waiting for a slot.
+  RUN_STATUS_QUEUED = 1;
+  // Executing.
+  RUN_STATUS_RUNNING = 2;
+  // Finished without error.
+  RUN_STATUS_SUCCEEDED = 3;
+  // Finished with an error after its attempts.
+  RUN_STATUS_FAILED = 4;
+  // Cancelled by the user.
+  RUN_STATUS_CANCELED = 5;
+  // Exceeded its timeout.
+  RUN_STATUS_TIMED_OUT = 6;
+  // Not run: overlap, queue limit or wait limit.
+  RUN_STATUS_SKIPPED = 7;
+  // A fire the agent was not running for and the catch-up policy dropped.
+  RUN_STATUS_MISSED = 8;
+  // Found RUNNING at start; not re-run.
+  RUN_STATUS_INTERRUPTED = 9;
+  // Did not return 30 s after cancel or timeout.
+  RUN_STATUS_ABANDONED = 10;
+}
+
+// RunTriggerKind says why a run exists.
+enum RunTriggerKind {
+  // Not set.
+  RUN_TRIGGER_KIND_UNSPECIFIED = 0;
+  // A cron trigger fired.
+  RUN_TRIGGER_KIND_CRON = 1;
+  // An interval trigger fired.
+  RUN_TRIGGER_KIND_INTERVAL = 2;
+  // A one-off trigger fired.
+  RUN_TRIGGER_KIND_ONCE = 3;
+  // A missed fire ran under RUN_ONCE.
+  RUN_TRIGGER_KIND_CATCH_UP = 4;
+  // RunJobNow.
+  RUN_TRIGGER_KIND_MANUAL = 5;
+}
+
+// NotifyEvent is an outcome a rule listens for.
+enum NotifyEvent {
+  // Not set. Ignored.
+  NOTIFY_EVENT_UNSPECIFIED = 0;
+  // Failed, timed out or interrupted.
+  NOTIFY_EVENT_FAILURE = 1;
+  // Succeeded.
+  NOTIFY_EVENT_SUCCESS = 2;
+  // A fire was missed.
+  NOTIFY_EVENT_MISSED = 3;
+}
+
+// ChannelKind is a notification transport.
+enum ChannelKind {
+  // Not set. Rejected.
+  CHANNEL_KIND_UNSPECIFIED = 0;
+  // OS notification shown by core.
+  CHANNEL_KIND_DESKTOP = 1;
+  // Generic JSON webhook.
+  CHANNEL_KIND_WEBHOOK = 2;
+  // Slack incoming webhook.
+  CHANNEL_KIND_SLACK = 3;
+}
+
+// DeliveryStatus is the state of one notification delivery.
+enum DeliveryStatus {
+  // Not set.
+  DELIVERY_STATUS_UNSPECIFIED = 0;
+  // Waiting for an attempt or a retry.
+  DELIVERY_STATUS_PENDING = 1;
+  // Delivered.
+  DELIVERY_STATUS_SENT = 2;
+  // Gave up: attempts used, final 4xx or expired.
+  DELIVERY_STATUS_FAILED = 3;
+  // Held back by the failure rate limit.
+  DELIVERY_STATUS_SUPPRESSED = 4;
+}
+
+// LogLevel is the severity of a run log line.
+enum LogLevel {
+  // Not set. Treated as INFO.
+  LOG_LEVEL_UNSPECIFIED = 0;
+  // Progress.
+  LOG_LEVEL_INFO = 1;
+  // Something to look at.
+  LOG_LEVEL_WARN = 2;
+  // A failure.
+  LOG_LEVEL_ERROR = 3;
+}
+
+// TaskErrorKind classifies a failure of a call or of a run.
+enum TaskErrorKind {
+  // Unclassified failure.
+  TASK_ERROR_KIND_UNSPECIFIED = 0;
+  // The call would write to a production connection and was not confirmed.
+  // Nothing was changed.
+  TASK_ERROR_KIND_CONFIRMATION_REQUIRED = 1;
+  // The job or request is invalid.
+  TASK_ERROR_KIND_INVALID = 2;
+  // expected_version did not match.
+  TASK_ERROR_KIND_CONFLICT = 3;
+  // The core, engine, kind or format does not support it.
+  TASK_ERROR_KIND_UNSUPPORTED = 4;
+  // The keychain is locked, absent or did not answer in time. Retryable.
+  TASK_ERROR_KIND_SECRETS_LOCKED = 5;
+  // A path leaves its output root.
+  TASK_ERROR_KIND_PATH_ESCAPES_ROOT = 6;
+  // The background agent is not running.
+  TASK_ERROR_KIND_AGENT_UNAVAILABLE = 7;
+  // Server unreachable or connection lost. Retryable.
+  TASK_ERROR_KIND_NETWORK = 8;
+  // SSH tunnel lost. Retryable.
+  TASK_ERROR_KIND_TUNNEL_LOST = 9;
+  // Bad credentials or not permitted. Never retried.
+  TASK_ERROR_KIND_AUTH = 10;
+  // A time limit was exceeded.
+  TASK_ERROR_KIND_TIMEOUT = 11;
+  // The run was cancelled.
+  TASK_ERROR_KIND_CANCELED = 12;
+  // The input is malformed for its format or language.
+  TASK_ERROR_KIND_PARSE = 13;
+  // The mapping names a missing column or a value cannot be coerced.
+  TASK_ERROR_KIND_MAPPING = 14;
+  // The server rejected a row for a constraint.
+  TASK_ERROR_KIND_CONSTRAINT = 15;
+  // The server rejected the operation.
+  TASK_ERROR_KIND_SERVER = 16;
+  // The script changed after the production confirmation.
+  TASK_ERROR_KIND_SCRIPT_CHANGED = 17;
+  // A statement writes and the job has allow_writes off.
+  TASK_ERROR_KIND_WRITE_NOT_ALLOWED = 18;
+  // The binary does not know the job kind.
+  TASK_ERROR_KIND_UNSUPPORTED_KIND = 19;
+  // The SSH agent socket is missing.
+  TASK_ERROR_KIND_SSH_AGENT_UNAVAILABLE = 20;
+  // The SSH host key is not trusted yet.
+  TASK_ERROR_KIND_SSH_HOST_KEY_UNKNOWN = 21;
+  // The SSH host key changed.
+  TASK_ERROR_KIND_SSH_HOST_KEY_CHANGED = 22;
+  // The input file is missing.
+  TASK_ERROR_KIND_FILE_MISSING = 23;
+  // A bug in core; the run recovered from a panic.
+  TASK_ERROR_KIND_INTERNAL = 24;
+}
+
+// TaskError is a typed failure. The message never contains secrets, row data,
+// statement text or absolute paths.
+message TaskError {
+  // Failure class.
+  TaskErrorKind kind = 1;
+  // Human-readable detail.
+  string message = 2;
+  // What the user can do about it.
+  string hint = 3;
+}
+
+// Trigger says when a job fires.
+message Trigger {
+  // Stable id within the job.
+  string id = 1;
+  // Disabled triggers never fire.
+  bool enabled = 2;
+  // Schedule.
+  oneof schedule {
+    // Cron expression in a time zone.
+    CronSchedule cron = 10;
+    // Fixed-rate interval.
+    IntervalSchedule interval = 11;
+    // One instant; the trigger disables itself after firing.
+    OnceSchedule once = 12;
+  }
+}
+
+// CronSchedule is a five-field cron expression or an @alias.
+message CronSchedule {
+  // Expression, e.g. "0 2 * * *" or "@daily".
+  string expression = 1;
+  // IANA zone name. Never "local".
+  string time_zone = 2;
+}
+
+// IntervalSchedule fires every N seconds from an anchor, without drift.
+message IntervalSchedule {
+  // Seconds between fires; at least 60.
+  uint32 every_seconds = 1;
+  // First fire; later fires are anchor plus multiples of the interval.
+  google.protobuf.Timestamp anchor = 2;
+}
+
+// OnceSchedule fires once.
+message OnceSchedule {
+  // Instant to fire at.
+  google.protobuf.Timestamp at = 1;
+}
+
+// RetryPolicy retries transient failures within one run.
+message RetryPolicy {
+  // Total attempts; 0 means the kind's default.
+  uint32 max_attempts = 1;
+  // Wait before the second attempt in seconds; 0 means 30.
+  uint32 initial_backoff_seconds = 2;
+  // Backoff multiplier; 0 means 2.
+  double factor = 3;
+  // Largest wait in seconds; 0 means 600.
+  uint32 max_backoff_seconds = 4;
+}
+
+// JobPolicy tunes execution.
+message JobPolicy {
+  // What a fire does while the job runs.
+  OverlapPolicy overlap = 1;
+  // Per-run timeout in seconds; 0 means 3600; allowed 10 to 86400.
+  uint32 timeout_seconds = 2;
+  // Retries.
+  RetryPolicy retry = 3;
+  // What a missed fire does.
+  CatchUpPolicy catch_up = 4;
+  // Longest age of a missed fire that still runs, in seconds; 0 means 21600.
+  uint32 catch_up_window_seconds = 5;
+}
+
+// NotifyRule sends run outcomes to a channel.
+message NotifyRule {
+  // Channel id.
+  string channel_id = 1;
+  // Outcomes that notify.
+  repeated NotifyEvent events = 2;
+}
+
+// ScriptSpec runs a script on the job's connection.
+message ScriptSpec {
+  // Where the script comes from.
+  oneof source {
+    // A workspace file.
+    WorkspaceFileRef file = 1;
+    // Script text, hashed at save.
+    string inline_text = 2;
+  }
+  // Statements that write are allowed. Defaults to false on production.
+  bool allow_writes = 3;
+}
+
+// WorkspaceFileRef names a saved script.
+message WorkspaceFileRef {
+  // Workspace root id.
+  string root_id = 1;
+  // Path relative to the root.
+  string path = 2;
+}
+
+// ExportSource selects what an export job writes.
+message ExportSource {
+  // What to export.
+  oneof source {
+    // A table.
+    ExportTableSource table = 1;
+    // A collection.
+    ExportCollectionSource collection = 2;
+    // A saved query.
+    WorkspaceFileRef saved_query = 3;
+  }
+}
+
+// ExportTableSource selects a table, as ExportTableRequest does.
+message ExportTableSource {
+  // Table to export.
+  TableRef table = 1;
+  // Optional filter.
+  TableFilter filter = 2;
+  // Optional sort.
+  repeated SortClause sort = 3;
+  // Columns in output order; empty means all.
+  repeated string columns = 4;
+}
+
+// ExportCollectionSource selects documents, as ExportCollectionRequest does.
+message ExportCollectionSource {
+  // Collection to export.
+  CollectionRef collection = 1;
+  // Filter as relaxed EJSON.
+  string filter_ejson = 2;
+  // Projection as relaxed EJSON.
+  string projection_ejson = 3;
+  // Sort as relaxed EJSON.
+  string sort_ejson = 4;
+  // CSV, TSV and Parquet: dotted field paths that become columns.
+  repeated string field_paths = 5;
+}
+
+// ExportSpec writes a file under an output root.
+message ExportSpec {
+  // What to export.
+  ExportSource source = 1;
+  // Format and its options.
+  ExportOptions options = 2;
+  // Output root id.
+  string output_root_id = 3;
+  // File name template: {job} {date} {datetime} {run} {ext}, in the
+  // trigger's zone. A clash gets -2.
+  string name_template = 4;
+  // Keep this many newest files of the job; 0 keeps all. Only files recorded
+  // by the job's own runs are deleted.
+  uint32 keep_last_n = 5;
+}
+
+// ImportTarget says where imported rows go.
+message ImportTarget {
+  // Target.
+  oneof target {
+    // An existing table.
+    TableRef existing_table = 1;
+    // A table to create first.
+    NewTable new_table = 2;
+    // A collection.
+    CollectionRef collection = 3;
+  }
+}
+
+// ImportSpec loads a file from an output root.
+message ImportSpec {
+  // Input root id.
+  string input_root_id = 1;
+  // File path relative to the root.
+  string path = 2;
+  // File format.
+  TransferFormat format = 3;
+  // Format details.
+  TransferFormatOptions format_options = 4;
+  // Where rows go.
+  ImportTarget target = 5;
+  // Column mapping fixed at save.
+  repeated ColumnMapping mappings = 6;
+  // What a bad row does.
+  ImportErrorPolicy error_policy = 7;
+  // SKIP: stop after this many bad rows; 0 means 1000.
+  uint32 max_row_errors = 8;
+  // What a missing file does.
+  MissingFilePolicy missing_file = 9;
+}
+
+// ConfirmationPin records the production confirmation of a job.
+message ConfirmationPin {
+  // SHA-256 of the script or import spec, hex.
+  string content_hash = 1;
+  // When the user confirmed.
+  google.protobuf.Timestamp confirmed_at = 2;
+  // Statement classes the user saw, e.g. "write", "ddl".
+  repeated string classes = 3;
+}
+
+// Job is a scheduled unit of work. It stores the connection id, never
+// credentials.
+message Job {
+  // Job id; assigned by core on create.
+  string id = 1;
+  // Display name.
+  string name = 2;
+  // Disabled jobs never fire.
+  bool enabled = 3;
+  // Saved connection id.
+  string connection_id = 4;
+  // Kind; matches the spec.
+  JobKind kind = 5;
+  // At most 8 triggers.
+  repeated Trigger triggers = 6;
+  // Execution policy.
+  JobPolicy policy = 7;
+  // Notification rules.
+  repeated NotifyRule notify = 8;
+  // Optimistic concurrency counter; set by core.
+  uint64 version = 9;
+  // Set by core.
+  google.protobuf.Timestamp created_at = 14;
+  // Set by core.
+  google.protobuf.Timestamp updated_at = 15;
+  // Production confirmation; set by core, ignored on input.
+  ConfirmationPin pin = 16;
+  // Set by core when the stored definition is invalid.
+  TaskError definition_error = 17;
+  // Kind-specific spec.
+  oneof spec {
+    // SCRIPT.
+    ScriptSpec script = 10;
+    // EXPORT.
+    ExportSpec export = 11;
+    // IMPORT.
+    ImportSpec import = 12;
+  }
+  // Field 13 is reserved for the COMPARE spec (iteration 16).
+  reserved 13;
+}
+
+// RunSummary holds counts of a finished or running run. Never row data.
+message RunSummary {
+  // Rows or documents read, written or committed.
+  uint64 rows = 1;
+  // Bytes written or read.
+  uint64 bytes = 2;
+  // Statements executed (scripts).
+  uint32 statements = 3;
+  // Output file path relative to its root.
+  string output_path = 4;
+  // Rows skipped under the SKIP policy (imports).
+  uint64 rows_skipped = 5;
+}
+
+// NotificationDelivery is one notification of a run.
+message NotificationDelivery {
+  // Channel id.
+  string channel_id = 1;
+  // Channel name at send time.
+  string channel_name = 2;
+  // State.
+  DeliveryStatus status = 3;
+  // Attempts so far.
+  uint32 attempts = 4;
+  // Last HTTP status, 0 when none.
+  uint32 last_http_status = 5;
+  // Last attempt.
+  google.protobuf.Timestamp last_attempt_at = 6;
+}
+
+// Run is one execution of a job.
+message Run {
+  // Run id.
+  string id = 1;
+  // Job id.
+  string job_id = 2;
+  // Job name at fire time.
+  string job_name = 3;
+  // Job kind at fire time.
+  JobKind kind = 4;
+  // State.
+  RunStatus status = 5;
+  // Attempt number, 1-based.
+  uint32 attempt = 6;
+  // Why the run exists.
+  RunTriggerKind trigger_kind = 7;
+  // Instant the fire was due.
+  google.protobuf.Timestamp scheduled_at = 8;
+  // Start of the current or last attempt.
+  google.protobuf.Timestamp started_at = 9;
+  // End of the run.
+  google.protobuf.Timestamp finished_at = 10;
+  // Counts.
+  RunSummary summary = 11;
+  // Failure, when the run did not succeed.
+  TaskError error = 12;
+  // Notification deliveries.
+  repeated NotificationDelivery deliveries = 13;
+  // Why a SKIPPED or MISSED run did not execute.
+  string reason = 14;
+}
+
+// LogEntry is one run log line. Never row values, statement text or secrets.
+message LogEntry {
+  // Position within the run, starting at 1.
+  uint64 seq = 1;
+  // Time of the line.
+  google.protobuf.Timestamp time = 2;
+  // Severity.
+  LogLevel level = 3;
+  // Text, at most 2 KiB.
+  string message = 4;
+}
+
+// Channel is a notification destination. Secrets never come back.
+message Channel {
+  // Channel id; assigned by core on create.
+  string id = 1;
+  // Display name.
+  string name = 2;
+  // Transport.
+  ChannelKind kind = 3;
+  // WEBHOOK: add the redacted engine error message, cut at 300 characters.
+  bool include_error_message = 4;
+  // A URL is stored in the keychain.
+  bool has_url = 5;
+  // Headers are stored in the keychain.
+  bool has_headers = 6;
+  // A signing secret is stored in the keychain.
+  bool has_signing_secret = 7;
+}
+
+// ChannelSecrets is write-only input for SaveChannel.
+message ChannelSecrets {
+  // Webhook or Slack URL. Empty keeps the stored value.
+  string url = 1;
+  // Extra webhook headers. Empty keeps the stored value.
+  map<string, string> headers = 2;
+  // HMAC signing secret. Empty keeps the stored value.
+  string signing_secret = 3;
+  // Remove the stored URL, headers and secret.
+  bool clear = 4;
+}
+
+// OutputRoot is a directory jobs may read and write.
+message OutputRoot {
+  // Root id.
+  string id = 1;
+  // Display name.
+  string name = 2;
+  // Absolute directory path.
+  string path = 3;
+}
+
+// TaskLimits are the limits of this core build.
+message TaskLimits {
+  // Triggers per job.
+  uint32 max_triggers = 1;
+  // Smallest interval in seconds.
+  uint32 min_interval_seconds = 2;
+  // Concurrent runs.
+  uint32 max_concurrent_runs = 3;
+  // Stored runs per job.
+  uint32 retained_runs_per_job = 4;
+  // Days runs are kept.
+  uint32 retained_days = 5;
+  // Largest log of a run in bytes.
+  uint32 max_log_bytes = 6;
+}
+
+// GetTaskCapabilitiesRequest has no fields.
+message GetTaskCapabilitiesRequest {}
+
+// GetTaskCapabilitiesResponse lists what the core can schedule.
+message GetTaskCapabilitiesResponse {
+  // Registered job kinds.
+  repeated JobKind job_kinds = 1;
+  // Supported channel kinds.
+  repeated ChannelKind channel_kinds = 2;
+  // Zone the core suggests for new cron triggers.
+  string suggested_time_zone = 3;
+  // Limits.
+  TaskLimits limits = 4;
+  // True when the scheduler runs in a background agent.
+  bool agent_mode = 5;
+}
+
+// ListJobsRequest has no fields.
+message ListJobsRequest {}
+
+// ListJobsResponse lists jobs.
+message ListJobsResponse {
+  // Jobs.
+  repeated Job jobs = 1;
+}
+
+// GetJobRequest selects a job.
+message GetJobRequest {
+  // Job id.
+  string job_id = 1;
+}
+
+// GetJobResponse returns a job.
+message GetJobResponse {
+  // Job.
+  Job job = 1;
+}
+
+// CreateJobRequest stores a new job.
+message CreateJobRequest {
+  // Job without id and version.
+  Job job = 1;
+  // Required for jobs that can write to a production connection.
+  bool confirmed = 2;
+}
+
+// CreateJobResponse returns the stored job or an in-band error.
+message CreateJobResponse {
+  // Stored job, unset on error.
+  Job job = 1;
+  // Failure.
+  TaskError error = 2;
+}
+
+// UpdateJobRequest replaces a job.
+message UpdateJobRequest {
+  // New definition with the id of the job to replace.
+  Job job = 1;
+  // Version the caller read.
+  uint64 expected_version = 2;
+  // Required for jobs that can write to a production connection.
+  bool confirmed = 3;
+}
+
+// UpdateJobResponse returns the stored job or an in-band error.
+message UpdateJobResponse {
+  // Stored job, unset on error.
+  Job job = 1;
+  // Failure.
+  TaskError error = 2;
+}
+
+// DeleteJobRequest selects a job.
+message DeleteJobRequest {
+  // Job id.
+  string job_id = 1;
+}
+
+// DeleteJobResponse has no fields.
+message DeleteJobResponse {}
+
+// SetJobEnabledRequest turns a job on or off.
+message SetJobEnabledRequest {
+  // Job id.
+  string job_id = 1;
+  // New state.
+  bool enabled = 2;
+  // Required when enabling a job that can write to production.
+  bool confirmed = 3;
+}
+
+// SetJobEnabledResponse returns the job or an in-band error.
+message SetJobEnabledResponse {
+  // Updated job, unset on error.
+  Job job = 1;
+  // Failure.
+  TaskError error = 2;
+}
+
+// ValidateJobRequest checks a job.
+message ValidateJobRequest {
+  // Job to check.
+  Job job = 1;
+}
+
+// ValidateJobResponse lists problems and what the job would do.
+message ValidateJobResponse {
+  // Blocking problems; empty means valid.
+  repeated TaskError errors = 1;
+  // Statement classes and counts, or the import target, for confirmation
+  // dialogs.
+  repeated string effects = 2;
+  // True when saving needs confirmed=true.
+  bool needs_confirmation = 3;
+  // DDL of a new table, for the editor.
+  string new_table_ddl = 4;
+}
+
+// PreviewScheduleRequest asks for upcoming fires.
+message PreviewScheduleRequest {
+  // Triggers to evaluate.
+  repeated Trigger triggers = 1;
+  // Instants per trigger; 0 means 5, at most 20.
+  uint32 count = 2;
+  // Evaluate from here; unset means now.
+  google.protobuf.Timestamp from = 3;
+}
+
+// ScheduleFire is one upcoming fire.
+message ScheduleFire {
+  // Trigger id.
+  string trigger_id = 1;
+  // The instant.
+  google.protobuf.Timestamp at = 2;
+  // Offset from UTC at that instant, in seconds.
+  int32 utc_offset_seconds = 3;
+  // Wall-clock text in the trigger's zone, e.g. "2027-03-28 03:00 EEST".
+  string local_text = 4;
+}
+
+// PreviewScheduleResponse lists upcoming fires or the first error.
+message PreviewScheduleResponse {
+  // Fires, sorted by time.
+  repeated ScheduleFire fires = 1;
+  // An invalid trigger, e.g. an unknown field or zone.
+  TaskError error = 2;
+  // Position of the error in the expression, when known.
+  uint32 error_position = 3;
+}
+
+// RunJobNowRequest queues a manual run.
+message RunJobNowRequest {
+  // Job id.
+  string job_id = 1;
+  // Required when the job can write to a production connection.
+  bool confirmed = 2;
+}
+
+// RunJobNowResponse returns the run id or an in-band error.
+message RunJobNowResponse {
+  // New run id.
+  string run_id = 1;
+  // Failure.
+  TaskError error = 2;
+}
+
+// CancelRunRequest selects a run.
+message CancelRunRequest {
+  // Run id.
+  string run_id = 1;
+}
+
+// CancelRunResponse has no fields.
+message CancelRunResponse {}
+
+// ListRunsRequest filters and pages runs.
+message ListRunsRequest {
+  // Only this job; empty means all jobs.
+  string job_id = 1;
+  // Only these states; empty means all.
+  repeated RunStatus statuses = 2;
+  // Page size; 0 means 100, at most 500.
+  uint32 page_size = 3;
+  // Token from the previous response.
+  string page_token = 4;
+}
+
+// ListRunsResponse is one page of runs.
+message ListRunsResponse {
+  // Runs, newest first.
+  repeated Run runs = 1;
+  // Token for the next page; empty at the end.
+  string next_page_token = 2;
+}
+
+// GetRunRequest selects a run.
+message GetRunRequest {
+  // Run id.
+  string run_id = 1;
+}
+
+// GetRunResponse returns a run.
+message GetRunResponse {
+  // Run.
+  Run run = 1;
+}
+
+// StreamRunLogsRequest selects a run's log.
+message StreamRunLogsRequest {
+  // Run id.
+  string run_id = 1;
+  // First line to send; 0 means from the start.
+  uint64 from_seq = 2;
+}
+
+// LogGap marks lines that were dropped.
+message LogGap {
+  // Lines omitted at this position.
+  uint64 omitted = 1;
+}
+
+// StreamRunLogsResponse is one event of a log stream.
+message StreamRunLogsResponse {
+  // Event.
+  oneof event {
+    // A log line.
+    LogEntry entry = 1;
+    // Lines dropped by the run cap or a slow subscriber.
+    LogGap gap = 2;
+  }
+}
+
+// WatchTasksRequest has no fields.
+message WatchTasksRequest {}
+
+// TaskSnapshot is the first event of WatchTasks.
+message TaskSnapshot {
+  // All jobs.
+  repeated Job jobs = 1;
+  // Queued and running runs.
+  repeated Run active_runs = 2;
+}
+
+// TaskEvent is a change after the snapshot.
+message TaskEvent {
+  // Change.
+  oneof change {
+    // A job was created or changed.
+    Job job_changed = 1;
+    // A job was deleted; its id.
+    string job_removed = 2;
+    // A run was created or changed state.
+    Run run_changed = 3;
+  }
+}
+
+// WatchTasksResponse is one event of WatchTasks.
+message WatchTasksResponse {
+  // Event.
+  oneof event {
+    // First event.
+    TaskSnapshot snapshot = 1;
+    // Every later event.
+    TaskEvent change = 2;
+  }
+}
+
+// PruneRunsRequest deletes finished runs.
+message PruneRunsRequest {
+  // Only this job; empty means all jobs.
+  string job_id = 1;
+}
+
+// PruneRunsResponse reports the deletion.
+message PruneRunsResponse {
+  // Runs deleted.
+  uint32 deleted = 1;
+}
+
+// ListChannelsRequest has no fields.
+message ListChannelsRequest {}
+
+// ListChannelsResponse lists channels.
+message ListChannelsResponse {
+  // Channels.
+  repeated Channel channels = 1;
+}
+
+// SaveChannelRequest creates or updates a channel.
+message SaveChannelRequest {
+  // Channel; an empty id creates.
+  Channel channel = 1;
+  // Secrets to store.
+  ChannelSecrets secrets = 2;
+}
+
+// SaveChannelResponse returns the channel or an in-band error.
+message SaveChannelResponse {
+  // Stored channel, unset on error.
+  Channel channel = 1;
+  // Failure, e.g. a URL that is not https.
+  TaskError error = 2;
+}
+
+// DeleteChannelRequest selects a channel.
+message DeleteChannelRequest {
+  // Channel id.
+  string channel_id = 1;
+}
+
+// DeleteChannelResponse has no fields.
+message DeleteChannelResponse {}
+
+// TestChannelRequest selects a channel.
+message TestChannelRequest {
+  // Channel id.
+  string channel_id = 1;
+}
+
+// TestChannelResponse reports the sample delivery.
+message TestChannelResponse {
+  // The sample was delivered.
+  bool delivered = 1;
+  // HTTP status for webhooks, 0 otherwise.
+  uint32 http_status = 2;
+  // Failure.
+  TaskError error = 3;
+}
+
+// GetOutputRootsRequest has no fields.
+message GetOutputRootsRequest {}
+
+// GetOutputRootsResponse lists approved directories.
+message GetOutputRootsResponse {
+  // Roots.
+  repeated OutputRoot roots = 1;
+}
+
+// SetOutputRootsRequest replaces the approved directories.
+message SetOutputRootsRequest {
+  // Roots; an empty id creates.
+  repeated OutputRoot roots = 1;
+}
+
+// SetOutputRootsResponse returns the stored roots or an in-band error.
+message SetOutputRootsResponse {
+  // Stored roots.
+  repeated OutputRoot roots = 1;
+  // Failure.
+  TaskError error = 2;
+}
