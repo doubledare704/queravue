@@ -104,7 +104,7 @@ long timer fired wall=19:10:57 late=3m4s
 - Go's timers and `time.Since` on macOS do not count time asleep: the monotonic gap between ticks was 30 s while the wall gap was 3 m 34 s. The long timer fired late by 3 m 04 s, which is the sleep.
 - The 30 s slice loop was 5 s late (the remaining slice after wake).
 - ADR 0030 §7 is confirmed. One addition: the comparison must use wall readings. `now.Sub(last)` between two `time.Now()` values uses the monotonic clock and **hides the gap**, which is why the program printed `gap_mono=30s`. The scheduler must call `Round(0)` (or compare `UnixNano`) when it detects a wake or clock jump, or it will never see the gap it is looking for. Add a test with an injected clock that advances wall time only.
-- Linux and Windows were not tested; Go uses a clock that does count suspend on Linux (`CLOCK_MONOTONIC` does not, so the same rule applies) and Windows behaviour is not verified.
+- Linux and Windows were not tested. Go's monotonic clock on Linux is `CLOCK_MONOTONIC`, which also excludes suspend, so the same rule is expected to apply there; not verified.
 
 ## 4. Notifications from a service
 
