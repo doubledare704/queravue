@@ -1,0 +1,44 @@
+name: Agent spike (throwaway)
+
+on:
+  pull_request:
+    paths:
+      - 'dev/spikes/agent/**'
+      - '.github/workflows/agent-spike.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: dev/spikes/agent
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: ./ci/windows.ps1
+        shell: pwsh
+        continue-on-error: true
+      - run: ./ci/windows-tasks.ps1
+        shell: pwsh
+        continue-on-error: true
+
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dev/spikes/agent
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+      - run: bash ci/linux.sh
+        continue-on-error: true
