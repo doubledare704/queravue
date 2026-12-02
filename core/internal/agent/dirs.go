@@ -30,11 +30,7 @@ func DefaultDirs(getenv func(string) string) (Dirs, error) {
 	case "darwin":
 		return NewDirs(filepath.Join(home, "Library", "Application Support", "Queravue"), ""), nil
 	case "windows":
-		base := getenv("LOCALAPPDATA")
-		if base == "" {
-			base = filepath.Join(home, "AppData", "Local")
-		}
-		return NewDirs(filepath.Join(base, "Queravue"), ""), nil
+		return NewDirs(filepath.Join(home, "AppData", "Local", "Queravue"), ""), nil
 	}
 	state := getenv("XDG_STATE_HOME")
 	if state == "" {
