@@ -271,6 +271,18 @@ RunModel runFromProto(pb.Run r) => RunModel(
   ),
   error: r.hasError() ? failureFromProto(r.error) : null,
   reason: r.reason,
+  deliveries: [
+    for (final d in r.deliveries)
+      NotificationDeliveryModel(
+        channelName: d.channelName,
+        status: _enumByValue(DeliveryStatus.values, d.status.value),
+        attempts: d.attempts,
+        lastHttpStatus: d.lastHttpStatus,
+        lastAttemptAt: d.hasLastAttemptAt()
+            ? d.lastAttemptAt.toDateTime()
+            : null,
+      ),
+  ],
 );
 
 Iterable<TaskWatchEvent> _watchEventFromProto(pb.WatchTasksResponse r) {

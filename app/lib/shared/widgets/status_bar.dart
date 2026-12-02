@@ -6,6 +6,7 @@ import '../../features/core_status/core_status_controller.dart';
 import '../../features/connections/application/connections_controller.dart';
 import '../../features/connections/application/connection_session.dart';
 import '../../features/editor/application/query_status.dart';
+import '../../features/tasks/presentation/task_status_item.dart';
 
 /// Bottom status bar showing the core sidecar's state.
 class StatusBar extends ConsumerWidget {
@@ -53,6 +54,7 @@ class StatusBar extends ConsumerWidget {
                 ),
               ),
               const Spacer(),
+              const TaskStatusItem(),
               const _TunnelStatus(),
               Text(
                 ref.watch(queryStatusProvider).text,

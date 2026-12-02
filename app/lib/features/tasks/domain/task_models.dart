@@ -22,6 +22,8 @@ enum RunTriggerKind { unspecified, cron, interval, once, catchUp, manual }
 
 enum LogLevel { info, warn, error }
 
+enum DeliveryStatus { unspecified, pending, sent, failed, suppressed }
+
 enum TaskFailureKind {
   unspecified,
   confirmationRequired,
@@ -131,6 +133,23 @@ class RunSummaryModel {
 }
 
 @immutable
+class NotificationDeliveryModel {
+  const NotificationDeliveryModel({
+    required this.channelName,
+    required this.status,
+    this.attempts = 0,
+    this.lastHttpStatus = 0,
+    this.lastAttemptAt,
+  });
+
+  final String channelName;
+  final DeliveryStatus status;
+  final int attempts;
+  final int lastHttpStatus;
+  final DateTime? lastAttemptAt;
+}
+
+@immutable
 class RunModel {
   const RunModel({
     required this.id,
@@ -146,6 +165,7 @@ class RunModel {
     this.summary = const RunSummaryModel(),
     this.error,
     this.reason = '',
+    this.deliveries = const [],
   });
 
   final String id;
@@ -161,6 +181,7 @@ class RunModel {
   final RunSummaryModel summary;
   final TaskFailure? error;
   final String reason;
+  final List<NotificationDeliveryModel> deliveries;
 }
 
 @immutable

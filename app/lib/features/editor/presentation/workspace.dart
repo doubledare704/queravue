@@ -9,6 +9,7 @@ import '../../gridfs/presentation/gridfs_tab.dart';
 import '../../mock_data/presentation/mock_data_tab.dart';
 import '../../monitor/application/monitor_capabilities.dart';
 import '../../monitor/presentation/monitor_tab_view.dart';
+import '../../tasks/presentation/task_manager_tab_view.dart';
 import '../../../shared/panes/pane_sizes.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connection_session.dart';
@@ -565,6 +566,8 @@ class _TabView extends StatelessWidget {
       ? MockDataTab(tab: tab)
       : tab.isMonitor
       ? MonitorTabView(tab: tab)
+      : tab.isTaskManager
+      ? const TaskManagerTabView()
       : tab.isCollection
       ? AdminHost(
           tab: tab,
@@ -650,6 +653,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.auto_awesome_outlined
                   : tab.isMonitor
                   ? Icons.monitor_heart_outlined
+                  : tab.isTaskManager
+                  ? Icons.schedule_outlined
                   : tab.isCollection
                   ? Icons.data_object
                   : tab.isTable
