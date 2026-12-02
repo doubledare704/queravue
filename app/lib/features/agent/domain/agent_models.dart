@@ -23,7 +23,9 @@ class AgentInstallStatus {
 
   factory AgentInstallStatus.fromJson(Map<String, Object?> json) {
     final descriptor = json['descriptor'];
-    final d = descriptor is Map<String, Object?> ? descriptor : const {};
+    final d = descriptor is Map<String, Object?>
+        ? descriptor
+        : const <String, Object?>{};
     final state = json['state'] as String? ?? '';
     final binaryMissing =
         json['binary_missing'] as bool? ?? state == 'binary_missing';
