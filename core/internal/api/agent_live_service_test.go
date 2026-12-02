@@ -62,3 +62,18 @@ func TestStopAgentDrain(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveAgentStatusReportsTheScheduler(t *testing.T) {
+	next := time.Unix(5000, 0)
+	svc := NewLiveAgentService(LiveAgentConfig{
+		RunMode: queravuev1.RunMode_RUN_MODE_AGENT, Stop: func() {}, ActiveRuns: func() uint32 { return 2 },
+		NextFire: func() (time.Time, bool) { return next, true },
+	})
+	got, err := svc.GetAgentStatus(context.Background(), &queravuev1.GetAgentStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.SchedulerRunning || got.ActiveRuns != 2 || !got.NextFireAt.AsTime().Equal(next) {
+		t.Errorf("status = %+v", got)
+	}
+}

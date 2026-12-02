@@ -31,6 +31,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/secrets"
 	"github.com/doubledare704/queravue/core/internal/server"
 	"github.com/doubledare704/queravue/core/internal/session"
+	"github.com/doubledare704/queravue/core/internal/tasks"
 	"github.com/doubledare704/queravue/core/internal/version"
 	"github.com/doubledare704/queravue/core/internal/workspace"
 )
@@ -156,6 +157,9 @@ type coreParams struct {
 	stdinEOF bool
 }
 
+// builtinRunners are the job runners of this build; tests append fakes.
+var builtinRunners []tasks.Runner
+
 func serveCore(p coreParams) error {
 	log, getenv := p.log, p.getenv
 	configDir, secretsBackend, spoolCap, sessionIdle := p.flags.configDir, p.flags.secretsBackend, p.flags.spoolCap, p.flags.sessionIdle
@@ -232,12 +236,23 @@ func serveCore(p coreParams) error {
 
 	workspaceSvc := workspace.NewService(workspace.Options{ConfigDir: actualConfigDir, DefaultRoot: getenv("QUERAVUE_WORKSPACE")})
 
+	taskMgr, err := tasks.NewManager(tasks.ManagerConfig{
+		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: builtinRunners, Logger: log,
+	})
+	if err != nil {
+		return fmt.Errorf("open task store: %w", err)
+	}
+	defer taskMgr.Shutdown(false, 0)
+
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stopSignals()
 	ctx, stop := context.WithCancel(signalCtx)
 	defer stop()
 	if p.stdinEOF {
 		ctx = watchStdin(ctx, p.stdin, log)
+	}
+	if err := taskMgr.Start(ctx); err != nil {
+		return fmt.Errorf("start scheduler: %w", err)
 	}
 	leases := agent.NewLeases(*p.flags.leaseGrace, func() {
 		sessions.CloseAll()
@@ -250,7 +265,11 @@ func serveCore(p coreParams) error {
 		Token:      token,
 		RunMode:    runMode,
 		Leases:     leases,
-		Agent:      api.NewLiveAgentService(api.LiveAgentConfig{RunMode: runMode, StartedAt: startedAt, Stop: stop}),
+		Tasks:      taskMgr,
+		Agent: api.NewLiveAgentService(api.LiveAgentConfig{
+			RunMode: runMode, StartedAt: startedAt, Stop: stop,
+			ActiveRuns: taskMgr.Scheduler.ActiveRuns, NextFire: taskMgr.Scheduler.NextFire,
+		}),
 		OnListening: func() {
 			err := instance.PublishDescriptor(agent.Descriptor{
 				PID: os.Getpid(), StartedAt: startedAt, Socket: socket, Version: version.Version,

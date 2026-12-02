@@ -1,0 +1,78 @@
+package tasks
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"time"
+)
+
+// ManagerConfig locates the stores and tunes the scheduler.
+type ManagerConfig struct {
+	ConfigDir string
+	StateDir  string
+	Clock     Clock
+	Runners   []Runner
+	Sink      RunSink
+	Logger    *slog.Logger
+	Scheduler SchedulerConfig
+}
+
+// Manager is the scheduler with its stores: what TaskService talks to.
+type Manager struct {
+	Jobs      *Jobs
+	Runs      *RunStore
+	Logs      *Logs
+	Events    *Events
+	Registry  Registry
+	Scheduler *Scheduler
+	Clock     Clock
+}
+
+// NewManager opens jobs/ under ConfigDir and tasks.db under StateDir.
+func NewManager(cfg ManagerConfig) (*Manager, error) {
+	if cfg.Clock == nil {
+		cfg.Clock = SystemClock{}
+	}
+	events := NewEvents()
+	registry := NewRegistry()
+	for _, r := range cfg.Runners {
+		if err := registry.Register(r); err != nil {
+			return nil, err
+		}
+	}
+	jobs, err := OpenJobs(filepath.Join(cfg.ConfigDir, "jobs"), cfg.Clock, events, cfg.Logger)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := OpenRunStore(filepath.Join(cfg.StateDir, "tasks.db"), cfg.Logger)
+	if err != nil {
+		return nil, fmt.Errorf("open task store: %w", err)
+	}
+	logs := NewLogs(runs, cfg.Clock, cfg.Logger)
+	sc := cfg.Scheduler
+	sc.Jobs, sc.Runs, sc.Registry, sc.Logs, sc.Events, sc.Clock, sc.Sink, sc.Logger = jobs, runs, registry, logs, events, cfg.Clock, cfg.Sink, cfg.Logger
+	return &Manager{
+		Jobs: jobs, Runs: runs, Logs: logs, Events: events, Registry: registry, Clock: cfg.Clock,
+		Scheduler: NewScheduler(sc),
+	}, nil
+}
+
+// Start recovers interrupted runs and begins scheduling.
+func (m *Manager) Start(ctx context.Context) error { return m.Scheduler.Start(ctx) }
+
+// Shutdown stops scheduling and closes the stores.
+func (m *Manager) Shutdown(drain bool, wait time.Duration) {
+	m.Scheduler.Stop(drain, wait)
+	_ = m.Runs.Close()
+}
+
+// DeleteJob cancels the job's active runs and removes its definition.
+func (m *Manager) DeleteJob(ctx context.Context, id string) error {
+	if _, ok := m.Jobs.Get(id); !ok {
+		return ErrJobNotFound
+	}
+	m.Scheduler.CancelJob(ctx, id)
+	return m.Jobs.Delete(id)
+}

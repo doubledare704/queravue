@@ -22,6 +22,8 @@ type LiveAgentConfig struct {
 	InstanceID string
 	// ActiveRuns reports queued and running job runs; nil means none.
 	ActiveRuns func() uint32
+	// NextFire reports the next scheduled fire; nil means no scheduler.
+	NextFire func() (time.Time, bool)
 	// Stop makes the process exit.
 	Stop func()
 	// DrainPoll is how often a draining stop checks ActiveRuns.
@@ -51,7 +53,7 @@ func (s *LiveAgentService) SetInstanceID(id string) { s.cfg.InstanceID = id }
 // GetAgentStatus describes this core process.
 func (s *LiveAgentService) GetAgentStatus(context.Context, *queravuev1.GetAgentStatusRequest) (*queravuev1.GetAgentStatusResponse, error) {
 	pid := uint32(os.Getpid()) //nolint:gosec // pids are positive and fit 32 bits
-	return &queravuev1.GetAgentStatusResponse{
+	resp := &queravuev1.GetAgentStatusResponse{
 		RunMode:         s.cfg.RunMode,
 		Pid:             pid,
 		StartedAt:       timestamppb.New(s.cfg.StartedAt),
@@ -59,7 +61,14 @@ func (s *LiveAgentService) GetAgentStatus(context.Context, *queravuev1.GetAgentS
 		ProtocolVersion: version.ProtocolVersion,
 		InstanceId:      s.cfg.InstanceID,
 		ActiveRuns:      s.cfg.ActiveRuns(),
-	}, nil
+	}
+	if s.cfg.NextFire != nil {
+		resp.SchedulerRunning = true
+		if next, ok := s.cfg.NextFire(); ok {
+			resp.NextFireAt = timestamppb.New(next)
+		}
+	}
+	return resp, nil
 }
 
 // StopAgent answers, then stops the core, after active runs finish when drain is set.
