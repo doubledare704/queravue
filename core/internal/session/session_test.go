@@ -189,3 +189,21 @@ func TestReleaseRunsAfterConnClose(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 }
+
+func TestCloseAllKeepsManagerUsable(t *testing.T) {
+	var hooked int
+	o := &fakeOpener{}
+	m := newMgr(t, o, WithOnClose(func(string) { hooked++ }))
+	for range 2 {
+		if _, err := m.Open(context.Background(), "pg"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.CloseAll()
+	if m.Len() != 0 || hooked != 2 || o.conns[0].closed != 1 || o.conns[1].closed != 1 {
+		t.Fatalf("len=%d hooks=%d", m.Len(), hooked)
+	}
+	if _, err := m.Open(context.Background(), "pg"); err != nil {
+		t.Fatalf("Open after CloseAll: %v", err)
+	}
+}

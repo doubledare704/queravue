@@ -12,15 +12,18 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/doubledare704/queravue/core/internal/agent"
 	"github.com/doubledare704/queravue/core/internal/api"
 	"github.com/doubledare704/queravue/core/internal/completion"
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine/engines"
+	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
 	"github.com/doubledare704/queravue/core/internal/netpath"
 	"github.com/doubledare704/queravue/core/internal/results"
@@ -35,22 +38,81 @@ import (
 func main() {
 	if err := run(os.Args[1:], os.Getenv, os.Stdin, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "queravued:", err)
+		var exit *exitError
+		if errors.As(err, &exit) {
+			os.Exit(exit.code)
+		}
 		os.Exit(1)
 	}
 }
 
-// run parses configuration and serves until SIGTERM/SIGINT or, with
-// --exit-on-stdin-eof, until stdin closes (the parent UI died).
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e *exitError) Error() string { return e.err.Error() }
+func (e *exitError) Unwrap() error { return e.err }
+
 func run(args []string, getenv func(string) string, stdin io.Reader, stderr io.Writer) error {
+	return runCLI(args, getenv, stdin, os.Stdout, stderr)
+}
+
+func runCLI(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "agent" {
+		return runAgentCommand(args[1:], getenv, stdout, stderr)
+	}
+	return runChild(args, getenv, stdin, stderr)
+}
+
+type coreFlags struct {
+	logLevel       *string
+	configDir      *string
+	stateDir       *string
+	secretsBackend *string
+	spoolCap       *int64
+	sessionIdle    *time.Duration
+	leaseGrace     *time.Duration
+}
+
+func registerCoreFlags(fs *flag.FlagSet, getenv func(string) string) coreFlags {
+	return coreFlags{
+		logLevel:       fs.String("log-level", envOr(getenv, "QUERAVUE_LOG_LEVEL", "info"), "debug|info|warn|error (env QUERAVUE_LOG_LEVEL)"),
+		configDir:      fs.String("config-dir", getenv("QUERAVUE_CONFIG_DIR"), "directory for connections.json (env QUERAVUE_CONFIG_DIR; default: OS config dir/Queravue)"),
+		stateDir:       fs.String("state-dir", getenv("QUERAVUE_STATE_DIR"), "directory for run/ and logs/ (env QUERAVUE_STATE_DIR; default: per OS, or the config dir when --config-dir is set)"),
+		secretsBackend: fs.String("secrets", envOr(getenv, "QUERAVUE_SECRETS", "keychain"), "keychain|memory (env QUERAVUE_SECRETS); memory is for tests"),
+		spoolCap:       fs.Int64("spool-cap", envInt(getenv, "QUERAVUE_SPOOL_CAP", results.DefaultCap), "max bytes of spooled rows per result (env QUERAVUE_SPOOL_CAP)"),
+		sessionIdle:    fs.Duration("session-idle", session.DefaultIdleTimeout, "close sessions idle for this long"),
+		leaseGrace:     fs.Duration("lease-grace", agent.LeaseGrace, "close sessions this long after the last client stream ends"),
+	}
+}
+
+func (f coreFlags) logger(w io.Writer) (*slog.Logger, error) {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(*f.logLevel)); err != nil {
+		return nil, fmt.Errorf("invalid --log-level: %w", err)
+	}
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})), nil
+}
+
+func (f coreFlags) dirs(getenv func(string) string) (agent.Dirs, error) {
+	switch {
+	case *f.stateDir != "":
+		return agent.NewDirs(*f.stateDir, ""), nil
+	case *f.configDir != "":
+		return agent.NewDirs(*f.configDir, ""), nil
+	}
+	return agent.DefaultDirs(getenv)
+}
+
+// runChild parses configuration and serves until SIGTERM/SIGINT or, with
+// --exit-on-stdin-eof, until stdin closes (the parent UI died).
+func runChild(args []string, getenv func(string) string, stdin io.Reader, stderr io.Writer) error {
 	fs := flag.NewFlagSet("queravued", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	socket := fs.String("socket", getenv("QUERAVUE_SOCKET"), "Unix socket path (env QUERAVUE_SOCKET)")
 	token := fs.String("token", "", "auth token; prefer env QUERAVUE_TOKEN so it does not show in ps")
-	logLevel := fs.String("log-level", envOr(getenv, "QUERAVUE_LOG_LEVEL", "info"), "debug|info|warn|error (env QUERAVUE_LOG_LEVEL)")
-	configDir := fs.String("config-dir", getenv("QUERAVUE_CONFIG_DIR"), "directory for connections.json (env QUERAVUE_CONFIG_DIR; default: OS config dir/Queravue)")
-	secretsBackend := fs.String("secrets", envOr(getenv, "QUERAVUE_SECRETS", "keychain"), "keychain|memory (env QUERAVUE_SECRETS); memory is for tests")
-	spoolCap := fs.Int64("spool-cap", envInt(getenv, "QUERAVUE_SPOOL_CAP", results.DefaultCap), "max bytes of spooled rows per result (env QUERAVUE_SPOOL_CAP)")
-	sessionIdle := fs.Duration("session-idle", session.DefaultIdleTimeout, "close sessions idle for this long")
+	common := registerCoreFlags(fs, getenv)
 	stdinEOF := fs.Bool("exit-on-stdin-eof", false, "exit when stdin closes; set by the UI launcher")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	if err := fs.Parse(args); err != nil {
@@ -68,19 +130,59 @@ func run(args []string, getenv func(string) string, stdin io.Reader, stderr io.W
 	if *socket == "" || *token == "" {
 		return errors.New("--socket and a token (QUERAVUE_TOKEN or --token) are required")
 	}
-
-	var level slog.Level
-	if err := level.UnmarshalText([]byte(*logLevel)); err != nil {
-		return fmt.Errorf("invalid --log-level: %w", err)
+	log, err := common.logger(stderr)
+	if err != nil {
+		return err
 	}
-	log := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: level}))
-	log.Info("starting", "version", version.Version, "protocol", version.ProtocolVersion, "pid", os.Getpid())
+	dirs, err := common.dirs(getenv)
+	if err != nil {
+		return err
+	}
+	return serveCore(coreParams{
+		flags: common, log: log, getenv: getenv, dirs: dirs, mode: agent.ModeChild,
+		socket: *socket, token: *token, stdin: stdin, stdinEOF: *stdinEOF,
+	})
+}
+
+type coreParams struct {
+	flags    coreFlags
+	log      *slog.Logger
+	getenv   func(string) string
+	dirs     agent.Dirs
+	mode     agent.Mode
+	socket   string
+	token    string
+	stdin    io.Reader
+	stdinEOF bool
+}
+
+func serveCore(p coreParams) error {
+	log, getenv := p.log, p.getenv
+	configDir, secretsBackend, spoolCap, sessionIdle := p.flags.configDir, p.flags.secretsBackend, p.flags.spoolCap, p.flags.sessionIdle
+
+	instance, err := agent.Acquire(p.dirs)
+	if errors.Is(err, agent.ErrAlreadyRunning) {
+		return &exitError{code: agent.AlreadyRunningCode, err: errors.New("already running")}
+	}
+	if err != nil {
+		return err
+	}
+	defer instance.Release()
+	socket, token := p.socket, p.token
+	runMode := queravuev1.RunMode_RUN_MODE_CHILD
+	if p.mode == agent.ModeAgent {
+		runMode = queravuev1.RunMode_RUN_MODE_AGENT
+		socket = p.dirs.Socket()
+		if token, err = instance.RotateToken(); err != nil {
+			return err
+		}
+	}
+	log.Info("starting", "version", version.Version, "protocol", version.ProtocolVersion, "pid", os.Getpid(), "mode", string(p.mode))
 
 	connSvc, err := newConnectionService(*configDir, *secretsBackend, log)
 	if err != nil {
 		return err
 	}
-
 	actualConfigDir := *configDir
 	if actualConfigDir == "" {
 		base, err := os.UserConfigDir()
@@ -90,6 +192,7 @@ func run(args []string, getenv func(string) string, stdin io.Reader, stderr io.W
 		actualConfigDir = filepath.Join(base, "Queravue")
 	}
 
+	startedAt := time.Now()
 	histStore, err := history.NewStore(filepath.Join(actualConfigDir, "history.db"), history.DefaultCap, log)
 	if err != nil {
 		return fmt.Errorf("open history store: %w", err)
@@ -129,15 +232,34 @@ func run(args []string, getenv func(string) string, stdin io.Reader, stderr io.W
 
 	workspaceSvc := workspace.NewService(workspace.Options{ConfigDir: actualConfigDir, DefaultRoot: getenv("QUERAVUE_WORKSPACE")})
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	signalCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stopSignals()
+	ctx, stop := context.WithCancel(signalCtx)
 	defer stop()
-	if *stdinEOF {
-		ctx = watchStdin(ctx, stdin, log)
+	if p.stdinEOF {
+		ctx = watchStdin(ctx, p.stdin, log)
 	}
+	leases := agent.NewLeases(*p.flags.leaseGrace, func() {
+		sessions.CloseAll()
+		debug.FreeOSMemory()
+	})
+	binary, _ := os.Executable()
 
 	err = server.Serve(ctx, server.Config{
-		SocketPath:      *socket,
-		Token:           *token,
+		SocketPath: socket,
+		Token:      token,
+		RunMode:    runMode,
+		Leases:     leases,
+		Agent:      api.NewLiveAgentService(api.LiveAgentConfig{RunMode: runMode, StartedAt: startedAt, Stop: stop}),
+		OnListening: func() {
+			err := instance.PublishDescriptor(agent.Descriptor{
+				PID: os.Getpid(), StartedAt: startedAt, Socket: socket, Version: version.Version,
+				ProtocolVersion: version.ProtocolVersion, Binary: binary, Mode: p.mode,
+			})
+			if err != nil {
+				log.Error("publish descriptor", "err", err)
+			}
+		},
 		ShutdownTimeout: 5 * time.Second,
 		Logger:          log,
 		Connections:     connSvc,

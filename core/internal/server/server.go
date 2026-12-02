@@ -9,10 +9,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"google.golang.org/grpc"
 
+	"github.com/doubledare704/queravue/core/internal/agent"
 	"github.com/doubledare704/queravue/core/internal/api"
 	"github.com/doubledare704/queravue/core/internal/completion"
 	"github.com/doubledare704/queravue/core/internal/connections"
@@ -52,6 +54,14 @@ type Config struct {
 	SchemaCache *schema.Cache
 	// Completion holds the schema catalogs behind CompletionService. If nil, one is created.
 	Completion *completion.Manager
+	// Agent replaces the stub AgentService and adds the "agent" capability.
+	Agent *api.LiveAgentService
+	// RunMode is reported by Hello. Zero means child.
+	RunMode queravuev1.RunMode
+	// Leases is held by every open Health stream.
+	Leases *agent.Leases
+	// PeerUID overrides the peer credential lookup (tests). Nil uses the OS.
+	PeerUID PeerUIDFunc
 }
 
 // Serve listens on cfg.SocketPath and serves until ctx is cancelled, then
@@ -77,6 +87,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	// Close also unlinks the socket file for listeners created by net.Listen.
 	defer func() { _ = lis.Close() }()
+	serveLis := restrictToCurrentUser(lis, cfg.PeerUID, log)
 
 	token := []byte(cfg.Token)
 	srv := grpc.NewServer(
@@ -86,7 +97,13 @@ func Serve(ctx context.Context, cfg Config) error {
 		grpc.ChainStreamInterceptor(logStream(log), recoverStream(log), authStream(token)),
 	)
 	draining := make(chan struct{})
-	queravuev1.RegisterCoreServiceServer(srv, api.NewCoreService(draining))
+	coreSvc := api.NewCoreService(draining)
+	coreSvc.SetRunMode(cfg.RunMode)
+	coreSvc.SetLeases(cfg.Leases)
+	if cfg.Agent != nil {
+		cfg.Agent.SetInstanceID(coreSvc.InstanceID())
+	}
+	queravuev1.RegisterCoreServiceServer(srv, coreSvc)
 	if cfg.Connections != nil {
 		queravuev1.RegisterConnectionServiceServer(srv, api.NewConnectionService(cfg.Connections))
 	}
@@ -127,7 +144,12 @@ func Serve(ctx context.Context, cfg Config) error {
 		queravuev1.RegisterExplainServiceServer(srv, explainSvc)
 		queravuev1.RegisterMonitorServiceServer(srv, api.NewMonitorService(cfg.Sessions))
 		queravuev1.RegisterTaskServiceServer(srv, api.NewTaskService())
-		queravuev1.RegisterAgentServiceServer(srv, api.NewAgentService())
+		if cfg.Agent != nil {
+			queravuev1.RegisterAgentServiceServer(srv, cfg.Agent)
+			coreSvc.AddCapability(api.CapabilityAgent)
+		} else {
+			queravuev1.RegisterAgentServiceServer(srv, api.NewAgentService())
+		}
 		queravuev1.RegisterKeyValueServiceServer(srv, api.NewKeyValueService(cfg.Sessions, cfg.Connections, log))
 		shellSvc := cfg.Shells
 		if shellSvc == nil {
@@ -158,7 +180,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(lis) }()
+	go func() { serveErr <- srv.Serve(serveLis) }()
 	log.Info("listening", "socket", cfg.SocketPath)
 	if cfg.OnListening != nil {
 		cfg.OnListening()
@@ -209,4 +231,15 @@ func listenUnix(path string) (net.Listener, error) {
 		return nil, fmt.Errorf("server: chmod socket: %w", err)
 	}
 	return lis, nil
+}
+
+func restrictToCurrentUser(lis net.Listener, peerUID PeerUIDFunc, log *slog.Logger) net.Listener {
+	if peerUID == nil {
+		if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+			return lis
+		}
+		peerUID = systemPeerUID
+	}
+	uid := uint32(os.Getuid()) //nolint:gosec // uids are non-negative on the unix platforms that reach here
+	return newPeerCheckListener(lis, uid, peerUID, log)
 }

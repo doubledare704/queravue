@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
+	"github.com/doubledare704/queravue/core/internal/agent"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/version"
 )
@@ -110,5 +111,36 @@ func TestHealthSendsDrainingOnShutdown(t *testing.T) {
 	}
 	if last := <-stream.sent; last.GetStatus() != queravuev1.HealthStatus_HEALTH_STATUS_DRAINING {
 		t.Fatalf("last status = %v, want DRAINING", last.GetStatus())
+	}
+}
+
+func TestHealthStreamHoldsLeaseAndAgentCapability(t *testing.T) {
+	idle := make(chan struct{}, 1)
+	s := NewCoreService(make(chan struct{}))
+	s.SetLeases(agent.NewLeases(20*time.Millisecond, func() { idle <- struct{}{} }))
+	s.AddCapability(CapabilityAgent)
+	hello, err := s.Hello(context.Background(), &queravuev1.HelloRequest{})
+	if err != nil || !slices.Contains(hello.GetCapabilities(), CapabilityAgent) {
+		t.Fatalf("Hello = %v, %v; want agent capability", hello.GetCapabilities(), err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	stream := &fakeHealthStream{ctx: ctx, sent: make(chan *queravuev1.HealthResponse, 16)}
+	done := make(chan error, 1)
+	go func() { done <- s.Health(&queravuev1.HealthRequest{IntervalMs: 250}, stream) }()
+	<-stream.sent
+	select {
+	case <-idle:
+		t.Fatal("idle fired while a Health stream was open")
+	case <-time.After(60 * time.Millisecond):
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-idle:
+	case <-time.After(2 * time.Second):
+		t.Fatal("idle did not fire after the last Health stream ended")
 	}
 }
