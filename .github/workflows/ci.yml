@@ -86,6 +86,39 @@ jobs:
           working-directory: core
           args: --build-tags=duckdb
 
+  agent-windows:
+    name: Agent service (Task Scheduler)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: core
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - run: go build -o queravued.exe ./cmd/queravued
+      - run: go test ./internal/agent/...
+      - name: Create, query and delete the task
+        run: |
+          $state = Join-Path $env:RUNNER_TEMP 'qv-state'
+          $label = 'QueravueAgentCI'
+          try {
+            ./queravued.exe agent install --label $label --state-dir $state --secrets memory
+            if ($LASTEXITCODE -ne 0) { throw 'install failed' }
+            schtasks /Query /TN $label /XML
+            if ($LASTEXITCODE -ne 0) { throw 'task not found after install' }
+            $status = ./queravued.exe agent status --json --label $label --state-dir $state --secrets memory | ConvertFrom-Json
+            if (-not $status.registered) { throw 'status does not report registered' }
+          } finally {
+            ./queravued.exe agent uninstall --label $label --state-dir $state --secrets memory
+          }
+          schtasks /Query /TN $label
+          if ($LASTEXITCODE -eq 0) { throw 'task still registered after uninstall' }
+          $global:LASTEXITCODE = 0
+
   connectivity:
     name: Connectivity (${{ matrix.engine }} / ${{ matrix.path }})
     runs-on: ubuntu-latest

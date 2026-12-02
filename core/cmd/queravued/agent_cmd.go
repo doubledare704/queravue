@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,7 +21,7 @@ const notRunningExitCode = 3
 
 func runAgentCommand(args []string, getenv func(string) string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: queravued agent run|status|stop")
+		return errors.New("usage: queravued agent run|install|uninstall|start|stop|status")
 	}
 	switch args[0] {
 	case "run":
@@ -31,6 +30,12 @@ func runAgentCommand(args []string, getenv func(string) string, stdout, stderr i
 		return runAgentStatus(args[1:], getenv, stdout, stderr)
 	case "stop":
 		return runAgentStop(args[1:], getenv, stderr)
+	case "install":
+		return runAgentInstall(args[1:], getenv, stdout, stderr)
+	case "uninstall":
+		return runAgentUninstall(args[1:], getenv, stdout, stderr)
+	case "start":
+		return runAgentStart(args[1:], getenv, stdout, stderr)
 	}
 	return fmt.Errorf("unknown agent command %q", args[0])
 }
@@ -63,41 +68,6 @@ type agentStatus struct {
 	Descriptor *agent.Descriptor `json:"descriptor,omitempty"`
 }
 
-func runAgentStatus(args []string, getenv func(string) string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("queravued agent status", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	common := registerCoreFlags(fs, getenv)
-	asJSON := fs.Bool("json", false, "print machine-readable JSON")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("parse flags: %w", err)
-	}
-	dirs, err := common.dirs(getenv)
-	if err != nil {
-		return err
-	}
-	status, err := currentAgentStatus(dirs)
-	if err != nil {
-		return err
-	}
-	if *asJSON {
-		if err := json.NewEncoder(stdout).Encode(status); err != nil {
-			return fmt.Errorf("write status: %w", err)
-		}
-		return nil
-	}
-	if !status.Running {
-		_, _ = fmt.Fprintln(stdout, "not running")
-		return &exitError{code: notRunningExitCode, err: errors.New("agent is not running")}
-	}
-	d := status.Descriptor
-	_, err = fmt.Fprintf(stdout, "running: pid %d, mode %s, version %s, protocol %d, since %s\nsocket: %s\n",
-		d.PID, d.Mode, d.Version, d.ProtocolVersion, d.StartedAt.Local().Format(time.RFC3339), d.Socket)
-	if err != nil {
-		return fmt.Errorf("write status: %w", err)
-	}
-	return nil
-}
-
 func currentAgentStatus(dirs agent.Dirs) (agentStatus, error) {
 	running, err := agent.Probe(dirs)
 	if err != nil || !running {
@@ -126,6 +96,10 @@ func runAgentStop(args []string, getenv func(string) string, stderr io.Writer) e
 	if err != nil {
 		return err
 	}
+	return stopAgent(dirs, *drain, *wait)
+}
+
+func stopAgent(dirs agent.Dirs, drain bool, wait time.Duration) error {
 	status, err := currentAgentStatus(dirs)
 	if err != nil {
 		return err
@@ -136,10 +110,10 @@ func runAgentStop(args []string, getenv func(string) string, stderr io.Writer) e
 	if status.Descriptor == nil || status.Descriptor.Mode != agent.ModeAgent {
 		return errors.New("the running core is not a background agent; close the app instead")
 	}
-	if err := requestStop(dirs, status.Descriptor.Socket, *drain, *wait); err != nil {
+	if err := requestStop(dirs, status.Descriptor.Socket, drain, wait); err != nil {
 		return err
 	}
-	return waitUntilStopped(dirs, *wait+5*time.Second)
+	return waitUntilStopped(dirs, wait+5*time.Second)
 }
 
 func requestStop(dirs agent.Dirs, socket string, drain bool, wait time.Duration) error {

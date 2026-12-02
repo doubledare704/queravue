@@ -179,7 +179,7 @@ func serveCore(p coreParams) error {
 	}
 	log.Info("starting", "version", version.Version, "protocol", version.ProtocolVersion, "pid", os.Getpid(), "mode", string(p.mode))
 
-	connSvc, err := newConnectionService(*configDir, *secretsBackend, log)
+	connSvc, err := newConnectionService(*configDir, *secretsBackend, p.mode == agent.ModeAgent, log)
 	if err != nil {
 		return err
 	}
@@ -291,7 +291,7 @@ func watchStdin(parent context.Context, stdin io.Reader, log *slog.Logger) conte
 }
 
 // newConnectionService builds the connection manager with all engines.
-func newConnectionService(configDir, secretsBackend string, log *slog.Logger) (*connections.Service, error) {
+func newConnectionService(configDir, secretsBackend string, unattended bool, log *slog.Logger) (*connections.Service, error) {
 	if configDir == "" {
 		base, err := os.UserConfigDir()
 		if err != nil {
@@ -303,6 +303,9 @@ func newConnectionService(configDir, secretsBackend string, log *slog.Logger) (*
 	switch secretsBackend {
 	case "keychain":
 		store = secrets.Keyring{}
+		if unattended {
+			store = secrets.WithDeadline(store, secrets.DefaultReadDeadline)
+		}
 	case "memory":
 		store = secrets.NewMemory()
 	default:
