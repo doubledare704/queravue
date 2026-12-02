@@ -1,0 +1,84 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../features/agent/domain/agent_models.dart';
+
+typedef AgentCommandRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
+
+class AgentCliException implements Exception {
+  AgentCliException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'AgentCliException: $message';
+}
+
+abstract interface class AgentCli {
+  Future<AgentInstallStatus> status();
+
+  Future<void> install();
+
+  Future<void> uninstall();
+
+  Future<void> start();
+}
+
+class ProcessAgentCli implements AgentCli {
+  ProcessAgentCli({
+    required this.resolveBinary,
+    AgentCommandRunner? runner,
+    this.timeout = const Duration(seconds: 15),
+  }) : _runner = runner ?? _run;
+
+  final String Function() resolveBinary;
+  final Duration timeout;
+  final AgentCommandRunner _runner;
+
+  static Future<ProcessResult> _run(
+    String executable,
+    List<String> arguments,
+  ) => Process.run(executable, arguments);
+
+  @override
+  Future<AgentInstallStatus> status() async {
+    final out = await _invoke(['status', '--json']);
+    try {
+      final decoded = jsonDecode(out);
+      if (decoded is! Map<String, Object?>) {
+        throw const FormatException('not an object');
+      }
+      return AgentInstallStatus.fromJson(decoded);
+    } on FormatException catch (e) {
+      throw AgentCliException('unreadable agent status: ${e.message}');
+    }
+  }
+
+  @override
+  Future<void> install() => _invoke(['install', '--json']);
+
+  @override
+  Future<void> uninstall() => _invoke(['uninstall', '--json']);
+
+  @override
+  Future<void> start() => _invoke(['start']);
+
+  Future<String> _invoke(List<String> arguments) async {
+    final binary = resolveBinary();
+    final ProcessResult result;
+    try {
+      result = await _runner(binary, ['agent', ...arguments]).timeout(timeout);
+    } on ProcessException catch (e) {
+      throw AgentCliException('cannot run $binary: ${e.message}');
+    }
+    if (result.exitCode != 0) {
+      throw AgentCliException(
+        'agent ${arguments.first} exited with ${result.exitCode}',
+      );
+    }
+    return '${result.stdout}';
+  }
+}
