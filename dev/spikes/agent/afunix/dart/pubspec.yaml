@@ -1,0 +1,6 @@
+name: afunix_spike
+publish_to: none
+environment:
+  sdk: ^3.5.0
+dependencies:
+  grpc: ^5.2.0
