@@ -27,7 +27,14 @@ import 'package:queravue/core_client/gen/queravue/v1/stats.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/table.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/validation.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/workspace.pbgrpc.dart';
+import 'package:queravue/core_client/agent_cli.dart';
+import 'package:queravue/core_client/agent_descriptor.dart';
+import 'package:queravue/core_client/agent_launcher.dart';
 import 'package:queravue/core_client/core_launcher.dart';
+import 'package:queravue/features/agent/data/agent_repository.dart';
+import 'package:queravue/features/agent/domain/agent_models.dart';
+import 'package:queravue/features/tasks/data/task_repository.dart';
+import 'package:queravue/features/tasks/domain/task_models.dart' as t;
 
 class FakeCoreHandle implements CoreHandle {
   FakeCoreHandle(this.pid);
@@ -242,4 +249,191 @@ class FakeCoreConnection implements CoreConnection {
     if (hangOnClose) return Completer<void>().future;
     if (!health$.isClosed) await health$.close();
   }
+}
+
+class FakeAgentRunFiles implements AgentRunFiles {
+  AgentDescriptor? descriptor;
+  String? token;
+
+  @override
+  Future<AgentDescriptor?> readDescriptor() async => descriptor;
+
+  @override
+  Future<String?> readToken() async => token;
+}
+
+AgentDescriptor fakeAgentDescriptor({
+  int pid = 4242,
+  int protocolVersion = appProtocolVersion,
+  String binaryPath = '/app/queravued',
+}) => AgentDescriptor(
+  pid: pid,
+  socketPath: '/tmp/agent-$pid.sock',
+  version: '1.0.0',
+  protocolVersion: protocolVersion,
+  binaryPath: binaryPath,
+  mode: 'agent',
+);
+
+class FakeAgentProbe implements AgentProbe {
+  final answers = <String, AgentProbeResult>{};
+  final probedTokens = <String>[];
+  final stops = <bool>[];
+  void Function()? onStop;
+
+  @override
+  Future<AgentProbeResult?> probe(CoreHandle handle) async {
+    probedTokens.add(handle.token);
+    return answers[handle.socketPath];
+  }
+
+  @override
+  Future<void> stop(CoreHandle handle, {required bool drain}) async {
+    stops.add(drain);
+    answers.remove(handle.socketPath);
+    onStop?.call();
+  }
+}
+
+class FakeAgentCli implements AgentCli {
+  AgentInstallStatus installStatus = AgentInstallStatus.notInstalled;
+  int starts = 0;
+  int installs = 0;
+  int uninstalls = 0;
+  void Function()? onStart;
+  Object? installFailure;
+
+  @override
+  Future<AgentInstallStatus> status() async => installStatus;
+
+  @override
+  Future<void> install() async {
+    installs++;
+    if (installFailure != null) throw installFailure!;
+  }
+
+  @override
+  Future<void> uninstall() async => uninstalls++;
+
+  @override
+  Future<void> start() async {
+    starts++;
+    onStart?.call();
+  }
+}
+
+class FakeAgentAttachControl implements AgentAttachControl {
+  final _changes = StreamController<AgentSkew?>.broadcast();
+  AgentSkew? _skew;
+  bool paused = false;
+  int cancelCalls = 0;
+
+  void emitSkew(AgentSkew? skew) {
+    _skew = skew;
+    _changes.add(skew);
+  }
+
+  @override
+  AgentSkew? get skew => _skew;
+
+  @override
+  Stream<AgentSkew?> get skewChanges => _changes.stream;
+
+  @override
+  Future<void> cancelRunsAndUpdate() async {
+    cancelCalls++;
+    emitSkew(null);
+  }
+
+  @override
+  set agentStartPaused(bool value) => paused = value;
+}
+
+class FakeAgentRepository implements AgentRepository {
+  AgentInstallStatus install$ = AgentInstallStatus.notInstalled;
+  AgentProcessStatus? process$;
+  final calls = <String>[];
+  int activeRunsOnStop = 0;
+  void Function()? onStop;
+
+  @override
+  Future<AgentInstallStatus> installStatus() async => install$;
+
+  @override
+  Future<AgentProcessStatus?> processStatus() async => process$;
+
+  @override
+  Future<void> install() async {
+    calls.add('install');
+    install$ = const AgentInstallStatus(registered: true, running: true);
+  }
+
+  @override
+  Future<void> uninstall() async {
+    calls.add('uninstall');
+    install$ = AgentInstallStatus.notInstalled;
+  }
+
+  @override
+  Future<int> stop({required bool drain, int waitSeconds = 0}) async {
+    calls.add('stop(drain: $drain, wait: $waitSeconds)');
+    onStop?.call();
+    return activeRunsOnStop;
+  }
+}
+
+class FakeTaskRepository implements TaskRepository {
+  final watchers = <StreamController<t.TaskWatchEvent>>[];
+  final cancelled = <String>[];
+
+  StreamController<t.TaskWatchEvent> get latest => watchers.last;
+
+  @override
+  Stream<t.TaskWatchEvent> watchTasks() {
+    final controller = StreamController<t.TaskWatchEvent>();
+    watchers.add(controller);
+    return controller.stream;
+  }
+
+  @override
+  Future<t.TaskResult<t.RunPage>> listRuns({
+    String jobId = '',
+    List<t.RunStatus> statuses = const [],
+    int pageSize = 100,
+    String pageToken = '',
+  }) async => const t.TaskResult.ok(t.RunPage(runs: []));
+
+  @override
+  Future<t.TaskResult<t.RunModel>> getRun(String runId) =>
+      throw UnimplementedError();
+
+  @override
+  Stream<t.RunLogEvent> streamRunLogs(String runId, {int fromSeq = 0}) =>
+      const Stream.empty();
+
+  @override
+  Future<t.TaskResult<String>> runJobNow(
+    String jobId, {
+    bool confirmed = false,
+  }) async => const t.TaskResult.ok('run-1');
+
+  @override
+  Future<t.TaskFailure?> cancelRun(String runId) async {
+    cancelled.add(runId);
+    return null;
+  }
+
+  @override
+  Future<t.TaskResult<t.JobModel>> setJobEnabled(
+    String jobId, {
+    required bool enabled,
+    bool confirmed = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<t.TaskFailure?> deleteJob(String jobId) async => null;
+
+  @override
+  Future<t.TaskResult<int>> pruneRuns({String jobId = ''}) async =>
+      const t.TaskResult.ok(0);
 }
