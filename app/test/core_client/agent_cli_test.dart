@@ -34,6 +34,24 @@ void main() {
     expect(status.protocolVersion, 15);
   });
 
+  test('status reads the nested descriptor of the core CLI', () async {
+    final status = await cli(
+      ProcessResult(
+        1,
+        0,
+        '{"running":true,"descriptor":{"pid":9,"version":"2.0.0",'
+            '"protocolVersion":15,"binary":"/b","mode":"agent"}}',
+        '',
+      ),
+    ).status();
+
+    expect(status.running, isTrue);
+    expect(status.version, '2.0.0');
+    expect(status.protocolVersion, 15);
+    expect(status.pid, 9);
+    expect(status.binaryPath, '/b');
+  });
+
   test('status derives binary missing from the state name', () async {
     final status = await cli(
       ProcessResult(1, 0, '{"state":"binary_missing"}', ''),

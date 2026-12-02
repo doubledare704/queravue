@@ -374,8 +374,8 @@ void main() {
 
     test('reads descriptor and trimmed token', () async {
       File('${dir.path}/agent.json').writeAsStringSync(
-        '{"pid":7,"socket_path":"/s.sock","version":"1","protocol_version":15,'
-        '"binary_path":"/b","mode":"agent"}',
+        '{"pid":7,"socket":"/s.sock","version":"1","protocolVersion":15,'
+        '"binary":"/b","mode":"agent"}',
       );
       File('${dir.path}/agent.token').writeAsStringSync('abc\n');
 
@@ -413,21 +413,35 @@ void main() {
           operatingSystem: 'linux',
           environment: {'XDG_RUNTIME_DIR': '/run/user/1', 'HOME': '/h'},
         ),
-        '/run/user/1/queravue/run',
+        '/run/user/1/queravue',
       );
       expect(
         defaultAgentRunDir(
           operatingSystem: 'linux',
           environment: {'HOME': '/h'},
         ),
-        '/h/.config/Queravue/run',
+        '/h/.local/state/Queravue/run',
       );
       expect(
         defaultAgentRunDir(
           operatingSystem: 'windows',
-          environment: {'LOCALAPPDATA': r'C:\Users\u\AppData\Local'},
+          environment: {'USERPROFILE': r'C:\Users\u'},
         ),
         r'C:\Users\u\AppData\Local\Queravue\run',
+      );
+    });
+
+    test('QUERAVUE_STATE_DIR wins over QUERAVUE_CONFIG_DIR', () {
+      expect(
+        defaultAgentRunDir(
+          operatingSystem: 'linux',
+          environment: {
+            'QUERAVUE_STATE_DIR': '/state',
+            'QUERAVUE_CONFIG_DIR': '/cfg',
+            'XDG_RUNTIME_DIR': '/run/user/1',
+          },
+        ),
+        '/state/run',
       );
     });
 

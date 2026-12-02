@@ -237,7 +237,7 @@ class AgentLauncher implements CoreLauncher, AgentAttachControl {
   Future<AgentHandle?> _attach({required bool restartOnSkew}) async {
     final descriptor = await _runFiles.readDescriptor();
     final token = await _runFiles.readToken();
-    if (descriptor == null || token == null) return null;
+    if (descriptor == null || token == null || !descriptor.isAgent) return null;
     final handle = AgentHandle(
       pid: descriptor.pid,
       socketPath: descriptor.socketPath,

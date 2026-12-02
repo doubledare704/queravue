@@ -22,6 +22,8 @@ class AgentInstallStatus {
   });
 
   factory AgentInstallStatus.fromJson(Map<String, Object?> json) {
+    final descriptor = json['descriptor'];
+    final d = descriptor is Map<String, Object?> ? descriptor : const {};
     final state = json['state'] as String? ?? '';
     final binaryMissing =
         json['binary_missing'] as bool? ?? state == 'binary_missing';
@@ -31,10 +33,14 @@ class AgentInstallStatus {
           (state == 'registered' || binaryMissing),
       running: json['running'] as bool? ?? false,
       binaryMissing: binaryMissing,
-      version: json['version'] as String? ?? '',
-      protocolVersion: (json['protocol_version'] as num?)?.toInt() ?? 0,
-      pid: (json['pid'] as num?)?.toInt() ?? 0,
-      binaryPath: json['binary_path'] as String? ?? '',
+      version: d['version'] as String? ?? json['version'] as String? ?? '',
+      protocolVersion:
+          (d['protocolVersion'] as num? ?? json['protocol_version'] as num?)
+              ?.toInt() ??
+          0,
+      pid: (d['pid'] as num? ?? json['pid'] as num?)?.toInt() ?? 0,
+      binaryPath:
+          d['binary'] as String? ?? json['binary_path'] as String? ?? '',
     );
   }
 

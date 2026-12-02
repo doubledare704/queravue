@@ -12,16 +12,16 @@ class AgentDescriptor {
   });
 
   factory AgentDescriptor.fromJson(Map<String, Object?> json) {
-    final socketPath = json['socket_path'];
+    final socketPath = json['socket'];
     if (socketPath is! String || socketPath.isEmpty) {
-      throw const FormatException('agent descriptor has no socket_path');
+      throw const FormatException('agent descriptor has no socket');
     }
     return AgentDescriptor(
       pid: (json['pid'] as num?)?.toInt() ?? 0,
       socketPath: socketPath,
       version: json['version'] as String? ?? '',
-      protocolVersion: (json['protocol_version'] as num?)?.toInt() ?? 0,
-      binaryPath: json['binary_path'] as String? ?? '',
+      protocolVersion: (json['protocolVersion'] as num?)?.toInt() ?? 0,
+      binaryPath: json['binary'] as String? ?? '',
       mode: json['mode'] as String? ?? '',
     );
   }
@@ -32,6 +32,8 @@ class AgentDescriptor {
   final int protocolVersion;
   final String binaryPath;
   final String mode;
+
+  bool get isAgent => mode == 'agent';
 }
 
 abstract interface class AgentRunFiles {
@@ -80,20 +82,22 @@ String defaultAgentRunDir({
   required String operatingSystem,
   required Map<String, String> environment,
 }) {
-  final override = environment['QUERAVUE_CONFIG_DIR'];
-  if (override != null && override.isNotEmpty) return '$override/run';
+  for (final key in const ['QUERAVUE_STATE_DIR', 'QUERAVUE_CONFIG_DIR']) {
+    final override = environment[key];
+    if (override != null && override.isNotEmpty) return '$override/run';
+  }
   switch (operatingSystem) {
     case 'windows':
-      final base = environment['LOCALAPPDATA'] ?? '';
-      return '$base\\Queravue\\run';
+      final home = environment['USERPROFILE'] ?? '';
+      return '$home\\AppData\\Local\\Queravue\\run';
     case 'linux':
       final runtime = environment['XDG_RUNTIME_DIR'];
-      if (runtime != null && runtime.isNotEmpty) {
-        return '$runtime/queravue/run';
-      }
-      final config =
-          environment['XDG_CONFIG_HOME'] ?? '${environment['HOME']}/.config';
-      return '$config/Queravue/run';
+      if (runtime != null && runtime.isNotEmpty) return '$runtime/queravue';
+      final state = environment['XDG_STATE_HOME'];
+      final base = state != null && state.isNotEmpty
+          ? state
+          : '${environment['HOME']}/.local/state';
+      return '$base/Queravue/run';
     default:
       return '${environment['HOME']}/Library/Application Support/Queravue/run';
   }
