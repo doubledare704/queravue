@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "google/protobuf/timestamp.proto";
+import "queravue/v1/core.proto";
+
+// AgentService reports on and stops the core when it runs as the background
+// agent (ADR 0028, 0033).
+service AgentService {
+  // GetAgentStatus describes this core process.
+  rpc GetAgentStatus(GetAgentStatusRequest) returns (GetAgentStatusResponse);
+
+  // StopAgent stops the core. With drain, running jobs finish first.
+  rpc StopAgent(StopAgentRequest) returns (StopAgentResponse);
+}
+
+// ServiceManagerState is the registration of the agent with the OS.
+enum ServiceManagerState {
+  // Not set.
+  SERVICE_MANAGER_STATE_UNSPECIFIED = 0;
+  // Not registered.
+  SERVICE_MANAGER_STATE_NOT_REGISTERED = 1;
+  // Registered and loaded.
+  SERVICE_MANAGER_STATE_REGISTERED = 2;
+  // Registered, but the binary it points at is missing.
+  SERVICE_MANAGER_STATE_BINARY_MISSING = 3;
+}
+
+// GetAgentStatusRequest has no fields.
+message GetAgentStatusRequest {}
+
+// GetAgentStatusResponse describes the core process.
+message GetAgentStatusResponse {
+  // How this core was started.
+  RunMode run_mode = 1;
+  // Process id.
+  uint32 pid = 2;
+  // Process start time.
+  google.protobuf.Timestamp started_at = 3;
+  // Core build version.
+  string core_version = 4;
+  // Contract revision.
+  uint32 protocol_version = 5;
+  // Random id of this core process, as in Hello.
+  string instance_id = 6;
+  // Registration with the OS service manager.
+  ServiceManagerState service_manager_state = 7;
+  // The scheduler is running.
+  bool scheduler_running = 8;
+  // Queued and running runs.
+  uint32 active_runs = 9;
+  // Next scheduled fire; unset when none.
+  google.protobuf.Timestamp next_fire_at = 10;
+}
+
+// StopAgentRequest asks the core to stop.
+message StopAgentRequest {
+  // Let running jobs finish first.
+  bool drain = 1;
+  // Longest drain in seconds; 0 means 60.
+  uint32 wait_seconds = 2;
+}
+
+// StopAgentResponse acknowledges the request; the process then exits.
+message StopAgentResponse {
+  // Runs still active when the answer was sent.
+  uint32 active_runs = 1;
+}

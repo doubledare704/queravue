@@ -85,11 +85,15 @@ class HelloResponse extends $pb.GeneratedMessage {
     $core.String? coreVersion,
     $core.int? protocolVersion,
     $core.Iterable<$core.String>? capabilities,
+    $core.String? instanceId,
+    RunMode? runMode,
   }) {
     final result = create();
     if (coreVersion != null) result.coreVersion = coreVersion;
     if (protocolVersion != null) result.protocolVersion = protocolVersion;
     if (capabilities != null) result.capabilities.addAll(capabilities);
+    if (instanceId != null) result.instanceId = instanceId;
+    if (runMode != null) result.runMode = runMode;
     return result;
   }
 
@@ -110,6 +114,9 @@ class HelloResponse extends $pb.GeneratedMessage {
     ..aI(2, _omitFieldNames ? '' : 'protocolVersion',
         fieldType: $pb.PbFieldType.OU3)
     ..pPS(3, _omitFieldNames ? '' : 'capabilities')
+    ..aOS(4, _omitFieldNames ? '' : 'instanceId')
+    ..aE<RunMode>(5, _omitFieldNames ? '' : 'runMode',
+        enumValues: RunMode.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -156,6 +163,27 @@ class HelloResponse extends $pb.GeneratedMessage {
   /// ignored by the UI. Engine capabilities are reported per connection.
   @$pb.TagNumber(3)
   $pb.PbList<$core.String> get capabilities => $_getList(2);
+
+  /// Random id of this core process, new at every start. A client that
+  /// attaches to a core compares it to tell a restart from a reconnect.
+  @$pb.TagNumber(4)
+  $core.String get instanceId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set instanceId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasInstanceId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearInstanceId() => $_clearField(4);
+
+  /// How this core was started.
+  @$pb.TagNumber(5)
+  RunMode get runMode => $_getN(4);
+  @$pb.TagNumber(5)
+  set runMode(RunMode value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRunMode() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRunMode() => $_clearField(5);
 }
 
 /// HealthRequest configures the heartbeat stream.

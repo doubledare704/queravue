@@ -15,6 +15,21 @@ import 'dart:convert' as $convert;
 import 'dart:core' as $core;
 import 'dart:typed_data' as $typed_data;
 
+@$core.Deprecated('Use runModeDescriptor instead')
+const RunMode$json = {
+  '1': 'RunMode',
+  '2': [
+    {'1': 'RUN_MODE_UNSPECIFIED', '2': 0},
+    {'1': 'RUN_MODE_CHILD', '2': 1},
+    {'1': 'RUN_MODE_AGENT', '2': 2},
+  ],
+};
+
+/// Descriptor for `RunMode`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List runModeDescriptor = $convert.base64Decode(
+    'CgdSdW5Nb2RlEhgKFFJVTl9NT0RFX1VOU1BFQ0lGSUVEEAASEgoOUlVOX01PREVfQ0hJTEQQAR'
+    'ISCg5SVU5fTU9ERV9BR0VOVBAC');
+
 @$core.Deprecated('Use healthStatusDescriptor instead')
 const HealthStatus$json = {
   '1': 'HealthStatus',
@@ -49,6 +64,15 @@ const HelloResponse$json = {
     {'1': 'core_version', '3': 1, '4': 1, '5': 9, '10': 'coreVersion'},
     {'1': 'protocol_version', '3': 2, '4': 1, '5': 13, '10': 'protocolVersion'},
     {'1': 'capabilities', '3': 3, '4': 3, '5': 9, '10': 'capabilities'},
+    {'1': 'instance_id', '3': 4, '4': 1, '5': 9, '10': 'instanceId'},
+    {
+      '1': 'run_mode',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.queravue.v1.RunMode',
+      '10': 'runMode'
+    },
   ],
 };
 
@@ -56,7 +80,8 @@ const HelloResponse$json = {
 final $typed_data.Uint8List helloResponseDescriptor = $convert.base64Decode(
     'Cg1IZWxsb1Jlc3BvbnNlEiEKDGNvcmVfdmVyc2lvbhgBIAEoCVILY29yZVZlcnNpb24SKQoQcH'
     'JvdG9jb2xfdmVyc2lvbhgCIAEoDVIPcHJvdG9jb2xWZXJzaW9uEiIKDGNhcGFiaWxpdGllcxgD'
-    'IAMoCVIMY2FwYWJpbGl0aWVz');
+    'IAMoCVIMY2FwYWJpbGl0aWVzEh8KC2luc3RhbmNlX2lkGAQgASgJUgppbnN0YW5jZUlkEi8KCH'
+    'J1bl9tb2RlGAUgASgOMhQucXVlcmF2dWUudjEuUnVuTW9kZVIHcnVuTW9kZQ==');
 
 @$core.Deprecated('Use healthRequestDescriptor instead')
 const HealthRequest$json = {
