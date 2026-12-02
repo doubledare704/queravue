@@ -343,6 +343,17 @@ func (m *Manager) janitor() {
 	}
 }
 
+// CloseAll closes every open session and keeps the manager usable.
+func (m *Manager) CloseAll() {
+	m.mu.Lock()
+	all := m.sessions
+	m.sessions = map[string]*Session{}
+	m.mu.Unlock()
+	for _, s := range all {
+		m.finish(s)
+	}
+}
+
 // Shutdown stops the sweeper and closes every session.
 func (m *Manager) Shutdown() {
 	m.mu.Lock()

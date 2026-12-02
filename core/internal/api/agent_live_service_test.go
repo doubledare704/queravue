@@ -1,0 +1,64 @@
+package api
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+)
+
+func TestLiveAgentStatus(t *testing.T) {
+	svc := NewLiveAgentService(LiveAgentConfig{RunMode: queravuev1.RunMode_RUN_MODE_AGENT, StartedAt: time.Unix(100, 0), Stop: func() {}})
+	svc.SetInstanceID("abc")
+	got, err := svc.GetAgentStatus(context.Background(), &queravuev1.GetAgentStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RunMode != queravuev1.RunMode_RUN_MODE_AGENT || got.InstanceId != "abc" || got.ActiveRuns != 0 || got.NextFireAt != nil || got.Pid == 0 {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestStopAgentDrain(t *testing.T) {
+	tests := []struct {
+		name        string
+		drain       bool
+		runsEndIn   time.Duration
+		waitSeconds uint32
+		wantStopAt  func(elapsed time.Duration) bool
+	}{
+		{"no drain stops at once", false, time.Hour, 5, func(e time.Duration) bool { return e < 200*time.Millisecond }},
+		{"drain waits for runs", true, 300 * time.Millisecond, 5, func(e time.Duration) bool { return e >= 300*time.Millisecond && e < 3*time.Second }},
+		{"drain gives up after wait", true, time.Hour, 1, func(e time.Duration) bool { return e >= time.Second && e < 3*time.Second }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			start := time.Now()
+			var active atomic.Uint32
+			active.Store(1)
+			time.AfterFunc(tt.runsEndIn, func() { active.Store(0) })
+			stopped := make(chan time.Duration, 1)
+			svc := NewLiveAgentService(LiveAgentConfig{
+				ActiveRuns: active.Load, DrainPoll: 10 * time.Millisecond,
+				Stop: func() { stopped <- time.Since(start) },
+			})
+			resp, err := svc.StopAgent(context.Background(), &queravuev1.StopAgentRequest{Drain: tt.drain, WaitSeconds: tt.waitSeconds})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.ActiveRuns != 1 {
+				t.Errorf("active runs = %d, want 1", resp.ActiveRuns)
+			}
+			select {
+			case elapsed := <-stopped:
+				if !tt.wantStopAt(elapsed) {
+					t.Errorf("stopped after %v", elapsed)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("never stopped")
+			}
+		})
+	}
+}
