@@ -24,6 +24,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/results"
 	"github.com/doubledare704/queravue/core/internal/schema"
 	"github.com/doubledare704/queravue/core/internal/session"
+	"github.com/doubledare704/queravue/core/internal/tasks"
 	"github.com/doubledare704/queravue/core/internal/workspace"
 )
 
@@ -54,6 +55,9 @@ type Config struct {
 	SchemaCache *schema.Cache
 	// Completion holds the schema catalogs behind CompletionService. If nil, one is created.
 	Completion *completion.Manager
+	// Tasks backs TaskService and adds the "tasks" capability. Nil leaves
+	// every TaskService RPC FAILED_PRECONDITION.
+	Tasks *tasks.Manager
 	// Agent replaces the stub AgentService and adds the "agent" capability.
 	Agent *api.LiveAgentService
 	// RunMode is reported by Hello. Zero means child.
@@ -104,6 +108,10 @@ func Serve(ctx context.Context, cfg Config) error {
 		cfg.Agent.SetInstanceID(coreSvc.InstanceID())
 	}
 	queravuev1.RegisterCoreServiceServer(srv, coreSvc)
+	queravuev1.RegisterTaskServiceServer(srv, api.NewTaskService(cfg.Tasks, cfg.RunMode == queravuev1.RunMode_RUN_MODE_AGENT))
+	if cfg.Tasks != nil {
+		coreSvc.AddCapability(api.CapabilityTasks)
+	}
 	if cfg.Connections != nil {
 		queravuev1.RegisterConnectionServiceServer(srv, api.NewConnectionService(cfg.Connections))
 	}
@@ -143,7 +151,6 @@ func Serve(ctx context.Context, cfg Config) error {
 		}
 		queravuev1.RegisterExplainServiceServer(srv, explainSvc)
 		queravuev1.RegisterMonitorServiceServer(srv, api.NewMonitorService(cfg.Sessions))
-		queravuev1.RegisterTaskServiceServer(srv, api.NewTaskService())
 		if cfg.Agent != nil {
 			queravuev1.RegisterAgentServiceServer(srv, cfg.Agent)
 			coreSvc.AddCapability(api.CapabilityAgent)
