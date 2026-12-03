@@ -1,6 +1,6 @@
 # ADR 0028 — Background agent lifecycle
 
-**Status:** Proposed · 2026-12-01
+**Status:** Accepted · 2026-12-03
 
 ## Context
 Iteration 15 runs scheduled jobs while the UI is closed. Today `queravued` is a child of the UI and dies with it (`--exit-on-stdin-eof`). The scheduler needs a core that outlives the UI, without a second core that would share the connection store, keychain, history and task store. Related: ADR 0001 (stack), 0006 (sessions), 0029 (agent security), 0030 (jobs), 0033 (contract).
@@ -26,3 +26,9 @@ Iteration 15 runs scheduled jobs while the UI is closed. Today `queravued` is a 
 8. **CLI.** `queravued agent run|install|uninstall|start|stop|status [--json]`. The UI uses `install`, `uninstall` and `status`, so there is one implementation.
 9. **Agent log.** `logs/agent.log` in the state dir, size-rotated by core (5 MiB × 3, standard library only), same logging rules as AGENTS.md.
 10. **Alternative rejected:** a separate scheduler-only agent next to the UI's core (D1). It halves the always-on surface in name only, since a job can run any script on any saved connection, and it doubles the writers of `connections.json`, history and the secret store, and adds a third process to the idle budget.
+
+## Deviations from the proposal
+- Registration gained `--mode=process` (a detached child, no OS registration), `--label` and `--dry-run`, so the exit test and CI never touch the real `com.queravue.agent` label. The mode is persisted in `agent-service.json` and used by later `start`/`status`/`uninstall`.
+- The idle budget of 35 MiB is missed by a little: 36.5 MiB on a release build (Apple Silicon, `docs/perf/iteration-15.md`). Recorded as a known gap, not hidden by raising the budget here.
+- Only the macOS registration was run for real (`make test-agent-launchd`); the systemd unit and the Windows logon task are golden-file and CI-task tested.
+- Spike S1 amendments (no `ProcessType Background`, wall-clock slices) are in the Decision text above.

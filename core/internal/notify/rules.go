@@ -57,7 +57,7 @@ func ValidateURL(kind Kind, raw string) error {
 			return invalid("a Slack URL must be https://%s/...", SlackHost)
 		}
 	case KindWebhook:
-		if u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(host)) {
+		if u.Scheme != "https" && (u.Scheme != "http" || !isLoopbackHost(host)) {
 			return invalid("a webhook URL must use https (http only for localhost)")
 		}
 	default:

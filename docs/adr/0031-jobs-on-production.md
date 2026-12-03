@@ -1,6 +1,6 @@
 # ADR 0031 — Jobs on production connections
 
-**Status:** Proposed · 2026-12-01
+**Status:** Accepted · 2026-12-03
 
 ## Context
 A job runs with nobody to confirm a destructive statement, so the confirmation moves to save time and the run re-checks it. Related: ADR 0009 §8 (production confirmation), 0012 §5, 0030.
@@ -17,3 +17,6 @@ A job runs with nobody to confirm a destructive statement, so the confirmation m
 5. **Defence in depth (stretch, not gated):** where the engine can open a read-only transaction or session (PostgreSQL, MySQL family), a read-only job uses it.
 6. Production changes nothing for notifications. Exports of production data are not blocked; the editor shows a note about load, and the default timeout applies.
 7. Accepted limit: if a connection is edited to point at another server while keeping its flag, the pin does not notice. The flag is the user's statement about the connection.
+
+## Deviations from the proposal
+- None found. The exit test does not run a production-flagged job; save-time confirmation, pins and the run-time re-check are covered by core and widget tests only.

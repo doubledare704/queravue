@@ -1,6 +1,6 @@
 # ADR 0032 — Notifications
 
-**Status:** Proposed · 2026-12-01
+**Status:** Accepted · 2026-12-03
 
 ## Context
 Run results must reach the user when the UI is closed, through the OS, a webhook or Slack, without leaking row data or credentials. Related: ADR 0003 (message redaction), 0018 (secret refs), 0024 §10, 0029, 0030.
@@ -15,3 +15,8 @@ Run results must reach the user when the UI is closed, through the OS, a webhook
    - `https` only, except loopback. Timeout 10 s, redirects not followed, response body read up to 4 KiB and dropped.
 5. **Slack.** An incoming-webhook URL, `https` and host `hooks.slack.com`; a short text plus one block (job, status, duration, relative output). No bot tokens and no OAuth in this iteration.
 6. **Delivery.** Each notification is a row in the `tasks.db` outbox with a delivery id (sent as `Idempotency-Key`). At-least-once: up to 5 attempts, 10 s doubling to 10 min, and 24 h expiry. 4xx is final except 408 and 429 (429 honours `Retry-After`). The outbox survives restarts and is capped at 1,000 rows. A failing channel never fails or delays the run; its delivery results show in the run detail. `TestChannel` sends a sample event.
+
+## Deviations from the proposal
+- Spike S1 amendment (osascript shows the sender "Script Editor") is in the Decision text above.
+- Desktop notifications: only macOS was run for real; Linux D-Bus and the Windows PowerShell toast are built and unit-tested, not run on those systems.
+- The exit test checks a signed webhook (HMAC over `timestamp.body`) to a loopback `http` receiver and that the body carries no row data. Slack was not sent to a real workspace.

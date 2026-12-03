@@ -60,7 +60,7 @@ type Store struct {
 // file does not exist yet.
 func OpenStore(path string) (*Store, error) {
 	s := &Store{path: path}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // path comes from the config dir, not a request
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		s.list = []Channel{{ID: DefaultDesktopID, Name: "Desktop", Kind: KindDesktop}}
