@@ -72,6 +72,11 @@ func (s *TaskService) GetTaskCapabilities(context.Context, *queravuev1.GetTaskCa
 	for _, kind := range s.mgr.Registry.Kinds() {
 		resp.JobKinds = append(resp.JobKinds, tasks.ProtoKind(kind))
 	}
+	if s.notifications != nil {
+		resp.ChannelKinds = []queravuev1.ChannelKind{
+			queravuev1.ChannelKind_CHANNEL_KIND_DESKTOP, queravuev1.ChannelKind_CHANNEL_KIND_WEBHOOK, queravuev1.ChannelKind_CHANNEL_KIND_SLACK,
+		}
+	}
 	return resp, nil
 }
 
@@ -344,7 +349,15 @@ func (s *TaskService) GetRun(ctx context.Context, req *queravuev1.GetRunRequest)
 	if !ok {
 		return nil, status.Error(codes.NotFound, "run not found")
 	}
-	return &queravuev1.GetRunResponse{Run: tasks.RunProto(run)}, nil
+	out := tasks.RunProto(run)
+	if s.notifications != nil {
+		deliveries, err := s.notifications.Deliveries(ctx, run.ID)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "could not read the run's notifications")
+		}
+		out.Deliveries = deliveries
+	}
+	return &queravuev1.GetRunResponse{Run: out}, nil
 }
 
 // StreamRunLogs replays stored lines from from_seq, then follows a live run.

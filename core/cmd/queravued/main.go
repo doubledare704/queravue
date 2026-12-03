@@ -26,6 +26,7 @@ import (
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
 	"github.com/doubledare704/queravue/core/internal/netpath"
+	"github.com/doubledare704/queravue/core/internal/notify"
 	"github.com/doubledare704/queravue/core/internal/results"
 	"github.com/doubledare704/queravue/core/internal/schema"
 	"github.com/doubledare704/queravue/core/internal/secrets"
@@ -184,7 +185,7 @@ func serveCore(p coreParams) error {
 	}
 	log.Info("starting", "version", version.Version, "protocol", version.ProtocolVersion, "pid", os.Getpid(), "mode", string(p.mode))
 
-	connSvc, err := newConnectionService(*configDir, *secretsBackend, p.mode == agent.ModeAgent, log)
+	connSvc, secretStore, err := newConnectionService(*configDir, *secretsBackend, p.mode == agent.ModeAgent, log)
 	if err != nil {
 		return err
 	}
@@ -242,13 +243,23 @@ func serveCore(p coreParams) error {
 		Connections: connSvc, Roots: outputRoots, Workspace: workspaceSvc,
 		Parquet: transfer.ParquetConfig{Dir: spools.Dir(), MemoryLimit: api.ParquetMemoryLimit},
 	}), builtinRunners...)
+	notifications := &tasks.LateSink{}
 	taskMgr, err := tasks.NewManager(tasks.ManagerConfig{
-		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: runners, OutputRoots: outputRoots, Logger: log,
+		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: runners, OutputRoots: outputRoots, Sink: notifications, Logger: log,
 	})
 	if err != nil {
 		return fmt.Errorf("open task store: %w", err)
 	}
 	defer taskMgr.Shutdown(false, 0)
+	channels, err := notify.OpenStore(filepath.Join(actualConfigDir, "channels.json"))
+	if err != nil {
+		return fmt.Errorf("open notification channels: %w", err)
+	}
+	notifier := notify.NewService(notify.Config{
+		Channels: channels, Secrets: secretStore, Runs: taskMgr.Runs, Clock: taskMgr.Clock, Logger: log,
+		OnChannelDeleted: func(id string) { taskMgr.Jobs.RemoveNotifyChannel(id) },
+	})
+	notifications.Bind(notifier)
 
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stopSignals()
@@ -260,6 +271,7 @@ func serveCore(p coreParams) error {
 	if err := taskMgr.Start(ctx); err != nil {
 		return fmt.Errorf("start scheduler: %w", err)
 	}
+	go notifier.Run(ctx)
 	leases := agent.NewLeases(*p.flags.leaseGrace, func() {
 		sessions.CloseAll()
 		debug.FreeOSMemory()
@@ -267,11 +279,12 @@ func serveCore(p coreParams) error {
 	binary, _ := os.Executable()
 
 	err = server.Serve(ctx, server.Config{
-		SocketPath: socket,
-		Token:      token,
-		RunMode:    runMode,
-		Leases:     leases,
-		Tasks:      taskMgr,
+		SocketPath:    socket,
+		Token:         token,
+		RunMode:       runMode,
+		Leases:        leases,
+		Tasks:         taskMgr,
+		Notifications: notifier,
 		Agent: api.NewLiveAgentService(api.LiveAgentConfig{
 			RunMode: runMode, StartedAt: startedAt, Stop: stop,
 			ActiveRuns: taskMgr.Scheduler.ActiveRuns, NextFire: taskMgr.Scheduler.NextFire,
@@ -316,33 +329,36 @@ func watchStdin(parent context.Context, stdin io.Reader, log *slog.Logger) conte
 }
 
 // newConnectionService builds the connection manager with all engines.
-func newConnectionService(configDir, secretsBackend string, unattended bool, log *slog.Logger) (*connections.Service, error) {
+func newConnectionService(configDir, secretsBackend string, unattended bool, log *slog.Logger) (*connections.Service, secrets.Store, error) {
 	if configDir == "" {
 		base, err := os.UserConfigDir()
 		if err != nil {
-			return nil, fmt.Errorf("locate config dir: %w", err)
+			return nil, nil, fmt.Errorf("locate config dir: %w", err)
 		}
 		configDir = filepath.Join(base, "Queravue")
 	}
-	var store secrets.Store
+	var store, raw secrets.Store
 	switch secretsBackend {
 	case "keychain":
 		store = secrets.Keyring{}
+		raw = store
 		if unattended {
 			store = secrets.WithDeadline(store, secrets.DefaultReadDeadline)
 		}
 	case "memory":
 		store = secrets.NewMemory()
+		raw = store
 	default:
-		return nil, fmt.Errorf("invalid --secrets %q: want keychain or memory", secretsBackend)
+		return nil, nil, fmt.Errorf("invalid --secrets %q: want keychain or memory", secretsBackend)
 	}
 	reg, err := engines.Registry()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	log.Info("config", "dir", configDir, "secrets", secretsBackend)
-	return connections.NewService(reg, connections.NewFileStore(configDir), store, connections.WithLogger(log),
-		connections.WithKnownHosts(netpath.DefaultUserKnownHosts(), filepath.Join(configDir, "known_hosts"))), nil
+	svc := connections.NewService(reg, connections.NewFileStore(configDir), store, connections.WithLogger(log),
+		connections.WithKnownHosts(netpath.DefaultUserKnownHosts(), filepath.Join(configDir, "known_hosts")))
+	return svc, raw, nil
 }
 
 func envInt(getenv func(string) string, key string, def int64) int64 {

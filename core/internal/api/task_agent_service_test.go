@@ -23,14 +23,3 @@ func TestAgentStubIsUnimplemented(t *testing.T) {
 		t.Errorf("code = %v, want Unimplemented", status.Code(err))
 	}
 }
-
-func TestChannelRPCsStayUnimplemented(t *testing.T) {
-	svc := NewTaskService(nil, false)
-	ctx := context.Background()
-	_, channels := svc.ListChannels(ctx, &queravuev1.ListChannelsRequest{})
-	for name, err := range map[string]error{"ListChannels": channels} {
-		if status.Code(err) != codes.Unimplemented {
-			t.Errorf("%s: code = %v, want Unimplemented", name, status.Code(err))
-		}
-	}
-}

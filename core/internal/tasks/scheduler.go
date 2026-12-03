@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/redact"
 	"github.com/doubledare704/queravue/core/internal/tasks/schedule"
 )
 
@@ -718,9 +719,9 @@ func (s *Scheduler) classify(ar *activeRun, out outcome) verdict {
 	case !errors.As(out.err, &runErr):
 		return verdict{status: StatusFailed, kind: ErrorInternal, message: "the runner returned an unclassified error"}
 	case runErr.Kind == ErrorCanceled:
-		return verdict{status: StatusCanceled, kind: ErrorCanceled, message: runErr.Message}
+		return verdict{status: StatusCanceled, kind: ErrorCanceled, message: redact.Secrets(runErr.Message)}
 	}
-	return verdict{status: StatusFailed, kind: runErr.Kind, message: runErr.Message, retry: Retryable(runErr.Kind)}
+	return verdict{status: StatusFailed, kind: runErr.Kind, message: redact.Secrets(runErr.Message), retry: Retryable(runErr.Kind)}
 }
 
 func (s *Scheduler) finishAttempt(ar *activeRun, job *queravuev1.Job, logger *RunLogger, out outcome, abandoned bool) {
@@ -839,6 +840,7 @@ func (s *Scheduler) notify(ctx context.Context, run Run) {
 	n := Notification{
 		DeliveryID: uuid.NewString(), Event: event, JobID: run.JobID, JobName: run.JobName, JobKind: run.Kind,
 		RunID: run.ID, Status: run.Status, Attempt: run.Attempt, ErrorKind: run.ErrorKind, Summary: run.Summary,
+		ErrorMessage: run.ErrorMessage, Trigger: run.Trigger, ScheduledAt: run.ScheduledAt, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 	}
 	if !run.StartedAt.IsZero() && !run.FinishedAt.IsZero() {
 		n.Duration = run.FinishedAt.Sub(run.StartedAt)
