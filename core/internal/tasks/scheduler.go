@@ -649,7 +649,7 @@ func (s *Scheduler) runAttempt(ar *activeRun, job *queravuev1.Job, logger *RunLo
 		return outcome{err: &RunError{Kind: ErrorUnsupportedKind, Message: "this Queravue cannot run " + string(KindOf(job.GetKind())) + " jobs"}}, false
 	}
 	done := make(chan outcome, 1)
-	env := &RunEnv{RunID: ar.run.ID, Attempt: ar.run.Attempt, Log: logger, Clock: s.cfg.Clock}
+	env := &RunEnv{RunID: ar.run.ID, Attempt: ar.run.Attempt, Log: logger, Clock: s.cfg.Clock, Outputs: runOutputs{s.cfg.Runs}}
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -743,7 +743,7 @@ func (s *Scheduler) finishAttempt(ar *activeRun, job *queravuev1.Job, logger *Ru
 	}
 	run := ar.run
 	run.Status, run.FinishedAt, run.ErrorKind, run.ErrorMessage, run.Reason = v.status, now, v.kind, v.message, v.reason
-	if v.status == StatusSucceeded {
+	if v.status == StatusSucceeded || out.result.Summary != (RunSummary{}) {
 		run.Summary = out.result.Summary
 	}
 	s.mu.Unlock()

@@ -287,6 +287,28 @@ func TestCancelRunningRun(t *testing.T) {
 	h.waitStatus(job.GetId(), tasks.StatusCanceled, 1)
 }
 
+func TestCanceledRunKeepsThePartialSummary(t *testing.T) {
+	h := newHarness(t)
+	started := make(chan struct{}, 1)
+	h.runner.Func = func(ctx context.Context, _ tasks.Job, _ *tasks.RunEnv) (tasks.RunResult, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		return tasks.RunResult{Summary: tasks.RunSummary{Rows: 42, Bytes: 7}}, ctx.Err()
+	}
+	job := h.intervalJob(24 * time.Hour)
+	h.tick()
+	h.advanceAndTick(24 * time.Hour)
+	<-started
+	running := h.waitStatus(job.GetId(), tasks.StatusRunning, 1)
+	if err := h.mgr.Scheduler.CancelRun(h.ctx, running[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	canceled := h.waitStatus(job.GetId(), tasks.StatusCanceled, 1)
+	if got := canceled[0].Summary; got.Rows != 42 || got.Bytes != 7 {
+		t.Fatalf("summary = %+v, want rows 42 bytes 7", got)
+	}
+}
+
 func TestCancelWaitingRun(t *testing.T) {
 	h := newHarness(t, func(c *tasks.ManagerConfig) { c.Scheduler.MaxConcurrent = 1 })
 	b := newBlocker()

@@ -65,12 +65,12 @@ func (f *fakeFiles) Read(_, rel string) (*workspace.File, error) {
 	return &workspace.File{Content: f.content}, nil
 }
 
-type captureLog struct {
+type scriptLog struct {
 	mu    sync.Mutex
 	lines []string
 }
 
-func (l *captureLog) Log(_ tasks.Level, m string) {
+func (l *scriptLog) Log(_ tasks.Level, m string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.lines = append(l.lines, m)
@@ -112,7 +112,7 @@ func fileJob(allowWrites bool) *queravuev1.Job {
 
 func (f *scriptFixture) runJob(ctx context.Context, job *queravuev1.Job) (tasks.RunResult, []string, error) {
 	f.t.Helper()
-	log := &captureLog{}
+	log := &scriptLog{}
 	res, err := f.run.Run(ctx, tasks.RunnerJob(job), &tasks.RunEnv{RunID: "r1", Attempt: 1, Log: log})
 	return res, log.lines, err
 }

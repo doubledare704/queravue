@@ -1,14 +1,10 @@
 package tasks
 
-// RunnerDeps are the services the built-in runners use.
-type RunnerDeps struct {
-	Connections ScriptConnections
-	Files       ScriptFiles
-}
-
-// DefaultRunners returns the runners of this build, in registration order.
-func DefaultRunners(deps RunnerDeps) []Runner {
-	return []Runner{
-		NewScriptRunner(deps.Connections, deps.Files),
-	}
+// DefaultRunners returns the job runners of this build, in registration order.
+// Each kind appends one line.
+func DefaultRunners(d RunnerDeps) []Runner {
+	runners := []Runner{}
+	runners = append(runners, NewExportRunner(d))
+	runners = append(runners, NewScriptRunner(d.Connections, d.Workspace))
+	return runners
 }

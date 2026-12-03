@@ -6,46 +6,18 @@ import (
 	"github.com/doubledare704/queravue/core/internal/transfer"
 )
 
-var transferFormats = map[queravuev1.TransferFormat]transfer.Format{
-	queravuev1.TransferFormat_TRANSFER_FORMAT_CSV:     transfer.CSV,
-	queravuev1.TransferFormat_TRANSFER_FORMAT_TSV:     transfer.TSV,
-	queravuev1.TransferFormat_TRANSFER_FORMAT_JSON:    transfer.JSON,
-	queravuev1.TransferFormat_TRANSFER_FORMAT_NDJSON:  transfer.NDJSON,
-	queravuev1.TransferFormat_TRANSFER_FORMAT_SQL:     transfer.SQL,
-	queravuev1.TransferFormat_TRANSFER_FORMAT_PARQUET: transfer.Parquet,
-}
-
 func formatFromProto(f queravuev1.TransferFormat) (transfer.Format, bool) {
-	out, ok := transferFormats[f]
-	return out, ok
+	return transfer.FormatFromProto(f)
 }
 
-func formatToProto(f transfer.Format) queravuev1.TransferFormat {
-	for p, v := range transferFormats {
-		if v == f {
-			return p
-		}
-	}
-	return queravuev1.TransferFormat_TRANSFER_FORMAT_UNSPECIFIED
-}
+func formatToProto(f transfer.Format) queravuev1.TransferFormat { return transfer.FormatToProto(f) }
 
 func optionsFromProto(o *queravuev1.TransferFormatOptions) transfer.Options {
-	return transfer.Options{
-		Delimiter: o.GetDelimiter(), Quote: o.GetQuote(), Header: o.GetHeader(), NullText: o.GetNullText(),
-		CanonicalJSON: o.GetJsonFlavor() == queravuev1.JsonFlavor_JSON_FLAVOR_CANONICAL,
-		SQLIncludeDDL: o.GetSqlIncludeDdl(), SQLTable: o.GetSqlTargetTable(),
-	}
+	return transfer.OptionsFromProto(o)
 }
 
 func optionsToProto(o transfer.Options) *queravuev1.TransferFormatOptions {
-	flavor := queravuev1.JsonFlavor_JSON_FLAVOR_RELAXED
-	if o.CanonicalJSON {
-		flavor = queravuev1.JsonFlavor_JSON_FLAVOR_CANONICAL
-	}
-	return &queravuev1.TransferFormatOptions{
-		Delimiter: o.Delimiter, Quote: o.Quote, Header: o.Header, NullText: o.NullText, JsonFlavor: flavor,
-		SqlIncludeDdl: o.SQLIncludeDDL, SqlTargetTable: o.SQLTable,
-	}
+	return transfer.OptionsToProto(o)
 }
 
 var transferErrorKinds = map[transfer.ErrorKind]queravuev1.TransferErrorKind{

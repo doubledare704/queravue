@@ -33,6 +33,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/server"
 	"github.com/doubledare704/queravue/core/internal/session"
 	"github.com/doubledare704/queravue/core/internal/tasks"
+	"github.com/doubledare704/queravue/core/internal/transfer"
 	"github.com/doubledare704/queravue/core/internal/version"
 	"github.com/doubledare704/queravue/core/internal/workspace"
 )
@@ -252,9 +253,14 @@ func serveCore(p coreParams) error {
 
 	workspaceSvc := workspace.NewService(workspace.Options{ConfigDir: actualConfigDir, DefaultRoot: getenv("QUERAVUE_WORKSPACE")})
 
+	outputRoots := tasks.NewOutputRoots(actualConfigDir, getenv("QUERAVUE_EXPORTS"))
+	runners := jobRunners(tasks.RunnerDeps{
+		Connections: connSvc, Roots: outputRoots, Workspace: workspaceSvc,
+		Parquet: transfer.ParquetConfig{Dir: spools.Dir(), MemoryLimit: api.ParquetMemoryLimit},
+	})
 	notifications := &tasks.LateSink{}
 	taskMgr, err := tasks.NewManager(tasks.ManagerConfig{
-		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: jobRunners(tasks.RunnerDeps{Connections: connSvc, Files: workspaceSvc}), Sink: notifications, Logger: log,
+		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: runners, OutputRoots: outputRoots, Sink: notifications, Logger: log,
 	})
 	if err != nil {
 		return fmt.Errorf("open task store: %w", err)
