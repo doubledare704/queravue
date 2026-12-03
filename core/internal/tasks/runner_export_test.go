@@ -56,6 +56,7 @@ func (discardSink) Batch([][]engine.Value) error  { return nil }
 
 type exportFixture struct {
 	runner  tasks.Runner
+	connSvc *connections.Service
 	roots   *tasks.OutputRoots
 	rootDir string
 	connID  string
@@ -86,8 +87,13 @@ func newExportFixture(t *testing.T) *exportFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return fixtureFor(t, dir, reg, connections.Connection{Name: "src", EngineID: sqlite.ID, Params: cfg.Params}, nil)
+}
+
+func fixtureFor(t *testing.T, dir string, reg *engine.Registry, c connections.Connection, password *string) *exportFixture {
+	t.Helper()
 	connSvc := connections.NewService(reg, connections.NewFileStore(dir), secrets.NewMemory())
-	saved, err := connSvc.Create(context.Background(), connections.Connection{Name: "src", EngineID: sqlite.ID, Params: cfg.Params}, nil)
+	saved, err := connSvc.Create(context.Background(), c, password)
 	if err != nil {
 		t.Fatalf("create connection: %v", err)
 	}
@@ -95,6 +101,7 @@ func newExportFixture(t *testing.T) *exportFixture {
 	roots := tasks.NewOutputRoots(dir, rootDir)
 	return &exportFixture{
 		runner:  tasks.NewExportRunner(tasks.RunnerDeps{Connections: connSvc, Roots: roots}),
+		connSvc: connSvc,
 		roots:   roots,
 		rootDir: rootDir,
 		connID:  saved.ID,

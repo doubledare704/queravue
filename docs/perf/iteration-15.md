@@ -25,3 +25,16 @@ Method as in Lane P: `go build`, `agent run` with a fresh state dir, the in-memo
 | PR 4, 50 jobs | 38.8 MiB | 40.5 MiB |
 
 The scheduler, the job files, `tasks.db` and the embedded zone database add about 4 MiB. Both figures are above the 35 MiB budget on this machine today, and above the 26.6 MiB Lane P recorded for the same method, so the machine and toolchain differ from that run; the delta is the number to watch. Not yet examined: where the 4 MiB goes (candidates: the second SQLite connection's page cache, `time/tzdata`, protojson), and why RSS does not fall after the lease grace as it did in Lane P. macOS 27.2, Apple Silicon, one run each.
+
+### Export runner memory gate (PR 5)
+
+Method: `LOAD_PERF=1 go test -tags=integration,duckdb -run TestIntegrationPerfExportThroughRunner ./internal/tasks/` in `core/`. A 1,000,000-row Postgres table (bigint, text, numeric, timestamptz, boolean, text) is exported by the EXPORT runner to a file under an output root. RSS is sampled every 100 ms with the It. 13 sampler; the budget is the It. 13 one (+60 MiB over the baseline), plus 25 MiB for Parquet's DuckDB.
+
+| Format | Time | File | RSS baseline | RSS peak | Growth | Budget |
+|---|---|---|---|---|---|---|
+| CSV | 0.8 s | 90.8 MiB | 27.3 MiB | 37.9 MiB | +10.6 MiB | +60 |
+| NDJSON | 1.6 s | 145.1 MiB | 38.0 MiB | 39.4 MiB | +1.4 MiB | +60 |
+| SQL | 1.1 s | 103.3 MiB | 39.4 MiB | 39.8 MiB | +0.4 MiB | +60 |
+| Parquet | 1.4 s | 18.9 MiB | 39.8 MiB | 107.3 MiB | +67.5 MiB | +85 |
+
+The runner path adds a temp file and a rename to what the gRPC export did; memory stays flat for the streaming formats. Parquet runs after the others in one process, so its growth includes DuckDB's first load. macOS 27.2, Apple Silicon, Go 1.27.4, Postgres in OrbStack, one run.

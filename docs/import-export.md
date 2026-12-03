@@ -64,6 +64,17 @@ Types without a kind of their own (dates, enums, arrays) arrive as text and the 
 ### SQL scripts
 Format `SQL` runs the file as a script through an incremental `sqlsplit` over the stream (dollar quotes, MySQL `DELIMITER`, SQL Server `GO` and Oracle `/` follow the connection's dialect). Each statement runs on its own; the import stops at the first error and reports the line the statement starts on. `rows_committed` is the sum of the rows the server reports for the statements, and a script that opens its own transaction is that transaction's business. A statement may be at most 64 MiB. Engine-native dump formats (`pg_dump` `COPY ... FROM stdin` blocks, `mysqldump`-specific syntax) are out of scope.
 
+## Scheduled export and output roots
+
+The EXPORT job runner (ADR 0030) shares the table and collection export code of `ExportTable` and `ExportCollection` (`transfer.ExportTable`, `transfer.ExportCollection`). It opens its own connection with `connections.Service.OpenReleasing`, never a session.
+
+- **Output roots** are the directories jobs may write (ADR 0029 section 7). `GetOutputRoots` and `SetOutputRoots` read and replace the list, stored in `output_roots.json` in the config dir. The default root `default` is `~/Queravue/exports`, or `$QUERAVUE_EXPORTS`. A job names `root_id` plus a file name template, never a path. Paths use the workspace rules: cleaned, no `..`, symlinks resolved and rejected when they leave the root (`PATH_ESCAPES_ROOT`).
+- **Name template** tokens: `{job}`, `{date}`, `{datetime}`, `{run}`, `{ext}`, with times in the job's first cron zone (UTC without one). A template is a file name: `/` and `\` are rejected. A clash gets `-2`, `-3`, and so on.
+- **Atomic write**: the file is written as `.<name>.<random>.part` in the output directory, synced, then renamed. A failure or cancel removes it.
+- **`keep_last_n`** keeps the newest N outputs counting the new one. It deletes only paths recorded by this job's succeeded runs that still resolve inside the current root and are regular files. If the job's root was changed, old relative paths are looked up under the new root.
+- **Summary**: rows, bytes and the output path relative to the root. A canceled run keeps its row and byte counts but has no output path.
+- Saved-query sources run the file text as one statement; a script with several statements is a script job, not an export.
+
 ## Parquet
 Core opens a private DuckDB per transfer, with `memory_limit` (24 MiB), one thread and its temporary files inside the spool directory (ADR 0006). Paths are always core-owned temp files, never from the UI, and they are deleted when the transfer ends, fails or is cancelled; a crash leaves them in the per-process spool directory, which the next start sweeps.
 
