@@ -1,0 +1,10 @@
+[Unit]
+Description=Queravue background agent
+
+[Service]
+ExecStart="/Applications/Queravue & Co.app/Contents/MacOS/queravued" "agent" "run" "--state-dir" "/Users/a b/State" "--log-level" "info"
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
