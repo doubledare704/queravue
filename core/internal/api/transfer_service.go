@@ -11,12 +11,10 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/doubledare704/queravue/core/internal/connections"
-	"github.com/doubledare704/queravue/core/internal/dataformat"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/results"
 	"github.com/doubledare704/queravue/core/internal/session"
-	"github.com/doubledare704/queravue/core/internal/sqlbuilder"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 	"github.com/doubledare704/queravue/core/internal/transfer"
 )
@@ -248,51 +246,28 @@ func (t *TransferService) ExportTable(req *queravuev1.ExportTableRequest, stream
 	if err != nil {
 		return err
 	}
-	ex, ok := engine.As[engine.Executor](sess.Conn)
-	if !ok || sess.Dialect == nil {
+	if _, ok := engine.As[engine.Executor](sess.Conn); !ok || sess.Dialect == nil {
 		return status.Error(codes.FailedPrecondition, "connection cannot execute statements")
 	}
-	ref := req.GetTable()
-	filename := transfer.SuggestedFilename(ref.GetTable(), format)
+	spec := transfer.TableExport{
+		Table: req.GetTable(), Filter: req.GetFilter(), Sort: req.GetSort(), Columns: req.GetColumns(),
+		Format: format, Options: opts, Parquet: t.parquetConfig(),
+	}
 	send := func(ev *queravuev1.ExportEvent) error {
 		return stream.Send(&queravuev1.ExportTableResponse{Event: ev})
 	}
-	sqlText, params, buildErr := sqlbuilder.BuildSelect(sess.Dialect, ref, req.GetFilter(), req.GetSort(), 0)
+	stmt, buildErr := spec.Statement(sess.Dialect)
 	if buildErr != nil {
-		return send(&queravuev1.ExportEvent{Event: &queravuev1.ExportEvent_Error{
-			Error: transferErrorToProto(&transfer.Error{Kind: transfer.KindParse, Message: "cannot build the query: " + buildErr.Error()}),
-		}})
+		return send(&queravuev1.ExportEvent{Event: &queravuev1.ExportEvent_Error{Error: transferErrorToProto(buildErr)}})
 	}
 	ctx, finish, err := beginTransfer(stream.Context(), sess)
 	if err != nil {
 		return err
 	}
 	defer finish()
-	job := exportJob{format: format, options: opts, filename: filename}
+	job := exportJob{format: format, options: opts, filename: transfer.SuggestedFilename(spec.Table.GetTable(), format)}
 	job.write = func(ctx context.Context, run *transfer.ExportRun) error {
-		target := sqldialect.Target{Database: ref.GetDatabase(), Schema: ref.GetSchema(), Table: ref.GetTable()}
-		var design *sqldialect.TableDesign
-		if format == transfer.SQL && opts.SQLIncludeDDL {
-			if si, ok := engine.As[engine.SchemaInspector](sess.Conn); ok {
-				if td, err := si.DescribeTable(ctx, target.Database, target.Schema, target.Table); err == nil {
-					design = transfer.DesignOfTable(td, req.GetColumns())
-				}
-			}
-		}
-		var sink *transfer.RowsToWriter
-		defer func() { sink.Abort() }()
-		sink = &transfer.RowsToWriter{Ctx: ctx, Run: run, Only: req.GetColumns(), NewFile: func(cols []engine.Column) (dataformat.Writer, error) {
-			if design == nil {
-				design = transfer.DesignOfColumns(cols)
-			}
-			return transfer.NewRowWriter(run.Output(), transfer.RowFormat{
-				Format: format, Options: opts, Dialect: sess.Dialect, Target: target, Design: design, Parquet: t.parquetConfig(),
-			})
-		}}
-		if _, err := ex.Execute(ctx, engine.Statement{SQL: sqlText, Params: params}, sink); err != nil {
-			return err
-		}
-		return sink.Close()
+		return transfer.ExportTable(ctx, sess.Conn, sess.Dialect, spec, stmt, run)
 	}
 	return t.export(ctx, send, job)
 }
@@ -307,58 +282,28 @@ func (t *TransferService) ExportCollection(req *queravuev1.ExportCollectionReque
 	if err != nil {
 		return err
 	}
-	ds, ok := engine.As[engine.DocumentStore](sess.Conn)
-	if !ok {
+	if _, ok := engine.As[engine.DocumentStore](sess.Conn); !ok {
 		return status.Error(codes.FailedPrecondition, "connection does not support documents")
 	}
 	send := func(ev *queravuev1.ExportEvent) error {
 		return stream.Send(&queravuev1.ExportCollectionResponse{Event: ev})
 	}
-	sendError := func(kind transfer.ErrorKind, message string) error {
-		return send(&queravuev1.ExportEvent{Event: &queravuev1.ExportEvent_Error{Error: transferErrorToProto(&transfer.Error{Kind: kind, Message: message})}})
+	spec := transfer.CollectionExport{
+		Collection: req.GetCollection(), Filter: req.GetFilterEjson(), Sort: req.GetSortEjson(),
+		Projection: req.GetProjectionEjson(), FieldPaths: req.GetFieldPaths(),
+		Format: format, Options: opts, Parquet: t.parquetConfig(),
 	}
-	tabular := format != transfer.JSON && format != transfer.NDJSON
-	switch {
-	case format == transfer.SQL:
-		return sendError(transfer.KindUnsupported, "collections cannot be exported as SQL")
-	case tabular && len(req.GetFieldPaths()) == 0:
-		return sendError(transfer.KindMapping, "choose the field paths that become columns")
+	if bad := spec.Check(); bad != nil {
+		return send(&queravuev1.ExportEvent{Event: &queravuev1.ExportEvent_Error{Error: transferErrorToProto(bad)}})
 	}
 	ctx, finish, err := beginTransfer(stream.Context(), sess)
 	if err != nil {
 		return err
 	}
 	defer finish()
-	ref := req.GetCollection()
-	job := exportJob{format: format, options: opts, filename: transfer.SuggestedFilename(ref.GetCollection(), format)}
+	job := exportJob{format: format, options: opts, filename: transfer.SuggestedFilename(spec.Collection.GetCollection(), format)}
 	job.write = func(ctx context.Context, run *transfer.ExportRun) error {
-		find := engine.FindOptions{
-			Database: ref.GetDatabase(), Collection: ref.GetCollection(),
-			Filter: req.GetFilterEjson(), Sort: req.GetSortEjson(), Projection: req.GetProjectionEjson(),
-		}
-		if !tabular {
-			w, err := transfer.NewDocumentWriter(run.Output(), format, opts.CanonicalJSON)
-			if err != nil {
-				return err
-			}
-			if err := ds.Find(ctx, find, &transfer.DocsToJSON{Ctx: ctx, Run: run, Writer: w}); err != nil {
-				return err
-			}
-			return w.Close(ctx)
-		}
-		paths := transfer.NewPathExtractor(req.GetFieldPaths(), opts.CanonicalJSON)
-		w, err := transfer.NewRowWriter(run.Output(), transfer.RowFormat{Format: format, Options: opts, Parquet: t.parquetConfig()})
-		if err != nil {
-			return err
-		}
-		defer transfer.AbortWriter(w)
-		if err := w.Columns(ctx, paths.Columns(req.GetFieldPaths())); err != nil {
-			return err
-		}
-		if err := ds.Find(ctx, find, &transfer.DocsToRows{Ctx: ctx, Run: run, Writer: w, Paths: paths}); err != nil {
-			return err
-		}
-		return w.Close(ctx)
+		return transfer.ExportCollection(ctx, sess.Conn, spec, run)
 	}
 	return t.export(ctx, send, job)
 }
