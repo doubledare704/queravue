@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -276,4 +277,20 @@ func writeFileAtomic(path string, data []byte) error {
 		return fmt.Errorf("tasks: replace %s: %w", filepath.Base(path), err)
 	}
 	return nil
+}
+
+// RemoveNotifyChannel drops the notification rules that point at a deleted channel.
+func (j *Jobs) RemoveNotifyChannel(channelID string) {
+	for _, job := range j.List() {
+		if !slices.ContainsFunc(job.GetNotify(), func(r *queravuev1.NotifyRule) bool { return r.GetChannelId() == channelID }) {
+			continue
+		}
+		_, err := j.Mutate(job.GetId(), func(next *queravuev1.Job) error {
+			next.Notify = slices.DeleteFunc(next.Notify, func(r *queravuev1.NotifyRule) bool { return r.GetChannelId() == channelID })
+			return nil
+		})
+		if err != nil {
+			j.log.Warn("tasks: drop notify rule of a deleted channel", "job", job.GetId(), "err", err)
+		}
+	}
 }

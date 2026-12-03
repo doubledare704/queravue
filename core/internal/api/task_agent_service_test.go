@@ -24,14 +24,15 @@ func TestAgentStubIsUnimplemented(t *testing.T) {
 	}
 }
 
-func TestChannelAndOutputRootRPCsStayUnimplemented(t *testing.T) {
+func TestChannelRPCsNeedNotificationsAndOutputRootsStayUnimplemented(t *testing.T) {
 	svc := NewTaskService(nil, false)
 	ctx := context.Background()
 	_, channels := svc.ListChannels(ctx, &queravuev1.ListChannelsRequest{})
 	_, roots := svc.GetOutputRoots(ctx, &queravuev1.GetOutputRootsRequest{})
-	for name, err := range map[string]error{"ListChannels": channels, "GetOutputRoots": roots} {
-		if status.Code(err) != codes.Unimplemented {
-			t.Errorf("%s: code = %v, want Unimplemented", name, status.Code(err))
-		}
+	if status.Code(channels) != codes.FailedPrecondition {
+		t.Errorf("ListChannels: code = %v, want FailedPrecondition", status.Code(channels))
+	}
+	if status.Code(roots) != codes.Unimplemented {
+		t.Errorf("GetOutputRoots: code = %v, want Unimplemented", status.Code(roots))
 	}
 }

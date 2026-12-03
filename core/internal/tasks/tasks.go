@@ -160,9 +160,15 @@ type Notification struct {
 	Status     Status
 	Attempt    int
 	ErrorKind  ErrorKind
-	Duration   time.Duration
-	Summary    RunSummary
-	HeldBack   int
+	// ErrorMessage is the runner's message, to be redacted before it leaves core.
+	ErrorMessage string
+	Trigger      queravuev1.RunTriggerKind
+	ScheduledAt  time.Time
+	StartedAt    time.Time
+	FinishedAt   time.Time
+	Duration     time.Duration
+	Summary      RunSummary
+	HeldBack     int
 }
 
 // Notifier delivers one notification to one channel.

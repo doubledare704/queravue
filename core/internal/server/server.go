@@ -21,6 +21,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/diagram"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
+	"github.com/doubledare704/queravue/core/internal/notify"
 	"github.com/doubledare704/queravue/core/internal/results"
 	"github.com/doubledare704/queravue/core/internal/schema"
 	"github.com/doubledare704/queravue/core/internal/session"
@@ -58,6 +59,8 @@ type Config struct {
 	// Tasks backs TaskService and adds the "tasks" capability. Nil leaves
 	// every TaskService RPC FAILED_PRECONDITION.
 	Tasks *tasks.Manager
+	// Notifications backs the channel RPCs of TaskService.
+	Notifications *notify.Service
 	// Agent replaces the stub AgentService and adds the "agent" capability.
 	Agent *api.LiveAgentService
 	// RunMode is reported by Hello. Zero means child.
@@ -108,7 +111,9 @@ func Serve(ctx context.Context, cfg Config) error {
 		cfg.Agent.SetInstanceID(coreSvc.InstanceID())
 	}
 	queravuev1.RegisterCoreServiceServer(srv, coreSvc)
-	queravuev1.RegisterTaskServiceServer(srv, api.NewTaskService(cfg.Tasks, cfg.RunMode == queravuev1.RunMode_RUN_MODE_AGENT))
+	taskSvc := api.NewTaskService(cfg.Tasks, cfg.RunMode == queravuev1.RunMode_RUN_MODE_AGENT)
+	taskSvc.SetNotifications(cfg.Notifications)
+	queravuev1.RegisterTaskServiceServer(srv, taskSvc)
 	if cfg.Tasks != nil {
 		coreSvc.AddCapability(api.CapabilityTasks)
 	}

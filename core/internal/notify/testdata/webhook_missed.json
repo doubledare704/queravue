@@ -1,0 +1,23 @@
+{
+  "schema": "queravue.run.v1",
+  "event": "missed",
+  "job": {
+    "id": "job1",
+    "name": "nightly",
+    "kind": "export"
+  },
+  "run": {
+    "id": "run-3",
+    "status": "missed",
+    "attempt": 1,
+    "trigger": "catch_up",
+    "scheduled_at": "2026-12-01T10:00:00Z",
+    "duration_ms": 0
+  },
+  "summary": {
+    "rows": 10,
+    "bytes": 200,
+    "statements": 0,
+    "output_path": "daily/out.csv"
+  }
+}
