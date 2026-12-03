@@ -110,7 +110,14 @@ void main() {
     expect(ids, containsAll(['tasks.open', 'tasks.runNow', 'tasks.cancel']));
     expect(ids, containsAll(['tasks.toggleEnabled', 'tasks.agent.enable']));
     expect(actions.where((a) => ids.contains(a.id)), hasLength(ids.length));
-    expect(taskManagerActions().where((a) => a.defaultChord != null), isEmpty);
+    expect(ids, containsAll(['tasks.newJob', 'tasks.scheduleScript']));
+    for (final task in actions.where((a) => ids.contains(a.id))) {
+      final chord = task.defaultChord;
+      if (chord == null) continue;
+      expect(actions.where((a) => a.defaultChord == chord).map((a) => a.id), [
+        task.id,
+      ]);
+    }
   });
 
   testWidgets('palette actions follow the capability and the selection', (

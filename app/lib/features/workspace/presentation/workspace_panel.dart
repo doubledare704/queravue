@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../explain/domain/plan_file.dart';
+import '../../tasks/application/task_attention.dart';
+import '../../tasks/presentation/schedule_flows.dart';
 import '../application/sidebar_mode.dart';
 import '../application/workspace_controller.dart';
 import '../domain/workspace_models.dart';
@@ -205,6 +207,11 @@ class WorkspaceRowTile extends ConsumerWidget {
           };
     final scriptKind = row.entry?.kind ?? FileKind.other;
     final canOpen = !row.isDir && (scriptKind != FileKind.other || isPlan);
+    final canSchedule =
+        !row.isDir &&
+        !isPlan &&
+        scriptKind != FileKind.other &&
+        ref.watch(tasksAvailableProvider);
     final title = row.entry?.meta.title ?? '';
     final path = row.file.path;
     return InkWell(
@@ -259,6 +266,11 @@ class WorkspaceRowTile extends ConsumerWidget {
                     child: Text('New folder'),
                   ),
                 ],
+                if (!row.isDir && canSchedule)
+                  const PopupMenuItem(
+                    value: _Action.schedule,
+                    child: Text('Schedule this…'),
+                  ),
                 if (!isRoot) ...const [
                   PopupMenuItem(
                     value: _Action.rename,
@@ -293,6 +305,8 @@ class WorkspaceRowTile extends ConsumerWidget {
             confirm: 'Create',
           );
           if (name != null) await ws.createFolder(row.file, name);
+        case _Action.schedule:
+          await scheduleWorkspaceFileFlow(context, ref, row.file);
         case _Action.rename:
           final to = await promptText(
             context,
@@ -318,7 +332,7 @@ class WorkspaceRowTile extends ConsumerWidget {
   }
 }
 
-enum _Action { newSql, newMongo, newFolder, rename, delete }
+enum _Action { newSql, newMongo, newFolder, schedule, rename, delete }
 
 class _Results extends ConsumerWidget {
   const _Results({required this.state});

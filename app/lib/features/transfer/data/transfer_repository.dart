@@ -484,3 +484,17 @@ TransferFailure _grpcFailure(GrpcError error) {
     message != null && message.isNotEmpty ? message : error.codeName,
   );
 }
+
+pb.TransferFormat transferFormatToProto(TransferFormat format) =>
+    _protoFormat(format);
+
+TransferFormat? transferFormatFromProto(pb.TransferFormat format) =>
+    _format(format);
+
+pb.TransferFormatOptions formatOptionsToProto(FormatOptions options) =>
+    _protoOptions(options);
+
+FormatOptions formatOptionsFromProto(pb.TransferFormatOptions options) =>
+    _formatOptionsOf(options);
+
+qpb.ValueKind columnKindToProto(ColumnKind kind) => _protoKind(kind);

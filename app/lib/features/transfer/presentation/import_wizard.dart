@@ -9,6 +9,9 @@ import '../application/import_state.dart';
 import '../domain/transfer_models.dart';
 import 'format_options_editor.dart';
 import 'import_mapping_table.dart';
+import '../../tasks/application/schedule_prefill.dart';
+import '../../tasks/application/task_attention.dart';
+import '../../tasks/presentation/schedule_flows.dart';
 import 'import_preview.dart';
 import 'import_report.dart';
 import 'transfer_widgets.dart';
@@ -109,6 +112,21 @@ class ImportWizard extends ConsumerWidget {
             key: const Key('import-next'),
             onPressed: _nextEnabled(step, controller) ? controller.next : null,
             child: const Text('Next'),
+          ),
+        if (step == ImportStep.review &&
+            !state.isScript &&
+            ref.watch(tasksAvailableProvider))
+          TextButton(
+            key: const Key('import-schedule'),
+            onPressed: () => scheduleDraftFlow(
+              context,
+              importDraftFromPlan(
+                connectionId: request.connectionId,
+                fileName: state.fileName,
+                plan: controller.buildPlan(),
+              ),
+            ),
+            child: const Text('Schedule…'),
           ),
         if (step == ImportStep.review)
           FilledButton(

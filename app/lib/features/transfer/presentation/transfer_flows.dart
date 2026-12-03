@@ -81,6 +81,7 @@ Future<void> exportTableFlow(
     TableExportSource(
       title: table.table,
       sessionId: session.id,
+      connectionId: connectionId,
       table: table,
       filter: filter,
       sort: sort,
@@ -103,6 +104,7 @@ Future<void> exportCollectionFlow(
     CollectionExportSource(
       title: collection.table,
       sessionId: session.id,
+      connectionId: connectionId,
       database: collection.database,
       collection: collection.table,
     ),
