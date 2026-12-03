@@ -1,0 +1,25 @@
+{
+  "schema": "queravue.run.v1",
+  "event": "success",
+  "job": {
+    "id": "job1",
+    "name": "nightly",
+    "kind": "export"
+  },
+  "run": {
+    "id": "run-2",
+    "status": "succeeded",
+    "attempt": 1,
+    "trigger": "manual",
+    "scheduled_at": "2026-12-01T10:00:00Z",
+    "started_at": "2026-12-01T10:00:00Z",
+    "finished_at": "2026-12-01T10:00:02Z",
+    "duration_ms": 2000
+  },
+  "summary": {
+    "rows": 10,
+    "bytes": 200,
+    "statements": 0,
+    "output_path": "daily/out.csv"
+  }
+}
