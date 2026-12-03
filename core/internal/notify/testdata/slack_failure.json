@@ -1,0 +1,22 @@
+{
+  "blocks": [
+    {
+      "fields": [
+        {
+          "text": "*Job*\nnightly \u0026lt;export\u0026gt; \u0026amp; more",
+          "type": "mrkdwn"
+        },
+        {
+          "text": "*Status*\nfailed in 2s",
+          "type": "mrkdwn"
+        },
+        {
+          "text": "*Output*\ndaily/out.csv",
+          "type": "mrkdwn"
+        }
+      ],
+      "type": "section"
+    }
+  ],
+  "text": "Queravue: nightly \u0026lt;export\u0026gt; \u0026amp; more failed in 2s"
+}
