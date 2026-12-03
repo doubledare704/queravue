@@ -106,8 +106,8 @@ func RunnerJob(job *queravuev1.Job) Job {
 	policy := PolicyOf(job.GetPolicy())
 	out := Job{
 		ID: job.GetId(), Name: job.GetName(), Kind: KindOf(job.GetKind()),
-		ConnectionID: job.GetConnectionId(),
-		Policy:       Policy{Timeout: policy.Timeout, MaxAttempts: policy.MaxAttempts},
+		ConnectionID: job.GetConnectionId(), Pin: job.GetPin(),
+		Policy: Policy{Timeout: policy.Timeout, MaxAttempts: policy.MaxAttempts},
 	}
 	switch spec := job.GetSpec().(type) {
 	case *queravuev1.Job_Script:

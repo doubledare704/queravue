@@ -5,6 +5,8 @@ package tasks
 import (
 	"context"
 	"time"
+
+	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
 // Kind names a job kind in the registry.
@@ -76,6 +78,7 @@ type Job struct {
 	Production   bool
 	Spec         any
 	Policy       Policy
+	Pin          *queravuev1.ConfirmationPin
 }
 
 // Policy is the execution policy of a job.

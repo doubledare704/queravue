@@ -160,6 +160,21 @@ type coreParams struct {
 // builtinRunners are the job runners of this build; tests append fakes.
 var builtinRunners []tasks.Runner
 
+// jobRunners lists the default runners, each replaced by a builtinRunners entry of the same kind.
+func jobRunners(deps tasks.RunnerDeps) []tasks.Runner {
+	overridden := map[tasks.Kind]bool{}
+	for _, r := range builtinRunners {
+		overridden[r.Kind()] = true
+	}
+	var out []tasks.Runner
+	for _, r := range tasks.DefaultRunners(deps) {
+		if !overridden[r.Kind()] {
+			out = append(out, r)
+		}
+	}
+	return append(out, builtinRunners...)
+}
+
 func serveCore(p coreParams) error {
 	log, getenv := p.log, p.getenv
 	configDir, secretsBackend, spoolCap, sessionIdle := p.flags.configDir, p.flags.secretsBackend, p.flags.spoolCap, p.flags.sessionIdle
@@ -237,7 +252,7 @@ func serveCore(p coreParams) error {
 	workspaceSvc := workspace.NewService(workspace.Options{ConfigDir: actualConfigDir, DefaultRoot: getenv("QUERAVUE_WORKSPACE")})
 
 	taskMgr, err := tasks.NewManager(tasks.ManagerConfig{
-		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: builtinRunners, Logger: log,
+		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: jobRunners(tasks.RunnerDeps{Connections: connSvc, Files: workspaceSvc}), Logger: log,
 	})
 	if err != nil {
 		return fmt.Errorf("open task store: %w", err)

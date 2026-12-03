@@ -136,6 +136,9 @@ func (s *TaskService) CreateJob(ctx context.Context, req *queravuev1.CreateJobRe
 	if errs := tasks.ValidateDefinition(ctx, job, s.mgr.Registry); len(errs) > 0 {
 		return &queravuev1.CreateJobResponse{Error: errs[0]}, nil
 	}
+	if terr := tasks.GateJob(ctx, s.mgr.Registry, job, req.GetConfirmed(), s.mgr.Clock.Now()); terr != nil {
+		return &queravuev1.CreateJobResponse{Error: terr}, nil
+	}
 	created, err := s.mgr.Jobs.Create(job, uuid.NewString())
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not store the job")
@@ -156,7 +159,14 @@ func (s *TaskService) UpdateJob(ctx context.Context, req *queravuev1.UpdateJobRe
 	if errs := tasks.ValidateDefinition(ctx, job, s.mgr.Registry); len(errs) > 0 {
 		return &queravuev1.UpdateJobResponse{Error: errs[0]}, nil
 	}
+	pinned := proto.Clone(job).(*queravuev1.Job)
+	if terr := tasks.GateJob(ctx, s.mgr.Registry, pinned, req.GetConfirmed(), s.mgr.Clock.Now()); terr != nil {
+		return &queravuev1.UpdateJobResponse{Error: terr}, nil
+	}
 	updated, err := s.mgr.Jobs.Update(job, req.GetExpectedVersion())
+	if err == nil && !proto.Equal(updated.GetPin(), pinned.GetPin()) {
+		updated, err = s.setPin(updated.GetId(), pinned.GetPin())
+	}
 	switch {
 	case errors.Is(err, tasks.ErrConflict):
 		return &queravuev1.UpdateJobResponse{Error: tasks.NewTaskError(queravuev1.TaskErrorKind_TASK_ERROR_KIND_CONFLICT,
@@ -168,6 +178,13 @@ func (s *TaskService) UpdateJob(ctx context.Context, req *queravuev1.UpdateJobRe
 	}
 	s.mgr.Scheduler.Kick()
 	return &queravuev1.UpdateJobResponse{Job: updated}, nil
+}
+
+func (s *TaskService) setPin(id string, pin *queravuev1.ConfirmationPin) (*queravuev1.Job, error) {
+	return s.mgr.Jobs.Mutate(id, func(j *queravuev1.Job) error {
+		j.Pin = pin
+		return nil
+	})
 }
 
 // DeleteJob removes a job and cancels its active runs; its history stays.
@@ -184,15 +201,26 @@ func (s *TaskService) DeleteJob(ctx context.Context, req *queravuev1.DeleteJobRe
 }
 
 // SetJobEnabled turns a job on or off.
-func (s *TaskService) SetJobEnabled(_ context.Context, req *queravuev1.SetJobEnabledRequest) (*queravuev1.SetJobEnabledResponse, error) {
+func (s *TaskService) SetJobEnabled(ctx context.Context, req *queravuev1.SetJobEnabledRequest) (*queravuev1.SetJobEnabledResponse, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
+	}
+	var pin *queravuev1.ConfirmationPin
+	if current, ok := s.mgr.Jobs.Get(req.GetJobId()); ok && req.GetEnabled() && current.GetDefinitionError() == nil {
+		gated := proto.Clone(current).(*queravuev1.Job)
+		if terr := tasks.GateJob(ctx, s.mgr.Registry, gated, req.GetConfirmed(), s.mgr.Clock.Now()); terr != nil {
+			return &queravuev1.SetJobEnabledResponse{Error: terr}, nil
+		}
+		pin = gated.GetPin()
 	}
 	job, err := s.mgr.Jobs.Mutate(req.GetJobId(), func(j *queravuev1.Job) error {
 		if req.GetEnabled() && j.GetDefinitionError() != nil {
 			return tasks.ErrJobInvalid
 		}
 		j.Enabled = req.GetEnabled()
+		if req.GetEnabled() {
+			j.Pin = pin
+		}
 		return nil
 	})
 	switch {
@@ -213,7 +241,14 @@ func (s *TaskService) ValidateJob(ctx context.Context, req *queravuev1.ValidateJ
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	return &queravuev1.ValidateJobResponse{Errors: tasks.ValidateDefinition(ctx, withTriggerIDs(req.GetJob()), s.mgr.Registry)}, nil
+	job := withTriggerIDs(req.GetJob())
+	resp := &queravuev1.ValidateJobResponse{Errors: tasks.ValidateDefinition(ctx, job, s.mgr.Registry)}
+	if len(resp.Errors) == 0 {
+		if a, ok, err := tasks.AssessJob(ctx, s.mgr.Registry, job); err == nil && ok {
+			resp.Effects, resp.NeedsConfirmation = a.Effects, a.NeedsConfirmation
+		}
+	}
+	return resp, nil
 }
 
 // PreviewSchedule lists the next fires of the given triggers with their UTC offsets.
@@ -266,6 +301,17 @@ func (s *TaskService) PreviewSchedule(_ context.Context, req *queravuev1.Preview
 func (s *TaskService) RunJobNow(ctx context.Context, req *queravuev1.RunJobNowRequest) (*queravuev1.RunJobNowResponse, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
+	}
+	if current, ok := s.mgr.Jobs.Get(req.GetJobId()); ok && current.GetDefinitionError() == nil {
+		gated := proto.Clone(current).(*queravuev1.Job)
+		if terr := tasks.GateJob(ctx, s.mgr.Registry, gated, req.GetConfirmed(), s.mgr.Clock.Now()); terr != nil {
+			return &queravuev1.RunJobNowResponse{Error: terr}, nil
+		}
+		if gated.GetPin() != nil {
+			if _, err := s.setPin(current.GetId(), gated.GetPin()); err != nil {
+				return nil, status.Error(codes.Internal, "could not store the confirmation")
+			}
+		}
 	}
 	runID, err := s.mgr.Scheduler.RunNow(ctx, req.GetJobId())
 	switch {
