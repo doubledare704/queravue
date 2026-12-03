@@ -249,3 +249,41 @@ func TestAgentProcessModeLifecycle(t *testing.T) {
 		t.Fatalf("status after uninstall = %+v", r)
 	}
 }
+
+func TestAgentDryRunChangesNothing(t *testing.T) {
+	h := newAgentHarness(t)
+	process := []string{"--mode", "process", "--label", "queravue.test", "--dry-run"}
+
+	out, err := h.command(append([]string{"start"}, process...)...).Output()
+	if err != nil || !strings.Contains(string(out), "would start") {
+		t.Fatalf("dry-run start = %q, %v", out, err)
+	}
+	if running, _ := agent.Probe(h.dirs); running {
+		t.Fatal("dry-run start launched an agent")
+	}
+
+	out, err = h.command(append([]string{"install", "--json"}, process...)...).Output()
+	var registration map[string]any
+	if err != nil || json.Unmarshal(out, &registration) != nil {
+		t.Fatalf("dry-run install --json stdout is not JSON: %q, %v", out, err)
+	}
+}
+
+func TestAgentInstallMakesPathsAbsolute(t *testing.T) {
+	h := newAgentHarness(t)
+	cmd := exec.Command(h.bin, "agent", "install", "--mode", "process", "--label", "queravue.test",
+		"--state-dir", "rel-state", "--config-dir", "rel-cfg", "--secrets", "memory")
+	cmd.Dir = filepath.Dir(h.state)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	rec, err := service.ReadRecord(filepath.Join(cmd.Dir, "rel-state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range rec.Args {
+		if (a == "--state-dir" || a == "--config-dir") && !filepath.IsAbs(rec.Args[i+1]) {
+			t.Errorf("%s %s is not absolute", a, rec.Args[i+1])
+		}
+	}
+}

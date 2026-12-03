@@ -56,6 +56,9 @@ func (t *taskScheduler) Install(ctx context.Context, spec Spec) error {
 }
 
 func (t *taskScheduler) Uninstall(ctx context.Context) error {
+	if state, _ := t.State(ctx); state == NotRegistered {
+		return nil
+	}
 	_ = t.schtasks(ctx, "end", "/End", "/TN", t.label)
 	return t.schtasks(ctx, "delete", "/Delete", "/TN", t.label, "/F")
 }

@@ -48,6 +48,7 @@ func (l *launchd) Install(ctx context.Context, spec Spec) error {
 		return err
 	}
 	if out, err := l.fx.Run(ctx, launchctl, "bootstrap", l.domain(), l.plist()); err != nil {
+		_ = l.fx.Remove(l.plist())
 		return commandError("launchctl bootstrap", out, err)
 	}
 	return nil

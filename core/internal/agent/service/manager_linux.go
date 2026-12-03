@@ -50,10 +50,14 @@ func (s *systemdUser) Install(ctx context.Context, spec Spec) error {
 	if err := s.fx.WriteFile(s.unitPath(), data, 0o644); err != nil {
 		return err
 	}
-	if err := s.systemctl(ctx, "daemon-reload", "daemon-reload"); err != nil {
-		return err
+	err = s.systemctl(ctx, "daemon-reload", "daemon-reload")
+	if err == nil {
+		err = s.systemctl(ctx, "enable", "enable", "--now", s.unitName())
 	}
-	return s.systemctl(ctx, "enable", "enable", "--now", s.unitName())
+	if err != nil {
+		_ = s.fx.Remove(s.unitPath())
+	}
+	return err
 }
 
 func (s *systemdUser) Uninstall(ctx context.Context) error {

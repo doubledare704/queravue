@@ -83,3 +83,19 @@ func TestValidateLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsArg(t *testing.T) {
+	tests := map[string]string{
+		`plain`:                 `plain`,
+		`a b`:                   `"a b"`,
+		`C:\Users\Ada L\State\`: `"C:\Users\Ada L\State\\"`,
+		`say "hi"`:              `"say \"hi\""`,
+		`back\"slash`:           `"back\\\"slash"`,
+		``:                      `""`,
+	}
+	for in, want := range tests {
+		if got := windowsArg(in); got != want {
+			t.Errorf("windowsArg(%q) = %s, want %s", in, got, want)
+		}
+	}
+}

@@ -51,24 +51,37 @@ type serviceSetup struct {
 	dryRun  bool
 }
 
-func (f serviceFlags) setup(getenv func(string) string, stdout io.Writer) (serviceSetup, error) {
+func (f serviceFlags) setup(getenv func(string) string, stdout, stderr io.Writer, install bool) (serviceSetup, error) {
 	dirs, err := f.common.dirs(getenv)
 	if err != nil {
 		return serviceSetup{}, err
 	}
+	if dirs.State, err = filepath.Abs(dirs.State); err != nil {
+		return serviceSetup{}, fmt.Errorf("resolve state dir: %w", err)
+	}
 	s := serviceSetup{dirs: dirs, label: *f.label, dryRun: *f.dryRun, fx: service.OSEffects{}}
 	if s.dryRun {
 		s.fx = service.DryRunEffects{W: stdout}
+		if *f.asJSON {
+			s.fx = service.DryRunEffects{W: stderr}
+		}
 	}
+	rec, recErr := service.ReadRecord(dirs.State)
 	s.mode = *f.mode
 	if s.mode == "" {
 		s.mode = modeService
-		if rec, err := service.ReadRecord(dirs.State); err == nil && rec.Mode != "" {
+		if recErr == nil && rec.Mode != "" {
 			s.mode = rec.Mode
 		}
 	}
+	if !install && recErr == nil && *f.label == service.DefaultLabel && rec.Label != "" {
+		s.label = rec.Label
+	}
 	if s.spec, err = f.spec(dirs, s.label); err != nil {
 		return serviceSetup{}, err
+	}
+	if !install && recErr == nil && len(rec.Args) > 0 {
+		s.spec.Binary, s.spec.Args = rec.Binary, rec.Args
 	}
 	switch s.mode {
 	case modeService:
@@ -93,10 +106,14 @@ func (f serviceFlags) spec(dirs agent.Dirs, label string) (service.Spec, error) 
 	}
 	args := []string{"agent", "run"}
 	if *f.common.stateDir != "" {
-		args = append(args, "--state-dir", *f.common.stateDir)
+		args = append(args, "--state-dir", dirs.State)
 	}
 	if *f.common.configDir != "" {
-		args = append(args, "--config-dir", *f.common.configDir)
+		configDir, err := filepath.Abs(*f.common.configDir)
+		if err != nil {
+			return service.Spec{}, fmt.Errorf("resolve config dir: %w", err)
+		}
+		args = append(args, "--config-dir", configDir)
 	}
 	if *f.common.secretsBackend != "keychain" {
 		args = append(args, "--secrets", *f.common.secretsBackend)
@@ -116,13 +133,18 @@ func runAgentInstall(args []string, getenv func(string) string, stdout, stderr i
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
 	}
-	s, err := flags.setup(getenv, stdout)
+	s, err := flags.setup(getenv, stdout, stderr, true)
 	if err != nil {
 		return err
 	}
 	if !s.dryRun {
 		if err := os.MkdirAll(filepath.Dir(s.spec.StderrPath), 0o750); err != nil {
 			return fmt.Errorf("create log dir: %w", err)
+		}
+	}
+	if !s.dryRun {
+		if err := stopRunningAgent(s.dirs, true, agent.DrainTimeout); err != nil {
+			return err
 		}
 	}
 	ctx := context.Background()
@@ -148,7 +170,7 @@ func runAgentUninstall(args []string, getenv func(string) string, stdout, stderr
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
 	}
-	s, err := flags.setup(getenv, stdout)
+	s, err := flags.setup(getenv, stdout, stderr, false)
 	if err != nil {
 		return err
 	}
@@ -181,19 +203,28 @@ func runAgentStart(args []string, getenv func(string) string, stdout, stderr io.
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
 	}
-	s, err := flags.setup(getenv, stdout)
+	s, err := flags.setup(getenv, stdout, stderr, false)
 	if err != nil {
 		return err
 	}
-	running, err := agent.Probe(s.dirs)
-	if err != nil || running {
+	if s.dryRun {
+		if _, err := fmt.Fprintf(stdout, "would start: %s %v\n", s.spec.Binary, s.spec.Args); err != nil {
+			return fmt.Errorf("write dry run: %w", err)
+		}
+		return nil
+	}
+	status, err := currentAgentStatus(s.dirs)
+	if err != nil {
 		return err
+	}
+	if status.Running {
+		if status.Descriptor != nil && status.Descriptor.Mode != agent.ModeAgent {
+			return errors.New("a core owned by the app is running; close the app first")
+		}
+		return nil
 	}
 	if err := s.manager.Start(context.Background()); err != nil {
 		return err
-	}
-	if s.dryRun {
-		return nil
 	}
 	return waitUntilRunning(s.dirs, agent.ServiceStartWait)
 }
@@ -205,7 +236,7 @@ func waitUntilRunning(dirs agent.Dirs, within time.Duration) error {
 		if err != nil {
 			return err
 		}
-		if running {
+		if _, descErr := agent.ReadDescriptor(dirs); running && descErr == nil {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -267,7 +298,7 @@ func runAgentStatus(args []string, getenv func(string) string, stdout, stderr io
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
 	}
-	s, err := flags.setup(getenv, stdout)
+	s, err := flags.setup(getenv, stdout, stderr, false)
 	if err != nil {
 		return err
 	}
