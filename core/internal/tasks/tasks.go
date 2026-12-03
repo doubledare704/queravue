@@ -81,6 +81,7 @@ type Job struct {
 	Spec         any
 	TimeZone     string
 	Policy       Policy
+	Pin          *queravuev1.ConfirmationPin
 }
 
 // Policy is the execution policy of a job.

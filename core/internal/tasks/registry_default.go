@@ -5,5 +5,6 @@ package tasks
 func DefaultRunners(d RunnerDeps) []Runner {
 	runners := []Runner{}
 	runners = append(runners, NewExportRunner(d))
+	runners = append(runners, NewScriptRunner(d.Connections, d.Workspace))
 	return runners
 }
