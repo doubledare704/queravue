@@ -6,5 +6,6 @@ func DefaultRunners(d RunnerDeps) []Runner {
 	runners := []Runner{}
 	runners = append(runners, NewExportRunner(d))
 	runners = append(runners, NewScriptRunner(d.Connections, d.Workspace))
+	runners = append(runners, NewImportRunner(d))
 	return runners
 }

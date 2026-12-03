@@ -642,3 +642,17 @@ func TestVeryLongIntervalStillFires(t *testing.T) {
 	h.advanceAndTick(year)
 	h.waitStatus(job.GetId(), tasks.StatusSucceeded, 1)
 }
+
+func TestRunnerSkipReasonRecordsASkippedRunWithItsSummary(t *testing.T) {
+	h := newHarness(t)
+	h.runner.Func = func(context.Context, tasks.Job, *tasks.RunEnv) (tasks.RunResult, error) {
+		return tasks.RunResult{SkipReason: "the input file was not found", Summary: tasks.RunSummary{RowsSkipped: 3}}, nil
+	}
+	job := h.intervalJob(24 * time.Hour)
+	h.tick()
+	h.advanceAndTick(24 * time.Hour)
+	skipped := h.waitStatus(job.GetId(), tasks.StatusSkipped, 1)
+	if skipped[0].Reason != "the input file was not found" || skipped[0].Summary.RowsSkipped != 3 {
+		t.Fatalf("run = %+v", skipped[0])
+	}
+}

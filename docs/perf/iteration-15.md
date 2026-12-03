@@ -38,3 +38,13 @@ Method: `LOAD_PERF=1 go test -tags=integration,duckdb -run TestIntegrationPerfEx
 | Parquet | 1.4 s | 18.9 MiB | 39.8 MiB | 107.3 MiB | +67.5 MiB | +85 |
 
 The runner path adds a temp file and a rename to what the gRPC export did; memory stays flat for the streaming formats. Parquet runs after the others in one process, so its growth includes DuckDB's first load. macOS 27.2, Apple Silicon, Go 1.27.4, Postgres in OrbStack, one run.
+
+### Import runner memory gate (PR 7)
+
+Method: `LOAD_PERF=1 go test -tags=integration -run TestIntegrationPerfImport1GiBThroughRunner ./internal/tasks/` in `core/`. A generated 1 GiB CSV (six columns, 11.1 million rows) is written under an input root and loaded by the IMPORT runner into an existing Postgres table. RSS is sampled every 100 ms with the It. 13 sampler; the budget is the It. 13 one (+60 MiB over the baseline).
+
+| Format | Time | Rows | RSS baseline | RSS peak | Growth | Budget |
+|---|---|---|---|---|---|---|
+| CSV | 88.7 s | 11,139,172 | 35.8 MiB | 40.2 MiB | +4.4 MiB | +60 |
+
+The runner path reads the file from disk and counts bytes, as the gRPC import did from the stream; memory stays flat. The run shared the machine with `golangci-lint` and the full test suite, so 125k rows/s is a floor, not a throughput figure. The count in the table equals the count the run reported. macOS 27.2, Apple Silicon, Go 1.27.4, Postgres in OrbStack, one run.

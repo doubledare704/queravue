@@ -25,6 +25,7 @@ func RunProto(r Run) *queravuev1.Run {
 		ScheduledAt: timestampOrNil(r.ScheduledAt), StartedAt: timestampOrNil(r.StartedAt), FinishedAt: timestampOrNil(r.FinishedAt),
 		Summary: &queravuev1.RunSummary{
 			Rows: r.Summary.Rows, Bytes: r.Summary.Bytes, Statements: r.Summary.Statements, OutputPath: r.Summary.OutputPath,
+			RowsSkipped: r.Summary.RowsSkipped,
 		},
 		Reason: r.Reason,
 	}

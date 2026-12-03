@@ -38,25 +38,7 @@ func transferErrorToProto(err error) *queravuev1.TransferError {
 	return &queravuev1.TransferError{Kind: transferErrorKinds[typed.Kind], Message: typed.Message}
 }
 
-var engineKindsOfProto = map[queravuev1.ValueKind]engine.ValueKind{
-	queravuev1.ValueKind_VALUE_KIND_BOOL:        engine.VBool,
-	queravuev1.ValueKind_VALUE_KIND_INT:         engine.VInt,
-	queravuev1.ValueKind_VALUE_KIND_FLOAT:       engine.VFloat,
-	queravuev1.ValueKind_VALUE_KIND_DECIMAL:     engine.VDecimal,
-	queravuev1.ValueKind_VALUE_KIND_TEXT:        engine.VText,
-	queravuev1.ValueKind_VALUE_KIND_BYTES:       engine.VBytes,
-	queravuev1.ValueKind_VALUE_KIND_TIMESTAMPTZ: engine.VTimestamptz,
-	queravuev1.ValueKind_VALUE_KIND_JSON:        engine.VJSON,
-	queravuev1.ValueKind_VALUE_KIND_UUID:        engine.VUUID,
-	queravuev1.ValueKind_VALUE_KIND_ARRAY:       engine.VArray,
-}
-
-func engineKindOfProto(k queravuev1.ValueKind) engine.ValueKind {
-	if out, ok := engineKindsOfProto[k]; ok {
-		return out
-	}
-	return engine.VText
-}
+func engineKindOfProto(k queravuev1.ValueKind) engine.ValueKind { return transfer.EngineKindOfProto(k) }
 
 func engineColumnsOfProto(cols []*queravuev1.Column) []engine.Column {
 	out := make([]engine.Column, len(cols))

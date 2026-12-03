@@ -92,15 +92,18 @@ type Policy struct {
 
 // RunSummary holds counts of a run. Never row data.
 type RunSummary struct {
-	Rows       uint64
-	Bytes      uint64
-	Statements uint32
-	OutputPath string
+	Rows        uint64
+	Bytes       uint64
+	Statements  uint32
+	OutputPath  string
+	RowsSkipped uint64
 }
 
 // RunResult is what a runner returns on success.
 type RunResult struct {
 	Summary RunSummary
+	// SkipReason, when set on a success, records the run as skipped with this reason.
+	SkipReason string
 }
 
 // Level is the severity of a log line.
