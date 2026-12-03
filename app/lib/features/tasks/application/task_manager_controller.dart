@@ -92,6 +92,7 @@ class TaskManagerController extends Notifier<TaskManagerState> {
     if (jobId == null) return;
     if (next.jobById(jobId) == null &&
         next.connection == TasksConnection.live) {
+      _generation++;
       state = const TaskManagerState();
       return;
     }
@@ -101,10 +102,12 @@ class TaskManagerController extends Notifier<TaskManagerState> {
       unawaited(reloadRuns());
       return;
     }
+    if (state.runsFailure != null) return;
+    final lastRun = next.lastRunByJob[jobId];
     final live = [
       for (final run in next.activeRuns.values)
         if (run.jobId == jobId) run,
-      ?next.lastRunByJob[jobId],
+      if (lastRun != null && lastRun != previous?.lastRunByJob[jobId]) lastRun,
     ];
     for (final run in live) {
       _upsertRun(run);
@@ -134,6 +137,7 @@ class TaskManagerController extends Notifier<TaskManagerState> {
 
   void selectJob(String? jobId) {
     if (jobId == state.selectedJobId) return;
+    _generation++;
     state = TaskManagerState(
       selectedJobId: jobId,
       statusFilter: state.statusFilter,
@@ -171,7 +175,7 @@ class TaskManagerController extends Notifier<TaskManagerState> {
     final jobId = state.selectedJobId;
     if (jobId == null || state.loadingRuns || !state.hasMoreRuns) return;
     final generation = ++_generation;
-    state = state.copyWith(loadingRuns: true);
+    state = state.copyWith(loadingRuns: true, clearRunsFailure: true);
     await _loadPage(jobId, state.nextPageToken, generation);
   }
 
@@ -181,7 +185,11 @@ class TaskManagerController extends Notifier<TaskManagerState> {
       statuses: state.statusFilter.toList(),
       pageToken: token,
     );
-    if (!ref.mounted || generation != _generation) return;
+    if (!ref.mounted ||
+        generation != _generation ||
+        state.selectedJobId != jobId) {
+      return;
+    }
     final page = result.value;
     if (page == null) {
       state = state.copyWith(loadingRuns: false, runsFailure: result.error);

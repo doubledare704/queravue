@@ -185,7 +185,5 @@ class RunLogController extends Notifier<RunLogState> {
   String copyText() => state.rows.map((r) => r.text).join('\n');
 }
 
-final runLogProvider =
-    NotifierProvider.family<RunLogController, RunLogState, String>(
-      RunLogController.new,
-    );
+final runLogProvider = NotifierProvider.autoDispose
+    .family<RunLogController, RunLogState, String>(RunLogController.new);

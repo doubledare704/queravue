@@ -65,7 +65,9 @@ class _TaskManagerTabViewState extends ConsumerState<TaskManagerTabView> {
       },
       primary(LogicalKeyboardKey.keyR): () {
         final job = _selectedJob();
-        if (job != null) runJobNowFlow(context, ref, job.id);
+        if (job != null && !job.isInvalid) {
+          runJobNowFlow(context, ref, job.id);
+        }
       },
       primary(LogicalKeyboardKey.period): () {
         final run = _activeRunOfSelected();

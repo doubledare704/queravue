@@ -72,6 +72,19 @@ class RunHistoryList extends ConsumerWidget {
                   itemCount: rows,
                   itemBuilder: (context, i) {
                     if (i >= state.runs.length) {
+                      if (state.runsFailure != null) {
+                        return Center(
+                          key: const Key('runs-more-error'),
+                          child: TextButton(
+                            key: const Key('runs-more-retry'),
+                            onPressed: controller.loadMoreRuns,
+                            child: Text(
+                              '${state.runsFailure!.message} · Retry',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        );
+                      }
                       Future.microtask(controller.loadMoreRuns);
                       return const Center(
                         child: SizedBox(

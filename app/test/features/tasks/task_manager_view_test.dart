@@ -537,4 +537,47 @@ void main() {
     expect(copied, 'one\ntwo');
     expect(find.byType(RunLogView), findsOneWidget);
   });
+
+  testWidgets('a failed next page shows a retry row and does not loop', (
+    tester,
+  ) async {
+    h.tasks.pageSize = 30;
+    h.tasks.runsByJob['a'] = [for (var i = 0; i < 100; i++) fakeRun('r$i')];
+    await h.pump(tester);
+    await h.emitSnapshot(tester, jobs: [fakeJob('a')]);
+    await openJob(tester, 'a');
+    h.tasks.listFailure = productionConfirmation;
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const Key('runs-list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await tester.pump();
+    await tester.pump();
+    final calls = h.tasks.listCalls.length;
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byKey(const Key('runs-more-retry')), findsOneWidget);
+    expect(h.tasks.listCalls.length, calls);
+  });
+
+  testWidgets('run now is ignored for an invalid job', (tester) async {
+    await h.pump(tester);
+    await h.emitSnapshot(
+      tester,
+      jobs: [fakeJob('a', definitionError: productionConfirmation)],
+    );
+    await openJob(tester, 'a');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pumpAndSettle();
+
+    expect(h.tasks.runNowCalls, isEmpty);
+  });
 }

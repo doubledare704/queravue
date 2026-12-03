@@ -178,4 +178,55 @@ void main() {
     manager().moveJobSelection(-1);
     expect(state().selectedJobId, 'a');
   });
+
+  test('a pruned run is not resurrected by unrelated events', () async {
+    repository.runsByJob['a'] = [fakeRun('old')];
+    manager().selectJob('a');
+    await pump();
+    repository.latest.add(RunChangedEvent(fakeRun('old')));
+    await pump();
+
+    repository.runsByJob['a'] = [];
+    await manager().pruneHistory(jobId: 'a');
+    repository.latest.add(RunChangedEvent(fakeRun('x', jobId: 'b')));
+    await pump();
+
+    expect(state().runs, isEmpty);
+  });
+
+  test('a failed history reload is not hidden by live events', () async {
+    repository.listFailure = productionConfirmation;
+    manager().selectJob('a');
+    await pump();
+
+    repository.latest.add(RunChangedEvent(fakeRun('x')));
+    await pump();
+
+    expect(state().runs, isEmpty);
+    expect(state().runsFailure, isNotNull);
+  });
+
+  test('a page that lands after the job was removed is dropped', () async {
+    repository.runsByJob['a'] = [fakeRun('r1')];
+    manager().selectJob('a');
+    repository.latest.add(const JobRemovedEvent('a'));
+    await pump();
+
+    expect(state().selectedJobId, isNull);
+    expect(state().runs, isEmpty);
+  });
+
+  test('a failed next page keeps the runs and stops auto-loading', () async {
+    repository.pageSize = 1;
+    repository.runsByJob['a'] = [fakeRun('r1'), fakeRun('r2')];
+    manager().selectJob('a');
+    await pump();
+
+    repository.listFailure = productionConfirmation;
+    await manager().loadMoreRuns();
+
+    expect(state().runs.map((r) => r.id), ['r1']);
+    expect(state().runsFailure, isNotNull);
+    expect(state().hasMoreRuns, isTrue);
+  });
 }

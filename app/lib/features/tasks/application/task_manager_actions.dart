@@ -61,7 +61,11 @@ List<AppAction> taskManagerActions() => [
     title: 'Run selected job now',
     category: ActionCategory.view,
     hideWhenDisabled: true,
-    enabledWhen: (watch) => _selectedJobId(watch) != null,
+    enabledWhen: (watch) {
+      final id = _selectedJobId(watch);
+      return id != null &&
+          !watch(tasksControllerProvider).jobById(id)!.isInvalid;
+    },
     run: (context, ref) async {
       final id = _selectedJobId(ref.read);
       if (id != null) await runJobNowFlow(context, ref, id);
