@@ -58,6 +58,8 @@ const (
 	ErrorUnsupportedKind      ErrorKind = "unsupported_kind"
 	ErrorCanceled             ErrorKind = "canceled"
 	ErrorInternal             ErrorKind = "internal"
+	ErrorPathEscapesRoot      ErrorKind = "path_escapes_root"
+	ErrorFileMissing          ErrorKind = "file_missing"
 )
 
 // RunError is a typed run failure. Message never holds secrets or row data.
@@ -77,6 +79,7 @@ type Job struct {
 	ConnectionID string
 	Production   bool
 	Spec         any
+	TimeZone     string
 	Policy       Policy
 }
 
@@ -121,6 +124,12 @@ type RunEnv struct {
 	Attempt int
 	Log     RunLog
 	Clock   Clock
+	Outputs OutputHistory
+}
+
+// OutputHistory lists the output paths that earlier runs of a job recorded, newest first.
+type OutputHistory interface {
+	OutputPaths(ctx context.Context, jobID string) ([]string, error)
 }
 
 // Runner executes one kind of job.

@@ -41,6 +41,9 @@ func (r *ExportRun) Rows(n int) error {
 	return r.progress(r.rows, r.out.Bytes())
 }
 
+// Totals returns the rows and bytes written so far.
+func (r *ExportRun) Totals() (rows, bytes uint64) { return r.rows, r.out.Bytes() }
+
 // Finish flushes the last chunk and returns the totals.
 func (r *ExportRun) Finish() (rows, bytes uint64, err error) {
 	if err := r.out.Flush(); err != nil {

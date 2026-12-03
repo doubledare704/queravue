@@ -108,6 +108,7 @@ func RunnerJob(job *queravuev1.Job) Job {
 		ID: job.GetId(), Name: job.GetName(), Kind: KindOf(job.GetKind()),
 		ConnectionID: job.GetConnectionId(),
 		Policy:       Policy{Timeout: policy.Timeout, MaxAttempts: policy.MaxAttempts},
+		TimeZone:     jobTimeZone(job),
 	}
 	switch spec := job.GetSpec().(type) {
 	case *queravuev1.Job_Script:
@@ -118,4 +119,13 @@ func RunnerJob(job *queravuev1.Job) Job {
 		out.Spec = spec.Import
 	}
 	return out
+}
+
+func jobTimeZone(job *queravuev1.Job) string {
+	for _, t := range job.GetTriggers() {
+		if zone := t.GetCron().GetTimeZone(); zone != "" {
+			return zone
+		}
+	}
+	return ""
 }
