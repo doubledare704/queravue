@@ -554,3 +554,60 @@ func TestManyJobsRunConcurrentlyWithoutRaces(t *testing.T) {
 }
 
 func tsAt(t time.Time) *timestampT { return timestampOf(t) }
+
+func TestCatchUpFindsTheLatestFireAfterALongSleep(t *testing.T) {
+	h := newHarness(t)
+	job := h.intervalJob(time.Minute)
+	h.tick()
+	h.clock.Set(epoch.Add(30 * time.Hour))
+	h.tick()
+	h.settle()
+	runs := h.runs(job.GetId())
+	var caught *tasks.Run
+	for i, r := range runs {
+		if r.Trigger == queravuev1.RunTriggerKind_RUN_TRIGGER_KIND_CATCH_UP {
+			caught = &runs[i]
+		}
+	}
+	if caught == nil || !caught.ScheduledAt.Equal(epoch.Add(30*time.Hour)) {
+		t.Fatalf("catch-up run = %+v", caught)
+	}
+}
+
+func TestQueuedFireWaitsBehindAnEarlierRetry(t *testing.T) {
+	h := newHarness(t)
+	var attempts atomic.Int32
+	h.runner.Func = func(context.Context, tasks.Job, *tasks.RunEnv) (tasks.RunResult, error) {
+		if attempts.Add(1) == 1 {
+			return tasks.RunResult{}, &tasks.RunError{Kind: tasks.ErrorNetwork, Message: "down"}
+		}
+		return tasks.RunResult{}, nil
+	}
+	job := h.intervalJob(time.Minute, withPolicy(&queravuev1.JobPolicy{
+		Overlap: queravuev1.OverlapPolicy_OVERLAP_POLICY_QUEUE, Retry: &queravuev1.RetryPolicy{MaxAttempts: 2, InitialBackoffSeconds: 600}}))
+	h.tick()
+	h.advanceAndTick(time.Minute)
+	h.waitStatus(job.GetId(), tasks.StatusQueued, 1)
+	h.advanceAndTick(time.Minute)
+	h.waitStatus(job.GetId(), tasks.StatusQueued, 2)
+	time.Sleep(100 * time.Millisecond)
+	if attempts.Load() != 1 {
+		t.Fatalf("a newer run started ahead of the retrying one: %d attempts", attempts.Load())
+	}
+}
+
+func TestStopInterruptsRunsWaitingToRetry(t *testing.T) {
+	h := newHarness(t)
+	h.runner.Func = func(context.Context, tasks.Job, *tasks.RunEnv) (tasks.RunResult, error) {
+		return tasks.RunResult{}, &tasks.RunError{Kind: tasks.ErrorNetwork, Message: "down"}
+	}
+	job := h.intervalJob(24*time.Hour, withPolicy(&queravuev1.JobPolicy{Retry: &queravuev1.RetryPolicy{MaxAttempts: 3}}))
+	h.tick()
+	h.advanceAndTick(24 * time.Hour)
+	h.waitStatus(job.GetId(), tasks.StatusQueued, 1)
+	h.mgr.Scheduler.Stop(false, 0)
+	h.waitStatus(job.GetId(), tasks.StatusInterrupted, 1)
+	if _, ok := h.mgr.Logs.Active(h.runs(job.GetId())[0].ID); ok {
+		t.Error("the retry waiter's log pipeline stayed open")
+	}
+}

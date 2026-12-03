@@ -313,3 +313,17 @@ func TestDeleteRemovesTheFileAndRejectsBadIDs(t *testing.T) {
 		t.Fatal("path traversal id accepted")
 	}
 }
+
+func TestUpdateKeepsTheStoredPin(t *testing.T) {
+	jobs := openJobs(t, t.TempDir())
+	created, _ := jobs.Create(sampleJob("a"), "j1")
+	if _, err := jobs.Mutate("j1", func(j *queravuev1.Job) error { j.Pin = &queravuev1.ConfirmationPin{ContentHash: "real"}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	edit := created
+	edit.Pin = &queravuev1.ConfirmationPin{ContentHash: "forged"}
+	updated, err := jobs.Update(edit, 0)
+	if err != nil || updated.GetPin().GetContentHash() != "real" {
+		t.Fatalf("pin = %v, err = %v", updated.GetPin(), err)
+	}
+}

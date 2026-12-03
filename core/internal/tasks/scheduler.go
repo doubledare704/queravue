@@ -335,16 +335,28 @@ func (s *Scheduler) evaluateJob(ctx context.Context, job *queravuev1.Job, now ti
 	s.retireOnceTriggers(job, due)
 }
 
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// firesIn returns the latest fires in (from, to], at most maxRecordedMisses.
 func (s *Scheduler) firesIn(t BuiltTrigger, from, to time.Time) []time.Time {
 	var fires []time.Time
 	cursor := from
+	if every := time.Duration(t.Def.GetInterval().GetEverySeconds()) * time.Second; every > 0 {
+		cursor = later(cursor, to.Add(-(maxRecordedMisses+1)*every))
+	}
 	for range maxFireScan {
 		next, ok := t.Schedule.Next(cursor)
 		if !ok || next.After(to) {
 			break
 		}
-		if len(fires) < maxRecordedMisses {
-			fires = append(fires, next)
+		fires = append(fires, next)
+		if len(fires) > maxRecordedMisses {
+			fires = fires[1:]
 		}
 		cursor = next
 	}
@@ -486,7 +498,7 @@ func (s *Scheduler) RunNow(ctx context.Context, jobID string) (string, error) {
 	s.queue = append(s.queue, &queuedRun{run: run, enqueuedAt: now})
 	s.mu.Unlock()
 	s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
-	s.dispatch(ctx)
+	s.dispatch(s.baseCtx)
 	return run.ID, nil
 }
 
@@ -531,13 +543,22 @@ func (s *Scheduler) dispatch(ctx context.Context) {
 			s.cancelDeletedLocked(ctx, q.run, now)
 			continue
 		}
-		if _, busy := s.runningOfJobLocked(q.run.JobID); busy || s.connectionBusyLocked(job) {
+		if _, busy := s.runningOfJobLocked(q.run.JobID); busy || s.connectionBusyLocked(job) || s.queuedAheadLocked(i) {
 			i++
 			continue
 		}
 		s.queue = append(s.queue[:i], s.queue[i+1:]...)
 		s.startLocked(ctx, job, q.run, now)
 	}
+}
+
+func (s *Scheduler) queuedAheadLocked(index int) bool {
+	for _, earlier := range s.queue[:index] {
+		if earlier.run.JobID == s.queue[index].run.JobID {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Scheduler) connectionBusyLocked(job *queravuev1.Job) bool {
@@ -862,8 +883,11 @@ func (s *Scheduler) Stop(drain bool, wait time.Duration) {
 		ar.shutdown = true
 		ar.cancel()
 	}
+	abandoned := s.queue
+	s.queue = nil
 	s.mu.Unlock()
 	s.baseCancel()
+	s.interruptQueued(abandoned)
 	done := make(chan struct{})
 	go func() { s.wg.Wait(); close(done) }()
 	select {
@@ -871,6 +895,25 @@ func (s *Scheduler) Stop(drain bool, wait time.Duration) {
 	case <-time.After(s.cfg.AbandonAfter + 5*time.Second):
 	}
 	s.flushStates()
+}
+
+func (s *Scheduler) interruptQueued(queued []*queuedRun) {
+	now := s.now()
+	for _, q := range queued {
+		run := q.run
+		run.Status, run.FinishedAt, run.Reason = StatusInterrupted, now, "the core stopped before this run started"
+		if !run.StartedAt.IsZero() {
+			run.Reason = "the core stopped while this run waited to retry"
+		}
+		if logger, ok := s.cfg.Logs.Active(run.ID); ok {
+			logger.Close()
+		}
+		if err := s.cfg.Runs.UpdateRun(context.Background(), run); err != nil {
+			s.cfg.Logger.Warn("tasks: interrupt queued run", "run", run.ID, "err", err)
+		}
+		s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
+		s.notify(context.Background(), run)
+	}
 }
 
 func (s *Scheduler) flushStates() {

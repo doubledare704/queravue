@@ -192,10 +192,10 @@ func (j *Jobs) Update(job *queravuev1.Job, expectedVersion uint64) (*queravuev1.
 		if expectedVersion != 0 && current.GetVersion() != expectedVersion {
 			return ErrConflict
 		}
-		created := current.GetCreatedAt()
+		created, pin := current.GetCreatedAt(), current.GetPin()
 		proto.Reset(current)
 		proto.Merge(current, job)
-		current.CreatedAt = created
+		current.CreatedAt, current.Pin = created, pin
 		current.DefinitionError = nil
 		return nil
 	})

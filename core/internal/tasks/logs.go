@@ -83,6 +83,7 @@ type RunLogger struct {
 	mu             sync.Mutex
 	nextSeq        uint64
 	pending        []LogLine
+	inflight       []LogLine
 	headEnd        uint64
 	headBytes      int
 	tail           []sizedLine
@@ -181,8 +182,13 @@ func (r *RunLogger) flush() {
 	defer r.flushMu.Unlock()
 	r.mu.Lock()
 	batch, headEnd, evicted := r.pending, r.headEnd, r.evictedThrough
-	r.pending = nil
+	r.pending, r.inflight = nil, batch
 	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.inflight = nil
+		r.mu.Unlock()
+	}()
 	keep := batch[:0:0]
 	for _, line := range batch {
 		if line.Seq <= headEnd || line.Seq > evicted {
@@ -235,7 +241,7 @@ type LogSub struct {
 func (r *RunLogger) Subscribe() *LogSub {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	sub := &LogSub{logger: r, queue: newDropQueue[LogItem](liveBuffer), Pending: append([]LogLine(nil), r.pending...)}
+	sub := &LogSub{logger: r, queue: newDropQueue[LogItem](liveBuffer), Pending: append(append([]LogLine(nil), r.inflight...), r.pending...)}
 	if r.closed {
 		sub.queue.Close()
 		return sub
