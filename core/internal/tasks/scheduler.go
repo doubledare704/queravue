@@ -708,6 +708,8 @@ type verdict struct {
 func (s *Scheduler) classify(ar *activeRun, out outcome) verdict {
 	var runErr *RunError
 	switch {
+	case out.err == nil && out.result.SkipReason != "":
+		return verdict{status: StatusSkipped, reason: out.result.SkipReason}
 	case out.err == nil:
 		return verdict{status: StatusSucceeded}
 	case ar.shutdown:

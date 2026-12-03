@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS runs (
     bytes_count INTEGER NOT NULL DEFAULT 0,
     statements INTEGER NOT NULL DEFAULT 0,
     output_path TEXT NOT NULL DEFAULT '',
+    rows_skipped INTEGER NOT NULL DEFAULT 0,
     error_kind TEXT NOT NULL DEFAULT '',
     error_message TEXT NOT NULL DEFAULT '',
     reason TEXT NOT NULL DEFAULT '',
@@ -172,8 +173,25 @@ func (s *RunStore) initialise() error {
 	if _, err := s.db.Exec(runsSchema); err != nil {
 		return fmt.Errorf("tasks: init schema: %w", err)
 	}
+	if err := s.addRowsSkippedColumn(); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`INSERT OR REPLACE INTO meta(key,value) VALUES('format_version',?)`, strconv.Itoa(RunsFormatVersion)); err != nil {
 		return fmt.Errorf("tasks: write format version: %w", err)
+	}
+	return nil
+}
+
+func (s *RunStore) addRowsSkippedColumn() error {
+	var present int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name='rows_skipped'`).Scan(&present); err != nil {
+		return fmt.Errorf("tasks: inspect runs table: %w", err)
+	}
+	if present > 0 {
+		return nil
+	}
+	if _, err := s.db.Exec(`ALTER TABLE runs ADD COLUMN rows_skipped INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("tasks: add rows_skipped: %w", err)
 	}
 	return nil
 }
@@ -216,11 +234,11 @@ func (s *RunStore) InsertRun(ctx context.Context, r Run) (inserted bool, err err
 	}
 	res, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO runs
 (id, job_id, job_name, kind, status, attempt, trigger_kind, scheduled_ms, started_ms, finished_ms,
- rows_count, bytes_count, statements, output_path, error_kind, error_message, reason, fire_key)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ rows_count, bytes_count, statements, output_path, rows_skipped, error_kind, error_message, reason, fire_key)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.ID, r.JobID, r.JobName, string(r.Kind), string(r.Status), r.Attempt, int32(r.Trigger),
 		ms(r.ScheduledAt), ms(r.StartedAt), ms(r.FinishedAt),
-		r.Summary.Rows, r.Summary.Bytes, r.Summary.Statements, r.Summary.OutputPath,
+		r.Summary.Rows, r.Summary.Bytes, r.Summary.Statements, r.Summary.OutputPath, r.Summary.RowsSkipped,
 		string(r.ErrorKind), r.ErrorMessage, r.Reason, fireKey)
 	if err != nil {
 		return false, fmt.Errorf("tasks: insert run: %w", err)
@@ -237,9 +255,9 @@ func (s *RunStore) UpdateRun(ctx context.Context, r Run) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, err := s.db.ExecContext(ctx, `UPDATE runs SET status=?, attempt=?, started_ms=?, finished_ms=?,
- rows_count=?, bytes_count=?, statements=?, output_path=?, error_kind=?, error_message=?, reason=? WHERE id=?`,
+ rows_count=?, bytes_count=?, statements=?, output_path=?, rows_skipped=?, error_kind=?, error_message=?, reason=? WHERE id=?`,
 		string(r.Status), r.Attempt, ms(r.StartedAt), ms(r.FinishedAt),
-		r.Summary.Rows, r.Summary.Bytes, r.Summary.Statements, r.Summary.OutputPath,
+		r.Summary.Rows, r.Summary.Bytes, r.Summary.Statements, r.Summary.OutputPath, r.Summary.RowsSkipped,
 		string(r.ErrorKind), r.ErrorMessage, r.Reason, r.ID)
 	if err != nil {
 		return fmt.Errorf("tasks: update run: %w", err)
@@ -248,7 +266,7 @@ func (s *RunStore) UpdateRun(ctx context.Context, r Run) error {
 }
 
 const runColumns = `seq, id, job_id, job_name, kind, status, attempt, trigger_kind, scheduled_ms, started_ms, finished_ms,
- rows_count, bytes_count, statements, output_path, error_kind, error_message, reason, COALESCE(fire_key,'')`
+ rows_count, bytes_count, statements, output_path, rows_skipped, error_kind, error_message, reason, COALESCE(fire_key,'')`
 
 func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	var r Run
@@ -256,7 +274,7 @@ func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	var trigger int32
 	var sched, started, finished int64
 	err := row.Scan(&r.Seq, &r.ID, &r.JobID, &r.JobName, &kind, &status, &r.Attempt, &trigger, &sched, &started, &finished,
-		&r.Summary.Rows, &r.Summary.Bytes, &r.Summary.Statements, &r.Summary.OutputPath, &errKind, &r.ErrorMessage, &r.Reason, &r.FireKey)
+		&r.Summary.Rows, &r.Summary.Bytes, &r.Summary.Statements, &r.Summary.OutputPath, &r.Summary.RowsSkipped, &errKind, &r.ErrorMessage, &r.Reason, &r.FireKey)
 	if err != nil {
 		return Run{}, err
 	}

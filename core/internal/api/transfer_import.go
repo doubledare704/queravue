@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -300,7 +298,7 @@ func (r *importRun) runTable(ctx context.Context) transfer.Result {
 	switch {
 	case r.hdr.GetNewTable() != nil:
 		ref = r.hdr.GetNewTable().GetTable()
-		targetColumns = columnDefsOfNewTable(r.hdr.GetNewTable())
+		targetColumns = transfer.ColumnDefsOfNewTable(r.hdr.GetNewTable())
 	default:
 		ref = r.hdr.GetExistingTable()
 		if si, ok := engine.As[engine.SchemaInspector](r.sess.Conn); ok {
@@ -327,7 +325,7 @@ func (r *importRun) runTable(ctx context.Context) transfer.Result {
 func (r *importRun) createTable(ctx context.Context) error {
 	nt := r.hdr.GetNewTable()
 	ref := nt.GetTable()
-	script, err := transfer.CreateTableScript(r.sess.Dialect, sqldialect.Target{Database: ref.GetDatabase(), Schema: ref.GetSchema(), Table: ref.GetTable()}, designOfNewTable(nt))
+	script, err := transfer.CreateTableScript(r.sess.Dialect, sqldialect.Target{Database: ref.GetDatabase(), Schema: ref.GetSchema(), Table: ref.GetTable()}, transfer.DesignOfNewTable(nt))
 	if err != nil {
 		return err
 	}
@@ -401,32 +399,6 @@ type discardRows struct{}
 
 func (discardRows) Columns([]engine.Column) error { return nil }
 func (discardRows) Batch([][]engine.Value) error  { return nil }
-
-func columnDefsOfNewTable(nt *queravuev1.NewTable) []engine.ColumnDef {
-	out := make([]engine.ColumnDef, len(nt.GetColumns()))
-	for i, c := range nt.GetColumns() {
-		out[i] = engine.ColumnDef{Name: c.GetName(), TypeName: c.GetTypeName(), Kind: engineKindOfProto(c.GetKind()), Nullable: c.GetNullable()}
-	}
-	return out
-}
-
-func designOfNewTable(nt *queravuev1.NewTable) sqldialect.TableDesign {
-	design := sqldialect.TableDesign{}
-	keys := map[uint32]string{}
-	for _, c := range nt.GetColumns() {
-		design.Columns = append(design.Columns, sqldialect.ColumnSpec{
-			Name: c.GetName(), TypeName: c.GetTypeName(), Nullable: c.GetNullable(),
-			Default: c.DefaultValue, Identity: c.GetIdentity(), Collation: c.Collation,
-		})
-		if c.GetIsPrimaryKey() {
-			keys[c.GetPrimaryKeyOrder()] = c.GetName()
-		}
-	}
-	for _, order := range slices.Sorted(maps.Keys(keys)) {
-		design.PrimaryKey = append(design.PrimaryKey, keys[order])
-	}
-	return design
-}
 
 func sendInferResponse(stream queravuev1.TransferService_InferImportServer, resp *queravuev1.InferImportResponse) error {
 	if err := stream.SendAndClose(resp); err != nil {

@@ -95,6 +95,15 @@ Code: `app/lib/features/transfer`; the byte stream helper is `app/lib/core_clien
   - The report lists the rejected rows with their line or record number and column. After a cancel it says that at least the rows of the last progress event stay committed.
 - **Capabilities**: tables need `bulk_load` (a new table also `execute`), collections `document_load`, SQL scripts and table or result exports `execute`, collection exports `document_store`. The UI never looks at an engine id.
 
+## Import as a job
+The Task manager's IMPORT runner (ADR 0030 §3) runs the same importer in process. The file is read from an input root (an output root id) by a relative path that must stay inside it; the mapping, target and error policy are fixed at save, and `InferImport` is not run at execution.
+- Targets: an existing table, a collection, or a new table created from the design reviewed at save. If a new table already exists when a run starts, rows load into it, so a schedule can run more than once.
+- SQL files are not an import job; use a script job.
+- A missing file fails the run (`FILE_MISSING`) or, with `MISSING_FILE_POLICY_SKIP`, records it as skipped without connecting.
+- A run reports the rows committed and skipped even when it is cancelled, times out or fails.
+- No retry: an import with more than one attempt does not validate, because a retry after a partial load would load rows twice.
+- On a production connection the save is confirmed and pinned to a hash of the import spec; a run without a matching pin fails with `CONFIRMATION_REQUIRED` or `SCRIPT_CHANGED` before it reads the file.
+
 ## Known gaps
 - No `single_transaction`; no native dump formats; no Excel.
 - No type inference for CSV into a collection.
