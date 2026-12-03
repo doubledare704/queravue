@@ -1,9 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/actions/app_action.dart';
+import '../../../shared/actions/key_chord.dart';
 import '../../agent/application/agent_controller.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_tabs.dart';
+import '../presentation/schedule_flows.dart';
 import '../presentation/task_manager_flows.dart';
 import 'task_attention.dart';
 import 'task_manager_controller.dart';
@@ -45,7 +48,41 @@ String? _activeRunId(ActionWatch watch) {
       ?.id;
 }
 
+bool _canScheduleScript(ActionWatch watch) {
+  if (!watch(tasksAvailableProvider)) return false;
+  final tab = watch(editorTabsProvider)
+      .activeFor(watch(selectedConnectionProvider));
+  return tab != null && (tab.isQuery || tab.isShell);
+}
+
 List<AppAction> taskManagerActions() => [
+  AppAction(
+    id: 'tasks.newJob',
+    title: 'New scheduled job…',
+    subtitle: 'Script, export or import on a schedule',
+    category: ActionCategory.view,
+    defaultChord: const KeyChord(
+      LogicalKeyboardKey.keyJ,
+      primary: true,
+      alt: true,
+      shift: true,
+    ),
+    enabledWhen: (watch) => watch(tasksAvailableProvider),
+    run: newJobFlow,
+  ),
+  AppAction(
+    id: 'tasks.scheduleScript',
+    title: 'Schedule this script…',
+    subtitle: 'Selection or file of the active editor, as a job',
+    category: ActionCategory.view,
+    defaultChord: const KeyChord(
+      LogicalKeyboardKey.keyJ,
+      primary: true,
+      alt: true,
+    ),
+    enabledWhen: _canScheduleScript,
+    run: scheduleActiveTabFlow,
+  ),
   AppAction(
     id: 'tasks.open',
     title: 'Open task manager',

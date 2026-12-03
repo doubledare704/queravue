@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../../explain/presentation/explain_menu.dart';
+import '../../tasks/presentation/schedule_button.dart';
 import '../../../shared/panes/editor_over_output.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connection_session.dart';
@@ -74,7 +75,13 @@ class _QueryTabViewState extends ConsumerState<QueryTabView> {
               unawaited(tabs.run(widget.tab.id, ExecuteMode.statementAtCursor)),
           onRunAll: () => unawaited(tabs.run(widget.tab.id, ExecuteMode.all)),
           onCancel: () => unawaited(tabs.cancel(widget.tab.id)),
-          explain: ExplainMenu(tab: widget.tab),
+          explain: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExplainMenu(tab: widget.tab),
+              ScheduleButton(tab: widget.tab),
+            ],
+          ),
           onOpenBuilder: canBuild
               ? () => unawaited(
                   qbController.openFromEditor(widget.tab.controller.text),

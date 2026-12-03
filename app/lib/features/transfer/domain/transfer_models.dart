@@ -151,6 +151,7 @@ class TableExportSource extends ExportSource {
   const TableExportSource({
     required super.title,
     required this.sessionId,
+    this.connectionId = '',
     required this.table,
     this.columns = const [],
     this.filter = const TableFilter(),
@@ -158,6 +159,7 @@ class TableExportSource extends ExportSource {
   });
 
   final String sessionId;
+  final String connectionId;
   final TableRef table;
   final List<String> columns;
   final TableFilter filter;
@@ -168,6 +170,7 @@ class CollectionExportSource extends ExportSource {
   const CollectionExportSource({
     required super.title,
     required this.sessionId,
+    this.connectionId = '',
     required this.database,
     required this.collection,
     this.filterEjson = '',
@@ -176,6 +179,7 @@ class CollectionExportSource extends ExportSource {
   });
 
   final String sessionId;
+  final String connectionId;
   final String database;
   final String collection;
   final String filterEjson;

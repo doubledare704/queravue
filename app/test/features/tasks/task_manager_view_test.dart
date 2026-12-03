@@ -236,20 +236,18 @@ void main() {
     expect(h.tasks.pruned, ['a']);
   });
 
-  testWidgets('edit and duplicate are disabled until the editor exists', (
-    tester,
-  ) async {
+  testWidgets('edit, duplicate and new job open the editor', (tester) async {
     await h.pump(tester);
     await h.emitSnapshot(tester, jobs: [fakeJob('a')]);
     await openJob(tester, 'a');
 
     expect(
       tester.widget<TextButton>(find.byKey(const Key('job-edit'))).onPressed,
-      isNull,
+      isNotNull,
     );
     expect(
       tester.widget<TextButton>(find.byKey(const Key('new-job'))).onPressed,
-      isNull,
+      isNotNull,
     );
   });
 

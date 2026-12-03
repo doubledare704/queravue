@@ -4,6 +4,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../tasks/application/schedule_prefill.dart';
+import '../../tasks/application/task_attention.dart';
+import '../../tasks/presentation/schedule_flows.dart';
 import '../application/export_controller.dart';
 import '../domain/transfer_models.dart';
 import 'format_options_editor.dart';
@@ -107,6 +110,17 @@ class ExportDialog extends ConsumerWidget {
           onPressed: state.running ? null : () => Navigator.of(context).pop(),
           child: Text(state.phase == ExportPhase.done ? 'Close' : 'Cancel'),
         ),
+        if (state.phase == ExportPhase.configuring &&
+            canScheduleSource(source) &&
+            ref.watch(tasksAvailableProvider))
+          TextButton(
+            key: const Key('export-schedule'),
+            onPressed: () {
+              final draft = exportDraftFromSource(source, state.settings);
+              if (draft != null) scheduleDraftFlow(context, draft);
+            },
+            child: const Text('Schedule…'),
+          ),
         if (state.phase != ExportPhase.done)
           FilledButton(
             key: const Key('export-start'),

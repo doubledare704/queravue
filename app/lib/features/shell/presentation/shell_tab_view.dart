@@ -8,6 +8,7 @@ import '../../../shared/panes/editor_over_output.dart';
 import '../../../shared/shortcuts.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_tabs.dart';
+import '../../tasks/presentation/schedule_button.dart';
 import '../application/shell_actions.dart';
 import '../application/shell_tab_controller.dart';
 import 'js_editor.dart';
@@ -94,6 +95,7 @@ class _ShellTabViewState extends ConsumerState<ShellTabView> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               ExplainMenu(tab: tab),
+              ScheduleButton(tab: tab),
               const Spacer(),
               IconButton(
                 key: const Key('shell-clear'),
