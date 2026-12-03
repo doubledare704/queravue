@@ -48,3 +48,21 @@ Method: `LOAD_PERF=1 go test -tags=integration -run TestIntegrationPerfImport1Gi
 | CSV | 88.7 s | 11,139,172 | 35.8 MiB | 40.2 MiB | +4.4 MiB | +60 |
 
 The runner path reads the file from disk and counts bytes, as the gRPC import did from the stream; memory stays flat. The run shared the machine with `golangci-lint` and the full test suite, so 125k rows/s is a floor, not a throughput figure. The count in the table equals the count the run reported. macOS 27.2, Apple Silicon, Go 1.27.4, Postgres in OrbStack, one run.
+
+## Close-out (PR 12)
+
+### Idle RSS on a release build
+
+Method: `make core` (stripped, `-trimpath`), `agent install --mode=process` and `agent start` with a fresh config dir and the in-memory secret store, no client attached, `ps -o rss=` at about 5, 30, 60, 90 and 120 s.
+
+| Point | RSS |
+|---|---|
+| ~5 s | 36.5 MiB |
+| ~60 s | 36.6 MiB |
+| ~120 s | 36.6 MiB |
+
+The budget is 35 MiB, so it is missed by about 1.6 MiB; ADR 0028 records this. Wake-ups per minute were not measured (`top` reported nothing usable). macOS 27.2, Apple Silicon, Go 1.27.4, one run.
+
+### Exit test
+
+`make test-e2e-agent` passes on this machine: it builds `queravued`, starts the agent in process mode, a Flutter integration test creates a SQLite connection (10,000 rows), a webhook channel and a ONCE export job 20 s ahead, the orchestrator kills that UI with SIGKILL, the agent writes the CSV (10,000 rows, id sum checked) and sends the signed webhook with the same agent pid, and a second UI attaches and shows the run, its log and the delivery. The registered LaunchAgent label is never touched.

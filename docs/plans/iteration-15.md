@@ -1,6 +1,6 @@
 # Iteration 15 plan — Task manager + notifications
 
-**Status:** Planned · 2026-11-30 · Target protocol version 15 · Planning only; nothing is built, `proto/` is untouched. ADR 0029 changes the security model; the owner accepted D1 to D6, the product defaults and the proposals in the open questions as written on 2026-12-01 (AGENTS.md "Ask before"). ADR 0029 stays Proposed until spike S1 confirms its per-OS assumptions; an assumption that fails is amended in the ADR before PR 0 merges.
+**Status:** Done · 2026-12-03 · Protocol version 15 · Built in PRs 0 to 12 and spike S1; the exit test is `make test-e2e-agent`. ADR 0029 changes the security model; the owner accepted D1 to D6, the product defaults and the proposals in the open questions as written on 2026-12-01 (AGENTS.md "Ask before"). ADR 0029 stays Proposed until spike S1 confirms its per-OS assumptions; an assumption that fails is amended in the ADR before PR 0 merges.
 
 ## Goal (from ROADMAP)
 - Core-side scheduler: cron and interval jobs (run script, export, import; compare arrives in It. 16).

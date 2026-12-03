@@ -66,4 +66,5 @@ Then delete `agent-service.json` in the state dir. Job definitions and history s
 
 - Goldens for the three definitions: `core/internal/agent/service/testdata`, rewrite with `go test ./internal/agent/service -update`.
 - `make test-agent-launchd` (macOS, build tag `agentlaunchd`): registers a throwaway label `com.queravue.agenttest.<pid>` that runs `/bin/sleep`, checks it runs, uninstalls it, and removes everything even when it fails. It never touches `com.queravue.agent`.
+- `make test-e2e-agent` (macOS): the Iteration 15 exit test. It registers the agent with `--mode=process` in a temp config dir, so the real label is never used; see [tasks](tasks.md).
 - CI job `agent-windows` creates, queries and deletes a task named `QueravueAgentCI`.

@@ -2,6 +2,7 @@ package notify
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -103,7 +104,11 @@ func BuildWebhookPayload(n tasks.Notification, includeMessage bool) ([]byte, err
 			p.Error.Message = RedactMessage(n.ErrorMessage)
 		}
 	}
-	return json.Marshal(p)
+	body, err := json.Marshal(p)
+	if err != nil {
+		return nil, fmt.Errorf("notify: encode webhook payload: %w", err)
+	}
+	return body, nil
 }
 
 func statusWord(s tasks.Status) string {
@@ -151,18 +156,22 @@ func DesktopText(n tasks.Notification) (title, body string) {
 
 // BuildSlackPayload renders a short text and one block.
 func BuildSlackPayload(n tasks.Notification) ([]byte, error) {
-	title, body := DesktopText(n)
+	title, status := DesktopText(n)
 	fields := []map[string]string{
 		{"type": "mrkdwn", "text": "*Job*\n" + slackEscape(title)},
-		{"type": "mrkdwn", "text": "*Status*\n" + slackEscape(body)},
+		{"type": "mrkdwn", "text": "*Status*\n" + slackEscape(status)},
 	}
 	if out := relativeOutput(n.Summary.OutputPath); out != "" {
 		fields = append(fields, map[string]string{"type": "mrkdwn", "text": "*Output*\n" + slackEscape(out)})
 	}
-	return json.Marshal(map[string]any{
-		"text":   "Queravue: " + slackEscape(title) + " " + slackEscape(body),
+	body, err := json.Marshal(map[string]any{
+		"text":   "Queravue: " + slackEscape(title) + " " + slackEscape(status),
 		"blocks": []any{map[string]any{"type": "section", "fields": fields}},
 	})
+	if err != nil {
+		return nil, fmt.Errorf("notify: encode slack payload: %w", err)
+	}
+	return body, nil
 }
 
 func slackEscape(s string) string {

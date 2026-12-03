@@ -1,6 +1,6 @@
 # ADR 0029 — Agent security: transport, token, secrets without a UI
 
-**Status:** Proposed · 2026-12-01 — changes the security model (AGENTS.md "Ask before"). The owner accepted D2 to D6 on 2026-12-01. Spike S1 (`docs/agent-spike.md`, merged) checked its per-OS assumptions: §3 holds, §5 and §6 are amended below. Remaining unverified items are listed at the end of this ADR; it moves to Accepted at close-out.
+**Status:** Accepted · 2026-12-03
 
 ## Context
 A core that keeps running with no UI lengthens the time credentials are reachable and must reach the keychain with no person present. Related: ADR 0001 (stack), 0011 (workspace path rules), 0018 (network paths), 0024 (import and export), 0028 (agent lifecycle).
@@ -22,3 +22,8 @@ A core that keeps running with no UI lengthens the time credentials are reachabl
 
 ## Not verified by spike S1
 A real logon session (as opposed to a CI session), logged-out and lingering runs, a Linux desktop with a Secret Service prompter, a real locked login keychain (a separate keychain was used on purpose) and keychain lock on sleep. Findings are in `docs/agent-spike.md`.
+
+## Deviations from the proposal
+- §5 and §6 were amended after spike S1 (see above); the amendments stand.
+- Tests use `QUERAVUE_SECRETS=memory`. The fail-closed path (`SECRETS_LOCKED`) is covered by core tests; the real locked login keychain, keychain lock on sleep, a real logon, lingering runs and a Linux Secret Service prompter stay unverified (list at the end of this ADR).
+- The exit test (`make test-e2e-agent`) exercises the descriptor, token and peer check only through a normal attach.

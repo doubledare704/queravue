@@ -3,7 +3,7 @@ package notify
 import "github.com/doubledare704/queravue/core/internal/redact"
 
 var (
-	errorTextByKind = map[string]string{
+	errorTextByKind = map[string]string{ //nolint:gosec // user-facing error texts, not credentials
 		"network":               "The database could not be reached.",
 		"tunnel_lost":           "The network tunnel was lost.",
 		"timeout":               "The run took longer than its timeout.",

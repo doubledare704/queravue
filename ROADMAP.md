@@ -173,9 +173,16 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 ### It. 15 — Task manager + notifications
 - Core-side scheduler: cron/interval jobs (run script, export, import, compare).
 - Task history, logs, retries; desktop notifications + webhook.
-- **Done when:** a nightly export job runs while the UI is closed (core runs as a background agent).
+- ✅ **Done when:** a nightly export job runs while the UI is closed (core runs as a background agent). `make test-e2e-agent` schedules a one-shot 10,000-row CSV export and a signed webhook through the app, kills the UI with SIGKILL, and checks the agent (same pid) wrote the file and sent the webhook; a restarted UI attaches and shows the run and its log.
 
-**Plan:** `docs/plans/iteration-15.md`. Decisions in ADRs 0028 (agent lifecycle), 0029 (agent security, Proposed until spike S1), 0030 (jobs), 0031 (production), 0032 (notifications) and 0033 (logs and contract); the additive contract (`TaskService`, `AgentService`, protocol version 15) landed in PR 0. Capabilities `tasks` and `agent` are reported once their services are implemented.
+**Status:** done in PRs 0 to 12 and spike S1 (ADRs 0028 to 0033 accepted, protocol version 15): agent lifecycle, security and registration; scheduler and triggers; script, export and import runners; notifications (desktop, webhook, Slack); job editor and "Schedule this"; task manager and Agent settings; exit test. Plan: `docs/plans/iteration-15.md`. Behaviour: [tasks](docs/tasks.md), [agent](docs/agent.md), [scheduler](docs/tasks-scheduler.md), [triggers](docs/tasks-schedule.md), [notifications](docs/tasks-notifications.md). Measurements: [Iteration 15](docs/perf/iteration-15.md).
+
+**Known gaps (carry forward):**
+- Idle agent RSS is 36.5 MiB on a release build against the 35 MiB budget; wake-ups per minute were not measured.
+- Registration was run for real only on macOS; the systemd unit and the Windows logon task are golden and CI-task tested. Real logon, logged-out and lingering runs, a Linux Secret Service prompter and a locked login keychain are unverified (ADR 0029).
+- Parquet import runs only with the `duckdb` build tag and was not part of the default run; the Docker-backed PR 6 tests need Docker.
+- The launcher reports a taken agent lock by retrying up to three times, not with a typed exception.
+- COMPARE jobs are reserved, not implemented (Iteration 16). Slack was never sent to a real workspace; Linux and Windows desktop notifications were not run on those systems.
 
 ### It. 16 — Data compare + real-time sync
 - Schema diff (SQL + Mongo validators/indexes) → migration script.

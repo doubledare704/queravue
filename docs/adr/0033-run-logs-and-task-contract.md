@@ -1,6 +1,6 @@
 # ADR 0033 — Run logs and the TaskService contract
 
-**Status:** Proposed · 2026-12-01
+**Status:** Accepted · 2026-12-03
 
 ## Context
 The UI reads jobs, runs and logs from a core it may not have started. The contract is additive and gated by capabilities. Related: ADR 0003 (capabilities), 0027 (streams), 0028, 0030, 0032.
@@ -14,3 +14,6 @@ The UI reads jobs, runs and logs from a core it may not have started. The contra
 5. **`AgentService`** (`agent.proto`): `GetAgentStatus` (mode, pid, start time, versions, whether registered with the service manager and its state, scheduler running, active runs, next fire) and `StopAgent(drain, wait)`. `HelloResponse` gains `instance_id` and `run_mode` (additive) and the capabilities `tasks` and `agent`.
 6. **Errors** are in-band `TaskError{kind, message, hint}`: `CONFIRMATION_REQUIRED`, `INVALID`, `CONFLICT` (version), `UNSUPPORTED`, `SECRETS_LOCKED`, `PATH_ESCAPES_ROOT`, `AGENT_UNAVAILABLE`. An unknown id is `NOT_FOUND`; a core without the capability is `FAILED_PRECONDITION`.
 7. **Protocol version 15.** Additive only; no field numbers reused.
+
+## Deviations from the proposal
+- None found; the contract shipped as additive protocol version 15. A restarted UI reads the run summary, delivery status and log of a run it never saw (exit test, second half).

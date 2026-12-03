@@ -99,7 +99,10 @@ WHERE status=? AND next_attempt_ms<=? ORDER BY next_attempt_ms, id LIMIT ?`, Out
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("tasks: read notifications: %w", err)
+	}
+	return out, nil
 }
 
 // NextOutboxDue returns the earliest next attempt among pending entries.
@@ -154,7 +157,10 @@ func (s *RunStore) OutboxEntries(ctx context.Context, runID string) ([]OutboxEnt
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("tasks: read notifications: %w", err)
+	}
+	return out, nil
 }
 
 // DeliveryStatusProto maps an outbox state.
