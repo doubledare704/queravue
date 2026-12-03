@@ -32,6 +32,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/server"
 	"github.com/doubledare704/queravue/core/internal/session"
 	"github.com/doubledare704/queravue/core/internal/tasks"
+	"github.com/doubledare704/queravue/core/internal/transfer"
 	"github.com/doubledare704/queravue/core/internal/version"
 	"github.com/doubledare704/queravue/core/internal/workspace"
 )
@@ -236,8 +237,13 @@ func serveCore(p coreParams) error {
 
 	workspaceSvc := workspace.NewService(workspace.Options{ConfigDir: actualConfigDir, DefaultRoot: getenv("QUERAVUE_WORKSPACE")})
 
+	outputRoots := tasks.NewOutputRoots(actualConfigDir, getenv("QUERAVUE_EXPORTS"))
+	runners := append(tasks.DefaultRunners(tasks.RunnerDeps{
+		Connections: connSvc, Roots: outputRoots, Workspace: workspaceSvc,
+		Parquet: transfer.ParquetConfig{Dir: spools.Dir(), MemoryLimit: api.ParquetMemoryLimit},
+	}), builtinRunners...)
 	taskMgr, err := tasks.NewManager(tasks.ManagerConfig{
-		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: builtinRunners, Logger: log,
+		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: runners, OutputRoots: outputRoots, Logger: log,
 	})
 	if err != nil {
 		return fmt.Errorf("open task store: %w", err)

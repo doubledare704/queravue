@@ -17,17 +17,20 @@ type ManagerConfig struct {
 	Sink      RunSink
 	Logger    *slog.Logger
 	Scheduler SchedulerConfig
+	// OutputRoots defaults to a list stored in ConfigDir.
+	OutputRoots *OutputRoots
 }
 
 // Manager is the scheduler with its stores: what TaskService talks to.
 type Manager struct {
-	Jobs      *Jobs
-	Runs      *RunStore
-	Logs      *Logs
-	Events    *Events
-	Registry  Registry
-	Scheduler *Scheduler
-	Clock     Clock
+	Jobs        *Jobs
+	Runs        *RunStore
+	Logs        *Logs
+	Events      *Events
+	Registry    Registry
+	Scheduler   *Scheduler
+	Clock       Clock
+	OutputRoots *OutputRoots
 }
 
 // NewManager opens jobs/ under ConfigDir and tasks.db under StateDir.
@@ -50,11 +53,14 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open task store: %w", err)
 	}
+	if cfg.OutputRoots == nil {
+		cfg.OutputRoots = NewOutputRoots(cfg.ConfigDir, "")
+	}
 	logs := NewLogs(runs, cfg.Clock, cfg.Logger)
 	sc := cfg.Scheduler
 	sc.Jobs, sc.Runs, sc.Registry, sc.Logs, sc.Events, sc.Clock, sc.Sink, sc.Logger = jobs, runs, registry, logs, events, cfg.Clock, cfg.Sink, cfg.Logger
 	return &Manager{
-		Jobs: jobs, Runs: runs, Logs: logs, Events: events, Registry: registry, Clock: cfg.Clock,
+		Jobs: jobs, Runs: runs, Logs: logs, Events: events, Registry: registry, Clock: cfg.Clock, OutputRoots: cfg.OutputRoots,
 		Scheduler: NewScheduler(sc),
 	}, nil
 }

@@ -74,6 +74,10 @@ func resolve(root, rel string) (string, error) {
 	return filepath.Join(append([]string{resolved}, tail...)...), nil
 }
 
+// ResolveInRoot maps a root-relative slash path to an absolute path inside root,
+// rejecting `..`, absolute paths and symlinks that leave the root.
+func ResolveInRoot(root, rel string) (string, error) { return resolve(root, rel) }
+
 // relTo returns the slash-separated path of abs relative to root's real path.
 func relTo(realRoot, abs string) string {
 	rel, err := filepath.Rel(realRoot, abs)

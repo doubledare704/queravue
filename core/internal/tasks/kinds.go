@@ -68,6 +68,8 @@ var errorKindToProto = map[ErrorKind]queravuev1.TaskErrorKind{
 	ErrorUnsupportedKind:      queravuev1.TaskErrorKind_TASK_ERROR_KIND_UNSUPPORTED_KIND,
 	ErrorCanceled:             queravuev1.TaskErrorKind_TASK_ERROR_KIND_CANCELED,
 	ErrorInternal:             queravuev1.TaskErrorKind_TASK_ERROR_KIND_INTERNAL,
+	ErrorPathEscapesRoot:      queravuev1.TaskErrorKind_TASK_ERROR_KIND_PATH_ESCAPES_ROOT,
+	ErrorFileMissing:          queravuev1.TaskErrorKind_TASK_ERROR_KIND_FILE_MISSING,
 }
 
 // ProtoErrorKind maps a run error kind to the contract enum.
