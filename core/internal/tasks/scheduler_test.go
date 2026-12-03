@@ -611,3 +611,12 @@ func TestStopInterruptsRunsWaitingToRetry(t *testing.T) {
 		t.Error("the retry waiter's log pipeline stayed open")
 	}
 }
+
+func TestVeryLongIntervalStillFires(t *testing.T) {
+	h := newHarness(t)
+	year := 365 * 24 * time.Hour
+	job := h.intervalJob(year)
+	h.tick()
+	h.advanceAndTick(year)
+	h.waitStatus(job.GetId(), tasks.StatusSucceeded, 1)
+}

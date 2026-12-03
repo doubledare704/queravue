@@ -335,19 +335,14 @@ func (s *Scheduler) evaluateJob(ctx context.Context, job *queravuev1.Job, now ti
 	s.retireOnceTriggers(job, due)
 }
 
-func later(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
-}
-
 // firesIn returns the latest fires in (from, to], at most maxRecordedMisses.
 func (s *Scheduler) firesIn(t BuiltTrigger, from, to time.Time) []time.Time {
 	var fires []time.Time
 	cursor := from
 	if every := time.Duration(t.Def.GetInterval().GetEverySeconds()) * time.Second; every > 0 {
-		cursor = later(cursor, to.Add(-(maxRecordedMisses+1)*every))
+		if span := to.Sub(cursor); span > 0 && every <= span/(maxRecordedMisses+1) {
+			cursor = to.Add(-(maxRecordedMisses + 1) * every)
+		}
 	}
 	for range maxFireScan {
 		next, ok := t.Schedule.Next(cursor)
