@@ -101,13 +101,25 @@ C('distinct', function (field, query) {
   return runCmd(this._database._name, cmd).values;
 });
 
+function writeAggregateStage(pipeline) {
+  if (!Array.isArray(pipeline)) return '';
+  for (var i = 0; i < pipeline.length; i++) {
+    var stage = pipeline[i];
+    if (stage && typeof stage === 'object') {
+      if (Object.prototype.hasOwnProperty.call(stage, '$out')) return '$out';
+      if (Object.prototype.hasOwnProperty.call(stage, '$merge')) return '$merge';
+    }
+  }
+  return '';
+}
+
 C('aggregate', function (pipeline, options) {
   if (!Array.isArray(pipeline)) throw new Error('aggregate() requires an array of pipeline stages');
   var o = Object.assign({}, options || {}, { pipeline: pipeline });
   var cursor = new Cursor('aggregate', this._database._name, this._name, o);
-  var last = pipeline.length ? commandName(pipeline[pipeline.length - 1]) : '';
-  if (last === '$out' || last === '$merge') {
-    N.gate('aggregate with ' + last + ' on ' + this.getFullName(), false);
+  var stage = writeAggregateStage(pipeline);
+  if (stage) {
+    N.gate('aggregate with ' + stage + ' on ' + this.getFullName(), false);
     cursor.itcount();
     return new Cursor('aggregate', this._database._name, this._name, { pipeline: [{ $limit: 0 }] });
   }
@@ -306,7 +318,15 @@ D('getCollection', function (name) { return collectionProxy(this, String(name));
 D('runCommand', function (cmd) {
   if (typeof cmd === 'string') cmd = (function (n) { var o = {}; o[n] = 1; return o; })(cmd);
   var name = commandName(requireDocument(cmd, 'command'));
-  if (WRITE_COMMANDS.indexOf(name) >= 0) N.gate('runCommand ' + name + ' on ' + this._name, false);
+  if (WRITE_COMMANDS.indexOf(name) >= 0) {
+    N.gate('runCommand ' + name + ' on ' + this._name, false);
+  } else if (name === 'aggregate') {
+    var stage = writeAggregateStage(cmd.pipeline);
+    if (stage) {
+      var target = typeof cmd.aggregate === 'string' ? this._name + '.' + cmd.aggregate : this._name;
+      N.gate('aggregate with ' + stage + ' on ' + target, false);
+    }
+  }
   return runCmd(this._name, cmd);
 });
 

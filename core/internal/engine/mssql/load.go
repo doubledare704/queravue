@@ -7,8 +7,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -142,6 +144,11 @@ func rollback(tx *sql.Tx) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("mssql: rollback panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			}
+		}()
 		_ = tx.Rollback()
 	}()
 	select {

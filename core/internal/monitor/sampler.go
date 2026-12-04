@@ -61,7 +61,9 @@ func (m *Manager) Watch(ctx context.Context, s *session.Session, catalog []engin
 	e.subscribers[events] = struct{}{}
 	watch := Watch{Backfill: e.history.snapshot(m.clock.Now()), Interval: e.interval, Events: events}
 	e.mu.Unlock()
+	stopHold := context.AfterFunc(e.ctx, releaseHold)
 	watch.Close = sync.OnceFunc(func() {
+		stopHold()
 		e.mu.Lock()
 		e.removeSubscriber(events)
 		e.mu.Unlock()

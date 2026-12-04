@@ -37,11 +37,9 @@ func (c *Conn) Explain(ctx context.Context, req engine.ExplainRequest) (plan eng
 	if explain.FirstWord(sqlsplit.SQLite, req.SQL.Text) == "PRAGMA" {
 		return engine.Plan{}, engine.Errorf(engine.KindUnsupported, ID, "explain", "PRAGMA statements take effect when prepared, so they cannot be explained")
 	}
-	c.mu.Lock()
-	db := c.db
-	c.mu.Unlock()
-	if db == nil {
-		return engine.Plan{}, &engine.Error{Kind: engine.KindConnectionLost, Engine: ID, Op: "explain", Msg: "connection is closed"}
+	db, err := c.live("explain")
+	if err != nil {
+		return engine.Plan{}, err
 	}
 	rows, err := db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+req.SQL.Text)
 	if err != nil {

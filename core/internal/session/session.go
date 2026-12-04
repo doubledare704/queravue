@@ -61,6 +61,7 @@ type Session struct {
 	lifetime      context.Context
 	endLifetime   context.CancelFunc
 	companions    sync.WaitGroup
+	holdsWG       sync.WaitGroup
 	openCompanion func(context.Context, string) (engine.Conn, error)
 
 	runMu sync.Mutex // held while a statement runs
@@ -89,13 +90,16 @@ func (s *Session) Begin(parent context.Context) (ctx context.Context, finish fun
 	s.cancel = cancel
 	s.lastUsed = s.now()
 	s.mu.Unlock()
+	var once sync.Once
 	return ctx, func() {
-		cancel()
-		s.mu.Lock()
-		s.cancel = nil
-		s.lastUsed = s.now()
-		s.mu.Unlock()
-		s.runMu.Unlock()
+		once.Do(func() {
+			cancel()
+			s.mu.Lock()
+			s.cancel = nil
+			s.lastUsed = s.now()
+			s.mu.Unlock()
+			s.runMu.Unlock()
+		})
 	}, nil
 }
 
@@ -127,7 +131,12 @@ func (s *Session) Touch() {
 // overlap.
 func (s *Session) Hold() (release func()) {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return func() {}
+	}
 	s.holds++
+	s.holdsWG.Add(1)
 	s.lastUsed = s.now()
 	s.mu.Unlock()
 	var once sync.Once
@@ -137,6 +146,7 @@ func (s *Session) Hold() (release func()) {
 			s.holds--
 			s.lastUsed = s.now()
 			s.mu.Unlock()
+			s.holdsWG.Done()
 		})
 	}
 }
@@ -165,6 +175,7 @@ func (s *Session) shutdown() error {
 	s.endLifetime()
 	s.Cancel()
 	s.companions.Wait()
+	s.holdsWG.Wait()
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 	err := s.Conn.Close()

@@ -142,6 +142,7 @@ func (h *QueryService) runStatement(ctx context.Context, stream queravuev1.Query
 	sink := &streamSink{idx: idx, stream: stream, spool: spool, lastProgress: time.Now()}
 	sum, execErr := ex.Execute(ctx, engine.Statement{SQL: r.Text(text), Params: params}, sink)
 	if sink.sendErr != nil {
+		h.results.Close(id)
 		return false, sink.sendErr // client is gone; the query was stopped by the sink error
 	}
 	if err := spool.Finish(); err != nil && execErr == nil {

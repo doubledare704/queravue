@@ -77,3 +77,35 @@ func TestLiveAgentStatusReportsTheScheduler(t *testing.T) {
 		t.Errorf("status = %+v", got)
 	}
 }
+
+func TestStopAgentOnceNilStopAndPanicRecovery(t *testing.T) {
+	var calls atomic.Int32
+	stopped := make(chan struct{}, 2)
+	svc := NewLiveAgentService(LiveAgentConfig{
+		Stop: func() {
+			calls.Add(1)
+			stopped <- struct{}{}
+		},
+	})
+	for range 3 {
+		if _, err := svc.StopAgent(context.Background(), &queravuev1.StopAgentRequest{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("Stop was not called")
+	}
+	time.Sleep(30 * time.Millisecond)
+	if calls.Load() != 1 {
+		t.Errorf("Stop called %d times, want 1", calls.Load())
+	}
+
+	nilSvc := NewLiveAgentService(LiveAgentConfig{})
+	if _, err := nilSvc.StopAgent(context.Background(), &queravuev1.StopAgentRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	panicSvc := NewLiveAgentService(LiveAgentConfig{Stop: func() { panic("stop boom") }})
+	panicSvc.stopAfter(false, 0)
+}

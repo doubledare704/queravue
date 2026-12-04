@@ -2,6 +2,7 @@ package querybuilder
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -1396,6 +1397,20 @@ func (p *parser) parseLimitOffset() (limit, offset uint64, err *queravuev1.Query
 		if p.peek().isWord("ALL") {
 			return 0, 0, unsupportedError("LIMIT ALL is not supported", p.peek().start)
 		}
+		if p.peek().isPunct("-") {
+			if next, ok := p.peekAt(1); ok && next.kind == sqlsplit.TokenNumber && next.text == "1" {
+				p.pos += 2
+				if p.peek().isWord("OFFSET") {
+					p.pos++
+					off, err := p.parseUint64()
+					if err != nil {
+						return 0, 0, err
+					}
+					return 0, off, nil
+				}
+				return 0, 0, nil
+			}
+		}
 		limTok := p.peek()
 		lim, err := p.parseUint64()
 		if err != nil {
@@ -1415,6 +1430,9 @@ func (p *parser) parseLimitOffset() (limit, offset uint64, err *queravuev1.Query
 				return 0, 0, err
 			}
 			offset = off
+			if limit == math.MaxUint64 && p.lexer == sqlsplit.MySQL {
+				limit = 0
+			}
 		}
 		return limit, offset, nil
 	}

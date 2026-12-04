@@ -34,12 +34,16 @@ func (c *Conn) SlowQuerySources(ctx context.Context) ([]engine.SlowQuerySource, 
 }
 
 func (c *Conn) probeStatements(ctx context.Context) error {
+	conn, err := c.live("check statement statistics")
+	if err != nil {
+		return err
+	}
 	var member bool
-	err := c.conn.QueryRow(ctx, "SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')").Scan(&member)
+	err = conn.QueryRow(ctx, "SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')").Scan(&member)
 	if err != nil {
 		return c.monitorError("check statement statistics", "pg_read_all_stats", err)
 	}
-	if _, err := c.conn.Exec(ctx, "SELECT total_exec_time FROM pg_stat_statements LIMIT 0"); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT total_exec_time FROM pg_stat_statements LIMIT 0"); err != nil {
 		return c.statementsError(err)
 	}
 	if !member {
@@ -49,8 +53,12 @@ func (c *Conn) probeStatements(ctx context.Context) error {
 }
 
 func (c *Conn) probeRunning(ctx context.Context) error {
+	conn, err := c.live("check running queries")
+	if err != nil {
+		return err
+	}
 	var member bool
-	err := c.conn.QueryRow(ctx, "SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')").Scan(&member)
+	err = conn.QueryRow(ctx, "SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')").Scan(&member)
 	if err != nil {
 		return c.monitorError("check running queries", "pg_read_all_stats", err)
 	}
@@ -88,7 +96,11 @@ func (c *Conn) ListSlowQueries(ctx context.Context, req engine.SlowQueryRequest)
 }
 
 func (c *Conn) readStatements(ctx context.Context, database string) ([]engine.SlowQuery, error) {
-	rows, err := c.conn.Query(ctx, `
+	conn, err := c.live("read statement statistics")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, `
 		SELECT coalesce(s.queryid::text, ''), coalesce(s.query, ''), s.calls, s.rows,
 		       s.total_exec_time, s.mean_exec_time, s.max_exec_time,
 		       coalesce(d.datname, ''), coalesce(r.rolname, '')
@@ -129,7 +141,11 @@ func (c *Conn) readStatements(ctx context.Context, database string) ([]engine.Sl
 }
 
 func (c *Conn) readRunning(ctx context.Context, database string) ([]engine.SlowQuery, error) {
-	rows, err := c.conn.Query(ctx, `
+	conn, err := c.live("read running queries")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, `
 		SELECT pid::text, coalesce(to_jsonb(a)->>'query_id', ''), coalesce(query, ''),
 		       coalesce(datname, ''), coalesce(usename, ''), query_start,
 		       extract(epoch FROM clock_timestamp() - query_start) * 1000

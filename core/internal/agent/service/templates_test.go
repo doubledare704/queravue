@@ -73,6 +73,27 @@ func TestUnitQuotesSpecialCharacters(t *testing.T) {
 	}
 }
 
+func TestRenderUnitRejectsControlCharacters(t *testing.T) {
+	tests := []struct {
+		name string
+		spec Spec
+	}{
+		{"binary newline", Spec{Binary: "/usr/bin/q\nExecStartPost=/bin/evil"}},
+		{"binary cr", Spec{Binary: "/usr/bin/q\r"}},
+		{"binary nul", Spec{Binary: "/usr/bin/q\x00"}},
+		{"arg newline", Spec{Binary: "/usr/bin/q", Args: []string{"ok", "bad\nExecStartPost=/bin/evil"}}},
+		{"arg cr", Spec{Binary: "/usr/bin/q", Args: []string{"bad\r"}}},
+		{"arg nul", Spec{Binary: "/usr/bin/q", Args: []string{"bad\x00"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := RenderUnit(tt.spec); err == nil {
+				t.Fatalf("RenderUnit(%+v) succeeded, want error", tt.spec)
+			}
+		})
+	}
+}
+
 func TestValidateLabel(t *testing.T) {
 	for label, ok := range map[string]bool{
 		"com.queravue.agent": true, "queravue-agent": true, "QueravueAgent": true,

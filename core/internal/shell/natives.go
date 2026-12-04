@@ -142,6 +142,7 @@ func (s *Shell) nativeCursorNext(id string, n int, retain bool) []any {
 		}
 		sb.WriteString(doc)
 		if retain && !s.account(len(doc)) {
+			done = true
 			break
 		}
 	}
@@ -197,6 +198,13 @@ func (s *Shell) registerHandle(specText string) (*Handle, error) {
 	s.nextH++
 	id := "cursor" + strconv.Itoa(s.nextH)
 	s.handles[id] = spec
+	if len(s.handleOrder) >= maxHandles {
+		delete(s.handles, s.handleOrder[0])
+		copy(s.handleOrder, s.handleOrder[1:])
+		s.handleOrder[len(s.handleOrder)-1] = id
+	} else {
+		s.handleOrder = append(s.handleOrder, id)
+	}
 	return &Handle{ID: id, Spec: spec}, nil
 }
 

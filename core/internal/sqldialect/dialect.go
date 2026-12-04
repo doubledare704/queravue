@@ -45,6 +45,8 @@ type Dialect interface {
 	// says whether sql already has an ORDER BY. The result's stable is false
 	// when the dialect had to invent an order, so page contents may vary.
 	Paginate(sql string, limit uint64, hasOrderBy bool) (out string, stable bool)
+	// PaginateOffset limits and offsets sql (no trailing semicolon).
+	PaginateOffset(sql string, limit, offset uint64, hasOrderBy bool) (out string, stable bool)
 	// ILike renders a case-insensitive LIKE of an already quoted column
 	// against a placeholder.
 	ILike(quotedCol, placeholder string) string
@@ -95,12 +97,17 @@ func orderTermNulls(col string, desc bool, nulls Nulls) string {
 	return col + " " + dir
 }
 
-// limitSuffix appends " LIMIT n".
-func limitSuffix(sql string, limit uint64) string {
-	if limit == 0 {
+func limitOffsetSuffix(sql string, limit, offset uint64) string {
+	switch {
+	case limit > 0 && offset > 0:
+		return fmt.Sprintf("%s LIMIT %d OFFSET %d", sql, limit, offset)
+	case limit > 0:
+		return fmt.Sprintf("%s LIMIT %d", sql, limit)
+	case offset > 0:
+		return fmt.Sprintf("%s OFFSET %d", sql, offset)
+	default:
 		return sql
 	}
-	return fmt.Sprintf("%s LIMIT %d", sql, limit)
 }
 
 // ilikeLower is the portable case-insensitive LIKE.

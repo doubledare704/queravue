@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -27,6 +28,12 @@ func (f *fakeEffects) Run(_ context.Context, name string, args ...string) ([]byt
 func (f *fakeEffects) WriteFile(path string, data []byte, _ os.FileMode) error {
 	f.written[path] = data
 	return nil
+}
+
+func (f *fakeEffects) WriteTempFile(pattern string, data []byte) (string, error) {
+	path := filepath.Join(os.TempDir(), pattern)
+	f.written[path] = data
+	return path, nil
 }
 
 func (f *fakeEffects) Remove(path string) error {

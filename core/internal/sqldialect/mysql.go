@@ -47,8 +47,21 @@ func (d mysqlDialect) OrderTerm(col string, desc bool, nulls Nulls) string {
 	return col + " " + dir
 }
 
-func (mysqlDialect) Paginate(sql string, limit uint64, _ bool) (string, bool) {
-	return limitSuffix(sql, limit), true
+func (d mysqlDialect) Paginate(sql string, limit uint64, hasOrderBy bool) (string, bool) {
+	return d.PaginateOffset(sql, limit, 0, hasOrderBy)
+}
+
+func (mysqlDialect) PaginateOffset(sql string, limit, offset uint64, _ bool) (string, bool) {
+	switch {
+	case limit > 0 && offset > 0:
+		return fmt.Sprintf("%s LIMIT %d OFFSET %d", sql, limit, offset), true
+	case limit > 0:
+		return fmt.Sprintf("%s LIMIT %d", sql, limit), true
+	case offset > 0:
+		return fmt.Sprintf("%s LIMIT 18446744073709551615 OFFSET %d", sql, offset), true
+	default:
+		return sql, true
+	}
 }
 
 // FormatLiteral escapes backslashes too, as MySQL strings are not

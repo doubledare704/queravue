@@ -164,3 +164,14 @@ func TestCreateIndexOnlineIsRefusedWhereItIsNotSupported(t *testing.T) {
 		t.Errorf("online=false: %q %v", sql, err)
 	}
 }
+
+func TestCreateIndexRejectsInvalidMethod(t *testing.T) {
+	for _, d := range []sqldialect.Dialect{sqldialect.Postgres, sqldialect.MySQL} {
+		for _, method := range []string{"btree; DROP TABLE x", "hash' OR '1'='1", "btree desc"} {
+			spec := engine.IndexSpec{Name: "ix", Method: method, Keys: asc("a")}
+			if _, _, err := d.CreateIndex("", "", "orders", spec); err == nil {
+				t.Errorf("%s accepted invalid method %q", d.ID(), method)
+			}
+		}
+	}
+}

@@ -56,6 +56,11 @@ func (d deadlineStore) read(ctx context.Context, ref string) (string, error) {
 	}
 	done := make(chan result, 1)
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				done <- result{err: fmt.Errorf("secrets: read panic: %v", r)}
+			}
+		}()
 		s, err := d.Store.Get(ref)
 		done <- result{s, err}
 	}()

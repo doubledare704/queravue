@@ -234,15 +234,17 @@ func (m *Manager) begin(sess *session.Session, database string, e *entry) {
 		e.mu.Lock()
 		p := e.progress
 		p.Done, p.Err = true, err
-		done := e.done
-		e.mu.Unlock()
-		e.publish(nil, p)
-		e.mu.Lock()
-		if failed {
-			e.started, e.failedAt = false, time.Now()
+		if err != nil {
+			e.started = false
+			if failed {
+				e.failedAt = time.Now()
+			}
 		}
+		e.progress = p
+		close(e.changed)
+		e.changed = make(chan struct{})
+		close(e.done)
 		e.mu.Unlock()
-		close(done)
 	}()
 }
 

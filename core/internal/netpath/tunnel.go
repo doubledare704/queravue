@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -229,11 +230,23 @@ func (t *Tunnel) releaseJump() {
 
 func (t *Tunnel) watchClient() {
 	defer t.wg.Done()
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("netpath: watchClient panicked", "host", t.host, "panic", fmt.Sprint(r))
+			t.markLost(fmt.Errorf("netpath: ssh watcher panicked: %v", r))
+		}
+	}()
 	t.markLost(t.client.Wait())
 }
 
 func (t *Tunnel) keepAlive(every time.Duration) {
 	defer t.wg.Done()
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("netpath: keepAlive panicked", "host", t.host, "panic", fmt.Sprint(r))
+			t.markLost(fmt.Errorf("netpath: keep-alive panicked: %v", r))
+		}
+	}()
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
@@ -254,6 +267,12 @@ func (t *Tunnel) keepAlive(every time.Duration) {
 func (t *Tunnel) probe(timeout time.Duration) error {
 	errc := make(chan error, 1)
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("netpath: keep-alive probe panicked", "host", t.host, "panic", fmt.Sprint(r))
+				errc <- fmt.Errorf("netpath: keep-alive probe panicked: %v", r)
+			}
+		}()
 		_, _, err := t.client.SendRequest("keepalive@openssh.com", true, nil)
 		errc <- err
 	}()
@@ -313,6 +332,12 @@ func (t *Tunnel) DialContext(ctx context.Context, network, addr string) (net.Con
 	}
 	res := make(chan result, 1)
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("netpath: ssh dial panicked", "host", t.host, "addr", addr, "panic", fmt.Sprint(r))
+				res <- result{err: fmt.Errorf("netpath: dial panicked: %v", r)}
+			}
+		}()
 		c, err := t.client.Dial(network, addr)
 		res <- result{c, err}
 	}()
@@ -327,6 +352,11 @@ func (t *Tunnel) DialContext(ctx context.Context, network, addr string) (net.Con
 		return &channelConn{Conn: newDeadlineConn(r.conn), tunnel: t}, nil
 	case <-ctx.Done():
 		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("netpath: late channel close panicked", "host", t.host, "addr", addr, "panic", fmt.Sprint(r))
+				}
+			}()
 			if r := <-res; r.conn != nil {
 				_ = r.conn.Close()
 			}

@@ -35,6 +35,10 @@ func (postgres) OrderTerm(col string, desc bool, nulls Nulls) string {
 	return orderTermNulls(col, desc, nulls)
 }
 
-func (postgres) Paginate(sql string, limit uint64, _ bool) (string, bool) {
-	return limitSuffix(sql, limit), true
+func (d postgres) Paginate(sql string, limit uint64, hasOrderBy bool) (string, bool) {
+	return d.PaginateOffset(sql, limit, 0, hasOrderBy)
+}
+
+func (postgres) PaginateOffset(sql string, limit, offset uint64, _ bool) (string, bool) {
+	return limitOffsetSuffix(sql, limit, offset), true
 }

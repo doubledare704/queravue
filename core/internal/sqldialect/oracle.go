@@ -38,11 +38,21 @@ func (oracleDialect) OrderTerm(col string, desc bool, nulls Nulls) string {
 	return orderTermNulls(col, desc, nulls)
 }
 
-func (oracleDialect) Paginate(sql string, limit uint64, _ bool) (string, bool) {
-	if limit == 0 {
+func (d oracleDialect) Paginate(sql string, limit uint64, hasOrderBy bool) (string, bool) {
+	return d.PaginateOffset(sql, limit, 0, hasOrderBy)
+}
+
+func (oracleDialect) PaginateOffset(sql string, limit, offset uint64, _ bool) (string, bool) {
+	switch {
+	case limit > 0 && offset > 0:
+		return fmt.Sprintf("%s OFFSET %d ROWS FETCH FIRST %d ROWS ONLY", sql, offset, limit), true
+	case limit > 0:
+		return fmt.Sprintf("%s FETCH FIRST %d ROWS ONLY", sql, limit), true
+	case offset > 0:
+		return fmt.Sprintf("%s OFFSET %d ROWS", sql, offset), true
+	default:
 		return sql, true
 	}
-	return fmt.Sprintf("%s FETCH FIRST %d ROWS ONLY", sql, limit), true
 }
 
 // FormatLiteral writes booleans as 1/0 (older servers have no BOOLEAN),

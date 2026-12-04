@@ -2,8 +2,12 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"google.golang.org/grpc"
 
 	"github.com/doubledare704/queravue/core/internal/api"
 	"github.com/doubledare704/queravue/core/internal/connections"
@@ -14,6 +18,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/results"
 	"github.com/doubledare704/queravue/core/internal/secrets"
 	"github.com/doubledare704/queravue/core/internal/session"
+	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
 
 type sqliteOpener struct {
@@ -301,4 +306,170 @@ func (c *collectSink) Columns([]engine.Column) error { return nil }
 func (c *collectSink) Batch(batch [][]engine.Value) error {
 	c.rows = append(c.rows, batch...)
 	return nil
+}
+
+type fakeTxConn struct {
+	failBegin       bool
+	cancelOnStmt    context.CancelFunc
+	executedSQL     []string
+	rollbackCtxErr  error
+	rollbackRan     bool
+	rollbackChecked bool
+}
+
+func (*fakeTxConn) Ping(context.Context) error { return nil }
+func (*fakeTxConn) ServerInfo(context.Context) (engine.ServerInfo, error) {
+	return engine.ServerInfo{}, nil
+}
+func (*fakeTxConn) Close() error                                          { return nil }
+func (*fakeTxConn) Dialect() sqldialect.Dialect                           { return sqldialect.Postgres }
+func (*fakeTxConn) ListDatabases(context.Context) ([]string, error)       { return nil, nil }
+func (*fakeTxConn) ListSchemas(context.Context, string) ([]string, error) { return nil, nil }
+func (*fakeTxConn) ListObjects(context.Context, string, string) ([]engine.SchemaObject, error) {
+	return nil, nil
+}
+func (*fakeTxConn) DescribeTable(context.Context, string, string, string) (engine.TableDetails, error) {
+	return engine.TableDetails{
+		CanEdit: true,
+		Columns: []engine.ColumnDef{{Name: "id", TypeName: "INTEGER", IsPrimaryKey: true}},
+	}, nil
+}
+func (c *fakeTxConn) Execute(ctx context.Context, st engine.Statement, _ engine.RowSink) (engine.Summary, error) {
+	c.executedSQL = append(c.executedSQL, st.SQL)
+	if strings.HasPrefix(st.SQL, "BEGIN") {
+		if c.failBegin {
+			return engine.Summary{}, errors.New("begin failed")
+		}
+		return engine.Summary{}, nil
+	}
+	if st.SQL == "ROLLBACK;" {
+		c.rollbackRan = true
+		c.rollbackCtxErr = ctx.Err()
+		c.rollbackChecked = true
+		return engine.Summary{}, nil
+	}
+	if c.cancelOnStmt != nil {
+		c.cancelOnStmt()
+	}
+	return engine.Summary{}, context.Canceled
+}
+
+type fakeTxOpener struct{ conn *fakeTxConn }
+
+func (o fakeTxOpener) Open(context.Context, string) (engine.Conn, engine.Descriptor, error) {
+	return o.conn, engine.Descriptor{ID: "fake", Family: "postgres"}, nil
+}
+
+func TestTableService_ApplyChanges_RollbackWithCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	conn := &fakeTxConn{cancelOnStmt: cancel}
+	mgr := session.NewManager(fakeTxOpener{conn: conn})
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := api.NewTableService(mgr, nil, nil, nil, nil)
+	resp, err := svc.ApplyChanges(ctx, &queravuev1.ApplyChangesRequest{
+		SessionId: sess.ID,
+		TableRef:  &queravuev1.TableRef{Table: "users"},
+		Changes: []*queravuev1.RowChange{{
+			Type: queravuev1.RowChangeType_ROW_CHANGE_TYPE_INSERT,
+			Values: []*queravuev1.ColumnValue{
+				{Column: "id", Value: &queravuev1.Value{Kind: &queravuev1.Value_IntValue{IntValue: 1}}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.GetSuccess() {
+		t.Fatal("expected failure")
+	}
+	if !conn.rollbackRan || !conn.rollbackChecked {
+		t.Fatalf("ROLLBACK did not run; sql=%v", conn.executedSQL)
+	}
+	if conn.rollbackCtxErr != nil {
+		t.Fatalf("ROLLBACK ran with cancelled context: %v", conn.rollbackCtxErr)
+	}
+}
+
+func TestTableService_ApplyChanges_BeginFailureSkipsRollback(t *testing.T) {
+	conn := &fakeTxConn{failBegin: true}
+	mgr := session.NewManager(fakeTxOpener{conn: conn})
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := api.NewTableService(mgr, nil, nil, nil, nil)
+	resp, err := svc.ApplyChanges(context.Background(), &queravuev1.ApplyChangesRequest{
+		SessionId: sess.ID,
+		TableRef:  &queravuev1.TableRef{Table: "users"},
+		Changes: []*queravuev1.RowChange{{
+			Type: queravuev1.RowChangeType_ROW_CHANGE_TYPE_INSERT,
+			Values: []*queravuev1.ColumnValue{
+				{Column: "id", Value: &queravuev1.Value{Kind: &queravuev1.Value_IntValue{IntValue: 1}}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.GetSuccess() {
+		t.Fatal("expected failure")
+	}
+	if conn.rollbackRan {
+		t.Fatalf("ROLLBACK ran even though BEGIN failed; sql=%v", conn.executedSQL)
+	}
+}
+
+type failTableStream struct {
+	grpc.ServerStream
+	ctx      context.Context
+	resultID string
+}
+
+func (s *failTableStream) Context() context.Context { return s.ctx }
+func (s *failTableStream) Send(ev *queravuev1.OpenTableResponse) error {
+	if st := ev.GetEvent().GetStarted(); st != nil {
+		s.resultID = st.GetResultId()
+		return nil
+	}
+	return errors.New("client disconnected")
+}
+
+func TestTableService_OpenTable_ClosesSpoolOnSendErr(t *testing.T) {
+	dir := t.TempDir()
+	opener := sqliteOpener{dbPath: filepath.Join(dir, "test.db")}
+	mgr := session.NewManager(opener)
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, _ := engine.As[engine.Executor](sess.Conn)
+	if _, err := ex.Execute(context.Background(), engine.Statement{SQL: "CREATE TABLE items (id INTEGER PRIMARY KEY); INSERT INTO items VALUES (1);"}, nilSink{}); err != nil {
+		t.Fatal(err)
+	}
+	resMgr, err := results.NewManager(dir, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(resMgr.Shutdown)
+	svc := api.NewTableService(mgr, resMgr, nil, nil, nil)
+	st := &failTableStream{ctx: context.Background()}
+	err = svc.OpenTable(&queravuev1.OpenTableRequest{
+		SessionId: sess.ID,
+		TableRef:  &queravuev1.TableRef{Table: "items"},
+	}, st)
+	if err == nil {
+		t.Fatal("expected stream send error")
+	}
+	if st.resultID == "" {
+		t.Fatal("Started event was not sent")
+	}
+	if _, err := resMgr.Get(st.resultID); !errors.Is(err, results.ErrNotFound) {
+		t.Fatalf("spool %q still open after sendErr: err=%v", st.resultID, err)
+	}
 }

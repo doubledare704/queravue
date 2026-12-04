@@ -35,11 +35,9 @@ func (c *Conn) LoadRows(ctx context.Context, t engine.LoadTarget, columns []stri
 	if t.Table == "" || len(columns) == 0 {
 		return engine.LoadStats{}, engine.Errorf(engine.KindInvalidConfig, c.id, op, "table and columns are required")
 	}
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return engine.LoadStats{}, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: op, Msg: "connection is closed"}
+	conn, err := c.live(op)
+	if err != nil {
+		return engine.LoadStats{}, err
 	}
 	if conn.PgConn().TxStatus() != txStatusIdle {
 		return engine.LoadStats{}, engine.Errorf(engine.KindUnsupported, c.id, op, "a transaction is open on this connection; commit or roll it back before loading")

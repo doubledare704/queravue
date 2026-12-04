@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ type fakeBackend struct {
 	reply    func(db, cmd string) (string, error)
 	docs     []string
 	opened   []engine.CursorSpec
+	cursors  []*sliceCursor
 }
 
 func (f *fakeBackend) RunCommand(_ context.Context, db string, cmd engine.Document) (engine.Document, error) {
@@ -31,15 +33,18 @@ func (f *fakeBackend) RunCommand(_ context.Context, db string, cmd engine.Docume
 }
 
 func (f *fakeBackend) OpenCursor(_ context.Context, spec engine.CursorSpec) (engine.DocCursor, error) {
+	cur := &sliceCursor{docs: f.docs}
 	f.mu.Lock()
 	f.opened = append(f.opened, spec)
+	f.cursors = append(f.cursors, cur)
 	f.mu.Unlock()
-	return &sliceCursor{docs: f.docs}, nil
+	return cur, nil
 }
 
 type sliceCursor struct {
-	docs []string
-	i    int
+	docs   []string
+	i      int
+	closed atomic.Bool
 }
 
 func (c *sliceCursor) Next(ctx context.Context) (engine.Document, bool, error) {
@@ -52,7 +57,10 @@ func (c *sliceCursor) Next(ctx context.Context) (engine.Document, bool, error) {
 	c.i++
 	return c.docs[c.i-1], true, nil
 }
-func (c *sliceCursor) Close() error { return nil }
+func (c *sliceCursor) Close() error {
+	c.closed.Store(true)
+	return nil
+}
 
 type recorder struct{ lines []string }
 
@@ -335,6 +343,8 @@ func TestProductionGates(t *testing.T) {
 		`db.c.deleteMany({})`, `db.c.deleteMany()`, `db.c.drop()`, `db.dropDatabase()`, `db.c.updateMany({}, {$set: {a: 1}})`,
 		`db.adminCommand({dropDatabase: 1})`, `db.runCommand({delete: "c", deletes: []})`,
 		`db.c.aggregate([{$out: "x"}])`, `db.c.bulkWrite([{deleteMany: {filter: {}}}])`,
+		`db.runCommand({aggregate: "c", pipeline: [{$out: "x"}], cursor: {}})`,
+		`db.runCommand({aggregate: "c", pipeline: [{$merge: {into: "x"}}], cursor: {}})`,
 	}
 	for _, code := range gated {
 		t.Run(code, func(t *testing.T) {
@@ -471,4 +481,56 @@ func TestFetchCursorPaging(t *testing.T) {
 		t.Fatal("want not found")
 	}
 	_ = fmt.Sprint()
+}
+
+func TestCursorClosedOnForEachException(t *testing.T) {
+	b := &fakeBackend{docs: []string{`{"a":1}`, `{"a":2}`}}
+	s := newShell(t, b, Options{})
+	_, err := eval(t, s, `db.c.find().forEach(function () { throw new Error('stop') })`)
+	if err == nil || err.Kind != KindRuntime {
+		t.Fatalf("got %v, want runtime error", err)
+	}
+	if len(b.cursors) != 1 || !b.cursors[0].closed.Load() {
+		t.Fatalf("cursor not closed on forEach exception")
+	}
+}
+
+func TestCursorClosedOnOutputCapAbort(t *testing.T) {
+	docs := make([]string, 20)
+	for i := range docs {
+		docs[i] = `{"payload":"` + strings.Repeat("x", 32) + `"}`
+	}
+	b := &fakeBackend{docs: docs}
+	s := newShell(t, b, Options{OutputCap: 100})
+	_, err := eval(t, s, `db.c.find().toArray()`)
+	if err == nil || err.Kind != KindOutputLimit {
+		t.Fatalf("got %v, want output limit error", err)
+	}
+	if len(b.cursors) != 1 || !b.cursors[0].closed.Load() {
+		t.Fatalf("cursor not closed on output-cap abort")
+	}
+}
+
+func TestHandleCapEvictsOldest(t *testing.T) {
+	s := newShell(t, &fakeBackend{}, Options{})
+	var firstID string
+	for i := 0; i < maxHandles+5; i++ {
+		h, err := s.registerHandle(`{"kind":"find","database":"test","collection":"c"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			firstID = h.ID
+		}
+	}
+	s.handlesMu.Lock()
+	n := len(s.handles)
+	_, hasFirst := s.handles[firstID]
+	s.handlesMu.Unlock()
+	if n != maxHandles {
+		t.Fatalf("handles len = %d, want %d", n, maxHandles)
+	}
+	if hasFirst {
+		t.Fatalf("oldest handle %s was not evicted", firstID)
+	}
 }

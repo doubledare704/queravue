@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -188,12 +189,12 @@ func (s *Service) SetRoots(roots []Root) ([]Root, error) {
 	if err := os.MkdirAll(s.opt.ConfigDir, 0o750); err != nil {
 		return nil, fmt.Errorf("workspace: create config dir: %w", err)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := atomicWrite(s.settingsPath(), b, 0o644); err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
 	s.roots, s.ready = out, true
-	s.mu.Unlock()
 	return append([]Root(nil), out...), nil
 }
 
@@ -236,9 +237,13 @@ func ioError(what string, err error) error {
 
 // ListTree lists one directory, folders first, then by name.
 func (s *Service) ListTree(rootID, rel string) ([]Entry, error) {
-	_, abs, err := s.locate(rootID, rel)
+	r, abs, err := s.locate(rootID, rel)
 	if err != nil {
 		return nil, err
+	}
+	realRoot, err := filepath.EvalSymlinks(r.Path)
+	if err != nil {
+		return nil, newError(KindNotFound, "workspace folder not found", err)
 	}
 	dirEntries, err := os.ReadDir(abs)
 	if err != nil {
@@ -249,7 +254,14 @@ func (s *Service) ListTree(rootID, rel string) ([]Entry, error) {
 		if ignoredName(de.Name()) {
 			continue
 		}
-		info, err := os.Stat(filepath.Join(abs, de.Name()))
+		entryPath := filepath.Join(abs, de.Name())
+		if de.Type()&fs.ModeSymlink != 0 {
+			target, err := filepath.EvalSymlinks(entryPath)
+			if err != nil || !within(realRoot, target) {
+				continue
+			}
+		}
+		info, err := os.Stat(entryPath)
 		if err != nil {
 			continue
 		}
@@ -257,7 +269,7 @@ func (s *Service) ListTree(rootID, rel string) ([]Entry, error) {
 		if !e.IsDir {
 			e.Kind = KindOf(e.Name)
 			if e.Kind != KindOther {
-				e.Meta = readMeta(filepath.Join(abs, de.Name()), e.Kind)
+				e.Meta = readMeta(entryPath, e.Kind)
 			}
 		}
 		out = append(out, e)

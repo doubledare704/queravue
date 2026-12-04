@@ -1,7 +1,11 @@
 package mongo
 
 import (
+	"context"
+	"errors"
+	"io"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -198,5 +202,49 @@ func TestBuildUploadMetadata(t *testing.T) {
 
 	if _, err := buildUploadMetadata(`{"bad": ]`, ""); engine.KindOf(err) != engine.KindParse {
 		t.Errorf("bad metadata = %v, want KindParse", err)
+	}
+}
+
+func TestRangeDownloadReaderConcurrentReadClose(t *testing.T) {
+	chunk := make([]byte, 256)
+	docs := []any{
+		bson.D{{Key: "n", Value: int32(0)}, {Key: "data", Value: bson.Binary{Data: chunk}}},
+		bson.D{{Key: "n", Value: int32(1)}, {Key: "data", Value: bson.Binary{Data: chunk}}},
+	}
+	cur, err := mongo.NewCursorFromDocuments(docs, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &rangeDownloadReader{
+		conn:      &Conn{id: "test"},
+		ctx:       context.Background(),
+		cur:       cur,
+		buf:       make([]byte, 256),
+		chunkSize: 256,
+		fileLen:   512,
+		numChunks: 2,
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		buf := make([]byte, 16)
+		for {
+			_, err := r.Read(buf)
+			if err != nil {
+				if !errors.Is(err, io.EOF) && !errors.Is(err, mongo.ErrStreamClosed) {
+					t.Errorf("unexpected read error: %v", err)
+				}
+				return
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		_ = r.Close()
+	}()
+	wg.Wait()
+	if err := r.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
 	}
 }

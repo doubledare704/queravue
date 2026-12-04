@@ -97,15 +97,21 @@ hidden(Cursor.prototype, 'tryNext', function () {
 
 hidden(Cursor.prototype, 'toArray', function () {
   var out = [], d;
-  while ((d = this._take(true)) !== NONE) out.push(d);
-  this.close();
-  return out;
+  try {
+    while ((d = this._take(true)) !== NONE) out.push(d);
+    return out;
+  } finally {
+    this.close();
+  }
 });
 
 hidden(Cursor.prototype, 'forEach', function (fn) {
   var d;
-  while ((d = this._take(false)) !== NONE) fn(d);
-  this.close();
+  try {
+    while ((d = this._take(false)) !== NONE) fn(d);
+  } finally {
+    this.close();
+  }
 });
 
 hidden(Cursor.prototype, 'map', function (fn) {
@@ -115,9 +121,12 @@ hidden(Cursor.prototype, 'map', function (fn) {
 
 hidden(Cursor.prototype, 'itcount', function () {
   var n = 0;
-  while (this._take(false) !== NONE) n++;
-  this.close();
-  return n;
+  try {
+    while (this._take(false) !== NONE) n++;
+    return n;
+  } finally {
+    this.close();
+  }
 });
 
 hidden(Cursor.prototype, 'pretty', function () { return this; });

@@ -138,11 +138,10 @@ func Run(
 
 		tStart := time.Now()
 		lastProgress := tStart
-		var emitErr error
 
-		onBatch := func(committed uint64) {
+		onBatch := func(committed uint64) error {
 			if emit == nil || time.Since(lastProgress) < progressInterval {
-				return
+				return nil
 			}
 			lastProgress = time.Now()
 			secs := lastProgress.Sub(tStart).Seconds()
@@ -150,13 +149,11 @@ func Run(
 			if secs > 0 {
 				rps = float64(committed) / secs
 			}
-			if err := emit(RunEvent{Progress: &Progress{
+			return emit(RunEvent{Progress: &Progress{
 				Target:        ts.Target,
 				Rows:          committed,
 				RowsPerSecond: rps,
-			}}); err != nil && emitErr == nil {
-				emitErr = err
-			}
+			}})
 		}
 
 		var stats engine.LoadStats
@@ -203,10 +200,6 @@ func Run(
 		if loadErr != nil {
 			summary.ElapsedMs = elapsedMs(runStart)
 			return summary, loadErr
-		}
-		if emitErr != nil {
-			summary.ElapsedMs = elapsedMs(runStart)
-			return summary, emitErr
 		}
 
 		done := TargetDone{

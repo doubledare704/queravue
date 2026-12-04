@@ -65,6 +65,11 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("mysql: execute cancel watcher panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			}
+		}()
 		select {
 		case <-ctx.Done():
 			cmu.Lock()

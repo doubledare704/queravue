@@ -4,6 +4,7 @@ package duckdb
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"strings"
 	"testing"
@@ -277,5 +278,35 @@ func TestStopEarlyAfterReturningKeepsWrites(t *testing.T) {
 	}
 	if got, _ := query(t, c, "SELECT count(*) FROM written"); got.rows[0][0].Int != 10000 {
 		t.Errorf("count after RETURNING stopped early = %+v", got.rows)
+	}
+}
+
+type failingSink struct {
+	columnsErr error
+	batchErr   error
+}
+
+func (s *failingSink) Columns([]engine.Column) error { return s.columnsErr }
+func (s *failingSink) Batch([][]engine.Value) error  { return s.batchErr }
+
+func TestSinkErrorReturnedUnwrapped(t *testing.T) {
+	c := connectTo(t, map[string]string{ParamPath: MemoryPath})
+	ex, _ := engine.As[engine.Executor](c)
+	sentinel := errors.New("stream closed by client")
+
+	for _, tc := range []struct {
+		name string
+		sink *failingSink
+	}{
+		{"Columns", &failingSink{columnsErr: sentinel}},
+		{"Batch", &failingSink{batchErr: sentinel}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ex.Execute(context.Background(), engine.Statement{SQL: "SELECT 1"}, tc.sink)
+			var engineErr *engine.Error
+			if !errors.Is(err, sentinel) || errors.As(err, &engineErr) {
+				t.Fatalf("err = %T(%v), want unwrapped sentinel", err, err)
+			}
+		})
 	}
 }

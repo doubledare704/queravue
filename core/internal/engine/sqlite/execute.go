@@ -29,11 +29,9 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 			err = &engine.Error{Kind: engine.KindUnknown, Engine: ID, Op: "execute", Msg: "internal error while running the statement"}
 		}
 	}()
-	c.mu.Lock()
-	db := c.db
-	c.mu.Unlock()
-	if db == nil {
-		return sum, &engine.Error{Kind: engine.KindConnectionLost, Engine: ID, Op: "execute", Msg: "connection is closed"}
+	db, err := c.live("execute")
+	if err != nil {
+		return sum, err
 	}
 	args, err := toArgs(stmt.Params)
 	if err != nil {

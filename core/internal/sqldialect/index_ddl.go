@@ -34,8 +34,13 @@ func (x indexSyntax) create(database, schema, table string, spec engine.IndexSpe
 	if len(spec.Keys) == 0 {
 		return "", nil, errors.New("an index needs at least one key")
 	}
-	if spec.Method != "" && !x.method {
-		return "", nil, fmt.Errorf("%s does not support choosing an index method", x.dialect.ID())
+	if spec.Method != "" {
+		if !x.method {
+			return "", nil, fmt.Errorf("%s does not support choosing an index method", x.dialect.ID())
+		}
+		if !simpleName.MatchString(spec.Method) {
+			return "", nil, fmt.Errorf("invalid index method %q", spec.Method)
+		}
 	}
 	if len(spec.IncludeColumns) > 0 && !x.include {
 		return "", nil, fmt.Errorf("%s does not support included columns", x.dialect.ID())

@@ -2,6 +2,7 @@ package querybuilder
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
@@ -71,7 +72,7 @@ func Generate(d sqldialect.Dialect, m *queravuev1.SqlQueryModel) (string, *quera
 			b.WriteString(d.OrderTerm(renderOperand(d, term.Expression), term.Descending, toDialectNulls(term.Nulls)))
 		}
 	}
-	sql := applyPagination(d, b.String(), norm.GetLimit(), norm.GetOffset(), len(norm.OrderBy) > 0)
+	sql, _ := d.PaginateOffset(b.String(), norm.GetLimit(), norm.GetOffset(), len(norm.OrderBy) > 0)
 	return sql, nil
 }
 
@@ -228,6 +229,11 @@ func validateOperand(op *queravuev1.SqlOperand, allowAgg, allowLiteral bool) *qu
 		}
 		if k.Literal == nil || k.Literal.Value == nil {
 			return invalidModelError("literal value is required")
+		}
+		if dv, ok := k.Literal.Value.(*queravuev1.SqlLiteral_DoubleValue); ok {
+			if math.IsNaN(dv.DoubleValue) || math.IsInf(dv.DoubleValue, 0) {
+				return invalidModelError("float literal must be finite")
+			}
 		}
 	case *queravuev1.SqlOperand_Aggregate:
 		if !allowAgg {
@@ -408,7 +414,15 @@ func renderOperand(d sqldialect.Dialect, op *queravuev1.SqlOperand) string {
 	case *queravuev1.SqlOperand_Column:
 		return renderColumnRef(d, k.Column)
 	case *queravuev1.SqlOperand_Literal:
-		return d.FormatLiteral(literalToEngineValue(k.Literal))
+		val := literalToEngineValue(k.Literal)
+		if val.Kind == engine.VFloat {
+			return d.FormatLiteral(val)
+		}
+		out, err := sqldialect.FormatDumpLiteral(d, val)
+		if err != nil {
+			return d.FormatLiteral(val)
+		}
+		return out
 	case *queravuev1.SqlOperand_Aggregate:
 		return renderAggregate(d, k.Aggregate)
 	}
@@ -440,34 +454,6 @@ func toDialectNulls(n queravuev1.SqlNulls) sqldialect.Nulls {
 	default:
 		return sqldialect.NullsDefault
 	}
-}
-
-func applyPagination(d sqldialect.Dialect, sql string, limit, offset uint64, hasOrderBy bool) string {
-	if limit > 0 {
-		paged, _ := d.Paginate(sql, limit, hasOrderBy)
-		if offset > 0 {
-			if strings.Contains(paged, " OFFSET 0 ROWS FETCH ") {
-				return strings.Replace(paged, " OFFSET 0 ROWS FETCH ", fmt.Sprintf(" OFFSET %d ROWS FETCH ", offset), 1)
-			}
-			if idx := strings.LastIndex(paged, " FETCH FIRST "); idx >= 0 {
-				return paged[:idx] + fmt.Sprintf(" OFFSET %d ROWS", offset) + paged[idx:]
-			}
-			return fmt.Sprintf("%s OFFSET %d", paged, offset)
-		}
-		return paged
-	}
-	if offset > 0 {
-		probe, stable := d.Paginate("", 1, hasOrderBy)
-		switch {
-		case !stable:
-			return fmt.Sprintf("%s ORDER BY (SELECT NULL) OFFSET %d ROWS", sql, offset)
-		case strings.Contains(probe, "OFFSET"), strings.Contains(probe, "FETCH"):
-			return fmt.Sprintf("%s OFFSET %d ROWS", sql, offset)
-		default:
-			return fmt.Sprintf("%s OFFSET %d", sql, offset)
-		}
-	}
-	return sql
 }
 
 func invalidModelError(msg string) *queravuev1.QueryBuilderError {

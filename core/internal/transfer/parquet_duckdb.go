@@ -270,7 +270,7 @@ func (w *parquetWriter) Close(ctx context.Context) error {
 		return fmt.Errorf("transfer: open parquet output: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	if _, err := io.Copy(w.dst, f); err != nil {
+	if _, err := io.Copy(w.dst, &ctxReader{ctx: ctx, r: f}); err != nil {
 		return fmt.Errorf("transfer: write parquet: %w", err)
 	}
 	return nil
@@ -334,6 +334,8 @@ type parquetReader struct {
 	db      *sql.DB
 	rows    *sql.Rows
 	columns []parquetColumn
+	dest    []any
+	ptrs    []any
 	line    int64
 	lines   []int64
 }
@@ -436,6 +438,9 @@ func (r *parquetReader) Next(ctx context.Context) ([][]engine.Value, error) {
 	if len(r.columns) == 0 {
 		return nil, io.EOF
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("transfer: %w", err)
+	}
 	if r.rows == nil {
 		exprs := make([]string, len(r.columns))
 		for i, c := range r.columns {
@@ -446,21 +451,27 @@ func (r *parquetReader) Next(ctx context.Context) ([][]engine.Value, error) {
 			return nil, fmt.Errorf("transfer: read parquet: %w", err)
 		}
 		r.rows = rows
+		r.dest = make([]any, len(r.columns))
+		r.ptrs = make([]any, len(r.columns))
+		for i := range r.ptrs {
+			r.ptrs[i] = &r.dest[i]
+		}
 	}
 	r.lines = r.lines[:0]
 	var batch [][]engine.Value
 	size := 0
-	dest := make([]any, len(r.columns))
-	ptrs := make([]any, len(r.columns))
-	for i := range ptrs {
-		ptrs[i] = &dest[i]
-	}
-	for len(batch) < engine.MaxBatchRows && size < dataformat.MaxBatchBytes && r.rows.Next() {
-		if err := r.rows.Scan(ptrs...); err != nil {
+	for len(batch) < engine.MaxBatchRows && size < dataformat.MaxBatchBytes {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("transfer: %w", err)
+		}
+		if !r.rows.Next() {
+			break
+		}
+		if err := r.rows.Scan(r.ptrs...); err != nil {
 			return nil, fmt.Errorf("transfer: read parquet: %w", err)
 		}
-		row := make([]engine.Value, len(dest))
-		for i, v := range dest {
+		row := make([]engine.Value, len(r.dest))
+		for i, v := range r.dest {
 			row[i] = parquetValue(r.columns[i].kind, v)
 			size += 16 + len(row[i].Str) + len(row[i].Bytes)
 		}

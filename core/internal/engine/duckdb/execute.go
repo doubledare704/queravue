@@ -43,14 +43,23 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	}
 	defer func() { _ = conn.Close() }()
 	runErr := conn.Raw(func(driverConn any) error { return run(ctx, driverConn, stmt.SQL, args, sink, &sum) })
-	if errors.Is(runErr, engine.ErrStop) {
-		return sum, nil
+	var se sinkError
+	if errors.As(runErr, &se) {
+		if errors.Is(se.err, engine.ErrStop) {
+			return sum, nil
+		}
+		return sum, se.err
 	}
 	if runErr != nil {
 		return sum, executeError(ctx, runErr)
 	}
 	return sum, nil
 }
+
+type sinkError struct{ err error }
+
+func (e sinkError) Error() string { return e.err.Error() }
+func (e sinkError) Unwrap() error { return e.err }
 
 func executeError(ctx context.Context, err error) error {
 	var engineErr *engine.Error
@@ -131,7 +140,7 @@ func streamRows(ctx context.Context, rows driver.Rows, sink engine.RowSink, sum 
 	}
 	sum.HasRows = true
 	if err := sink.Columns(cols); err != nil {
-		return err
+		return sinkError{err: err}
 	}
 
 	dest := make([]driver.Value, len(names))
@@ -147,7 +156,7 @@ func streamRows(ctx context.Context, rows driver.Rows, sink engine.RowSink, sum 
 		sum.RowsRead += int64(len(batch))
 		batch = batch[:0]
 		if err != nil {
-			return err
+			return sinkError{err: err}
 		}
 		return ctx.Err()
 	}

@@ -264,6 +264,39 @@ func TestListTree(t *testing.T) {
 	}
 }
 
+func TestListTreeSkipsEscapingSymlinks(t *testing.T) {
+	s, root := newTestService(t)
+	if _, err := s.Create(DefaultRootID, "ok.sql", false, "-- title: OK\nSELECT 1;\n"); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	outsideFile := filepath.Join(outside, "secret.sql")
+	if err := os.WriteFile(outsideFile, []byte("-- title: Secret\nSELECT 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outsideFile, filepath.Join(root, "escape-file.sql")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape-dir")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "ok.sql"), filepath.Join(root, "inside-link.sql")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ListTree(DefaultRootID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range got {
+		names = append(names, e.Name)
+	}
+	if strings.Join(names, ",") != "inside-link.sql,ok.sql" {
+		t.Fatalf("ListTree exposed escaping symlinks: got %v", names)
+	}
+}
+
 func TestRenameMoveAndDelete(t *testing.T) {
 	s, root := newTestService(t)
 	if _, err := s.Create(DefaultRootID, "a.sql", false, "x"); err != nil {

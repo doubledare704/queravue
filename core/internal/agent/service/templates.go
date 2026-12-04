@@ -50,7 +50,26 @@ func systemdQuote(s string) string {
 	return `"` + r.Replace(s) + `"`
 }
 
+func validateSpec(spec Spec) error {
+	if containsControl(spec.Binary) {
+		return fmt.Errorf("service: binary path contains forbidden control character")
+	}
+	for i, arg := range spec.Args {
+		if containsControl(arg) {
+			return fmt.Errorf("service: arg %d contains forbidden control character", i)
+		}
+	}
+	return nil
+}
+
+func containsControl(s string) bool {
+	return strings.ContainsAny(s, "\r\n\x00")
+}
+
 func render(name, text string, spec Spec) ([]byte, error) {
+	if err := validateSpec(spec); err != nil {
+		return nil, err
+	}
 	t, err := template.New(name).Funcs(templateFuncs).Parse(text)
 	if err != nil {
 		return nil, fmt.Errorf("service: parse %s template: %w", name, err)
