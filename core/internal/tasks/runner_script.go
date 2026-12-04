@@ -215,7 +215,7 @@ func (r *ScriptRunner) runSQL(ctx context.Context, conn engine.Conn, spec *quera
 	var summary RunSummary
 	for i, rg := range ranges {
 		if err := ctx.Err(); err != nil {
-			return RunResult{Summary: summary}, &RunError{Kind: ErrorCanceled, Message: "the run was canceled"}
+			return RunResult{Summary: summary}, mapContextError(err)
 		}
 		stmt := rg.Text(src.text)
 		if !spec.GetAllowWrites() && classifyStatement(lexer, stmt) != ClassRead {
@@ -291,8 +291,18 @@ func (r *ScriptRunner) runMongo(ctx context.Context, conn engine.Conn, job Job, 
 	return RunResult{Summary: summary}, nil
 }
 
+func mapContextError(err error) *RunError {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &RunError{Kind: ErrorTimeout, Message: "the script timed out"}
+	}
+	return &RunError{Kind: ErrorCanceled, Message: "the run was canceled"}
+}
+
 func mapShellError(ctx context.Context, e *shell.Error) error {
-	if ctx.Err() != nil || e.Kind == shell.KindCanceled {
+	if err := ctx.Err(); err != nil {
+		return mapContextError(err)
+	}
+	if e.Kind == shell.KindCanceled {
 		return &RunError{Kind: ErrorCanceled, Message: "the run was canceled"}
 	}
 	where := ""
@@ -313,8 +323,8 @@ func mapShellError(ctx context.Context, e *shell.Error) error {
 }
 
 func mapEngineError(ctx context.Context, err error, what string) error {
-	if ctx.Err() != nil {
-		return &RunError{Kind: ErrorCanceled, Message: "the run was canceled"}
+	if cerr := ctx.Err(); cerr != nil {
+		return mapContextError(cerr)
 	}
 	var ee *engine.Error
 	if !errors.As(err, &ee) {

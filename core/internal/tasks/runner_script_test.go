@@ -231,7 +231,19 @@ func TestScriptTimeoutCancelsLongStatement(t *testing.T) {
 	if err == nil || time.Since(started) > 5*time.Second {
 		t.Fatalf("err = %v after %s", err, time.Since(started))
 	}
-	wantRunError(t, err, tasks.ErrorCanceled)
+	wantRunError(t, err, tasks.ErrorTimeout)
+}
+
+func TestScriptDeadlineExceededIsTimeout(t *testing.T) {
+	sqlFix := newSQLiteFixture(t)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, _, err := sqlFix.runJob(ctx, inlineJob("SELECT 1", false))
+	wantRunError(t, err, tasks.ErrorTimeout)
+
+	mongoFix, _ := newMongoFixture(t)
+	_, _, err = mongoFix.runJob(ctx, inlineJob(`db.runCommand({ping: 1})`, false))
+	wantRunError(t, err, tasks.ErrorTimeout)
 }
 
 func TestProductionMatrixAtRunTime(t *testing.T) {

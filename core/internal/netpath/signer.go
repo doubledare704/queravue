@@ -13,7 +13,7 @@ func loadSigner(cfg SSHConfig) (ssh.Signer, error) {
 	}
 	pemBytes, err := os.ReadFile(cfg.KeyFile)
 	if err != nil {
-		return nil, &ConfigError{Msg: "read SSH key file: " + errors.Unwrap(err).Error()}
+		return nil, &ConfigError{Msg: "read SSH key file: " + unwrapPathErr(err)}
 	}
 	signer, err := ssh.ParsePrivateKey(pemBytes)
 	var missing *ssh.PassphraseMissingError

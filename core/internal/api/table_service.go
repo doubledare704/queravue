@@ -132,19 +132,14 @@ func (t *TableService) OpenTable(req *queravuev1.OpenTableRequest, stream querav
 
 	rows, _, truncated := spool.State()
 
-	// Record execution in query history
 	if t.history != nil {
-		var errStr string
-		if execErr != nil {
-			errStr = execErr.Error()
-		}
 		_, _ = t.history.Append(context.Background(), history.Entry{
 			ConnectionID: sess.ConnectionID,
 			QueryText:    sqlText,
 			StartedAt:    time.Now().Add(-sum.Duration),
 			Duration:     sum.Duration,
 			RowsAffected: rows,
-			Error:        errStr,
+			Error:        historyErrorText(execErr),
 		})
 	}
 
@@ -285,7 +280,7 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 				StartedAt:    startTime,
 				Duration:     time.Since(startTime),
 				RowsAffected: 0,
-				Error:        failErr.Error(),
+				Error:        historyErrorText(failErr),
 			})
 		}
 	}
@@ -326,20 +321,20 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 		return rollback(fmt.Errorf("commit transaction: %w", err))
 	}
 
-	// Record success in history
+	affected := uint64(max(totalAffected, 0))
 	if t.history != nil {
 		_, _ = t.history.Append(context.Background(), history.Entry{
 			ConnectionID: sess.ConnectionID,
 			QueryText:    previewSQL,
 			StartedAt:    startTime,
 			Duration:     time.Since(startTime),
-			RowsAffected: uint64(totalAffected),
+			RowsAffected: affected,
 		})
 	}
 
 	return &queravuev1.ApplyChangesResponse{
 		GeneratedSql: previewSQL,
-		RowsAffected: uint64(totalAffected),
+		RowsAffected: affected,
 		Success:      true,
 	}, nil
 }

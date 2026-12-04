@@ -104,22 +104,15 @@ func checkTerminated(d sqlsplit.Dialect, text string) error {
 		s := t.Text(text)
 		switch t.Kind {
 		case sqlsplit.TokenString:
-			if strings.HasPrefix(s, "$") {
-				continue
-			}
-			if len(s) < 2 || s[len(s)-1] != quoteOf(s) {
+			if !stringTerminated(d, text, t.Start, s) {
 				return &SyntaxError{Offset: t.Start, Message: "unterminated string"}
 			}
 		case sqlsplit.TokenQuotedIdent:
-			closer := s[0]
-			if closer == '[' {
-				closer = ']'
-			}
-			if len(s) < 2 || s[len(s)-1] != closer {
+			if !quotedIdentTerminated(d, s) {
 				return &SyntaxError{Offset: t.Start, Message: "unterminated quoted identifier"}
 			}
 		case sqlsplit.TokenComment:
-			if strings.HasPrefix(s, "/*") && (len(s) < 4 || !strings.HasSuffix(s, "*/")) {
+			if strings.HasPrefix(s, "/*") && !blockCommentTerminated(s, d == sqlsplit.Postgres || d == sqlsplit.DuckDB || d == sqlsplit.MSSQL) {
 				return &SyntaxError{Offset: t.Start, Message: "unterminated comment"}
 			}
 		}
@@ -127,11 +120,151 @@ func checkTerminated(d sqlsplit.Dialect, text string) error {
 	return nil
 }
 
-func quoteOf(s string) byte {
-	if i := strings.IndexAny(s, `'"`); i >= 0 {
-		return s[i]
+func stringTerminated(d sqlsplit.Dialect, text string, start int, s string) bool {
+	if len(s) < 2 {
+		return false
 	}
-	return '\''
+	if s[0] == '$' {
+		return dollarTerminated(s)
+	}
+	if isOracleQuote(d, text, start) {
+		return oracleQuoteTerminated(s)
+	}
+	backslash := d == sqlsplit.MySQL || d == sqlsplit.ClickHouse || (s[0] == '\'' && isEscapeString(d, text, start))
+	return quotedTerminated(s, s[0], backslash)
+}
+
+func quotedIdentTerminated(d sqlsplit.Dialect, s string) bool {
+	if len(s) < 2 {
+		return false
+	}
+	if s[0] == '[' {
+		return bracketTerminated(s, d == sqlsplit.MSSQL)
+	}
+	return quotedTerminated(s, s[0], false)
+}
+
+func dollarTerminated(s string) bool {
+	i := strings.IndexByte(s[1:], '$')
+	if i < 0 {
+		return false
+	}
+	tag := s[:i+2]
+	return len(s) >= 2*len(tag) && strings.HasSuffix(s, tag)
+}
+
+func quotedTerminated(s string, q byte, backslash bool) bool {
+	if len(s) < 2 || s[0] != q {
+		return false
+	}
+	for i := 1; i < len(s); {
+		c := s[i]
+		switch {
+		case backslash && c == '\\':
+			i += 2
+		case c == q:
+			if i+1 < len(s) && s[i+1] == q {
+				i += 2
+				continue
+			}
+			return i+1 == len(s)
+		default:
+			i++
+		}
+	}
+	return false
+}
+
+func bracketTerminated(s string, doubled bool) bool {
+	if len(s) < 2 || s[0] != '[' {
+		return false
+	}
+	for i := 1; i < len(s); {
+		if s[i] == ']' {
+			if doubled && i+1 < len(s) && s[i+1] == ']' {
+				i += 2
+				continue
+			}
+			return i+1 == len(s)
+		}
+		i++
+	}
+	return false
+}
+
+func blockCommentTerminated(s string, nested bool) bool {
+	depth := 1
+	for i := 2; i < len(s); {
+		switch {
+		case nested && strings.HasPrefix(s[i:], "/*"):
+			depth++
+			i += 2
+		case strings.HasPrefix(s[i:], "*/"):
+			depth--
+			i += 2
+			if depth == 0 {
+				return i == len(s)
+			}
+		default:
+			i++
+		}
+	}
+	return false
+}
+
+func isOracleQuote(d sqlsplit.Dialect, text string, start int) bool {
+	if d != sqlsplit.Oracle || start < 1 || start+1 >= len(text) {
+		return false
+	}
+	prefix := text[start-1]
+	if prefix != 'q' && prefix != 'Q' {
+		return false
+	}
+	from := start - 1
+	if from > 0 && (text[from-1] == 'n' || text[from-1] == 'N') {
+		from--
+	}
+	if from > 0 && isIdentPart(text[from-1]) {
+		return false
+	}
+	open := text[start+1]
+	return !isSpace(open) && open != '\''
+}
+
+func oracleQuoteTerminated(s string) bool {
+	if len(s) < 4 {
+		return false
+	}
+	closer := s[1]
+	switch closer {
+	case '[':
+		closer = ']'
+	case '{':
+		closer = '}'
+	case '(':
+		closer = ')'
+	case '<':
+		closer = '>'
+	}
+	return s[len(s)-2] == closer && s[len(s)-1] == '\''
+}
+
+func isEscapeString(d sqlsplit.Dialect, text string, start int) bool {
+	if d != sqlsplit.Postgres && d != sqlsplit.DuckDB {
+		return false
+	}
+	if start < 1 || (text[start-1] != 'E' && text[start-1] != 'e') {
+		return false
+	}
+	return start < 2 || !isIdentPart(text[start-2])
+}
+
+func isIdentPart(c byte) bool {
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '$' || c >= 0x80
+}
+
+func isSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
 }
 
 func equivalent(d sqlsplit.Dialect, a, b string) bool {

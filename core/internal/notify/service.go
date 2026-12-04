@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/doubledare704/queravue/core/internal/secrets"
 	"github.com/doubledare704/queravue/core/internal/tasks"
 )
@@ -95,17 +97,26 @@ func (s *Service) Save(c Channel, in Secrets) (Channel, error) {
 		}
 		c.IncludeErrorMessage, c.HasURL, c.HasHeaders, c.HasSigningSecret = false, false, false, false
 	case KindWebhook, KindSlack:
+		if c.Kind == KindSlack {
+			c.IncludeErrorMessage = false
+		}
+		if c.ID == "" {
+			c.ID = uuid.NewString()
+		}
 		if err := s.applySecrets(&c, previous, exists, in); err != nil {
 			return Channel{}, err
+		}
+		if c.Kind == KindSlack {
+			c.HasHeaders, c.HasSigningSecret = false, false
 		}
 	default:
 		return Channel{}, invalid("choose a channel kind")
 	}
-	if c.Kind == KindSlack {
-		c.IncludeErrorMessage, c.HasHeaders, c.HasSigningSecret = false, false, false
-	}
 	saved, err := s.cfg.Channels.Put(c)
 	if err != nil {
+		if !exists && c.Kind != KindDesktop {
+			s.deleteSecrets(c.ID)
+		}
 		return Channel{}, err
 	}
 	return saved, nil
@@ -145,51 +156,59 @@ func (s *Service) applySecrets(c *Channel, previous Channel, exists bool, in Sec
 	if !c.HasURL {
 		return invalid("a %s channel needs a URL", c.Kind)
 	}
-	if c.ID == "" {
-		saved, err := s.cfg.Channels.Put(*c)
-		if err != nil {
-			return err
-		}
-		*c = saved
-		return s.writeSecrets(c, in, true)
-	}
-	return s.writeSecrets(c, in, false)
+	return s.writeSecrets(c, in, !exists)
 }
 
-func (s *Service) writeSecrets(c *Channel, in Secrets, rollbackChannel bool) error {
-	fail := func(err error) error {
-		if rollbackChannel {
-			_ = s.cfg.Channels.Remove(c.ID)
-		}
-		return fmt.Errorf("notify: store channel secrets: %w", err)
+func (s *Service) writeSecrets(c *Channel, in Secrets, isNew bool) error {
+	type entry struct {
+		slot  string
+		value string
 	}
-	if in.Clear {
-		s.deleteSecrets(c.ID)
-	}
+	var writes []entry
 	if in.URL != "" {
-		if err := s.cfg.Secrets.Set(secretRef(c.ID, slotURL), in.URL); err != nil {
-			return fail(err)
-		}
+		writes = append(writes, entry{slotURL, in.URL})
 	}
 	if len(in.Headers) > 0 {
-		data, _ := json.Marshal(in.Headers)
-		if err := s.cfg.Secrets.Set(secretRef(c.ID, slotHeaders), string(data)); err != nil {
-			return fail(err)
+		data, err := json.Marshal(in.Headers)
+		if err != nil {
+			return fmt.Errorf("notify: encode channel headers: %w", err)
 		}
+		writes = append(writes, entry{slotHeaders, string(data)})
 	}
 	if in.SigningSecret != "" {
-		if err := s.cfg.Secrets.Set(secretRef(c.ID, slotSigning), in.SigningSecret); err != nil {
-			return fail(err)
+		writes = append(writes, entry{slotSigning, in.SigningSecret})
+	}
+	for _, w := range writes {
+		if err := s.cfg.Secrets.Set(secretRef(c.ID, w.slot), w.value); err != nil {
+			if isNew {
+				s.deleteSecrets(c.ID)
+			}
+			return fmt.Errorf("notify: store channel secrets: %w", err)
+		}
+	}
+	if in.Clear {
+		if in.URL == "" {
+			s.deleteSecret(c.ID, slotURL)
+		}
+		if len(in.Headers) == 0 {
+			s.deleteSecret(c.ID, slotHeaders)
+		}
+		if in.SigningSecret == "" {
+			s.deleteSecret(c.ID, slotSigning)
 		}
 	}
 	return nil
 }
 
+func (s *Service) deleteSecret(channelID, slot string) {
+	if err := s.cfg.Secrets.Delete(secretRef(channelID, slot)); err != nil {
+		s.cfg.Logger.Warn("notify: delete channel secret", "slot", slot, "err", err)
+	}
+}
+
 func (s *Service) deleteSecrets(channelID string) {
 	for _, slot := range []string{slotURL, slotHeaders, slotSigning} {
-		if err := s.cfg.Secrets.Delete(secretRef(channelID, slot)); err != nil {
-			s.cfg.Logger.Warn("notify: delete channel secret", "slot", slot, "err", err)
-		}
+		s.deleteSecret(channelID, slot)
 	}
 }
 
@@ -239,7 +258,10 @@ func (s *Service) loadTarget(c Channel) (target, error) {
 			return target{}, err
 		}
 		if raw != "" {
-			_ = json.Unmarshal([]byte(raw), &t.headers)
+			if err := json.Unmarshal([]byte(raw), &t.headers); err != nil {
+				s.cfg.Logger.Warn("notify: decode channel headers", "channel_id", c.ID, "err", err)
+				return target{}, &permanentError{fmt.Errorf("notify: decode channel headers: %w", err)}
+			}
 		}
 	}
 	if c.HasSigningSecret {

@@ -47,6 +47,11 @@ func (r *RotatingFile) open() error {
 func (r *RotatingFile) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.f == nil {
+		if err := r.open(); err != nil {
+			return 0, err
+		}
+	}
 	if r.size > 0 && r.size+int64(len(p)) > r.maxBytes {
 		if err := r.rotate(); err != nil {
 			return 0, err
@@ -61,7 +66,11 @@ func (r *RotatingFile) Write(p []byte) (int, error) {
 }
 
 func (r *RotatingFile) rotate() error {
-	_ = r.f.Close()
+	if r.f != nil {
+		_ = r.f.Close()
+		r.f = nil
+	}
+	r.size = 0
 	_ = os.Remove(fmt.Sprintf("%s.%d", r.path, r.files-1))
 	for i := r.files - 2; i >= 1; i-- {
 		_ = os.Rename(fmt.Sprintf("%s.%d", r.path, i), fmt.Sprintf("%s.%d", r.path, i+1))
@@ -78,7 +87,12 @@ func (r *RotatingFile) rotate() error {
 func (r *RotatingFile) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := r.f.Close(); err != nil {
+	if r.f == nil {
+		return nil
+	}
+	f := r.f
+	r.f = nil
+	if err := f.Close(); err != nil {
 		return fmt.Errorf("agent: close log: %w", err)
 	}
 	return nil

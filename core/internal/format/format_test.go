@@ -202,20 +202,48 @@ func TestTextBetweenStatementsIsKept(t *testing.T) {
 
 func TestUnterminatedInputIsASyntaxError(t *testing.T) {
 	tests := []struct {
+		d      sqlsplit.Dialect
 		in     string
 		offset int
 	}{
-		{"select 'abc", 7},
-		{"select a from \"t", 14},
-		{"select [x", 7},
-		{"select 1 /* open", 9},
+		{sqlsplit.MSSQL, "select 'abc", 7},
+		{sqlsplit.MSSQL, "select a from \"t", 14},
+		{sqlsplit.MSSQL, "select [x", 7},
+		{sqlsplit.MSSQL, "select 1 /* open", 9},
+		{sqlsplit.Postgres, "SELECT $$oops", 7},
+		{sqlsplit.Postgres, "SELECT $tag$oops", 7},
+		{sqlsplit.DuckDB, "SELECT $$oops", 7},
+		{sqlsplit.Postgres, "SELECT '''", 7},
+		{sqlsplit.Postgres, `SELECT """`, 7},
+		{sqlsplit.MySQL, `SELECT '\'`, 7},
+		{sqlsplit.ClickHouse, `SELECT '\'`, 7},
+		{sqlsplit.Postgres, `SELECT E'\'`, 8},
 	}
 	for _, tc := range tests {
-		d := sqlsplit.MSSQL
-		_, err := Format(d, tc.in, Options{})
+		_, err := Format(tc.d, tc.in, Options{})
 		var se *SyntaxError
 		if !errors.As(err, &se) || se.Offset != tc.offset {
-			t.Errorf("Format(%q) error = %v, want SyntaxError at %d", tc.in, err, tc.offset)
+			t.Errorf("Format(%v, %q) error = %v, want SyntaxError at %d", tc.d, tc.in, err, tc.offset)
+		}
+	}
+}
+
+func TestTerminatedQuotesAndDollarStringsFormatCleanly(t *testing.T) {
+	tests := []struct {
+		d  sqlsplit.Dialect
+		in string
+	}{
+		{sqlsplit.Postgres, "SELECT $$ok$$"},
+		{sqlsplit.Postgres, "SELECT $tag$ok$tag$"},
+		{sqlsplit.Postgres, "SELECT ''''"},
+		{sqlsplit.Postgres, `SELECT """"`},
+		{sqlsplit.Postgres, `SELECT '\'`},
+		{sqlsplit.MySQL, `SELECT '\\'`},
+		{sqlsplit.ClickHouse, `SELECT '\\'`},
+	}
+	for _, tc := range tests {
+		if _, err := Format(tc.d, tc.in, Options{}); err != nil {
+			t.Errorf("Format(%v, %q) error = %v, want nil", tc.d, tc.in, err)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func newTestService(t *testing.T) (*Service, string) {
@@ -444,5 +445,50 @@ func TestSearchIsCancellable(t *testing.T) {
 	err = s.Search(context.Background(), SearchQuery{}, func(Hit) error { return stop })
 	if !errors.Is(err, stop) {
 		t.Fatalf("got %v, want emit error", err)
+	}
+}
+
+func TestTruncateUTF8(t *testing.T) {
+	cases := []struct {
+		s    string
+		n    int
+		want string
+	}{
+		{s: "hello", n: 0, want: ""},
+		{s: "hello", n: -1, want: ""},
+		{s: "hello", n: 5, want: "hello"},
+		{s: "hello", n: 3, want: "hel"},
+		{s: "aé", n: 1, want: "a"},
+		{s: "aé", n: 2, want: "a"},
+		{s: "aé", n: 3, want: "aé"},
+		{s: "éa", n: 1, want: ""},
+		{s: "éa", n: 2, want: "é"},
+		{s: "日本語", n: 4, want: "日"},
+		{s: "日本語", n: 6, want: "日本"},
+		{s: "a😀b", n: 4, want: "a"},
+		{s: "a😀b", n: 5, want: "a😀"},
+	}
+	for _, tc := range cases {
+		got := truncate(tc.s, tc.n)
+		if !utf8.ValidString(got) {
+			t.Errorf("truncate(%q, %d) = %q is invalid UTF-8", tc.s, tc.n, got)
+		}
+		if tc.n >= 0 && len(got) > tc.n {
+			t.Errorf("truncate(%q, %d) len = %d > %d", tc.s, tc.n, len(got), tc.n)
+		}
+		if got != tc.want {
+			t.Errorf("truncate(%q, %d) = %q, want %q", tc.s, tc.n, got, tc.want)
+		}
+	}
+
+	multi := "SELECT 'привет 日本語 😀🎉'"
+	for n := 0; n <= len(multi)+2; n++ {
+		got := truncate(multi, n)
+		if !utf8.ValidString(got) {
+			t.Fatalf("truncate(%q, %d) = %q is invalid UTF-8", multi, n, got)
+		}
+		if len(got) > n {
+			t.Fatalf("truncate(%q, %d) len = %d > %d", multi, n, len(got), n)
+		}
 	}
 }

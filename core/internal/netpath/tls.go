@@ -94,7 +94,7 @@ func verifyChainOnly(roots *x509.CertPool) func(tls.ConnectionState) error {
 func loadCAPool(path string) (*x509.CertPool, error) {
 	b, err := os.ReadFile(path) //nolint:gosec // path is the user's CA file
 	if err != nil {
-		return nil, &ConfigError{Msg: fmt.Sprintf("read CA file: %v", errors.Unwrap(err))}
+		return nil, &ConfigError{Msg: "read CA file: " + unwrapPathErr(err)}
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(b) {
@@ -112,11 +112,11 @@ func loadClientCertificate(certPath, keyPath, passphrase string) (tls.Certificat
 	}
 	certPEM, err := os.ReadFile(certPath) //nolint:gosec // path is the user's certificate
 	if err != nil {
-		return tls.Certificate{}, &ConfigError{Msg: "read client certificate: " + errors.Unwrap(err).Error()}
+		return tls.Certificate{}, &ConfigError{Msg: "read client certificate: " + unwrapPathErr(err)}
 	}
 	keyPEM, err := os.ReadFile(keyPath) //nolint:gosec // path is the user's key
 	if err != nil {
-		return tls.Certificate{}, &ConfigError{Msg: "read client key: " + errors.Unwrap(err).Error()}
+		return tls.Certificate{}, &ConfigError{Msg: "read client key: " + unwrapPathErr(err)}
 	}
 	keyPEM, err = decryptKeyPEM(keyPEM, passphrase)
 	if err != nil {

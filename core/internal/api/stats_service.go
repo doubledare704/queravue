@@ -37,6 +37,7 @@ func (s *StatsService) GetStats(ctx context.Context, req *queravuev1.GetStatsReq
 	if !ok {
 		return nil, status.Error(codes.FailedPrecondition, "connection cannot report statistics")
 	}
+	sess.Touch()
 	st, err := sp.TableStats(ctx, ref.GetDatabase(), ref.GetSchema(), ref.GetTable())
 	if err != nil {
 		return &queravuev1.GetStatsResponse{Error: toAdminError(err)}, nil

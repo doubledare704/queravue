@@ -76,7 +76,7 @@ func (m *Manager) Mongo() *MongoCatalog { return m.mongo }
 // NewManager returns a Manager. Call Shutdown to cancel running warm-ups.
 func NewManager() *Manager {
 	root, stop := context.WithCancel(context.Background())
-	return &Manager{root: root, stop: stop, entries: map[entryKey]*entry{}, recent: map[string]*Recency{}, mongo: NewMongoCatalog()}
+	return &Manager{root: root, stop: stop, entries: map[entryKey]*entry{}, recent: map[string]*Recency{}, mongo: newMongoCatalog(root)}
 }
 
 // Shutdown cancels every warm-up.

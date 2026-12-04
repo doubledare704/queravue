@@ -312,6 +312,9 @@ type fakeTxConn struct {
 	failBegin       bool
 	cancelOnStmt    context.CancelFunc
 	executedSQL     []string
+	stmtAffected    int64
+	stmtErr         error
+	commitOK        bool
 	rollbackCtxErr  error
 	rollbackRan     bool
 	rollbackChecked bool
@@ -342,11 +345,20 @@ func (c *fakeTxConn) Execute(ctx context.Context, st engine.Statement, _ engine.
 		}
 		return engine.Summary{}, nil
 	}
+	if st.SQL == "COMMIT;" {
+		return engine.Summary{}, nil
+	}
 	if st.SQL == "ROLLBACK;" {
 		c.rollbackRan = true
 		c.rollbackCtxErr = ctx.Err()
 		c.rollbackChecked = true
 		return engine.Summary{}, nil
+	}
+	if c.commitOK {
+		return engine.Summary{RowsAffected: c.stmtAffected}, nil
+	}
+	if c.stmtErr != nil {
+		return engine.Summary{}, c.stmtErr
 	}
 	if c.cancelOnStmt != nil {
 		c.cancelOnStmt()
@@ -471,5 +483,82 @@ func TestTableService_OpenTable_ClosesSpoolOnSendErr(t *testing.T) {
 	}
 	if _, err := resMgr.Get(st.resultID); !errors.Is(err, results.ErrNotFound) {
 		t.Fatalf("spool %q still open after sendErr: err=%v", st.resultID, err)
+	}
+}
+
+func TestTableService_ApplyChanges_ClampsNegativeRowsAffected(t *testing.T) {
+	conn := &fakeTxConn{commitOK: true, stmtAffected: -1}
+	mgr := session.NewManager(fakeTxOpener{conn: conn})
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist, err := history.NewStore(":memory:", 10, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = hist.Close() })
+
+	svc := api.NewTableService(mgr, nil, nil, hist, nil)
+	resp, err := svc.ApplyChanges(context.Background(), &queravuev1.ApplyChangesRequest{
+		SessionId: sess.ID,
+		TableRef:  &queravuev1.TableRef{Table: "users"},
+		Changes: []*queravuev1.RowChange{{
+			Type: queravuev1.RowChangeType_ROW_CHANGE_TYPE_INSERT,
+			Values: []*queravuev1.ColumnValue{
+				{Column: "id", Value: &queravuev1.Value{Kind: &queravuev1.Value_IntValue{IntValue: 1}}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.GetSuccess() || resp.GetRowsAffected() != 0 {
+		t.Fatalf("resp = (success=%v, rows=%d), want (true, 0)", resp.GetSuccess(), resp.GetRowsAffected())
+	}
+	entries, _, err := hist.List(context.Background(), "c1", "", 10, 0)
+	if err != nil || len(entries) != 1 || entries[0].RowsAffected != 0 {
+		t.Fatalf("history = %+v, err=%v", entries, err)
+	}
+}
+
+func TestTableService_ApplyChanges_RedactsHistoryError(t *testing.T) {
+	conn := &fakeTxConn{stmtErr: errors.New("connect postgres://user:topsecret@db/prod password=hunter2")}
+	mgr := session.NewManager(fakeTxOpener{conn: conn})
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist, err := history.NewStore(":memory:", 10, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = hist.Close() })
+
+	svc := api.NewTableService(mgr, nil, nil, hist, nil)
+	resp, err := svc.ApplyChanges(context.Background(), &queravuev1.ApplyChangesRequest{
+		SessionId: sess.ID,
+		TableRef:  &queravuev1.TableRef{Table: "users"},
+		Changes: []*queravuev1.RowChange{{
+			Type: queravuev1.RowChangeType_ROW_CHANGE_TYPE_INSERT,
+			Values: []*queravuev1.ColumnValue{
+				{Column: "id", Value: &queravuev1.Value{Kind: &queravuev1.Value_IntValue{IntValue: 1}}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.GetSuccess() {
+		t.Fatal("expected failure")
+	}
+	entries, _, err := hist.List(context.Background(), "c1", "", 10, 0)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("history = %+v, err=%v", entries, err)
+	}
+	if strings.Contains(entries[0].Error, "topsecret") || strings.Contains(entries[0].Error, "hunter2") {
+		t.Fatalf("unredacted secret in history: %q", entries[0].Error)
 	}
 }

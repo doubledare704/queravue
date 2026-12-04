@@ -155,10 +155,6 @@ func (h *QueryService) runStatement(ctx context.Context, stream queravuev1.Query
 	}
 
 	if h.history != nil {
-		var errStr string
-		if execErr != nil {
-			errStr = execErr.Error()
-		}
 		rowsCount := rows
 		if !sum.HasRows && affected > 0 {
 			rowsCount = uint64(affected)
@@ -169,7 +165,7 @@ func (h *QueryService) runStatement(ctx context.Context, stream queravuev1.Query
 			StartedAt:    time.Now().Add(-sum.Duration),
 			Duration:     sum.Duration,
 			RowsAffected: rowsCount,
-			Error:        errStr,
+			Error:        historyErrorText(execErr),
 		})
 	}
 

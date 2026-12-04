@@ -2,7 +2,9 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
@@ -164,109 +166,135 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 	if err := colRows.Err(); err != nil {
 		return details, classify("read column rows", err)
 	}
+	_ = colRows.Close()
 
-	// 3. Read index info
 	idxQuery := fmt.Sprintf(`PRAGMA %s.index_list(%s);`, quoteIdent(target), quoteIdent(table))
 	idxRows, err := db.QueryContext(ctx, idxQuery)
-	if err == nil {
-		defer func() { _ = idxRows.Close() }()
-		type rawIdx struct {
-			seq     int
-			name    string
-			unique  bool
-			origin  string
-			partial int
+	if err != nil {
+		return details, classify("describe table indexes", err)
+	}
+	type rawIdx struct {
+		seq     int
+		name    string
+		unique  bool
+		origin  string
+		partial int
+	}
+	var indexes []rawIdx
+	for idxRows.Next() {
+		var seq, unique, partial int
+		var name, origin string
+		if err := idxRows.Scan(&seq, &name, &unique, &origin, &partial); err != nil {
+			_ = idxRows.Close()
+			return details, classify("scan index list", err)
 		}
-		var indexes []rawIdx
-		for idxRows.Next() {
-			var seq, unique, partial int
-			var name, origin string
-			if err := idxRows.Scan(&seq, &name, &unique, &origin, &partial); err == nil {
-				indexes = append(indexes, rawIdx{
-					seq:     seq,
-					name:    name,
-					unique:  unique == 1,
-					origin:  origin,
-					partial: partial,
-				})
-			}
-		}
+		indexes = append(indexes, rawIdx{
+			seq:     seq,
+			name:    name,
+			unique:  unique == 1,
+			origin:  origin,
+			partial: partial,
+		})
+	}
+	if err := idxRows.Err(); err != nil {
+		_ = idxRows.Close()
+		return details, classify("read index list", err)
+	}
+	_ = idxRows.Close()
 
-		for _, ri := range indexes {
-			colListQuery := fmt.Sprintf(`PRAGMA %s.index_info(%s);`, quoteIdent(target), quoteIdent(ri.name))
-			infoRows, err := db.QueryContext(ctx, colListQuery)
-			if err != nil {
-				continue
+	for _, ri := range indexes {
+		colListQuery := fmt.Sprintf(`PRAGMA %s.index_info(%s);`, quoteIdent(target), quoteIdent(ri.name))
+		infoRows, err := db.QueryContext(ctx, colListQuery)
+		if err != nil {
+			return details, classify("describe index columns", err)
+		}
+		var idxCols []string
+		for infoRows.Next() {
+			var seqno, cid int
+			var colName sql.NullString
+			if err := infoRows.Scan(&seqno, &cid, &colName); err != nil {
+				_ = infoRows.Close()
+				return details, classify("scan index column", err)
 			}
-			var idxCols []string
-			for infoRows.Next() {
-				var seqno, cid int
-				var colName string
-				if err := infoRows.Scan(&seqno, &cid, &colName); err == nil {
-					idxCols = append(idxCols, colName)
-				}
+			if colName.Valid {
+				idxCols = append(idxCols, colName.String)
 			}
+		}
+		if err := infoRows.Err(); err != nil {
 			_ = infoRows.Close()
-
-			details.Indexes = append(details.Indexes, engine.IndexDef{
-				Name:      ri.name,
-				Columns:   idxCols,
-				IsUnique:  ri.unique,
-				IsPrimary: ri.origin == "pk",
-			})
+			return details, classify("read index columns", err)
 		}
+		_ = infoRows.Close()
+
+		details.Indexes = append(details.Indexes, engine.IndexDef{
+			Name:      ri.name,
+			Columns:   idxCols,
+			IsUnique:  ri.unique,
+			IsPrimary: ri.origin == "pk",
+		})
 	}
 
-	// 4. Read foreign keys
 	fkQuery := fmt.Sprintf(`PRAGMA %s.foreign_key_list(%s);`, quoteIdent(target), quoteIdent(table))
 	fkRows, err := db.QueryContext(ctx, fkQuery)
-	if err == nil {
-		defer func() { _ = fkRows.Close() }()
-		type fkPart struct {
-			id       int
-			seq      int
-			refTable string
-			from     string
-			to       string
-			onDelete string
-			onUpdate string
+	if err != nil {
+		return details, classify("describe foreign keys", err)
+	}
+	defer func() { _ = fkRows.Close() }()
+	type fkPart struct {
+		id       int
+		seq      int
+		refTable string
+		from     string
+		to       string
+		onDelete string
+		onUpdate string
+	}
+	fkGroups := make(map[int][]fkPart)
+	for fkRows.Next() {
+		var id, seq int
+		var refTable, from, onUpdate, onDelete, match string
+		var to sql.NullString
+		if err := fkRows.Scan(&id, &seq, &refTable, &from, &to, &onUpdate, &onDelete, &match); err != nil {
+			return details, classify("scan foreign key", err)
 		}
-		fkGroups := make(map[int][]fkPart)
-		for fkRows.Next() {
-			var id, seq int
-			var refTable, from, to, onUpdate, onDelete, match string
-			if err := fkRows.Scan(&id, &seq, &refTable, &from, &to, &onUpdate, &onDelete, &match); err == nil {
-				fkGroups[id] = append(fkGroups[id], fkPart{
-					id:       id,
-					seq:      seq,
-					refTable: refTable,
-					from:     from,
-					to:       to,
-					onDelete: onDelete,
-					onUpdate: onUpdate,
-				})
-			}
-		}
+		fkGroups[id] = append(fkGroups[id], fkPart{
+			id:       id,
+			seq:      seq,
+			refTable: refTable,
+			from:     from,
+			to:       to.String,
+			onDelete: onDelete,
+			onUpdate: onUpdate,
+		})
+	}
+	if err := fkRows.Err(); err != nil {
+		return details, classify("read foreign keys", err)
+	}
 
-		for id, parts := range fkGroups {
-			if len(parts) == 0 {
-				continue
-			}
-			var fromCols, toCols []string
-			for _, p := range parts {
-				fromCols = append(fromCols, p.from)
-				toCols = append(toCols, p.to)
-			}
-			details.ForeignKeys = append(details.ForeignKeys, engine.ForeignKeyDef{
-				Name:              fmt.Sprintf("fk_%s_%d", table, id),
-				Columns:           fromCols,
-				ReferencedSchema:  target,
-				ReferencedTable:   parts[0].refTable,
-				ReferencedColumns: toCols,
-				OnDelete:          engine.ParseReferentialAction(parts[0].onDelete),
-				OnUpdate:          engine.ParseReferentialAction(parts[0].onUpdate),
-			})
+	fkIDs := make([]int, 0, len(fkGroups))
+	for id := range fkGroups {
+		fkIDs = append(fkIDs, id)
+	}
+	slices.Sort(fkIDs)
+	for _, id := range fkIDs {
+		parts := fkGroups[id]
+		if len(parts) == 0 {
+			continue
 		}
+		var fromCols, toCols []string
+		for _, p := range parts {
+			fromCols = append(fromCols, p.from)
+			toCols = append(toCols, p.to)
+		}
+		details.ForeignKeys = append(details.ForeignKeys, engine.ForeignKeyDef{
+			Name:              fmt.Sprintf("fk_%s_%d", table, id),
+			Columns:           fromCols,
+			ReferencedSchema:  target,
+			ReferencedTable:   parts[0].refTable,
+			ReferencedColumns: toCols,
+			OnDelete:          engine.ParseReferentialAction(parts[0].onDelete),
+			OnUpdate:          engine.ParseReferentialAction(parts[0].onUpdate),
+		})
 	}
 
 	// 5. Determine editability
