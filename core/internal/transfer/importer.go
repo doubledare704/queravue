@@ -3,7 +3,6 @@ package transfer
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 
 	"github.com/doubledare704/queravue/core/internal/dataformat"
@@ -147,15 +146,13 @@ func flatDocument(names []string, values []engine.Value) engine.Document {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		key, _ := json.Marshal(name)
-		b.Write(key)
+		dataformat.WriteJSONString(&b, name)
 		b.WriteByte(':')
 		if values[i].Kind == engine.VNull {
 			b.WriteString("null")
 			continue
 		}
-		text, _ := json.Marshal(dataformat.ValueText(values[i]))
-		b.Write(text)
+		dataformat.WriteJSONString(&b, dataformat.ValueText(values[i]))
 	}
 	b.WriteByte('}')
 	return b.String()

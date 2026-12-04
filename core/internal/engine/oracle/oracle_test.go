@@ -11,6 +11,7 @@ import (
 	"github.com/sijms/go-ora/v2/network"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 )
 
 func TestParseConnString(t *testing.T) {
@@ -250,7 +251,7 @@ func TestReturnsRows(t *testing.T) {
 }
 
 func TestLeadingWords(t *testing.T) {
-	if got := leadingWords("/* x */ set  transaction read write", 3); !reflect.DeepEqual(got, []string{"SET", "TRANSACTION", "READ"}) {
+	if got := sqlutil.LeadingWords("/* x */ set  transaction read write", 3); !reflect.DeepEqual(got, []string{"SET", "TRANSACTION", "READ"}) {
 		t.Errorf("leadingWords = %v", got)
 	}
 }

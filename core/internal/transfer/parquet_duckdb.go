@@ -158,27 +158,15 @@ func (w *parquetWriter) createTable(ctx context.Context, columns []engine.Column
 // uniqueColumnNames makes names DuckDB accepts: not empty and distinct ignoring case.
 // Names the result already has keep their spelling; the second and later copies get a suffix.
 func uniqueColumnNames(columns []engine.Column) []string {
-	taken := map[string]bool{}
-	for _, c := range columns {
-		taken[strings.ToLower(c.Name)] = true
-	}
-	seen := map[string]bool{}
-	names := make([]string, len(columns))
+	raw := make([]string, len(columns))
 	for i, c := range columns {
-		name := strings.ToValidUTF8(c.Name, "\xef\xbf\xbd")
+		name := strings.ToValidUTF8(c.Name, "\uFFFD")
 		if name == "" {
 			name = fmt.Sprintf("column_%d", i+1)
 		}
-		if seen[strings.ToLower(name)] {
-			base := name
-			for n := 2; seen[strings.ToLower(name)] || taken[strings.ToLower(name)]; n++ {
-				name = fmt.Sprintf("%s_%d", base, n)
-			}
-		}
-		seen[strings.ToLower(name)] = true
-		names[i] = name
+		raw[i] = name
 	}
-	return names
+	return dataformat.UniqueColumnNames(raw, true)
 }
 
 func (w *parquetWriter) exec(ctx context.Context, statement string) error {

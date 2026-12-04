@@ -65,16 +65,13 @@ func (h *QueryService) SetSchemaChangeHook(f func(sessionID string)) {
 
 // Execute implements the RPC.
 func (h *QueryService) Execute(req *queravuev1.ExecuteRequest, stream queravuev1.QueryService_ExecuteServer) error {
-	sess, err := h.sessions.Get(req.GetSessionId())
+	sess, err := getSession(h.sessions, req.GetSessionId())
 	if err != nil {
-		return status.Error(codes.NotFound, "session not found")
+		return err
 	}
-	ctx, finish, err := sess.Begin(stream.Context())
-	switch {
-	case errors.Is(err, session.ErrBusy):
-		return status.Error(codes.FailedPrecondition, "the session is already running a statement")
-	case err != nil:
-		return status.Error(codes.NotFound, "session not found")
+	ctx, finish, err := beginSession(stream.Context(), sess)
+	if err != nil {
+		return err
 	}
 	defer finish()
 
@@ -139,7 +136,7 @@ func (h *QueryService) runStatement(ctx context.Context, stream queravuev1.Query
 		return false, err
 	}
 
-	sink := &streamSink{idx: idx, stream: stream, spool: spool, lastProgress: time.Now()}
+	sink := newSpoolStreamSink(idx, spool, stream.Send)
 	sum, execErr := ex.Execute(ctx, engine.Statement{SQL: r.Text(text), Params: params}, sink)
 	if sink.sendErr != nil {
 		h.results.Close(id)
@@ -207,64 +204,9 @@ func (h *QueryService) runStatement(ctx context.Context, stream queravuev1.Query
 	}}})
 }
 
-// streamSink writes rows to the spool and forwards the first window and
-// throttled progress to the stream.
-type streamSink struct {
-	idx          uint32
-	stream       queravuev1.QueryService_ExecuteServer
-	spool        *results.Spool
-	firstSent    bool
-	lastProgress time.Time
-	sendErr      error
-}
-
-func (s *streamSink) send(ev *queravuev1.ExecuteResponse) error {
-	if err := sendEvent(s.stream, ev); err != nil {
-		s.sendErr = err
-		return err
-	}
-	return nil
-}
-
 func sendEvent(stream queravuev1.QueryService_ExecuteServer, ev *queravuev1.ExecuteResponse) error {
 	if err := stream.Send(ev); err != nil {
 		return fmt.Errorf("send event: %w", err)
-	}
-	return nil
-}
-
-func (s *streamSink) Columns(cols []engine.Column) error {
-	pc := results.ColumnsToProto(cols)
-	s.spool.SetColumns(pc)
-	return s.send(&queravuev1.ExecuteResponse{Event: &queravuev1.ExecuteResponse_Columns{
-		Columns: &queravuev1.Columns{StatementIndex: s.idx, Columns: pc},
-	}})
-}
-
-func (s *streamSink) Batch(batch [][]engine.Value) error {
-	rows := results.RowsToProto(batch)
-	appendErr := s.spool.Append(rows)
-	if appendErr != nil && !errors.Is(appendErr, results.ErrFull) {
-		return appendErr
-	}
-	if !s.firstSent {
-		s.firstSent = true
-		if err := s.send(&queravuev1.ExecuteResponse{Event: &queravuev1.ExecuteResponse_Rows{
-			Rows: &queravuev1.RowsWindow{StatementIndex: s.idx, Offset: 0, Rows: rows},
-		}}); err != nil {
-			return err
-		}
-		s.lastProgress = time.Now()
-	} else if time.Since(s.lastProgress) >= progressEvery {
-		s.lastProgress = time.Now()
-		if err := s.send(&queravuev1.ExecuteResponse{Event: &queravuev1.ExecuteResponse_Progress{
-			Progress: &queravuev1.Progress{StatementIndex: s.idx, RowsSpooled: s.spool.Total()},
-		}}); err != nil {
-			return err
-		}
-	}
-	if appendErr != nil {
-		return engine.ErrStop
 	}
 	return nil
 }

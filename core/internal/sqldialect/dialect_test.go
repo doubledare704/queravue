@@ -6,6 +6,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 func TestDialects(t *testing.T) {
@@ -55,6 +56,27 @@ func TestDialects(t *testing.T) {
 func TestOfWithoutProvider(t *testing.T) {
 	if _, ok := sqldialect.Of(nil); ok {
 		t.Fatal("nil conn must not provide a dialect")
+	}
+}
+
+func TestFor(t *testing.T) {
+	cases := []struct {
+		lexer sqlsplit.Dialect
+		want  sqldialect.Dialect
+	}{
+		{sqlsplit.Postgres, sqldialect.Postgres},
+		{sqlsplit.SQLite, sqldialect.SQLite},
+		{sqlsplit.MySQL, sqldialect.MySQL},
+		{sqlsplit.MSSQL, sqldialect.MSSQL},
+		{sqlsplit.ClickHouse, sqldialect.ClickHouse},
+		{sqlsplit.Oracle, sqldialect.Oracle},
+		{sqlsplit.DuckDB, sqldialect.DuckDB},
+		{sqlsplit.MongoSQL, sqldialect.Postgres},
+	}
+	for _, tc := range cases {
+		if got := sqldialect.For(tc.lexer); got.ID() != tc.want.ID() {
+			t.Errorf("For(%d) = %s, want %s", tc.lexer, got.ID(), tc.want.ID())
+		}
 	}
 }
 

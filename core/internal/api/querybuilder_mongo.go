@@ -45,12 +45,9 @@ func (q *QueryBuilderService) ParseMongoQuery(_ context.Context, req *queravuev1
 }
 
 func (q *QueryBuilderService) TranslateMongoSql(_ context.Context, req *queravuev1.TranslateMongoSqlRequest) (*queravuev1.TranslateMongoSqlResponse, error) { //nolint:revive // matches the service contract
-	sess, err := q.session(req.GetSessionId())
+	sess, _, err := getCapability[engine.DocumentStore](q.sessions, req.GetSessionId(), false, "connection is not a document store")
 	if err != nil {
 		return nil, err
-	}
-	if _, ok := engine.As[engine.DocumentStore](sess.Conn); !ok {
-		return nil, status.Error(codes.FailedPrecondition, "connection is not a document store")
 	}
 	database := req.GetDatabase()
 	if defaulter, ok := engine.As[engine.DefaultDatabaser](sess.Conn); ok && database == "" {

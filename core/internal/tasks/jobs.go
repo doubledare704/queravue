@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/doubledare704/queravue/core/internal/atomicfile"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
@@ -229,8 +230,8 @@ func (j *Jobs) store(job *queravuev1.Job) (*queravuev1.Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tasks: encode job file: %w", err)
 	}
-	if err := writeFileAtomic(j.path(job.GetId()), append(data, '\n')); err != nil {
-		return nil, err
+	if err := atomicfile.Write(j.path(job.GetId()), append(data, '\n'), 0o600); err != nil {
+		return nil, fmt.Errorf("tasks: write job file: %w", err)
 	}
 	info, err := os.Stat(j.path(job.GetId()))
 	if err != nil {
@@ -257,25 +258,6 @@ func (j *Jobs) Delete(id string) error {
 	}
 	delete(j.entries, id)
 	j.events.publish(Change{JobRemoved: id})
-	return nil
-}
-
-func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp*")
-	if err != nil {
-		return fmt.Errorf("tasks: create temp file: %w", err)
-	}
-	_, werr := tmp.Write(data)
-	serr := tmp.Sync()
-	cerr := tmp.Close()
-	if err := errors.Join(werr, serr, cerr); err != nil {
-		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("tasks: write %s: %w", filepath.Base(path), err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("tasks: replace %s: %w", filepath.Base(path), err)
-	}
 	return nil
 }
 

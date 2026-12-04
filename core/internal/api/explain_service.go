@@ -84,19 +84,16 @@ func (e *ExplainService) Explain(ctx context.Context, req *queravuev1.ExplainReq
 		}
 	}
 
-	runCtx, finish, err := sess.Begin(ctx)
-	switch {
-	case errors.Is(err, session.ErrBusy):
-		return nil, status.Error(codes.FailedPrecondition, "the session is already running a statement")
-	case err != nil:
-		return nil, status.Error(codes.NotFound, "session not found")
+	runCtx, finish, err := beginSession(ctx, sess)
+	if err != nil {
+		return nil, err
 	}
 	defer finish()
 
 	started := time.Now()
 	plan, err := ex.Explain(runCtx, call.request)
 	if mode == engine.ExplainAnalyze {
-		e.record(sess, call.historyText, started, err)
+		recordHistory(e.history, sess.ConnectionID, call.historyText, started, 0, err)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -109,9 +106,9 @@ func (e *ExplainService) Explain(ctx context.Context, req *queravuev1.ExplainReq
 }
 
 func (e *ExplainService) explainer(sessionID string) (*session.Session, engine.Explainer, error) {
-	sess, err := e.sessions.Get(sessionID)
+	sess, err := getSession(e.sessions, sessionID)
 	if err != nil {
-		return nil, nil, status.Error(codes.NotFound, "session not found")
+		return nil, nil, err
 	}
 	ex, ok := engine.As[engine.Explainer](sess.Conn)
 	if !ok || !sess.Desc.HasCapability(engine.CapExplain) {
@@ -190,7 +187,7 @@ func (e *ExplainService) checkAnalyze(ctx context.Context, sess *session.Session
 	if write && !opts.AnalyzeWrites {
 		return explainFailureError(queravuev1.ExplainErrorKind_EXPLAIN_ERROR_KIND_UNSUPPORTED, "this connection cannot measure a statement that writes; use the estimated plan", "")
 	}
-	production := isProduction(ctx, e.connections, sess)
+	production := isProduction(ctx, e.connections, sess.ConnectionID)
 	if confirmed || !write && !production {
 		return nil
 	}
@@ -213,21 +210,6 @@ func (e *ExplainService) lookups(sess *session.Session, database string) explain
 	l.Stats, _ = engine.As[engine.StatsProvider](sess.Conn)
 	l.Indexes, _ = engine.As[engine.IndexManager](sess.Conn)
 	return l
-}
-
-func (e *ExplainService) record(sess *session.Session, text string, started time.Time, err error) {
-	if e.history == nil {
-		return
-	}
-	entry := history.Entry{ConnectionID: sess.ConnectionID, QueryText: text, StartedAt: started, Duration: time.Since(started)}
-	if err != nil {
-		entry.Error = "failed"
-		var ee *engine.Error
-		if errors.As(err, &ee) {
-			entry.Error = ee.Msg
-		}
-	}
-	_, _ = e.history.Append(context.Background(), entry)
 }
 
 func (e *ExplainService) explainError(ctx context.Context, err error) *queravuev1.ExplainError {

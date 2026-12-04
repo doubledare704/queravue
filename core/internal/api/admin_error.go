@@ -1,13 +1,10 @@
 package api
 
 import (
-	"context"
 	"errors"
 
-	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
-	"github.com/doubledare704/queravue/core/internal/session"
 )
 
 func toAdminError(err error) *queravuev1.AdminError {
@@ -46,12 +43,4 @@ func adminInvalid(msg string) *queravuev1.AdminError {
 
 func adminConfirmation(operation, msg string) *queravuev1.AdminError {
 	return &queravuev1.AdminError{Kind: queravuev1.AdminErrorKind_ADMIN_ERROR_KIND_CONFIRMATION_REQUIRED, Message: msg, Operation: operation}
-}
-
-func isProduction(ctx context.Context, connections *connections.Service, sess *session.Session) bool {
-	if connections == nil || sess.ConnectionID == "" {
-		return false
-	}
-	c, err := connections.Get(ctx, sess.ConnectionID)
-	return err == nil && c.Production
 }

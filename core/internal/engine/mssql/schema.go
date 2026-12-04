@@ -197,7 +197,6 @@ WHERE c.object_id = @p1 ORDER BY c.column_id`, objectID)
 	if err != nil {
 		return details, c.execError(ctx, err)
 	}
-	notNull := map[string]bool{}
 	for crows.Next() {
 		var name, tyName string
 		var maxLen, prec, scale int
@@ -215,7 +214,6 @@ WHERE c.object_id = @p1 ORDER BY c.column_id`, objectID)
 			s := def.String
 			cd.DefaultValue = &s
 		}
-		notNull[name] = !nullable
 		details.Columns = append(details.Columns, cd)
 	}
 	err = crows.Err()
@@ -260,7 +258,6 @@ ORDER BY i.name, ic.key_ordinal`, objectID)
 	if err != nil {
 		return details, c.execError(ctx, err)
 	}
-	hasPK := len(pkOrder) > 0
 	for i := range details.Columns {
 		if o, ok := pkOrder[details.Columns[i].Name]; ok {
 			details.Columns[i].IsPrimaryKey, details.Columns[i].PrimaryKeyOrder = true, o
@@ -305,30 +302,7 @@ ORDER BY fk.name, fkc.constraint_column_id`, objectID)
 		return details, c.execError(ctx, err)
 	}
 
-	// Editability.
-	switch {
-	case details.Type == engine.ObjectTypeView:
-		details.EditDisabledReason = "Views are read-only."
-	case hasPK:
-		details.CanEdit = true
-	default:
-		for _, idx := range details.Indexes {
-			if !idx.IsUnique || len(idx.Columns) == 0 {
-				continue
-			}
-			all := true
-			for _, col := range idx.Columns {
-				all = all && notNull[col]
-			}
-			if all {
-				details.CanEdit = true
-				break
-			}
-		}
-		if !details.CanEdit {
-			details.EditDisabledReason = "Table has no primary key or unique NOT NULL column. Edits are disabled."
-		}
-	}
+	details.ComputeEditability()
 	return details, nil
 }
 

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/doubledare704/queravue/core/internal/completion"
@@ -43,23 +42,6 @@ func (d *DocumentService) SetMongoCatalog(c *completion.MongoCatalog) { d.mongo 
 
 // SetHistory records document operations in the query history.
 func (d *DocumentService) SetHistory(h *history.Store) { d.history = h }
-
-// record appends an operation to the query history. Document bodies are not
-// logged for writes, only a summary (they may hold row data).
-func (d *DocumentService) record(sess *session.Session, text string, start time.Time, n uint64, err error) {
-	if d.history == nil {
-		return
-	}
-	e := history.Entry{ConnectionID: sess.ConnectionID, QueryText: text, StartedAt: start, Duration: time.Since(start), RowsAffected: n}
-	if err != nil {
-		e.Error = "failed"
-		var ee *engine.Error
-		if errors.As(err, &ee) {
-			e.Error = ee.Msg
-		}
-	}
-	_, _ = d.history.Append(context.Background(), e)
-}
 
 func findText(r *queravuev1.FindRequest) string {
 	q := "db." + r.GetCollection() + ".find(" + orEmptyDoc(r.GetFilter())
@@ -96,24 +78,7 @@ func NewDocumentService(s *session.Manager, c *connections.Service, log *slog.Lo
 }
 
 func (d *DocumentService) store(sessionID string) (*session.Session, engine.DocumentStore, error) {
-	sess, err := d.sessions.Get(sessionID)
-	if err != nil {
-		return nil, nil, status.Error(codes.NotFound, "session not found")
-	}
-	ds, ok := engine.As[engine.DocumentStore](sess.Conn)
-	if !ok {
-		return nil, nil, status.Error(codes.FailedPrecondition, "connection does not support documents")
-	}
-	sess.Touch()
-	return sess, ds, nil
-}
-
-func (d *DocumentService) production(ctx context.Context, sess *session.Session) bool {
-	if d.connections == nil || sess.ConnectionID == "" {
-		return false
-	}
-	c, err := d.connections.Get(ctx, sess.ConnectionID)
-	return err == nil && c.Production
+	return getCapability[engine.DocumentStore](d.sessions, sessionID, true, "connection does not support documents")
 }
 
 // Find implements the RPC.
@@ -136,7 +101,7 @@ func (d *DocumentService) Find(req *queravuev1.FindRequest, stream queravuev1.Do
 	}
 	sink := &findSink{stream: stream}
 	err = ds.Find(stream.Context(), opt, sink)
-	d.record(sess, findText(req), started, sink.offset, err)
+	recordHistory(d.history, sess.ConnectionID, findText(req), started, sink.offset, err)
 	if err != nil {
 		if stream.Context().Err() != nil {
 			return status.FromContextError(stream.Context().Err()).Err()
@@ -199,7 +164,7 @@ func (d *DocumentService) InsertDocuments(ctx context.Context, req *queravuev1.I
 	}
 	started := time.Now()
 	ids, err := ds.Insert(ctx, req.GetDatabase(), req.GetCollection(), req.GetDocuments(), engine.WriteOptions{})
-	d.record(sess, "// "+req.GetDatabase()+"\ndb."+req.GetCollection()+".insertMany(…)", started, uint64(len(ids)), err)
+	recordHistory(d.history, sess.ConnectionID, "// "+req.GetDatabase()+"\ndb."+req.GetCollection()+".insertMany(…)", started, uint64(len(ids)), err)
 	resp := &queravuev1.InsertDocumentsResponse{InsertedIds: ids}
 	if err != nil {
 		resp.Error = toDocumentError(err)
@@ -219,7 +184,7 @@ func (d *DocumentService) ReplaceDocument(ctx context.Context, req *queravuev1.R
 	}
 	started := time.Now()
 	doc, err := ds.Replace(ctx, req.GetDatabase(), req.GetCollection(), req.GetId(), req.GetDocument(), writeOptions(req.ExpectedDocument))
-	d.record(sess, "// "+req.GetDatabase()+"\ndb."+req.GetCollection()+".replaceOne({_id: "+req.GetId()+"}, …)", started, 1, err)
+	recordHistory(d.history, sess.ConnectionID, "// "+req.GetDatabase()+"\ndb."+req.GetCollection()+".replaceOne({_id: "+req.GetId()+"}, …)", started, 1, err)
 	if err != nil {
 		return &queravuev1.ReplaceDocumentResponse{Error: toDocumentError(err)}, nil
 	}
@@ -234,7 +199,7 @@ func (d *DocumentService) UpdateFields(ctx context.Context, req *queravuev1.Upda
 	}
 	started := time.Now()
 	doc, err := ds.UpdateFields(ctx, req.GetDatabase(), req.GetCollection(), req.GetId(), req.GetSet(), req.GetUnset(), writeOptions(req.ExpectedDocument))
-	d.record(sess, "// "+req.GetDatabase()+"\ndb."+req.GetCollection()+".updateOne({_id: "+req.GetId()+"}, …)", started, 1, err)
+	recordHistory(d.history, sess.ConnectionID, "// "+req.GetDatabase()+"\ndb."+req.GetCollection()+".updateOne({_id: "+req.GetId()+"}, …)", started, 1, err)
 	if err != nil {
 		return &queravuev1.UpdateFieldsResponse{Error: toDocumentError(err)}, nil
 	}
@@ -248,7 +213,7 @@ func (d *DocumentService) DeleteDocuments(ctx context.Context, req *queravuev1.D
 	if err != nil {
 		return nil, err
 	}
-	if !req.GetConfirmed() && d.production(ctx, sess) {
+	if !req.GetConfirmed() && isProduction(ctx, d.connections, sess.ConnectionID) {
 		return &queravuev1.DeleteDocumentsResponse{Error: &queravuev1.DocumentError{
 			Kind:    queravuev1.DocumentErrorKind_DOCUMENT_ERROR_KIND_CONFIRMATION_REQUIRED,
 			Message: "This connection is flagged as production. Confirmation is required to delete documents.",
@@ -256,7 +221,7 @@ func (d *DocumentService) DeleteDocuments(ctx context.Context, req *queravuev1.D
 	}
 	started := time.Now()
 	n, err := ds.Delete(ctx, req.GetDatabase(), req.GetCollection(), req.GetIds(), engine.WriteOptions{})
-	d.record(sess, fmt.Sprintf("// %s\ndb.%s.deleteMany({_id: {$in: [… %d ids]}})", req.GetDatabase(), req.GetCollection(), len(req.GetIds())), started, n, err)
+	recordHistory(d.history, sess.ConnectionID, fmt.Sprintf("// %s\ndb.%s.deleteMany({_id: {$in: [… %d ids]}})", req.GetDatabase(), req.GetCollection(), len(req.GetIds())), started, n, err)
 	if err != nil {
 		return &queravuev1.DeleteDocumentsResponse{Error: toDocumentError(err)}, nil
 	}

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 // rebuildParts are the changes a SQLite table rebuild carries out at once.
@@ -125,126 +127,123 @@ func rebuildSummary(altered []string, added []ColumnSpec, keys []string) string 
 	return strings.Join(parts, "; ")
 }
 
-// splitCreateTable cuts CREATE TABLE text into what precedes the column
-// list, its top-level items, and what follows the closing parenthesis.
 func splitCreateTable(sql string) (head string, items []string, tail string, err error) {
 	open := -1
 	depth := 0
 	start := 0
-	for i := 0; i < len(sql); i++ {
-		switch ch := sql[i]; ch {
-		case '\'', '"', '`', '[':
-			end, qerr := skipQuoted(sql, i)
-			if qerr != nil {
-				return "", nil, "", qerr
+	for _, tok := range sqlsplit.Tokenize(sqlsplit.SQLite, sql) {
+		switch tok.Kind {
+		case sqlsplit.TokenComment:
+			return "", nil, "", errors.New("it contains a comment")
+		case sqlsplit.TokenString, sqlsplit.TokenQuotedIdent:
+			if !isClosedSQLiteLiteral(tok.Text(sql)) {
+				return "", nil, "", errors.New("a quoted name or string is not closed")
 			}
-			i = end
-		case '-', '/':
-			if i+1 < len(sql) && (sql[i+1] == ch && ch == '-' || ch == '/' && sql[i+1] == '*') {
-				return "", nil, "", errors.New("it contains a comment")
-			}
-		case '(':
-			if depth == 0 {
-				open = i
-				start = i + 1
-			}
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				items = append(items, strings.TrimSpace(sql[start:i]))
-				fields := strings.Fields(strings.ToUpper(sql[:open]))
-				if len(fields) < 3 || fields[0] != "CREATE" || fields[1] != "TABLE" {
-					return "", nil, "", errors.New("it is not a plain CREATE TABLE")
+		case sqlsplit.TokenPunct:
+			switch tok.Text(sql) {
+			case "(":
+				if depth == 0 {
+					open = tok.Start
+					start = tok.End
 				}
-				return sql[:open], items, sql[i+1:], nil
-			}
-		case ',':
-			if depth == 1 {
-				items = append(items, strings.TrimSpace(sql[start:i]))
-				start = i + 1
+				depth++
+			case ")":
+				depth--
+				if depth == 0 {
+					items = append(items, strings.TrimSpace(sql[start:tok.Start]))
+					fields := strings.Fields(strings.ToUpper(sql[:open]))
+					if len(fields) < 3 || fields[0] != "CREATE" || fields[1] != "TABLE" {
+						return "", nil, "", errors.New("it is not a plain CREATE TABLE")
+					}
+					return sql[:open], items, sql[tok.End:], nil
+				}
+			case ",":
+				if depth == 1 {
+					items = append(items, strings.TrimSpace(sql[start:tok.Start]))
+					start = tok.End
+				}
 			}
 		}
 	}
 	return "", nil, "", errors.New("the column list is not closed")
 }
 
-func skipQuoted(s string, at int) (int, error) {
-	closer := map[byte]byte{'\'': '\'', '"': '"', '`': '`', '[': ']'}[s[at]]
-	for i := at + 1; i < len(s); i++ {
-		if s[i] != closer {
-			continue
-		}
-		if closer != ']' && i+1 < len(s) && s[i+1] == closer {
-			i++
-			continue
-		}
-		return i, nil
+func isClosedSQLiteLiteral(text string) bool {
+	if len(text) < 2 {
+		return false
 	}
-	return 0, errors.New("a quoted name or string is not closed")
+	open := text[0]
+	if open == '[' {
+		return text[len(text)-1] == ']'
+	}
+	if text[len(text)-1] != open {
+		return false
+	}
+	n := 0
+	for i := len(text) - 1; i >= 1 && text[i] == open; i-- {
+		n++
+	}
+	return n%2 == 1
 }
 
-// tokenize splits a column item into words, quoted names and strings, and
-// whole parenthesised groups.
 func tokenize(s string) ([]string, error) {
+	raw := sqlsplit.Tokenize(sqlsplit.SQLite, s)
 	var tokens []string
-	for i := 0; i < len(s); {
-		switch s[i] {
-		case ' ', '\t', '\n', '\r':
-			i++
-		case '\'', '"', '`', '[':
-			end, err := skipQuoted(s, i)
-			if err != nil {
-				return nil, err
+	for i := 0; i < len(raw); i++ {
+		t := raw[i]
+		switch t.Kind {
+		case sqlsplit.TokenSpace:
+			continue
+		case sqlsplit.TokenString, sqlsplit.TokenQuotedIdent:
+			text := t.Text(s)
+			if !isClosedSQLiteLiteral(text) {
+				return nil, errors.New("a quoted name or string is not closed")
 			}
-			tokens = append(tokens, s[i:end+1])
-			i = end + 1
-		case '(':
-			depth, j := 0, i
-			for ; j < len(s); j++ {
-				switch s[j] {
-				case '\'', '"', '`', '[':
-					end, err := skipQuoted(s, j)
-					if err != nil {
-						return nil, err
+			tokens = append(tokens, text)
+		case sqlsplit.TokenPunct:
+			if t.Text(s) == "(" {
+				start := t.Start
+				depth := 1
+				for i++; i < len(raw) && depth > 0; i++ {
+					cur := raw[i]
+					if (cur.Kind == sqlsplit.TokenString || cur.Kind == sqlsplit.TokenQuotedIdent) && !isClosedSQLiteLiteral(cur.Text(s)) {
+						return nil, errors.New("a quoted name or string is not closed")
 					}
-					j = end
-				case '(':
-					depth++
-				case ')':
-					depth--
+					if cur.Kind == sqlsplit.TokenPunct {
+						switch cur.Text(s) {
+						case "(":
+							depth++
+						case ")":
+							depth--
+						}
+					}
 				}
-				if depth == 0 {
+				if depth != 0 {
+					return nil, errors.New("a parenthesis is not closed")
+				}
+				i--
+				tokens = append(tokens, s[start:raw[i].End])
+				continue
+			}
+			fallthrough
+		default:
+			start := t.Start
+			end := t.End
+			for i+1 < len(raw) {
+				next := raw[i+1]
+				if next.Kind == sqlsplit.TokenSpace || next.Kind == sqlsplit.TokenString || next.Kind == sqlsplit.TokenQuotedIdent {
 					break
 				}
+				if next.Kind == sqlsplit.TokenPunct && next.Text(s) == "(" {
+					break
+				}
+				end = next.End
+				i++
 			}
-			if depth != 0 {
-				return nil, errors.New("a parenthesis is not closed")
-			}
-			tokens = append(tokens, s[i:j+1])
-			i = j + 1
-		default:
-			j := i
-			for j < len(s) && !strings.ContainsRune(" \t\n\r('\"`[", rune(s[j])) {
-				j++
-			}
-			tokens = append(tokens, s[i:j])
-			i = j
+			tokens = append(tokens, s[start:end])
 		}
 	}
 	return tokens, nil
-}
-
-func unquoteName(token string) string {
-	if len(token) >= 2 {
-		switch token[0] {
-		case '"', '`':
-			return strings.ReplaceAll(token[1:len(token)-1], string(token[0])+string(token[0]), string(token[0]))
-		case '[':
-			return token[1 : len(token)-1]
-		}
-	}
-	return token
 }
 
 var tableConstraintKeywords = map[string]bool{"CONSTRAINT": true, "PRIMARY": true, "UNIQUE": true, "CHECK": true, "FOREIGN": true}
@@ -255,7 +254,7 @@ func columnItem(items []string, name string) int {
 		if err != nil || len(tokens) == 0 || tableConstraintKeywords[strings.ToUpper(tokens[0])] {
 			continue
 		}
-		if strings.EqualFold(unquoteName(tokens[0]), name) {
+		if strings.EqualFold(sqlsplit.UnquoteIdent(sqlsplit.SQLite, tokens[0]), name) {
 			return i
 		}
 	}

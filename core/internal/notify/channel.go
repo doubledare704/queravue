@@ -13,6 +13,8 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+
+	"github.com/doubledare704/queravue/core/internal/atomicfile"
 )
 
 // Kind is a channel transport.
@@ -87,20 +89,8 @@ func (s *Store) writeLocked() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("notify: create config dir: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".channels-*")
-	if err != nil {
+	if err := atomicfile.Write(s.path, data, 0o600); err != nil {
 		return fmt.Errorf("notify: write channels: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("notify: write channels: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("notify: write channels: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
-		return fmt.Errorf("notify: replace channels: %w", err)
 	}
 	return nil
 }

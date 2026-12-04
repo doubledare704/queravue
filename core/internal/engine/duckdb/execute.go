@@ -15,6 +15,7 @@ import (
 	duckdbdriver "github.com/duckdb/duckdb-go/v2"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 )
 
 var _ engine.Executor = (*Conn)(nil)
@@ -144,41 +145,33 @@ func streamRows(ctx context.Context, rows driver.Rows, sink engine.RowSink, sum 
 	}
 
 	dest := make([]driver.Value, len(names))
-	batch := make([][]engine.Value, 0, engine.MaxBatchRows)
-	flush := func() error {
-		if err := ctx.Err(); err != nil {
-			return err //nolint:wrapcheck // executeError turns it into a cancellation
-		}
-		if len(batch) == 0 {
-			return nil
-		}
-		err := sink.Batch(batch)
-		sum.RowsRead += int64(len(batch))
-		batch = batch[:0]
-		if err != nil {
-			return sinkError{err: err}
-		}
-		return ctx.Err()
-	}
+	batch := sqlutil.NewRowBatcher(len(names))
 	for {
 		if err := ctx.Err(); err != nil {
 			return err //nolint:wrapcheck // executeError turns it into a cancellation
 		}
 		if err := rows.Next(dest); err != nil {
 			if errors.Is(err, io.EOF) {
-				return flush()
+				if err := ctx.Err(); err != nil {
+					return err //nolint:wrapcheck // executeError turns it into a cancellation
+				}
+				if err := batch.Flush(sink); err != nil {
+					sum.RowsRead = batch.RowsRead()
+					return sinkError{err: err}
+				}
+				sum.RowsRead = batch.RowsRead()
+				return ctx.Err() //nolint:wrapcheck // executeError turns it into a cancellation
 			}
 			return err //nolint:wrapcheck // executeError classifies the driver error
 		}
-		row := make([]engine.Value, len(dest))
+		row := batch.NextRow()
 		for i, d := range dest {
 			row[i] = convert(typeNames[i], d)
 		}
-		batch = append(batch, row)
-		if len(batch) == engine.MaxBatchRows {
-			if err := flush(); err != nil {
-				return err
-			}
+		if err := batch.Commit(sink); err != nil {
+			sum.RowsRead = batch.RowsRead()
+			return sinkError{err: err}
 		}
+		sum.RowsRead = batch.RowsRead()
 	}
 }

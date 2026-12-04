@@ -84,17 +84,14 @@ type scriptTarget struct {
 }
 
 func (r *ScriptRunner) target(ctx context.Context, connectionID string) (scriptTarget, error) {
-	c, err := r.conns.Get(ctx, connectionID)
+	c, desc, found, err := lookupConnection(ctx, r.conns, connectionID)
 	if err != nil {
-		return scriptTarget{}, &RunError{Message: "the connection of this job no longer exists"}
+		return scriptTarget{}, err
 	}
 	t := scriptTarget{production: c.Production, lexer: sqlsplit.Postgres}
-	for _, d := range r.conns.Engines() {
-		if d.ID != c.EngineID {
-			continue
-		}
-		t.mongo = d.HasCapability(engine.CapShell)
-		if l, ok := lexerOfFamily[d.Family]; ok {
+	if found {
+		t.mongo = desc.HasCapability(engine.CapShell)
+		if l, ok := lexerOfFamily[desc.Family]; ok {
 			t.lexer = l
 		}
 	}
@@ -175,16 +172,11 @@ func (r *ScriptRunner) Run(ctx context.Context, job Job, env *RunEnv) (RunResult
 			return RunResult{}, perr
 		}
 	}
-	conn, desc, release, oerr := r.conns.OpenReleasing(ctx, job.ConnectionID)
+	conn, desc, cleanup, oerr := openJobConnection(ctx, r.conns, job.ConnectionID)
 	if oerr != nil {
-		return RunResult{}, mapEngineError(ctx, oerr, "connect")
+		return RunResult{}, classifyRunError(ctx, oerr, "connect")
 	}
-	defer func() {
-		_ = conn.Close()
-		if release != nil {
-			release()
-		}
-	}()
+	defer cleanup()
 	env.Log.Log(LevelInfo, fmt.Sprintf("connected to %s", desc.DisplayName))
 	if t.mongo {
 		return r.runMongo(ctx, conn, job, spec, src, t, env)
@@ -215,7 +207,7 @@ func (r *ScriptRunner) runSQL(ctx context.Context, conn engine.Conn, spec *quera
 	var summary RunSummary
 	for i, rg := range ranges {
 		if err := ctx.Err(); err != nil {
-			return RunResult{Summary: summary}, mapContextError(err)
+			return RunResult{Summary: summary}, classifyRunError(ctx, err, "the script")
 		}
 		stmt := rg.Text(src.text)
 		if !spec.GetAllowWrites() && classifyStatement(lexer, stmt) != ClassRead {
@@ -228,7 +220,7 @@ func (r *ScriptRunner) runSQL(ctx context.Context, conn engine.Conn, spec *quera
 		res, err := exec.Execute(ctx, engine.Statement{SQL: stmt}, sink)
 		if err != nil {
 			env.Log.Log(LevelError, fmt.Sprintf("statement %d of %d failed after %s", i+1, len(ranges), time.Since(started).Round(time.Millisecond)))
-			return RunResult{Summary: summary}, mapEngineError(ctx, err, fmt.Sprintf("statement %d of %d", i+1, len(ranges)))
+			return RunResult{Summary: summary}, classifyRunError(ctx, err, fmt.Sprintf("statement %d of %d", i+1, len(ranges)))
 		}
 		summary.Statements++
 		rows := sink.rows + uint64(max(res.RowsAffected, 0))
@@ -291,16 +283,9 @@ func (r *ScriptRunner) runMongo(ctx context.Context, conn engine.Conn, job Job, 
 	return RunResult{Summary: summary}, nil
 }
 
-func mapContextError(err error) *RunError {
-	if errors.Is(err, context.DeadlineExceeded) {
-		return &RunError{Kind: ErrorTimeout, Message: "the script timed out"}
-	}
-	return &RunError{Kind: ErrorCanceled, Message: "the run was canceled"}
-}
-
 func mapShellError(ctx context.Context, e *shell.Error) error {
 	if err := ctx.Err(); err != nil {
-		return mapContextError(err)
+		return classifyRunError(ctx, err, "the script")
 	}
 	if e.Kind == shell.KindCanceled {
 		return &RunError{Kind: ErrorCanceled, Message: "the run was canceled"}
@@ -320,32 +305,6 @@ func mapShellError(ctx context.Context, e *shell.Error) error {
 		return &RunError{Kind: ErrorUnsupported, Message: "the script uses something this connection does not support" + where}
 	}
 	return &RunError{Kind: ErrorInternal, Message: "the script failed" + where}
-}
-
-func mapEngineError(ctx context.Context, err error, what string) error {
-	if cerr := ctx.Err(); cerr != nil {
-		return mapContextError(cerr)
-	}
-	var ee *engine.Error
-	if !errors.As(err, &ee) {
-		return &RunError{Kind: ErrorServer, Message: what + " failed"}
-	}
-	kind := ErrorServer
-	switch ee.Kind {
-	case engine.KindAuth:
-		kind = ErrorAuth
-	case engine.KindNetwork, engine.KindTLS, engine.KindConnectionLost:
-		kind = ErrorNetwork
-	case engine.KindSSHHostKeyUnknown, engine.KindSSHHostKeyChanged, engine.KindSSHAuth:
-		kind = ErrorTunnelLost
-	case engine.KindTimeout:
-		kind = ErrorTimeout
-	case engine.KindCanceled:
-		kind = ErrorCanceled
-	case engine.KindSQL, engine.KindParse, engine.KindConflict, engine.KindNotFound, engine.KindInvalidConfig, engine.KindUnsupported:
-		kind = ErrorConstraint
-	}
-	return &RunError{Kind: kind, Message: what + " failed (" + string(kind) + ")"}
 }
 
 var readCommands = map[string]bool{

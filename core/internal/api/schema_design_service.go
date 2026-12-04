@@ -51,9 +51,9 @@ type designPlan struct {
 }
 
 func (s *SchemaDesignService) designSession(sessionID string) (*session.Session, error) {
-	sess, err := s.sessions.Get(sessionID)
+	sess, err := getSession(s.sessions, sessionID)
 	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
+		return nil, err
 	}
 	if sess.Dialect == nil {
 		return nil, status.Error(codes.FailedPrecondition, "connection cannot design tables")
@@ -195,7 +195,7 @@ func (s *SchemaDesignService) run(ctx context.Context, p *designPlan, confirmed 
 		switch {
 		case p.destructive:
 			return 0, p.transactional, adminConfirmation("apply schema changes", "These changes can remove data or structure. Confirmation is required.")
-		case isProduction(ctx, s.connections, p.sess):
+		case isProduction(ctx, s.connections, p.sess.ConnectionID):
 			return 0, p.transactional, adminConfirmation("apply schema changes", "This connection is flagged as production. Confirmation is required to change its schema.")
 		}
 	}
@@ -250,24 +250,24 @@ func (s *SchemaDesignService) ApplyDiagramDDL(ctx context.Context, req *queravue
 }
 
 func (s *SchemaDesignService) runInTransaction(ctx context.Context, ex engine.Executor, p *designPlan) (uint32, *queravuev1.AdminError) {
-	if _, err := ex.Execute(ctx, engine.Statement{SQL: p.sess.Dialect.Begin()}, nilSink{}); err != nil {
+	if _, err := ex.Execute(ctx, engine.Statement{SQL: p.sess.Dialect.Begin()}, discardSink{}); err != nil {
 		return 0, toAdminError(err)
 	}
 	rollback := func() {
 		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, nilSink{})
+		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, discardSink{})
 	}
 	for _, st := range p.script.Statements {
 		started := time.Now()
-		_, err := ex.Execute(ctx, engine.Statement{SQL: st.SQL}, nilSink{})
-		s.record(p.sess, st.SQL, started, err)
+		_, err := ex.Execute(ctx, engine.Statement{SQL: st.SQL}, discardSink{})
+		recordHistory(s.history, p.sess.ConnectionID, st.SQL, started, 0, err)
 		if err != nil {
 			rollback()
 			return 0, toAdminError(err)
 		}
 	}
-	if _, err := ex.Execute(ctx, engine.Statement{SQL: "COMMIT;"}, nilSink{}); err != nil {
+	if _, err := ex.Execute(ctx, engine.Statement{SQL: "COMMIT;"}, discardSink{}); err != nil {
 		rollback()
 		return 0, toAdminError(err)
 	}
@@ -278,29 +278,14 @@ func (s *SchemaDesignService) runOneByOne(ctx context.Context, ex engine.Executo
 	var done uint32
 	for _, st := range p.script.Statements {
 		started := time.Now()
-		_, err := ex.Execute(ctx, engine.Statement{SQL: st.SQL}, nilSink{})
-		s.record(p.sess, st.SQL, started, err)
+		_, err := ex.Execute(ctx, engine.Statement{SQL: st.SQL}, discardSink{})
+		recordHistory(s.history, p.sess.ConnectionID, st.SQL, started, 0, err)
 		if err != nil {
 			return done, toAdminError(err)
 		}
 		done++
 	}
 	return done, nil
-}
-
-func (s *SchemaDesignService) record(sess *session.Session, statement string, started time.Time, err error) {
-	if s.history == nil {
-		return
-	}
-	e := history.Entry{ConnectionID: sess.ConnectionID, QueryText: statement, StartedAt: started, Duration: time.Since(started)}
-	if err != nil {
-		e.Error = "failed"
-		var ee *engine.Error
-		if errors.As(err, &ee) {
-			e.Error = ee.Msg
-		}
-	}
-	_, _ = s.history.Append(context.Background(), e)
 }
 
 func statementsToProto(in []sqldialect.Statement) []*queravuev1.DdlStatement {

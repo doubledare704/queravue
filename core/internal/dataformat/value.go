@@ -52,7 +52,7 @@ func writeJSON(b *bytes.Buffer, v engine.Value) {
 		b.WriteString(strconv.FormatInt(v.Int, 10))
 	case engine.VFloat:
 		if math.IsNaN(v.Float) || math.IsInf(v.Float, 0) {
-			writeJSONString(b, strconv.FormatFloat(v.Float, 'g', -1, 64))
+			WriteJSONString(b, strconv.FormatFloat(v.Float, 'g', -1, 64))
 		} else {
 			b.WriteString(strconv.FormatFloat(v.Float, 'g', -1, 64))
 		}
@@ -60,13 +60,13 @@ func writeJSON(b *bytes.Buffer, v engine.Value) {
 		if json.Valid([]byte(v.Str)) && !strings.ContainsAny(v.Str, "\"[{ tfn") {
 			b.WriteString(v.Str)
 		} else {
-			writeJSONString(b, v.Str)
+			WriteJSONString(b, v.Str)
 		}
 	case engine.VJSON:
 		if utf8.ValidString(v.Str) && json.Valid([]byte(v.Str)) {
 			b.WriteString(v.Str)
 		} else {
-			writeJSONString(b, v.Str)
+			WriteJSONString(b, v.Str)
 		}
 	case engine.VArray:
 		b.WriteByte('[')
@@ -78,15 +78,25 @@ func writeJSON(b *bytes.Buffer, v engine.Value) {
 		}
 		b.WriteByte(']')
 	case engine.VText, engine.VBytes, engine.VTimestamptz, engine.VUUID:
-		writeJSONString(b, valueText(v))
+		WriteJSONString(b, valueText(v))
 	default:
 		b.WriteString("null")
 	}
 }
 
-func writeJSONString(b *bytes.Buffer, s string) {
-	enc, _ := json.Marshal(strings.ToValidUTF8(s, "\uFFFD"))
-	b.Write(enc)
+// WriteJSONString writes s as a JSON string literal, replacing invalid UTF-8 with U+FFFD.
+func WriteJSONString(buf *bytes.Buffer, s string) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' || c >= 0x80 {
+			encoded, _ := json.Marshal(strings.ToValidUTF8(s, "\uFFFD"))
+			buf.Write(encoded)
+			return
+		}
+	}
+	buf.WriteByte('"')
+	buf.WriteString(s)
+	buf.WriteByte('"')
 }
 
 func valueFits(v engine.Value, remaining *int, depth int) bool {

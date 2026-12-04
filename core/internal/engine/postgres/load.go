@@ -58,10 +58,8 @@ func copyStatement(t engine.LoadTarget, columns []string) string {
 }
 
 func (c *Conn) copyBatch(ctx context.Context, conn *pgx.Conn, copySQL string, width int, rows [][]engine.Value) (engine.LoadStats, error) {
-	for i, row := range rows {
-		if len(row) != width {
-			return engine.LoadStats{}, engine.Errorf(engine.KindInvalidConfig, c.id, "load rows", "row %d has %d values for %d columns", i, len(row), width)
-		}
+	if err := engine.CheckLoadWidths(c.id, rows, width); err != nil {
+		return engine.LoadStats{}, err
 	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {

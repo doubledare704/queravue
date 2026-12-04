@@ -5,15 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"regexp"
-	"runtime/debug"
 	"strings"
-	"sync"
 
 	drv "github.com/go-sql-driver/mysql"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
 
@@ -158,10 +156,8 @@ func (r *loadRun) closeStatements() {
 }
 
 func (r *loadRun) commitBatch(ctx context.Context, rows [][]engine.Value) (engine.LoadStats, error) {
-	for i, row := range rows {
-		if len(row) != len(r.columns) {
-			return engine.LoadStats{}, engine.Errorf(engine.KindInvalidConfig, r.c.id, "load rows", "row %d has %d values for %d columns", i, len(row), len(r.columns))
-		}
+	if err := engine.CheckLoadWidths(r.c.id, rows, len(r.columns)); err != nil {
+		return engine.LoadStats{}, err
 	}
 	var inserted uint64
 	err := r.session.cancellable(ctx, func(qctx context.Context) (err error) {
@@ -208,11 +204,10 @@ func (r *loadRun) insertChunks(ctx, qctx context.Context, tx *sql.Tx, rows [][]e
 		}
 		args = args[:0]
 		for _, row := range rows[start:end] {
-			rowArgs, err := toArgs(row)
+			args, err = sqlutil.AppendArgsWithTime(args, row, formatTime)
 			if err != nil {
 				return 0, &engine.Error{Kind: engine.KindInvalidConfig, Engine: r.c.id, Op: "load rows", Msg: err.Error()}
 			}
-			args = append(args, rowArgs...)
 		}
 		res, err := tx.StmtContext(qctx, stmt).ExecContext(qctx, args...)
 		if err != nil {
@@ -294,37 +289,11 @@ func (c *Conn) loadSession(ctx context.Context, op string) (*loadSession, error)
 
 func (s *loadSession) close() { _ = s.conn.Close() }
 
-// cancellable runs fn on a context that cancelling ctx does not reach, because
-// the driver reacts to that by closing the socket and losing the session.
-// Instead a watcher sends KILL QUERY, and cuts the socket if that fails. It
-// waits for the watcher before returning, so a late KILL cannot hit a later
-// statement.
 func (s *loadSession) cancellable(ctx context.Context, fn func(qctx context.Context) error) error {
-	qctx, cutSocket := context.WithCancel(context.WithoutCancel(ctx))
-	defer cutSocket()
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("mysql: load cancel watcher panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
-			}
-		}()
-		select {
-		case <-ctx.Done():
-			if err := s.c.killConnectionQuery(s.connID); err != nil {
-				cutSocket()
-			}
-		case <-done:
-		}
-	}()
-	defer func() {
-		close(done)
-		wg.Wait()
-	}()
-	return fn(qctx)
+	_, err := s.c.runWithCancel(ctx, s.connID, "load", func(qctx context.Context, _ func()) error {
+		return fn(qctx)
+	})
+	return err
 }
 
 var duplicateKeyRe = regexp.MustCompile(`for key '([^']*)'$`)

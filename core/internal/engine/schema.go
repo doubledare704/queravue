@@ -105,6 +105,50 @@ type TableDetails struct {
 	Rebuild     *TableRebuild
 }
 
+// ComputeEditability sets CanEdit and EditDisabledReason from Type, Columns and Indexes.
+func (d *TableDetails) ComputeEditability() {
+	switch d.Type {
+	case ObjectTypeView:
+		d.CanEdit = false
+		d.EditDisabledReason = "Views are read-only."
+		return
+	case ObjectTypeMaterializedView:
+		d.CanEdit = false
+		d.EditDisabledReason = "Views and materialized views are read-only."
+		return
+	}
+	notNull := make(map[string]bool, len(d.Columns))
+	for _, col := range d.Columns {
+		if col.IsPrimaryKey {
+			d.CanEdit = true
+			d.EditDisabledReason = ""
+			return
+		}
+		if !col.Nullable {
+			notNull[col.Name] = true
+		}
+	}
+	for _, idx := range d.Indexes {
+		if !idx.IsUnique || len(idx.Columns) == 0 {
+			continue
+		}
+		allNotNull := true
+		for _, col := range idx.Columns {
+			if !notNull[col] {
+				allNotNull = false
+				break
+			}
+		}
+		if allNotNull {
+			d.CanEdit = true
+			d.EditDisabledReason = ""
+			return
+		}
+	}
+	d.CanEdit = false
+	d.EditDisabledReason = "Table has no primary key or unique NOT NULL column. Edits are disabled."
+}
+
 // SchemaInspector is implemented by Conns with CapSchemaInspector.
 // It provides lazy, 4-level database schema inspection.
 type SchemaInspector interface {

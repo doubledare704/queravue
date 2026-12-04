@@ -1,5 +1,7 @@
 package sqlsplit
 
+import "strings"
+
 // TokenKind classifies a Token.
 type TokenKind int
 
@@ -95,4 +97,44 @@ func (s *scanner) next() TokenKind {
 	}
 	s.pos++
 	return TokenPunct
+}
+
+// UnquoteIdent strips surrounding quotes and escape sequences from an identifier token, preserving partial unterminated input.
+func UnquoteIdent(d Dialect, tok string) string {
+	if tok == "" {
+		return tok
+	}
+	open := tok[0]
+	var closer byte
+	switch open {
+	case '"', '`':
+		closer = open
+	case '[':
+		closer = ']'
+	default:
+		return tok
+	}
+	body := tok[1:]
+	if open == '[' && d != MSSQL {
+		if n := len(body); n > 0 && body[n-1] == ']' {
+			body = body[:n-1]
+		}
+		return body
+	}
+	if n := len(body); n > 0 && body[n-1] == closer && !endsWithEscapedCloser(body, closer) {
+		body = body[:n-1]
+	}
+	body = strings.ReplaceAll(body, string([]byte{closer, closer}), string(closer))
+	if d == ClickHouse {
+		body = strings.ReplaceAll(body, `\\`, `\`)
+	}
+	return body
+}
+
+func endsWithEscapedCloser(body string, closer byte) bool {
+	n := 0
+	for i := len(body) - 1; i >= 0 && body[i] == closer; i-- {
+		n++
+	}
+	return n%2 == 0
 }

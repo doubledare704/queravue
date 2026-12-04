@@ -1,6 +1,7 @@
 package mockdata
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
@@ -603,7 +604,7 @@ func uniqueValueHash(v generatedValue) [2]uint64 {
 
 func uniqueValueKey(v generatedValue) string {
 	if len(v.fields) > 0 || len(v.elements) > 0 {
-		var b strings.Builder
+		var b bytes.Buffer
 		writeEJSONValue(&b, v)
 		return "d:" + b.String()
 	}

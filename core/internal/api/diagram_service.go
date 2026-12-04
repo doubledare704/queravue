@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	"github.com/doubledare704/queravue/core/internal/diagram"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
@@ -38,14 +35,6 @@ func NewDiagramService(s *session.Manager, graphs *diagram.Store, design *Schema
 	return &DiagramService{sessions: s, graphs: graphs, design: design}
 }
 
-func (d *DiagramService) session(id string) (*session.Session, error) {
-	sess, err := d.sessions.Get(id)
-	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
-	}
-	return sess, nil
-}
-
 func graphError(ctx context.Context, err error) *queravuev1.AdminError {
 	switch {
 	case errors.Is(err, diagram.ErrNotSupported):
@@ -58,7 +47,7 @@ func graphError(ctx context.Context, err error) *queravuev1.AdminError {
 
 // GetSchemaGraph implements the RPC.
 func (d *DiagramService) GetSchemaGraph(req *queravuev1.GetSchemaGraphRequest, stream queravuev1.DiagramService_GetSchemaGraphServer) error {
-	sess, err := d.session(req.GetSessionId())
+	sess, err := getSession(d.sessions, req.GetSessionId())
 	if err != nil {
 		return err
 	}
@@ -172,7 +161,7 @@ func graphTablesToProto(tables []diagram.Table) []*queravuev1.GraphTable {
 
 // PreviewDiagramDDL implements the RPC.
 func (d *DiagramService) PreviewDiagramDDL(ctx context.Context, req *queravuev1.PreviewDiagramDDLRequest) (*queravuev1.PreviewDiagramDDLResponse, error) {
-	if _, err := d.session(req.GetSessionId()); err != nil {
+	if _, err := getSession(d.sessions, req.GetSessionId()); err != nil {
 		return nil, err
 	}
 	if d.design == nil {
@@ -183,7 +172,7 @@ func (d *DiagramService) PreviewDiagramDDL(ctx context.Context, req *queravuev1.
 
 // ApplyDiagramDDL implements the RPC.
 func (d *DiagramService) ApplyDiagramDDL(ctx context.Context, req *queravuev1.ApplyDiagramDDLRequest) (*queravuev1.ApplyDiagramDDLResponse, error) {
-	if _, err := d.session(req.GetSessionId()); err != nil {
+	if _, err := getSession(d.sessions, req.GetSessionId()); err != nil {
 		return nil, err
 	}
 	if d.design == nil {

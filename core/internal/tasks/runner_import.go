@@ -103,10 +103,6 @@ func (r *importRunner) Validate(ctx context.Context, job Job) error {
 }
 
 func (r *importRunner) checkConnection(ctx context.Context, id string, plan importPlan) error {
-	conn, err := r.Connections.Get(ctx, id)
-	if err != nil {
-		return &RunError{Kind: ErrorMapping, Message: "the job's connection no longer exists"}
-	}
 	needed := []engine.Capability{engine.CapBulkLoad}
 	switch plan.spec.GetTarget().GetTarget().(type) {
 	case *queravuev1.ImportTarget_Collection:
@@ -114,17 +110,7 @@ func (r *importRunner) checkConnection(ctx context.Context, id string, plan impo
 	case *queravuev1.ImportTarget_NewTable:
 		needed = append(needed, engine.CapExecute)
 	}
-	for _, d := range r.Connections.Engines() {
-		if d.ID != conn.EngineID {
-			continue
-		}
-		for _, capability := range needed {
-			if !d.HasCapability(capability) {
-				return &RunError{Kind: ErrorUnsupported, Message: "this connection cannot load that kind of target"}
-			}
-		}
-	}
-	return nil
+	return requireCapabilities(ctx, r.Connections, id, "this connection cannot load that kind of target", needed...)
 }
 
 // Assess implements Assessor: an import always writes, so a production
@@ -134,9 +120,9 @@ func (r *importRunner) Assess(ctx context.Context, job *queravuev1.Job) (Assessm
 	if _, err := importPlanOf(spec); err != nil {
 		return Assessment{}, err
 	}
-	conn, err := r.Connections.Get(ctx, job.GetConnectionId())
+	conn, _, _, err := lookupConnection(ctx, r.Connections, job.GetConnectionId())
 	if err != nil {
-		return Assessment{}, &RunError{Kind: ErrorMapping, Message: "the job's connection no longer exists"}
+		return Assessment{}, err
 	}
 	a := Assessment{ContentHash: importSpecHash(spec), Classes: []string{ClassWrite}, NeedsConfirmation: conn.Production}
 	a.Effects = []string{fmt.Sprintf("imports %s into %s", spec.GetPath(), describeImportTarget(spec.GetTarget()))}
@@ -204,16 +190,11 @@ func (r *importRunner) Run(ctx context.Context, job Job, env *RunEnv) (RunResult
 		return r.missingInput(spec, env, err)
 	}
 	defer func() { _ = file.Close() }()
-	conn, _, release, err := r.Connections.OpenReleasing(ctx, job.ConnectionID)
+	conn, _, cleanup, err := openJobConnection(ctx, r.Connections, job.ConnectionID)
 	if err != nil {
-		return RunResult{}, importRunError(ctx, transfer.Classify(err))
+		return RunResult{}, classifyRunError(ctx, err, "the import")
 	}
-	defer func() {
-		_ = conn.Close()
-		if release != nil {
-			release()
-		}
-	}()
+	defer cleanup()
 	env.Log.Log(LevelInfo, "connected")
 
 	input := &countingReader{src: file}
@@ -223,16 +204,16 @@ func (r *importRunner) Run(ctx context.Context, job Job, env *RunEnv) (RunResult
 	run.logRowErrors(res)
 	if res.Err != nil {
 		env.Log.Log(LevelError, fmt.Sprintf("import stopped after committing %d rows", res.Committed))
-		return RunResult{Summary: summary}, importRunError(ctx, res.Err)
+		return RunResult{Summary: summary}, classifyRunError(ctx, res.Err, "the import")
 	}
 	env.Log.Log(LevelInfo, fmt.Sprintf("imported %d rows, skipped %d, read %d bytes", res.Committed, res.Skipped, summary.Bytes))
 	return RunResult{Summary: summary}, nil
 }
 
 func (r *importRunner) checkProduction(ctx context.Context, job Job, spec *queravuev1.ImportSpec) error {
-	conn, err := r.Connections.Get(ctx, job.ConnectionID)
+	conn, _, _, err := lookupConnection(ctx, r.Connections, job.ConnectionID)
 	if err != nil {
-		return &RunError{Kind: ErrorMapping, Message: "the connection of this job no longer exists"}
+		return err
 	}
 	if !conn.Production {
 		return nil
@@ -458,11 +439,4 @@ func (ir *importRun) logRowErrors(res transfer.Result) {
 		}
 		ir.env.Log.Log(LevelWarn, fmt.Sprintf("rejected row at %s: %s", where, e.Message))
 	}
-}
-
-func importRunError(ctx context.Context, e *transfer.Error) error {
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return &RunError{Kind: ErrorCanceled, Message: "the import was canceled"}
-	}
-	return transferRunError(e)
 }

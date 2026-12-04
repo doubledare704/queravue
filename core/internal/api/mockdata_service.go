@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -41,17 +40,9 @@ func NewMockDataService(s *session.Manager, c *connections.Service, log *slog.Lo
 	return &MockDataService{sessions: s, connections: c, log: log}
 }
 
-func (m *MockDataService) session(id string) (*session.Session, error) {
-	sess, err := m.sessions.Get(id)
-	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
-	}
-	return sess, nil
-}
-
 // SuggestMockSpec proposes default rules, topological table order, and cycles.
 func (m *MockDataService) SuggestMockSpec(ctx context.Context, req *queravuev1.SuggestMockSpecRequest) (*queravuev1.SuggestMockSpecResponse, error) {
-	sess, err := m.session(req.GetSessionId())
+	sess, err := getSession(m.sessions, req.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
@@ -75,12 +66,9 @@ func (m *MockDataService) SuggestMockSpec(ctx context.Context, req *queravuev1.S
 	if rows == 0 {
 		rows = defaultSuggestRows
 	}
-	sctx, finish, err := sess.Begin(ctx)
-	switch {
-	case errors.Is(err, session.ErrBusy):
-		return nil, status.Error(codes.FailedPrecondition, "session is busy running another statement")
-	case err != nil:
-		return nil, status.Error(codes.NotFound, "session not found")
+	sctx, finish, err := beginSession(ctx, sess)
+	if err != nil {
+		return nil, err
 	}
 	defer finish()
 
@@ -276,7 +264,7 @@ func collectGraphRelations(
 
 // PreviewMock generates sample rows or documents without writing to the database.
 func (m *MockDataService) PreviewMock(ctx context.Context, req *queravuev1.PreviewMockRequest) (*queravuev1.PreviewMockResponse, error) {
-	sess, err := m.session(req.GetSessionId())
+	sess, err := getSession(m.sessions, req.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
@@ -289,12 +277,9 @@ func (m *MockDataService) PreviewMock(ctx context.Context, req *queravuev1.Previ
 		return nil, err
 	}
 
-	sctx, finish, err := sess.Begin(ctx)
-	switch {
-	case errors.Is(err, session.ErrBusy):
-		return nil, status.Error(codes.FailedPrecondition, "session is busy running another statement")
-	case err != nil:
-		return nil, status.Error(codes.NotFound, "session not found")
+	sctx, finish, err := beginSession(ctx, sess)
+	if err != nil {
+		return nil, err
 	}
 	defer finish()
 
@@ -320,7 +305,7 @@ func (m *MockDataService) PreviewMock(ctx context.Context, req *queravuev1.Previ
 
 // RunMock generates and loads every target in order, streaming progress and summary events.
 func (m *MockDataService) RunMock(req *queravuev1.RunMockRequest, stream queravuev1.MockDataService_RunMockServer) error {
-	sess, err := m.session(req.GetSessionId())
+	sess, err := getSession(m.sessions, req.GetSessionId())
 	if err != nil {
 		return err
 	}
@@ -333,19 +318,16 @@ func (m *MockDataService) RunMock(req *queravuev1.RunMockRequest, stream queravu
 		return err
 	}
 
-	if isProduction(stream.Context(), m.connections, sess) && !req.GetConfirmed() {
+	if isProduction(stream.Context(), m.connections, sess.ConnectionID) && !req.GetConfirmed() {
 		return sendMockErrAndSummary(stream, &queravuev1.MockError{
 			Kind:    queravuev1.MockErrorKind_MOCK_ERROR_KIND_CONFIRMATION_REQUIRED,
 			Message: "connection is flagged production; confirmation required",
 		}, mockdata.Summary{})
 	}
 
-	ctx, finish, err := sess.Begin(stream.Context())
-	switch {
-	case errors.Is(err, session.ErrBusy):
-		return status.Error(codes.FailedPrecondition, "session is busy running another statement")
-	case err != nil:
-		return status.Error(codes.NotFound, "session not found")
+	ctx, finish, err := beginSession(stream.Context(), sess)
+	if err != nil {
+		return err
 	}
 	defer finish()
 

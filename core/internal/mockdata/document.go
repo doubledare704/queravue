@@ -1,12 +1,14 @@
 package mockdata
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"math"
 	"strconv"
 	"strings"
 
+	"github.com/doubledare704/queravue/core/internal/dataformat"
 	"github.com/doubledare704/queravue/core/internal/engine"
 )
 
@@ -72,7 +74,7 @@ func insertDottedRule(root *docNode, seed uint64, target TargetRef, fullPath str
 }
 
 func (n *docNode) generateDocument(ctxGen *genContext) (string, error) {
-	var b strings.Builder
+	var b bytes.Buffer
 	b.Grow(256)
 	if err := writeDocObject(&b, n.children, ctxGen); err != nil {
 		return "", err
@@ -80,12 +82,12 @@ func (n *docNode) generateDocument(ctxGen *genContext) (string, error) {
 	return b.String(), nil
 }
 
-func writeDocObject(b *strings.Builder, nodes []*docNode, ctxGen *genContext) error {
+func writeDocObject(b *bytes.Buffer, nodes []*docNode, ctxGen *genContext) error {
 	b.WriteByte('{')
 	wrote := false
 	for _, ch := range nodes {
 		if ch.gen == nil {
-			var sub strings.Builder
+			var sub bytes.Buffer
 			if err := writeDocObject(&sub, ch.children, ctxGen); err != nil {
 				return err
 			}
@@ -95,9 +97,9 @@ func writeDocObject(b *strings.Builder, nodes []*docNode, ctxGen *genContext) er
 			if wrote {
 				b.WriteByte(',')
 			}
-			writeJSONString(b, ch.name)
+			dataformat.WriteJSONString(b, ch.name)
 			b.WriteByte(':')
-			b.WriteString(sub.String())
+			b.Write(sub.Bytes())
 			wrote = true
 			continue
 		}
@@ -111,7 +113,7 @@ func writeDocObject(b *strings.Builder, nodes []*docNode, ctxGen *genContext) er
 		if wrote {
 			b.WriteByte(',')
 		}
-		writeJSONString(b, ch.name)
+		dataformat.WriteJSONString(b, ch.name)
 		b.WriteByte(':')
 		writeEJSONValue(b, v)
 		wrote = true
@@ -120,14 +122,14 @@ func writeDocObject(b *strings.Builder, nodes []*docNode, ctxGen *genContext) er
 	return nil
 }
 
-func writeEJSONValue(b *strings.Builder, v generatedValue) {
+func writeEJSONValue(b *bytes.Buffer, v generatedValue) {
 	if v.isDoc || len(v.fields) > 0 {
 		b.WriteByte('{')
 		for i, f := range v.fields {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			writeJSONString(b, f.name)
+			dataformat.WriteJSONString(b, f.name)
 			b.WriteByte(':')
 			writeEJSONValue(b, f.value)
 		}
@@ -154,7 +156,7 @@ func writeEJSONValue(b *strings.Builder, v generatedValue) {
 	writeEJSONScalar(b, v.val)
 }
 
-func writeEJSONScalar(b *strings.Builder, v engine.Value) {
+func writeEJSONScalar(b *bytes.Buffer, v engine.Value) {
 	switch v.Kind {
 	case engine.VNull:
 		b.WriteString("null")
@@ -183,7 +185,7 @@ func writeEJSONScalar(b *strings.Builder, v engine.Value) {
 		b.WriteString(`"}`)
 	case engine.VDecimal:
 		b.WriteString(`{"$numberDecimal":`)
-		writeJSONString(b, v.Str)
+		dataformat.WriteJSONString(b, v.Str)
 		b.WriteByte('}')
 	case engine.VTimestamptz:
 		b.WriteString(`{"$date":{"$numberLong":"`)
@@ -198,23 +200,9 @@ func writeEJSONScalar(b *strings.Builder, v engine.Value) {
 		if json.Valid([]byte(trimmed)) {
 			b.WriteString(trimmed)
 		} else {
-			writeJSONString(b, v.Str)
+			dataformat.WriteJSONString(b, v.Str)
 		}
 	default:
-		writeJSONString(b, v.Str)
+		dataformat.WriteJSONString(b, v.Str)
 	}
-}
-
-func writeJSONString(b *strings.Builder, s string) {
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c < 0x20 || c == '"' || c == '\\' || c >= 0x80 {
-			encoded, _ := json.Marshal(s)
-			b.Write(encoded)
-			return
-		}
-	}
-	b.WriteByte('"')
-	b.WriteString(s)
-	b.WriteByte('"')
 }

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/doubledare704/queravue/core/internal/atomicfile"
 )
 
 // Kind says what a workspace file is for.
@@ -27,7 +29,7 @@ func KindOf(name string) Kind {
 	return KindOther
 }
 
-const tempPrefix = ".qv-write-"
+const tempPrefix = atomicfile.TempPrefix
 
 func ignoredName(name string) bool {
 	return name == ".git" || strings.HasPrefix(name, tempPrefix)

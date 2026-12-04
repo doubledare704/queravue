@@ -76,6 +76,26 @@ func Of(c engine.Conn) (Dialect, bool) {
 	return d, d != nil
 }
 
+// For returns the Dialect matching a sqlsplit lexer dialect.
+func For(d sqlsplit.Dialect) Dialect {
+	switch d {
+	case sqlsplit.SQLite:
+		return SQLite
+	case sqlsplit.MySQL:
+		return MySQL
+	case sqlsplit.MSSQL:
+		return MSSQL
+	case sqlsplit.ClickHouse:
+		return ClickHouse
+	case sqlsplit.Oracle:
+		return Oracle
+	case sqlsplit.DuckDB:
+		return DuckDB
+	default:
+		return Postgres
+	}
+}
+
 // quoteWith quotes name with open/close delimiters, doubling the closer.
 func quoteWith(name, open, closer string) string {
 	return open + strings.ReplaceAll(name, closer, closer+closer) + closer

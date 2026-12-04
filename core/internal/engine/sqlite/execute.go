@@ -14,6 +14,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 )
 
 var _ engine.Executor = (*Conn)(nil)
@@ -33,7 +34,7 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	if err != nil {
 		return sum, err
 	}
-	args, err := toArgs(stmt.Params)
+	args, err := sqlutil.ToArgs(stmt.Params)
 	if err != nil {
 		return sum, &engine.Error{Kind: engine.KindInvalidConfig, Engine: ID, Op: "execute", Msg: err.Error()}
 	}
@@ -75,39 +76,31 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	for i := range dest {
 		ptrs[i] = &dest[i]
 	}
-	batch := make([][]engine.Value, 0, engine.MaxBatchRows)
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		err := sink.Batch(batch)
-		sum.RowsRead += int64(len(batch))
-		batch = batch[:0]
-		return err
-	}
+	batch := sqlutil.NewRowBatcher(len(names))
 	for rows.Next() {
 		if len(names) == 0 {
 			continue
 		}
 		if err := rows.Scan(ptrs...); err != nil {
+			sum.RowsRead = batch.RowsRead()
 			return sum, execError(ctx, err)
 		}
-		row := make([]engine.Value, len(dest))
+		row := batch.NextRow()
 		for i, d := range dest {
 			row[i] = convert(decl[i], d)
 		}
-		batch = append(batch, row)
-		if len(batch) == engine.MaxBatchRows {
-			if err := flush(); err != nil {
-				return finish(ctx, sum, rows, cancelQuery, err, db, before)
-			}
-		}
-	}
-	if rows.Err() == nil {
-		if err := flush(); err != nil {
+		if err := batch.Commit(sink); err != nil {
+			sum.RowsRead = batch.RowsRead()
 			return finish(ctx, sum, rows, cancelQuery, err, db, before)
 		}
 	}
+	if rows.Err() == nil {
+		if err := batch.Flush(sink); err != nil {
+			sum.RowsRead = batch.RowsRead()
+			return finish(ctx, sum, rows, cancelQuery, err, db, before)
+		}
+	}
+	sum.RowsRead = batch.RowsRead()
 	return finish(ctx, sum, rows, cancelQuery, nil, db, before)
 }
 
@@ -195,29 +188,4 @@ func convert(decl string, v any) engine.Value {
 		return engine.Text(x)
 	}
 	return engine.Text(fmt.Sprint(v))
-}
-
-func toArgs(vals []engine.Value) ([]any, error) {
-	out := make([]any, len(vals))
-	for i, v := range vals {
-		switch v.Kind {
-		case engine.VNull:
-			out[i] = nil
-		case engine.VBool:
-			out[i] = v.Bool
-		case engine.VInt:
-			out[i] = v.Int
-		case engine.VFloat:
-			out[i] = v.Float
-		case engine.VDecimal, engine.VText, engine.VJSON, engine.VUUID:
-			out[i] = v.Str
-		case engine.VBytes:
-			out[i] = v.Bytes
-		case engine.VTimestamptz:
-			out[i] = v.Time
-		default:
-			return nil, fmt.Errorf("parameter %d: unsupported type", i+1)
-		}
-	}
-	return out, nil
 }

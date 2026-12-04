@@ -47,27 +47,8 @@ func NewTransferService(s *session.Manager, r *results.Manager, c *connections.S
 	return &TransferService{sessions: s, results: r, connections: c, log: log}
 }
 
-func (t *TransferService) session(id string) (*session.Session, error) {
-	sess, err := t.sessions.Get(id)
-	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
-	}
-	return sess, nil
-}
-
 func (t *TransferService) parquetConfig() transfer.ParquetConfig {
 	return transfer.ParquetConfig{Dir: t.results.Dir(), MemoryLimit: ParquetMemoryLimit}
-}
-
-func beginTransfer(ctx context.Context, sess *session.Session) (context.Context, func(), error) {
-	runCtx, finish, err := sess.Begin(ctx)
-	switch {
-	case errors.Is(err, session.ErrBusy):
-		return nil, nil, status.Error(codes.FailedPrecondition, "session is busy running another statement")
-	case err != nil:
-		return nil, nil, status.Error(codes.NotFound, "session not found")
-	}
-	return runCtx, finish, nil
 }
 
 // ListFormats implements the RPC.
@@ -242,7 +223,7 @@ func (t *TransferService) ExportTable(req *queravuev1.ExportTableRequest, stream
 	if err != nil {
 		return err
 	}
-	sess, err := t.session(req.GetSessionId())
+	sess, err := getSession(t.sessions, req.GetSessionId())
 	if err != nil {
 		return err
 	}
@@ -260,7 +241,7 @@ func (t *TransferService) ExportTable(req *queravuev1.ExportTableRequest, stream
 	if buildErr != nil {
 		return send(&queravuev1.ExportEvent{Event: &queravuev1.ExportEvent_Error{Error: transferErrorToProto(buildErr)}})
 	}
-	ctx, finish, err := beginTransfer(stream.Context(), sess)
+	ctx, finish, err := beginSession(stream.Context(), sess)
 	if err != nil {
 		return err
 	}
@@ -278,12 +259,9 @@ func (t *TransferService) ExportCollection(req *queravuev1.ExportCollectionReque
 	if err != nil {
 		return err
 	}
-	sess, err := t.session(req.GetSessionId())
+	sess, _, err := getCapability[engine.DocumentStore](t.sessions, req.GetSessionId(), false, "connection does not support documents")
 	if err != nil {
 		return err
-	}
-	if _, ok := engine.As[engine.DocumentStore](sess.Conn); !ok {
-		return status.Error(codes.FailedPrecondition, "connection does not support documents")
 	}
 	send := func(ev *queravuev1.ExportEvent) error {
 		return stream.Send(&queravuev1.ExportCollectionResponse{Event: ev})
@@ -296,7 +274,7 @@ func (t *TransferService) ExportCollection(req *queravuev1.ExportCollectionReque
 	if bad := spec.Check(); bad != nil {
 		return send(&queravuev1.ExportEvent{Event: &queravuev1.ExportEvent_Error{Error: transferErrorToProto(bad)}})
 	}
-	ctx, finish, err := beginTransfer(stream.Context(), sess)
+	ctx, finish, err := beginSession(stream.Context(), sess)
 	if err != nil {
 		return err
 	}

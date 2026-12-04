@@ -31,9 +31,9 @@ func NewMonitorService(s *session.Manager) *MonitorService {
 }
 
 func (h *MonitorService) lookupCapability(id string, capability engine.Capability) (*session.Session, error) {
-	s, err := h.sessions.Get(id)
+	s, err := getSession(h.sessions, id)
 	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
+		return nil, err
 	}
 	if !s.Desc.HasCapability(capability) {
 		return nil, status.Errorf(codes.FailedPrecondition, "session does not support %s", capability)
@@ -42,9 +42,9 @@ func (h *MonitorService) lookupCapability(id string, capability engine.Capabilit
 }
 
 func (h *MonitorService) lookup(id string) (*session.Session, engine.Monitor, error) {
-	s, err := h.sessions.Get(id)
+	s, err := getSession(h.sessions, id)
 	if err != nil {
-		return nil, nil, status.Error(codes.NotFound, "session not found")
+		return nil, nil, err
 	}
 	monitorConn, ok := engine.As[engine.Monitor](s.Conn)
 	if !ok || !s.Desc.HasCapability(engine.CapMonitor) {

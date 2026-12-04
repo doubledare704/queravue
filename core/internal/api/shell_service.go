@@ -58,14 +58,6 @@ func NewShellService(sessions *session.Manager, c *connections.Service, log *slo
 	return &ShellService{sessions: sessions, connections: c, log: log, shells: map[string]*openShell{}}
 }
 
-func (s *ShellService) production(ctx context.Context, sess *session.Session) bool {
-	if s.connections == nil || sess.ConnectionID == "" {
-		return false
-	}
-	c, err := s.connections.Get(ctx, sess.ConnectionID)
-	return err == nil && c.Production
-}
-
 func (s *ShellService) dropOrphans() {
 	for id, o := range s.shells {
 		if _, err := s.sessions.Get(o.sessionID); err != nil {
@@ -94,18 +86,13 @@ func (s *ShellService) lookup(shellID string) (*openShell, *session.Session, err
 
 // OpenShell implements the RPC.
 func (s *ShellService) OpenShell(ctx context.Context, req *queravuev1.OpenShellRequest) (*queravuev1.OpenShellResponse, error) {
-	sess, err := s.sessions.Get(req.GetSessionId())
+	sess, backend, err := getCapability[engine.ShellBackend](s.sessions, req.GetSessionId(), true, "connection does not support the shell")
 	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
+		return nil, err
 	}
-	backend, ok := engine.As[engine.ShellBackend](sess.Conn)
-	if !ok {
-		return nil, status.Error(codes.FailedPrecondition, "connection does not support the shell")
-	}
-	sess.Touch()
 	opts := s.shellOpts
 	opts.Database = req.GetDatabase()
-	opts.Production = s.production(ctx, sess)
+	opts.Production = isProduction(ctx, s.connections, sess.ConnectionID)
 	sh, err := shell.New(backend, opts)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())

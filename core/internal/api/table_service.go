@@ -48,14 +48,9 @@ func NewTableService(s *session.Manager, r *results.Manager, c *connections.Serv
 
 // OpenTable implements the RPC.
 func (t *TableService) OpenTable(req *queravuev1.OpenTableRequest, stream queravuev1.TableService_OpenTableServer) error {
-	sess, err := t.sessions.Get(req.GetSessionId())
+	sess, ex, err := getCapability[engine.Executor](t.sessions, req.GetSessionId(), false, "connection cannot execute statements")
 	if err != nil {
-		return status.Error(codes.NotFound, "session not found")
-	}
-
-	ex, ok := engine.As[engine.Executor](sess.Conn)
-	if !ok {
-		return status.Error(codes.FailedPrecondition, "connection cannot execute statements")
+		return err
 	}
 
 	dialect := sess.Dialect
@@ -68,12 +63,9 @@ func (t *TableService) OpenTable(req *queravuev1.OpenTableRequest, stream querav
 		return status.Errorf(codes.InvalidArgument, "build select query: %v", err)
 	}
 
-	ctx, finish, err := sess.Begin(stream.Context())
-	switch {
-	case errors.Is(err, session.ErrBusy):
-		return status.Error(codes.FailedPrecondition, "session is busy running another statement")
-	case err != nil:
-		return status.Error(codes.NotFound, "session not found")
+	ctx, finish, err := beginSession(stream.Context(), sess)
+	if err != nil {
+		return err
 	}
 	defer finish()
 
@@ -113,12 +105,7 @@ func (t *TableService) OpenTable(req *queravuev1.OpenTableRequest, stream querav
 		return err
 	}
 
-	sink := &tableStreamSink{
-		stream:       stream,
-		spool:        spool,
-		sqlText:      sqlText,
-		lastProgress: time.Now(),
-	}
+	sink := newSpoolStreamSink(0, spool, send)
 
 	sum, execErr := ex.Execute(ctx, engine.Statement{SQL: sqlText, Params: params}, sink)
 	if sink.sendErr != nil {
@@ -176,9 +163,9 @@ func (t *TableService) OpenTable(req *queravuev1.OpenTableRequest, stream querav
 
 // ApplyChanges implements the RPC.
 func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyChangesRequest) (*queravuev1.ApplyChangesResponse, error) {
-	sess, err := t.sessions.Get(req.GetSessionId())
+	sess, err := getSession(t.sessions, req.GetSessionId())
 	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
+		return nil, err
 	}
 
 	ref := req.GetTableRef()
@@ -214,15 +201,11 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 		}, nil
 	}
 
-	// 2. Check production confirmation requirement
-	if !req.GetDryRun() && t.connections != nil && sess.ConnectionID != "" {
-		connProfile, err := t.connections.Get(ctx, sess.ConnectionID)
-		if err == nil && connProfile.Production && !req.GetConfirmProduction() {
-			return &queravuev1.ApplyChangesResponse{
-				Success:      false,
-				ErrorMessage: "This connection is flagged as production. Confirmation is required to apply changes.",
-			}, nil
-		}
+	if !req.GetDryRun() && !req.GetConfirmProduction() && isProduction(ctx, t.connections, sess.ConnectionID) {
+		return &queravuev1.ApplyChangesResponse{
+			Success:      false,
+			ErrorMessage: "This connection is flagged as production. Confirmation is required to apply changes.",
+		}, nil
 	}
 
 	// 3. Build SQL statements
@@ -288,7 +271,7 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 	rollback := func(failErr error) (*queravuev1.ApplyChangesResponse, error) {
 		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(sctx), 5*time.Second)
 		defer cancel()
-		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, nilSink{})
+		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, discardSink{})
 		recordFailure(failErr)
 		return &queravuev1.ApplyChangesResponse{
 			GeneratedSql: previewSQL,
@@ -297,7 +280,7 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 		}, nil
 	}
 
-	if _, err := ex.Execute(sctx, engine.Statement{SQL: dialect.Begin()}, nilSink{}); err != nil {
+	if _, err := ex.Execute(sctx, engine.Statement{SQL: dialect.Begin()}, discardSink{}); err != nil {
 		failErr := fmt.Errorf("begin transaction: %w", err)
 		recordFailure(failErr)
 		return &queravuev1.ApplyChangesResponse{
@@ -309,7 +292,7 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 
 	// Execute each statement
 	for i, p := range plans {
-		sum, err := ex.Execute(sctx, p.Statement, nilSink{})
+		sum, err := ex.Execute(sctx, p.Statement, discardSink{})
 		if err != nil {
 			return rollback(fmt.Errorf("statement %d (%s): %w", i+1, p.PreviewSQL, err))
 		}
@@ -317,7 +300,7 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 	}
 
 	// Commit transaction
-	if _, err := ex.Execute(sctx, engine.Statement{SQL: "COMMIT;"}, nilSink{}); err != nil {
+	if _, err := ex.Execute(sctx, engine.Statement{SQL: "COMMIT;"}, discardSink{}); err != nil {
 		return rollback(fmt.Errorf("commit transaction: %w", err))
 	}
 
@@ -337,67 +320,6 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 		RowsAffected: affected,
 		Success:      true,
 	}, nil
-}
-
-type nilSink struct{}
-
-func (nilSink) Columns([]engine.Column) error { return nil }
-func (nilSink) Batch([][]engine.Value) error  { return nil }
-
-type tableStreamSink struct {
-	stream       queravuev1.TableService_OpenTableServer
-	spool        *results.Spool
-	sqlText      string
-	firstSent    bool
-	lastProgress time.Time
-	sendErr      error
-}
-
-func (s *tableStreamSink) send(ev *queravuev1.ExecuteResponse) error {
-	if err := s.stream.Send(&queravuev1.OpenTableResponse{
-		Sql:   s.sqlText,
-		Event: ev,
-	}); err != nil {
-		s.sendErr = err
-		return fmt.Errorf("send event: %w", err)
-	}
-	return nil
-}
-
-func (s *tableStreamSink) Columns(cols []engine.Column) error {
-	pc := results.ColumnsToProto(cols)
-	s.spool.SetColumns(pc)
-	return s.send(&queravuev1.ExecuteResponse{Event: &queravuev1.ExecuteResponse_Columns{
-		Columns: &queravuev1.Columns{StatementIndex: 0, Columns: pc},
-	}})
-}
-
-func (s *tableStreamSink) Batch(batch [][]engine.Value) error {
-	rows := results.RowsToProto(batch)
-	appendErr := s.spool.Append(rows)
-	if appendErr != nil && !errors.Is(appendErr, results.ErrFull) {
-		return appendErr
-	}
-	if !s.firstSent {
-		s.firstSent = true
-		if err := s.send(&queravuev1.ExecuteResponse{Event: &queravuev1.ExecuteResponse_Rows{
-			Rows: &queravuev1.RowsWindow{StatementIndex: 0, Offset: 0, Rows: rows},
-		}}); err != nil {
-			return err
-		}
-		s.lastProgress = time.Now()
-	} else if time.Since(s.lastProgress) >= progressEvery {
-		s.lastProgress = time.Now()
-		if err := s.send(&queravuev1.ExecuteResponse{Event: &queravuev1.ExecuteResponse_Progress{
-			Progress: &queravuev1.Progress{StatementIndex: 0, RowsSpooled: s.spool.Total()},
-		}}); err != nil {
-			return err
-		}
-	}
-	if appendErr != nil {
-		return engine.ErrStop
-	}
-	return nil
 }
 
 // primaryKeySorts returns ascending sorts on the table's primary key columns,

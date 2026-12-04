@@ -23,23 +23,13 @@ JOIN pragma_foreign_key_list(m.name, ?) f
 WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%%'
 ORDER BY m.name, f.id, f.seq`
 
-func attachedName(database, schema string) string {
-	switch {
-	case schema != "":
-		return schema
-	case database != "":
-		return database
-	}
-	return "main"
-}
-
 // ListKeyedColumns implements engine.RelationLister.
 func (c *Conn) ListKeyedColumns(ctx context.Context, database, schema string) ([]engine.KeyedColumn, error) {
 	db, err := c.live("list keyed columns")
 	if err != nil {
 		return nil, err
 	}
-	target := attachedName(database, schema)
+	target := schemaOf(database, schema)
 	query := fmt.Sprintf(keyedColumnsQuery, quoteIdent(target)) //nolint:gosec // query targets quoted identifier
 	rows, err := db.QueryContext(ctx, query, target)
 	if err != nil {
@@ -70,7 +60,7 @@ func (c *Conn) ListRelations(ctx context.Context, database, schema string) ([]en
 	if err != nil {
 		return nil, err
 	}
-	target := attachedName(database, schema)
+	target := schemaOf(database, schema)
 	query := fmt.Sprintf(relationsQuery, quoteIdent(target)) //nolint:gosec // query targets quoted identifier
 	rows, err := db.QueryContext(ctx, query, target)
 	if err != nil {

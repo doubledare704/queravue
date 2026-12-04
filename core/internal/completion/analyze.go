@@ -168,7 +168,7 @@ func Analyze(d sqlsplit.Dialect, text string, cursor int) Context {
 	if typing >= 0 {
 		t := sig[typing]
 		ctx.Quoted = isQuotedIdent(t.text)
-		ctx.Prefix = unquoteIdent(text[t.start:cursor])
+		ctx.Prefix = sqlsplit.UnquoteIdent(d, text[t.start:cursor])
 		ctx.ReplaceStart, ctx.ReplaceEnd = t.start, t.end
 	}
 
@@ -183,7 +183,7 @@ func Analyze(d sqlsplit.Dialect, text string, cursor int) Context {
 		if !sig[q-1].isIdent() {
 			break
 		}
-		ctx.Qualifier = append([]string{unquoteIdent(sig[q-1].text)}, ctx.Qualifier...)
+		ctx.Qualifier = append([]string{sqlsplit.UnquoteIdent(d, sig[q-1].text)}, ctx.Qualifier...)
 	}
 
 	if typing >= 0 {
@@ -438,7 +438,7 @@ func (p *parser) qualifiedName(ref *tableRef, i, to int) int {
 	var parts []string
 	trailingDot := false
 	for i < to && p.sig[i].isIdent() {
-		parts = append(parts, unquoteIdent(p.sig[i].text))
+		parts = append(parts, sqlsplit.UnquoteIdent(p.d, p.sig[i].text))
 		i++
 		trailingDot = false
 		if i < to && p.sig[i].isPunct(".") {
@@ -464,7 +464,7 @@ func (p *parser) alias(ref *tableRef, i, to int) int {
 		i++
 	}
 	if i < to && p.sig[i].isIdent() && !wordsEndingTableRef[p.sig[i].up] {
-		ref.alias = unquoteIdent(p.sig[i].text)
+		ref.alias = sqlsplit.UnquoteIdent(p.d, p.sig[i].text)
 		i++
 		if i < to && p.sig[i].isPunct("(") && ref.derived != nil {
 			end := p.matchParen(i, to)
@@ -479,7 +479,7 @@ func (p *parser) identList(from, to int) []string {
 	var out []string
 	for i := from; i < to; i++ {
 		if p.sig[i].isIdent() {
-			out = append(out, unquoteIdent(p.sig[i].text))
+			out = append(out, sqlsplit.UnquoteIdent(p.d, p.sig[i].text))
 		}
 	}
 	return out
@@ -492,7 +492,7 @@ func (p *parser) parseCTEs(b *block, i, to int) int {
 		i++
 	}
 	for i < to && p.sig[i].isIdent() {
-		c := cte{name: unquoteIdent(p.sig[i].text), derived: &derivedTable{}}
+		c := cte{name: sqlsplit.UnquoteIdent(p.d, p.sig[i].text), derived: &derivedTable{}}
 		i++
 		if i < to && p.sig[i].isPunct("(") && !p.startsQuery(i+1, to) {
 			end := p.matchParen(i, to)
@@ -578,20 +578,20 @@ func (p *parser) itemName(from, to int) (selectItem, bool) {
 		return selectItem{star: true}, true
 	}
 	if n == 3 && last.isPunct("*") && p.sig[to-2].isPunct(".") && p.sig[from].isIdent() {
-		return selectItem{star: true, from: unquoteIdent(p.sig[from].text)}, true
+		return selectItem{star: true, from: sqlsplit.UnquoteIdent(p.d, p.sig[from].text)}, true
 	}
 	if n >= 3 && p.sig[to-2].isWord("AS") && last.isIdent() {
-		return selectItem{name: unquoteIdent(last.text)}, true
+		return selectItem{name: sqlsplit.UnquoteIdent(p.d, last.text)}, true
 	}
 	if !last.isIdent() || notAliases[last.up] {
 		return selectItem{}, false
 	}
 	if n == 1 || p.sig[to-2].isPunct(".") {
-		return selectItem{name: unquoteIdent(last.text)}, true
+		return selectItem{name: sqlsplit.UnquoteIdent(p.d, last.text)}, true
 	}
 	prev := p.sig[to-2]
 	if prev.isIdent() || prev.isPunct(")") || prev.kind == sqlsplit.TokenNumber || prev.kind == sqlsplit.TokenString {
-		return selectItem{name: unquoteIdent(last.text)}, true
+		return selectItem{name: sqlsplit.UnquoteIdent(p.d, last.text)}, true
 	}
 	return selectItem{}, false
 }
