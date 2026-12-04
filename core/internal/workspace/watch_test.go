@@ -163,3 +163,27 @@ func TestWatchStopsWhenEmitFails(t *testing.T) {
 		t.Fatal("Watch did not stop")
 	}
 }
+
+func TestOwnHashesExpire(t *testing.T) {
+	s, root := newTestService(t)
+	stalePath := filepath.Join(root, "stale.sql")
+	freshPath := filepath.Join(root, "fresh.sql")
+	s.ownMu.Lock()
+	s.hashes[stalePath] = writtenHash{hash: "old", at: time.Now().Add(-ownOpTTL - time.Second)}
+	s.ownOps[stalePath] = time.Now().Add(-ownOpTTL - time.Second)
+	s.ownMu.Unlock()
+
+	s.noteWrite(freshPath, "new")
+
+	s.ownMu.Lock()
+	defer s.ownMu.Unlock()
+	if _, ok := s.hashes[stalePath]; ok {
+		t.Fatal("stale hash entry was not pruned")
+	}
+	if _, ok := s.ownOps[stalePath]; ok {
+		t.Fatal("stale ownOps entry was not pruned")
+	}
+	if _, ok := s.hashes[freshPath]; !ok {
+		t.Fatal("fresh hash entry missing")
+	}
+}

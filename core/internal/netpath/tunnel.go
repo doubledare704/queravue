@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -411,10 +412,17 @@ func (c *channelConn) classify(err error) error {
 	if lost := c.tunnel.lostError(); lost != nil {
 		return lost
 	}
+	if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	timer := time.NewTimer(lostGrace)
+	defer timer.Stop()
 	select {
 	case <-c.tunnel.lost:
 		return c.tunnel.lostError()
-	case <-time.After(lostGrace):
+	case <-c.tunnel.done:
+		return err
+	case <-timer.C:
 		return err
 	}
 }

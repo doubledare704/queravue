@@ -28,6 +28,8 @@ const (
 	maxRecordedMisses  = 1000
 	maxFireScan        = 100000
 	stateFlushInterval = 5 * time.Minute
+	pruneMinInterval   = time.Minute
+	pruneEveryRuns     = 25
 	minSleep           = 10 * time.Millisecond
 )
 
@@ -87,10 +89,12 @@ type Scheduler struct {
 	states   map[string]*JobState
 	flushed  map[string]time.Time
 
-	mu       sync.Mutex
-	queue    []*queuedRun
-	running  map[string]*activeRun
-	connBusy map[string]string
+	mu             sync.Mutex
+	queue          []*queuedRun
+	running        map[string]*activeRun
+	connBusy       map[string]string
+	lastPrune      time.Time
+	runsSincePrune int
 }
 
 // NewScheduler returns a stopped scheduler.
@@ -426,13 +430,23 @@ func (s *Scheduler) fire(ctx context.Context, job *queravuev1.Job, t BuiltTrigge
 	s.mu.Lock()
 	skip := s.admitLocked(job)
 	if skip != "" {
+		s.mu.Unlock()
 		run.Status, run.FinishedAt, run.Reason = StatusSkipped, now, skip
+		inserted, err := s.cfg.Runs.InsertRun(ctx, run)
+		if err != nil {
+			s.cfg.Logger.Warn("tasks: record fire", "job", job.GetId(), "err", err)
+			return
+		}
+		if inserted {
+			s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
+		}
+		return
 	}
 	inserted, err := s.cfg.Runs.InsertRun(ctx, run)
 	if err != nil {
 		s.cfg.Logger.Warn("tasks: record fire", "job", job.GetId(), "err", err)
 	}
-	if err == nil && inserted && skip == "" {
+	if err == nil && inserted {
 		s.queue = append(s.queue, &queuedRun{run: run, enqueuedAt: now})
 	}
 	s.mu.Unlock()
@@ -524,14 +538,20 @@ func (s *Scheduler) expireQueue(ctx context.Context, now time.Time) {
 	}
 }
 
+type startedRun struct {
+	ar  *activeRun
+	job *queravuev1.Job
+}
+
 // dispatch starts queued runs while the global and per-connection limits allow.
 func (s *Scheduler) dispatch(ctx context.Context) {
 	if s.baseCtx.Err() != nil {
 		return
 	}
 	now := s.now()
+	var canceled []Run
+	var started []startedRun
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for i := 0; i < len(s.queue) && len(s.running) < s.cfg.MaxConcurrent; {
 		q := s.queue[i]
 		if !q.notBefore.IsZero() && now.Before(q.notBefore) {
@@ -541,7 +561,9 @@ func (s *Scheduler) dispatch(ctx context.Context) {
 		job, ok := s.cfg.Jobs.Get(q.run.JobID)
 		if !ok {
 			s.queue = append(s.queue[:i], s.queue[i+1:]...)
-			s.cancelDeletedLocked(ctx, q.run, now)
+			run := q.run
+			run.Status, run.FinishedAt, run.Reason = StatusCanceled, now, "the job was deleted"
+			canceled = append(canceled, run)
 			continue
 		}
 		if _, busy := s.runningOfJobLocked(q.run.JobID); busy || s.connectionBusyLocked(job) || s.queuedAheadLocked(i) {
@@ -549,7 +571,18 @@ func (s *Scheduler) dispatch(ctx context.Context) {
 			continue
 		}
 		s.queue = append(s.queue[:i], s.queue[i+1:]...)
-		s.startLocked(ctx, job, q.run, now)
+		started = append(started, startedRun{ar: s.claimLocked(job, q.run, now), job: job})
+	}
+	s.mu.Unlock()
+	for _, run := range canceled {
+		_ = s.cfg.Runs.UpdateRun(ctx, run)
+		s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
+		if logger, ok := s.cfg.Logs.Active(run.ID); ok {
+			logger.Close()
+		}
+	}
+	for _, st := range started {
+		s.launch(ctx, st.ar, st.job)
 	}
 }
 
@@ -570,16 +603,7 @@ func (s *Scheduler) connectionBusyLocked(job *queravuev1.Job) bool {
 	return busy
 }
 
-func (s *Scheduler) cancelDeletedLocked(ctx context.Context, run Run, now time.Time) {
-	run.Status, run.FinishedAt, run.Reason = StatusCanceled, now, "the job was deleted"
-	_ = s.cfg.Runs.UpdateRun(ctx, run)
-	s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
-	if logger, ok := s.cfg.Logs.Active(run.ID); ok {
-		logger.Close()
-	}
-}
-
-func (s *Scheduler) startLocked(ctx context.Context, job *queravuev1.Job, run Run, now time.Time) {
+func (s *Scheduler) claimLocked(job *queravuev1.Job, run Run, now time.Time) *activeRun {
 	runCtx, cancel := context.WithCancel(s.baseCtx)
 	run.Status, run.Reason = StatusRunning, ""
 	run.Attempt++
@@ -587,15 +611,19 @@ func (s *Scheduler) startLocked(ctx context.Context, job *queravuev1.Job, run Ru
 		run.StartedAt = now
 	}
 	ar := &activeRun{run: run, ctx: runCtx, cancel: cancel}
-	if err := s.cfg.Runs.UpdateRun(ctx, run); err != nil {
-		s.cfg.Logger.Warn("tasks: mark run running", "run", run.ID, "err", err)
-	}
 	s.running[run.ID] = ar
 	if job.GetConnectionId() != "" {
 		s.connBusy[job.GetConnectionId()] = run.ID
 	}
-	s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
 	s.wg.Add(1)
+	return ar
+}
+
+func (s *Scheduler) launch(ctx context.Context, ar *activeRun, job *queravuev1.Job) {
+	if err := s.cfg.Runs.UpdateRun(ctx, ar.run); err != nil {
+		s.cfg.Logger.Warn("tasks: mark run running", "run", ar.run.ID, "err", err)
+	}
+	s.cfg.Events.publish(Change{RunChanged: RunProto(ar.run)})
 	go func() {
 		defer s.wg.Done()
 		defer func() {
@@ -753,9 +781,9 @@ func (s *Scheduler) finishAttempt(ar *activeRun, job *queravuev1.Job, logger *Ru
 	policy := PolicyOf(job.GetPolicy())
 	now := s.now()
 	if v.retry && ar.run.Attempt < policy.MaxAttempts {
-		s.scheduleRetryLocked(ar, v, policy, now, logger)
+		run := ar.run
 		s.mu.Unlock()
-		s.dispatch(s.baseCtx)
+		s.scheduleRetry(ar, run, v, policy, now, logger)
 		return
 	}
 	run := ar.run
@@ -777,23 +805,61 @@ func (s *Scheduler) finishAttempt(ar *activeRun, job *queravuev1.Job, logger *Ru
 	s.release(ar)
 	s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
 	s.notify(context.Background(), run)
-	if _, err := s.cfg.Runs.Prune(context.Background(), s.cfg.Retention, now); err != nil {
-		s.cfg.Logger.Warn("tasks: prune runs", "err", err)
+	if s.shouldPrune(now) {
+		if _, err := s.cfg.Runs.Prune(context.Background(), s.cfg.Retention, now); err != nil {
+			s.cfg.Logger.Warn("tasks: prune runs", "err", err)
+		}
 	}
 	s.dispatch(s.baseCtx)
 }
 
-func (s *Scheduler) scheduleRetryLocked(ar *activeRun, v verdict, policy EffectivePolicy, now time.Time, logger *RunLogger) {
-	delay := policy.RetryDelay(ar.run.Attempt+1, s.cfg.Jitter())
-	run := ar.run
+func (s *Scheduler) scheduleRetry(ar *activeRun, run Run, v verdict, policy EffectivePolicy, now time.Time, logger *RunLogger) {
+	delay := policy.RetryDelay(run.Attempt+1, s.cfg.Jitter())
 	run.Status, run.ErrorKind, run.ErrorMessage = StatusQueued, v.kind, v.message
 	run.Reason = fmt.Sprintf("attempt %d failed (%s); retrying in %s", run.Attempt, v.kind, delay.Round(time.Second))
 	logger.Log(LevelWarn, run.Reason)
 	_ = s.cfg.Runs.UpdateRun(context.Background(), run)
-	s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
+
+	s.mu.Lock()
+	shutdown, canceled := ar.shutdown, ar.cancelReq
 	delete(s.running, ar.run.ID)
 	s.releaseConnectionLocked(ar.run)
-	s.queue = append(s.queue, &queuedRun{run: run, enqueuedAt: now, notBefore: now.Add(delay)})
+	if !shutdown && !canceled {
+		s.queue = append(s.queue, &queuedRun{run: run, enqueuedAt: now, notBefore: now.Add(delay)})
+	}
+	s.mu.Unlock()
+	ar.cancel()
+
+	if shutdown || canceled {
+		logger.Close()
+		if shutdown {
+			run.Status, run.FinishedAt, run.Reason = StatusInterrupted, s.now(), "the core stopped while this run waited to retry"
+			run.ErrorKind, run.ErrorMessage = "", ""
+		} else {
+			run.Status, run.FinishedAt, run.Reason = StatusCanceled, s.now(), "canceled before it started"
+			run.ErrorKind, run.ErrorMessage = ErrorCanceled, "the run was canceled"
+		}
+		_ = s.cfg.Runs.UpdateRun(context.Background(), run)
+		s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
+		if shutdown {
+			s.notify(context.Background(), run)
+		}
+		return
+	}
+	s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
+	s.dispatch(s.baseCtx)
+}
+
+func (s *Scheduler) shouldPrune(now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.runsSincePrune++
+	if !s.lastPrune.IsZero() && now.Sub(s.lastPrune) < pruneMinInterval && s.runsSincePrune < pruneEveryRuns {
+		return false
+	}
+	s.lastPrune = now
+	s.runsSincePrune = 0
+	return true
 }
 
 func (s *Scheduler) release(ar *activeRun) {

@@ -35,51 +35,75 @@ type Change struct {
 
 const ownOpTTL = 2 * time.Second
 
+type writtenHash struct {
+	hash string
+	at   time.Time
+}
+
 type renameEvent struct {
 	rootID, from, to, abs string
 }
 
-func (s *Service) noteWrite(abs, hash string) {
-	s.ownMu.Lock()
-	defer s.ownMu.Unlock()
-	s.hashes[abs] = hash
-	s.ownOps[abs] = time.Now()
-}
-
-// Called before touching the file: a watcher flush between the write and noteWrite must not see it as external.
-func (s *Service) beginOwnWrite(abs string) {
-	s.ownMu.Lock()
-	defer s.ownMu.Unlock()
-	delete(s.hashes, abs)
-	s.ownOps[abs] = time.Now()
-}
-
-func (s *Service) noteOp(abs string) {
-	s.ownMu.Lock()
-	defer s.ownMu.Unlock()
-	s.ownOps[abs] = time.Now()
-}
-
-// ownChange reports whether a change at abs was caused by this service.
-func (s *Service) ownChange(abs string, exists bool) bool {
-	s.ownMu.Lock()
-	defer s.ownMu.Unlock()
-	now := time.Now()
+func (s *Service) pruneOwnLocked(now time.Time) {
 	for p, t := range s.ownOps {
 		if now.Sub(t) > ownOpTTL {
 			delete(s.ownOps, p)
 		}
 	}
+	for p, h := range s.hashes {
+		if now.Sub(h.at) > ownOpTTL {
+			delete(s.hashes, p)
+		}
+	}
+}
+
+func (s *Service) noteWrite(abs, hash string) {
+	now := time.Now()
+	s.ownMu.Lock()
+	defer s.ownMu.Unlock()
+	s.pruneOwnLocked(now)
+	s.hashes[abs] = writtenHash{hash: hash, at: now}
+	s.ownOps[abs] = now
+}
+
+// Called before touching the file: a watcher flush between the write and noteWrite must not see it as external.
+func (s *Service) beginOwnWrite(abs string) {
+	now := time.Now()
+	s.ownMu.Lock()
+	defer s.ownMu.Unlock()
+	s.pruneOwnLocked(now)
+	delete(s.hashes, abs)
+	s.ownOps[abs] = now
+}
+
+func (s *Service) noteOp(abs string) {
+	now := time.Now()
+	s.ownMu.Lock()
+	defer s.ownMu.Unlock()
+	s.pruneOwnLocked(now)
+	s.ownOps[abs] = now
+}
+
+func (s *Service) ownChange(abs string, exists bool) bool {
+	now := time.Now()
+	s.ownMu.Lock()
+	s.pruneOwnLocked(now)
 	want, hasHash := s.hashes[abs]
+	_, own := s.ownOps[abs]
+	s.ownMu.Unlock()
+
 	if exists && hasHash {
 		b, err := os.ReadFile(abs) //nolint:gosec // abs lies inside a workspace root
-		if err == nil && hashOf(b) == want {
+		if err == nil && hashOf(b) == want.hash {
 			return true
 		}
-		delete(s.hashes, abs)
+		s.ownMu.Lock()
+		if cur, ok := s.hashes[abs]; ok && cur == want {
+			delete(s.hashes, abs)
+		}
+		s.ownMu.Unlock()
 		return false
 	}
-	_, own := s.ownOps[abs]
 	return own
 }
 

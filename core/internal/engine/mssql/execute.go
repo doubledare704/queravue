@@ -65,14 +65,15 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	if err != nil {
 		return sum, c.execError(ctx, err)
 	}
-	var typeNames []string
+	var colMeta []columnMeta
 	if len(cts) > 0 {
 		cols := make([]engine.Column, len(cts))
-		typeNames = make([]string, len(cts))
+		colMeta = make([]columnMeta, len(cts))
 		for i, ct := range cts {
 			tn := strings.ToUpper(ct.DatabaseTypeName())
-			typeNames[i] = tn
-			cols[i] = engine.Column{Name: ct.Name(), TypeName: strings.ToLower(tn), Kind: kindOf(tn)}
+			meta := columnMetaOf(tn)
+			colMeta[i] = meta
+			cols[i] = engine.Column{Name: ct.Name(), TypeName: strings.ToLower(tn), Kind: meta.kind}
 		}
 		sum.HasRows = true
 		if err := sink.Columns(cols); err != nil {
@@ -93,7 +94,7 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		}
 		row := batch.NextRow()
 		for i, v := range vals {
-			row[i] = convert(typeNames[i], v)
+			row[i] = convert(colMeta[i], v)
 		}
 		if err := batch.Commit(sink); err != nil {
 			sum.RowsRead = batch.RowsRead()
@@ -146,7 +147,33 @@ func returnsRows(sql string) bool {
 	return true
 }
 
-// kindOf maps an upper-case type name to a value kind.
+type timeFormat uint8
+
+const (
+	timeFormatTimestamp timeFormat = iota
+	timeFormatDate
+	timeFormatTime
+)
+
+type columnMeta struct {
+	kind       engine.ValueKind
+	timeFormat timeFormat
+}
+
+func columnMetaOf(upperTypeName string) columnMeta {
+	tf := timeFormatTimestamp
+	switch upperTypeName {
+	case "DATE":
+		tf = timeFormatDate
+	case "TIME":
+		tf = timeFormatTime
+	}
+	return columnMeta{
+		kind:       kindOf(upperTypeName),
+		timeFormat: tf,
+	}
+}
+
 func kindOf(typeName string) engine.ValueKind {
 	switch typeName {
 	case "BIGINT", "INT", "SMALLINT", "TINYINT":
@@ -169,9 +196,8 @@ func kindOf(typeName string) engine.ValueKind {
 	return engine.VText
 }
 
-// convert turns one driver value into a typed value. Anything unexpected
-// falls back to text, so a result is never lost to a decode bug.
-func convert(typeName string, v any) engine.Value {
+// Anything unexpected falls back to text so a result is never lost to a decode bug.
+func convert(col columnMeta, v any) engine.Value {
 	switch x := v.(type) {
 	case nil:
 		return engine.Null()
@@ -182,20 +208,20 @@ func convert(typeName string, v any) engine.Value {
 	case float64:
 		return engine.Float(x)
 	case string:
-		if kindOf(typeName) == engine.VJSON {
+		if col.kind == engine.VJSON {
 			return engine.JSON(x)
 		}
 		return engine.Text(x)
 	case time.Time:
-		switch typeName {
-		case "DATE":
+		switch col.timeFormat {
+		case timeFormatDate:
 			return engine.Text(x.Format("2006-01-02"))
-		case "TIME":
+		case timeFormatTime:
 			return engine.Text(x.Format("15:04:05.9999999"))
 		}
 		return engine.Timestamptz(x)
 	case []byte:
-		switch kindOf(typeName) {
+		switch col.kind {
 		case engine.VDecimal:
 			return engine.Decimal(string(x))
 		case engine.VUUID:

@@ -80,7 +80,7 @@ type Service struct {
 
 	ownMu  sync.Mutex
 	ownOps map[string]time.Time
-	hashes map[string]string
+	hashes map[string]writtenHash
 	subs   map[int]chan renameEvent
 	nextID int
 }
@@ -93,7 +93,7 @@ func NewService(opt Options) *Service {
 	if opt.DebounceInterval <= 0 {
 		opt.DebounceInterval = 200 * time.Millisecond
 	}
-	return &Service{opt: opt, ownOps: map[string]time.Time{}, hashes: map[string]string{}, subs: map[int]chan renameEvent{}}
+	return &Service{opt: opt, ownOps: map[string]time.Time{}, hashes: map[string]writtenHash{}, subs: map[int]chan renameEvent{}}
 }
 
 // DefaultRootPath returns ~/Queravue/workspace.

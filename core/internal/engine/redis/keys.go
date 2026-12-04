@@ -43,44 +43,33 @@ func (c *Conn) ListDatabases(ctx context.Context) (engine.KVDatabases, error) {
 		return engine.KVDatabases{}, err
 	}
 	counts := map[uint32]engine.KVDatabase{}
-	collect := func(ctx context.Context, node *goredis.Client) error {
+	readNode := func(ctx context.Context, node *goredis.Client) ([]engine.KVDatabase, error) {
 		text, err := node.Info(ctx, "keyspace").Result()
 		if err != nil {
-			return err
+			return nil, err
 		}
-		for k, v := range infoFields(text) {
-			idx, ok := strings.CutPrefix(k, "db")
-			n, perr := strconv.ParseUint(idx, 10, 32)
-			if !ok || perr != nil {
-				continue
-			}
-			db := counts[uint32(n)]
-			db.Index = uint32(n)
-			for _, kv := range strings.Split(v, ",") {
-				name, val, _ := strings.Cut(kv, "=")
-				num, _ := strconv.ParseUint(val, 10, 64)
-				switch name {
-				case "keys":
-					db.KeyCount += num
-				case "expires":
-					db.ExpiringCount += num
-				}
-			}
-			counts[uint32(n)] = db
-		}
-		return nil
+		return parseKeyspaceInfo(text), nil
 	}
 	limit := uint32(1)
 	if cc, ok := cl.(*goredis.ClusterClient); ok {
 		var mu sync.Mutex
 		err = cc.ForEachMaster(ctx, func(ctx context.Context, node *goredis.Client) error {
+			dbs, err := readNode(ctx, node)
+			if err != nil {
+				return err
+			}
 			mu.Lock()
-			defer mu.Unlock()
-			return collect(ctx, node)
+			mergeKeyspaceCounts(counts, dbs)
+			mu.Unlock()
+			return nil
 		})
 	} else {
-		err = collect(ctx, cl.(*goredis.Client))
-		limit = c.databaseLimit(ctx, cl)
+		var dbs []engine.KVDatabase
+		dbs, err = readNode(ctx, cl.(*goredis.Client))
+		if err == nil {
+			mergeKeyspaceCounts(counts, dbs)
+			limit = c.databaseLimit(ctx, cl)
+		}
 	}
 	if err != nil {
 		return engine.KVDatabases{}, c.fail("list databases", err)
@@ -94,6 +83,40 @@ func (c *Conn) ListDatabases(ctx context.Context) (engine.KVDatabases, error) {
 	}
 	slices.SortFunc(out.Databases, func(a, b engine.KVDatabase) int { return cmp.Compare(a.Index, b.Index) })
 	return out, nil
+}
+
+func parseKeyspaceInfo(text string) []engine.KVDatabase {
+	var out []engine.KVDatabase
+	for k, v := range infoFields(text) {
+		idx, ok := strings.CutPrefix(k, "db")
+		n, perr := strconv.ParseUint(idx, 10, 32)
+		if !ok || perr != nil {
+			continue
+		}
+		db := engine.KVDatabase{Index: uint32(n)}
+		for _, kv := range strings.Split(v, ",") {
+			name, val, _ := strings.Cut(kv, "=")
+			num, _ := strconv.ParseUint(val, 10, 64)
+			switch name {
+			case "keys":
+				db.KeyCount += num
+			case "expires":
+				db.ExpiringCount += num
+			}
+		}
+		out = append(out, db)
+	}
+	return out
+}
+
+func mergeKeyspaceCounts(dst map[uint32]engine.KVDatabase, dbs []engine.KVDatabase) {
+	for _, item := range dbs {
+		db := dst[item.Index]
+		db.Index = item.Index
+		db.KeyCount += item.KeyCount
+		db.ExpiringCount += item.ExpiringCount
+		dst[item.Index] = db
+	}
 }
 
 func (c *Conn) databaseLimit(ctx context.Context, cl goredis.UniversalClient) uint32 {

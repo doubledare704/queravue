@@ -44,7 +44,7 @@ type Service struct {
 	now      func() time.Time
 	newID    func() string
 
-	mu     sync.Mutex
+	mu     sync.RWMutex
 	conns  []Connection
 	loaded bool
 }
@@ -160,17 +160,33 @@ func dropKeys(params map[string]string, keys []string) (map[string]string, bool)
 	return out, true
 }
 
+func (s *Service) rlockLoaded() error {
+	s.mu.RLock()
+	if s.loaded {
+		return nil
+	}
+	s.mu.RUnlock()
+
+	s.mu.Lock()
+	err := s.load()
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.mu.RLock()
+	return nil
+}
+
 // List returns all connections sorted by folder, then name.
 func (s *Service) List(_ context.Context) ([]Connection, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.load(); err != nil {
+	if err := s.rlockLoaded(); err != nil {
 		return nil, err
 	}
 	out := make([]Connection, len(s.conns))
 	for i, c := range s.conns {
 		out[i] = c.Clone()
 	}
+	s.mu.RUnlock()
 	slices.SortStableFunc(out, func(a, b Connection) int {
 		return cmp.Or(
 			cmp.Compare(strings.ToLower(a.Folder), strings.ToLower(b.Folder)),
@@ -182,11 +198,10 @@ func (s *Service) List(_ context.Context) ([]Connection, error) {
 
 // Get returns the connection with id.
 func (s *Service) Get(_ context.Context, id string) (Connection, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.load(); err != nil {
+	if err := s.rlockLoaded(); err != nil {
 		return Connection{}, err
 	}
+	defer s.mu.RUnlock()
 	i := s.index(id)
 	if i < 0 {
 		return Connection{}, ErrNotFound
@@ -288,56 +303,64 @@ func (s *Service) UpdateWith(_ context.Context, c Connection, sec Secrets) (Conn
 	if err != nil {
 		return Connection{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.load(); err != nil {
-		return Connection{}, err
-	}
-	i := s.index(c.ID)
-	if i < 0 {
-		return Connection{}, ErrNotFound
-	}
-	old := s.conns[i]
-	c.CreatedAt, c.UpdatedAt, c.SecretRef = old.CreatedAt, s.now().UTC(), old.SecretRef
+	var deleteAfter []string
+	var out Connection
+	err = func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err := s.load(); err != nil {
+			return err
+		}
+		i := s.index(c.ID)
+		if i < 0 {
+			return ErrNotFound
+		}
+		old := s.conns[i]
+		c.CreatedAt, c.UpdatedAt, c.SecretRef = old.CreatedAt, s.now().UTC(), old.SecretRef
 
-	var backups []secretBackup
-	deleteAfter := []string{}
-	switch {
-	case sec.Password != nil && *sec.Password != "":
-		ref := secretRef(c.ID)
-		backup := s.backupSecret(ref, old.SecretRef != "")
-		if err := s.secrets.Set(ref, *sec.Password); err != nil {
-			return Connection{}, fmt.Errorf("connections: store password: %w", err)
+		var backups []secretBackup
+		switch {
+		case sec.Password != nil && *sec.Password != "":
+			ref := secretRef(c.ID)
+			backup := s.backupSecret(ref, old.SecretRef != "")
+			if err := s.secrets.Set(ref, *sec.Password); err != nil {
+				return fmt.Errorf("connections: store password: %w", err)
+			}
+			backups = append(backups, backup)
+			c.SecretRef = ref
+		case sec.ClearPassword || (sec.Password != nil && *sec.Password == ""):
+			if old.SecretRef != "" {
+				deleteAfter = append(deleteAfter, old.SecretRef)
+			}
+			c.SecretRef = ""
 		}
-		backups = append(backups, backup)
-		c.SecretRef = ref
-	case sec.ClearPassword || (sec.Password != nil && *sec.Password == ""):
-		if old.SecretRef != "" {
-			deleteAfter = append(deleteAfter, old.SecretRef)
+		netBackups, stale, err := s.applyNetworkSecrets(&c, &old, sec)
+		if err != nil {
+			s.restoreSecrets(backups)
+			return err
 		}
-		c.SecretRef = ""
-	}
-	netBackups, stale, err := s.applyNetworkSecrets(&c, &old, sec)
+		backups = append(backups, netBackups...)
+		deleteAfter = append(deleteAfter, stale...)
+
+		next := slices.Clone(s.conns)
+		next[i] = c
+		if err := s.store.Save(next); err != nil {
+			s.restoreSecrets(backups)
+			return err
+		}
+		s.conns = next
+		out = c.Clone()
+		return nil
+	}()
 	if err != nil {
-		s.restoreSecrets(backups)
 		return Connection{}, err
 	}
-	backups = append(backups, netBackups...)
-	deleteAfter = append(deleteAfter, stale...)
-
-	next := slices.Clone(s.conns)
-	next[i] = c
-	if err := s.store.Save(next); err != nil {
-		s.restoreSecrets(backups)
-		return Connection{}, err
-	}
-	s.conns = next
 	for _, ref := range deleteAfter {
 		if err := s.secrets.Delete(ref); err != nil {
-			s.log.Warn("delete stale secret", "connection", c.ID, "err", err)
+			s.log.Warn("delete stale secret", "connection", out.ID, "err", err)
 		}
 	}
-	return c.Clone(), nil
+	return out, nil
 }
 
 type secretBackup struct {
@@ -421,29 +444,35 @@ func (s *Service) applyNetworkSecrets(c, old *Connection, sec Secrets) (backups 
 
 // Delete removes a connection, then its keychain secrets.
 func (s *Service) Delete(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.load(); err != nil {
-		return err
-	}
-	i := s.index(id)
-	if i < 0 {
-		return ErrNotFound
-	}
-	old := s.conns[i]
-	next := slices.Delete(slices.Clone(s.conns), i, i+1)
-	if err := s.store.Save(next); err != nil {
-		return err
-	}
-	s.conns = next
-	refs := []string{}
-	if old.SecretRef != "" {
-		refs = append(refs, old.SecretRef)
-	}
-	for _, slot := range allSlots {
-		if f := old.flag(slot); f != nil && *f {
-			refs = append(refs, slotRef(id, slot))
+	var refs []string
+	err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err := s.load(); err != nil {
+			return err
 		}
+		i := s.index(id)
+		if i < 0 {
+			return ErrNotFound
+		}
+		old := s.conns[i]
+		next := slices.Delete(slices.Clone(s.conns), i, i+1)
+		if err := s.store.Save(next); err != nil {
+			return err
+		}
+		s.conns = next
+		if old.SecretRef != "" {
+			refs = append(refs, old.SecretRef)
+		}
+		for _, slot := range allSlots {
+			if f := old.flag(slot); f != nil && *f {
+				refs = append(refs, slotRef(id, slot))
+			}
+		}
+		return nil
+	}()
+	if err != nil {
+		return err
 	}
 	for _, ref := range refs {
 		if err := s.secrets.Delete(ref); err != nil {

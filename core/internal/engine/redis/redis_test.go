@@ -181,3 +181,16 @@ func TestIncompleteRuneTail(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAndMergeKeyspaceInfo(t *testing.T) {
+	counts := map[uint32]engine.KVDatabase{}
+	mergeKeyspaceCounts(counts, parseKeyspaceInfo("# Keyspace\r\ndb0:keys=10,expires=2,avg_ttl=100\r\ndb2:keys=5,expires=0\r\n"))
+	mergeKeyspaceCounts(counts, parseKeyspaceInfo("# Keyspace\r\ndb0:keys=7,expires=3\r\n"))
+
+	if got := counts[0]; got.Index != 0 || got.KeyCount != 17 || got.ExpiringCount != 5 {
+		t.Errorf("db0 = %+v, want index=0 keys=17 expires=5", got)
+	}
+	if got := counts[2]; got.Index != 2 || got.KeyCount != 5 || got.ExpiringCount != 0 {
+		t.Errorf("db2 = %+v, want index=2 keys=5 expires=0", got)
+	}
+}

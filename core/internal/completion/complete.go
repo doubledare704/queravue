@@ -1,9 +1,11 @@
 package completion
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
@@ -79,9 +81,9 @@ const (
 type candidate struct {
 	label     string
 	matchName string
+	schema    string
 	kind      Kind
 	detail    string
-	insert    string
 	tier      int
 	wordRel   int
 }
@@ -104,16 +106,12 @@ func Complete(ctx context.Context, req Request) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return res, fmt.Errorf("completion: %w", err)
 	}
-	items := g.rank(cands, om)
 	limit := req.MaxItems
 	if limit <= 0 {
 		limit = DefaultMaxItems
 	}
 	limit = min(limit, MaxItemsLimit)
-	if len(items) > limit {
-		items, res.Incomplete = items[:limit], true
-	}
-	res.Items = items
+	res.Items, res.Incomplete = g.rank(cands, om, limit)
 	g.touchRecency()
 	return res, nil
 }
@@ -248,7 +246,7 @@ func (g *generator) addColumns(cols []Column, owner string, tier int) {
 		if c.Type != "" {
 			detail = c.Type + " · " + owner
 		}
-		g.add(candidate{label: c.Name, matchName: c.Name, kind: KindColumn, detail: detail, insert: identForInsert(g.req.Dialect, c.Name), tier: tier})
+		g.add(candidate{label: c.Name, matchName: c.Name, kind: KindColumn, detail: detail, tier: tier})
 	}
 }
 
@@ -276,7 +274,7 @@ func (g *generator) addScopeNames() {
 		if t.alias != "" {
 			kind, detail = KindAlias, "alias of "+displayTable(t)
 		}
-		g.add(candidate{label: name, matchName: name, kind: kind, detail: detail, insert: identForInsert(g.req.Dialect, name), tier: tierScope})
+		g.add(candidate{label: name, matchName: name, kind: kind, detail: detail, tier: tierScope})
 	}
 }
 
@@ -294,14 +292,14 @@ func (g *generator) addSelectNames() {
 	switch g.a.Clause {
 	case ClauseGroupBy, ClauseOrderBy, ClauseHaving:
 		for _, n := range g.a.SelectNames {
-			g.add(candidate{label: n, matchName: n, kind: KindColumn, detail: "select list", insert: identForInsert(g.req.Dialect, n), tier: tierColumns})
+			g.add(candidate{label: n, matchName: n, kind: KindColumn, detail: "select list", tier: tierColumns})
 		}
 	}
 }
 
 func (g *generator) addCTEs() {
 	for _, c := range g.a.CTEs {
-		g.add(candidate{label: c.name, matchName: c.name, kind: KindTable, detail: "CTE", insert: identForInsert(g.req.Dialect, c.name), tier: tierScope})
+		g.add(candidate{label: c.name, matchName: c.name, kind: KindTable, detail: "CTE", tier: tierScope})
 	}
 }
 
@@ -316,18 +314,17 @@ func (g *generator) addObjects(tier int, skip map[*Table]bool) {
 		if t.View {
 			kind, detail = KindView, "view"
 		}
-		insert := identForInsert(g.req.Dialect, t.Name)
-		label, tableTier := t.Name, tier
+		label, schema, tableTier := t.Name, "", tier
 		if g.schema == "" || !strings.EqualFold(t.Schema, g.schema) {
 			label = t.Schema + "." + t.Name
-			insert = identForInsert(g.req.Dialect, t.Schema) + "." + insert
+			schema = t.Schema
 			detail += " · " + t.Schema
 			tableTier = max(tier, tierObjects)
 		}
-		g.add(candidate{label: label, matchName: t.Name, kind: kind, detail: detail, insert: insert, tier: tableTier})
+		g.add(candidate{label: label, matchName: t.Name, schema: schema, kind: kind, detail: detail, tier: tableTier})
 	}
 	for _, s := range g.snap.Schemas() {
-		g.add(candidate{label: s, matchName: s, kind: KindSchema, detail: "schema", insert: identForInsert(g.req.Dialect, s), tier: max(tier, tierObjects)})
+		g.add(candidate{label: s, matchName: s, kind: KindSchema, detail: "schema", tier: max(tier, tierObjects)})
 	}
 }
 
@@ -360,14 +357,14 @@ func (g *generator) qualified() {
 			if t.View {
 				kind, detail = KindView, "view"
 			}
-			g.add(candidate{label: t.Name, matchName: t.Name, kind: kind, detail: detail, insert: identForInsert(g.req.Dialect, t.Name), tier: tierScope})
+			g.add(candidate{label: t.Name, matchName: t.Name, kind: kind, detail: detail, tier: tierScope})
 		}
 	}
 }
 
 func (g *generator) addFunctions() {
 	for _, f := range functionsOf(g.req.Dialect) {
-		g.add(candidate{label: f, matchName: f, kind: KindFunction, detail: "function", insert: f, tier: tierWords, wordRel: 0})
+		g.add(candidate{label: f, matchName: f, kind: KindFunction, detail: "function", tier: tierWords, wordRel: 0})
 	}
 }
 
@@ -378,7 +375,7 @@ func (g *generator) addKeywords() {
 		if slices.Contains(relevant, k) {
 			rel = 0
 		}
-		g.add(candidate{label: k, matchName: k, kind: KindKeyword, detail: "keyword", insert: k, tier: tierWords, wordRel: rel})
+		g.add(candidate{label: k, matchName: k, kind: KindKeyword, detail: "keyword", tier: tierWords, wordRel: rel})
 	}
 }
 
@@ -397,12 +394,22 @@ var relevantKeywords = map[Clause][]string{
 	ClauseLimit:        {"OFFSET"},
 }
 
-func (g *generator) rank(cands []candidate, om sqlsplit.OffsetMap) []Item {
+type scoredCandidate struct {
+	cand    candidate
+	class   int
+	exact   int
+	recency int
+	score   int
+}
+
+func (g *generator) rank(cands []candidate, om sqlsplit.OffsetMap, limit int) ([]Item, bool) {
 	prefix := g.a.Prefix
+	matcher := newPrefixMatcher(prefix)
 	start, end := om.ToUTF16(g.a.ReplaceStart), om.ToUTF16(g.a.ReplaceEnd)
-	items := make([]Item, 0, len(cands))
+	rec := g.req.Recency.snapshot()
+	scored := make([]scoredCandidate, 0, min(len(cands), limit))
 	for _, c := range cands {
-		class, ok := matchName(prefix, c.matchName)
+		class, ok := matcher.match(c.matchName)
 		if !ok {
 			continue
 		}
@@ -410,27 +417,75 @@ func (g *generator) rank(cands []candidate, om sqlsplit.OffsetMap) []Item {
 		if prefix != "" && strings.EqualFold(prefix, c.matchName) {
 			exact = 0
 		}
-		recency := g.req.Recency.bucket(c.matchName)
-		if c.tier == tierWords {
-			recency = 2
+		recency := 2
+		if c.tier != tierWords {
+			recency = rec.bucket(c.matchName)
 		}
-		insert := c.insert
-		if g.a.Quoted && c.kind != KindKeyword && c.kind != KindFunction && !isQuotedIdent(insert) {
-			insert = sqldialect.For(g.req.Dialect).QuoteIdent(c.matchName)
-		}
-		items = append(items, Item{
-			Label: c.label, Kind: c.kind, Detail: c.detail, InsertText: insert, ReplaceStart: start, ReplaceEnd: end,
-			SortKey: fmt.Sprintf("%d%d%d%d%d%s", c.tier, class, exact, recency, c.wordRel, lower(c.label)),
-		})
+		score := (c.tier << 12) | (class << 8) | (exact << 6) | (recency << 2) | c.wordRel
+		scored = append(scored, scoredCandidate{cand: c, class: class, exact: exact, recency: recency, score: score})
 	}
-	slices.SortFunc(items, func(a, b Item) int { return strings.Compare(a.SortKey, b.SortKey) })
-	return items
+	rec.close()
+	slices.SortFunc(scored, func(a, b scoredCandidate) int {
+		if c := cmp.Compare(a.score, b.score); c != 0 {
+			return c
+		}
+		return compareLower(a.cand.label, b.cand.label)
+	})
+	incomplete := false
+	if len(scored) > limit {
+		scored, incomplete = scored[:limit], true
+	}
+	items := make([]Item, len(scored))
+	for i, s := range scored {
+		c := s.cand
+		items[i] = Item{
+			Label:        c.label,
+			Kind:         c.kind,
+			Detail:       c.detail,
+			InsertText:   g.insertText(c),
+			ReplaceStart: start,
+			ReplaceEnd:   end,
+			SortKey:      formatSortKey(c.tier, s.class, s.exact, s.recency, c.wordRel, c.label),
+		}
+	}
+	return items, incomplete
+}
+
+func (g *generator) insertText(c candidate) string {
+	if c.kind == KindKeyword || c.kind == KindFunction {
+		return c.label
+	}
+	insert := identForInsert(g.req.Dialect, c.matchName)
+	if c.schema != "" {
+		insert = identForInsert(g.req.Dialect, c.schema) + "." + insert
+	}
+	if g.a.Quoted && !isQuotedIdent(insert) {
+		insert = sqldialect.For(g.req.Dialect).QuoteIdent(c.matchName)
+	}
+	return insert
+}
+
+func formatSortKey(tier, class, exact, recency, wordRel int, label string) string {
+	low := lower(label)
+	var digits [16]byte
+	d := strconv.AppendInt(digits[:0], int64(tier), 10)
+	d = strconv.AppendInt(d, int64(class), 10)
+	d = strconv.AppendInt(d, int64(exact), 10)
+	d = strconv.AppendInt(d, int64(recency), 10)
+	d = strconv.AppendInt(d, int64(wordRel), 10)
+	var b strings.Builder
+	b.Grow(len(d) + len(low))
+	b.Write(d)
+	b.WriteString(low)
+	return b.String()
 }
 
 func (g *generator) touchRecency() {
 	if g.req.Recency == nil {
 		return
 	}
+	kws := keywordSet(g.req.Dialect)
+	reserved := reservedWords(g.req.Dialect)
 	var names []string
 	for _, t := range g.a.Tokens {
 		if t.Kind != sqlsplit.TokenWord && t.Kind != sqlsplit.TokenQuotedIdent {
@@ -440,8 +495,11 @@ func (g *generator) touchRecency() {
 			continue
 		}
 		text := sqlsplit.UnquoteIdent(g.req.Dialect, t.Text(g.req.Text))
-		if t.Kind == sqlsplit.TokenWord && (slices.Contains(keywordsOf(g.req.Dialect), strings.ToUpper(text)) || reservedWords(g.req.Dialect)[strings.ToUpper(text)]) {
-			continue
+		if t.Kind == sqlsplit.TokenWord {
+			upper := strings.ToUpper(text)
+			if _, ok := kws[upper]; ok || reserved[upper] {
+				continue
+			}
 		}
 		names = append(names, text)
 	}

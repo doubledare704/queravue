@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -212,9 +213,57 @@ func TestSpoolBoundedMemory(t *testing.T) {
 	if len(s.pending) >= PageRows {
 		t.Errorf("pending = %d", len(s.pending))
 	}
+	for i, r := range s.pending[:cap(s.pending)] {
+		if r != nil {
+			t.Fatalf("pending backing array slot %d still pinned after flush", i)
+		}
+	}
 	if len(s.pages) != 40 {
 		t.Errorf("pages = %d", len(s.pages))
 	}
+}
+
+func TestSpoolConcurrentAppendReadClose(t *testing.T) {
+	m := newMgr(t, 0)
+	_, s, err := m.Create("s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 5_000; i += 100 {
+			if err := s.Append(rowsRange(i, i+100)); err != nil {
+				return
+			}
+		}
+		_ = s.Finish()
+	}()
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 200; i++ {
+				rows, err := s.ReadRows(uint64(i*25), 150)
+				if errors.Is(err, ErrClosed) {
+					return
+				}
+				if err != nil {
+					t.Errorf("ReadRows: %v", err)
+					return
+				}
+				for j, r := range rows {
+					if got := r.GetValues()[0].GetIntValue(); got != int64(i*25+j) {
+						t.Errorf("row %d = %d, want %d", i*25+j, got, i*25+j)
+						return
+					}
+				}
+			}
+		}()
+	}
+	_ = s.Close()
+	wg.Wait()
 }
 
 func TestValueRoundTrip(t *testing.T) {

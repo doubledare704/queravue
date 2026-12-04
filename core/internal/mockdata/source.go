@@ -55,7 +55,7 @@ func newTableBatchSource(
 		}
 		var pool *KeyPool
 		if referencedCols[strings.ToLower(r.ColumnOrPath)] {
-			pool = store.ensure(targetKey, r.ColumnOrPath)
+			pool = store.ensure(targetKey, r.ColumnOrPath, deriveRNG(seed, targetKey, r.ColumnOrPath, "keypool"))
 		}
 		cols = append(cols, compiledColumn{name: r.ColumnOrPath, gen: gen, pool: pool})
 		colNames = append(colNames, r.ColumnOrPath)
