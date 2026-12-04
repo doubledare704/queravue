@@ -112,14 +112,21 @@ TRANSACTION TRIGGER VACUUM VIEW VIRTUAL`,
 }
 
 var (
-	keywordsByDialect  = map[sqlsplit.Dialect][]string{}
-	functionsByDialect = map[sqlsplit.Dialect][]string{}
-	reservedByDialect  = map[sqlsplit.Dialect]map[string]bool{}
+	keywordsByDialect   = map[sqlsplit.Dialect][]string{}
+	keywordSetByDialect = map[sqlsplit.Dialect]map[string]struct{}{}
+	functionsByDialect  = map[sqlsplit.Dialect][]string{}
+	reservedByDialect   = map[sqlsplit.Dialect]map[string]bool{}
 )
 
 func init() {
 	for _, d := range []sqlsplit.Dialect{sqlsplit.Postgres, sqlsplit.MySQL, sqlsplit.MSSQL, sqlsplit.Oracle, sqlsplit.SQLite, sqlsplit.ClickHouse, sqlsplit.DuckDB} {
-		keywordsByDialect[d] = words(commonKeywords + " " + dialectKeywords[d])
+		kws := words(commonKeywords + " " + dialectKeywords[d])
+		keywordsByDialect[d] = kws
+		kwSet := make(map[string]struct{}, len(kws))
+		for _, kw := range kws {
+			kwSet[kw] = struct{}{}
+		}
+		keywordSetByDialect[d] = kwSet
 		functionsByDialect[d] = words(commonFunctions + " " + dialectFunctions[d])
 		set := map[string]bool{}
 		for _, w := range strings.Fields(commonReserved + " " + dialectReserved[d]) {
@@ -159,8 +166,9 @@ var multiWordKeywords = map[string]bool{
 	"ORDER_BY_ALL": true, "DO_NOTHING": true, "DO_UPDATE": true,
 }
 
-func keywordsOf(d sqlsplit.Dialect) []string  { return keywordsByDialect[d] }
-func functionsOf(d sqlsplit.Dialect) []string { return functionsByDialect[d] }
+func keywordsOf(d sqlsplit.Dialect) []string            { return keywordsByDialect[d] }
+func keywordSet(d sqlsplit.Dialect) map[string]struct{} { return keywordSetByDialect[d] }
+func functionsOf(d sqlsplit.Dialect) []string           { return functionsByDialect[d] }
 func reservedWords(d sqlsplit.Dialect) map[string]bool {
 	return reservedByDialect[d]
 }

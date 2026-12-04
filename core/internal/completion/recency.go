@@ -1,6 +1,8 @@
 package completion
 
 import (
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -13,7 +15,7 @@ const (
 
 // Recency remembers which names a session used lately.
 type Recency struct {
-	mu   sync.Mutex
+	mu   sync.RWMutex
 	now  func() time.Time
 	last map[string]time.Time
 }
@@ -32,30 +34,67 @@ func (r *Recency) Touch(names ...string) {
 	for _, n := range names {
 		r.last[lower(n)] = at
 	}
-	if len(r.last) > recencyMaxEntries {
-		for k, t := range r.last {
-			if at.Sub(t) > recencyRecent {
-				delete(r.last, k)
-			}
+	if len(r.last) <= recencyMaxEntries {
+		return
+	}
+	for k, t := range r.last {
+		if at.Sub(t) > recencyRecent {
+			delete(r.last, k)
 		}
+	}
+	if len(r.last) <= recencyMaxEntries {
+		return
+	}
+	type entry struct {
+		key string
+		at  time.Time
+	}
+	entries := make([]entry, 0, len(r.last))
+	for k, t := range r.last {
+		entries = append(entries, entry{key: k, at: t})
+	}
+	slices.SortFunc(entries, func(a, b entry) int {
+		if c := a.at.Compare(b.at); c != 0 {
+			return c
+		}
+		return strings.Compare(a.key, b.key)
+	})
+	for _, e := range entries[:len(entries)-recencyMaxEntries] {
+		delete(r.last, e.key)
 	}
 }
 
-// bucket is 0 for names used very recently, 1 for recently, 2 otherwise.
-func (r *Recency) bucket(name string) int {
+type recencySnapshot struct {
+	r   *Recency
+	now time.Time
+}
+
+func (r *Recency) snapshot() recencySnapshot {
 	if r == nil {
+		return recencySnapshot{}
+	}
+	r.mu.RLock()
+	return recencySnapshot{r: r, now: r.now()}
+}
+
+func (s recencySnapshot) close() {
+	if s.r != nil {
+		s.r.mu.RUnlock()
+	}
+}
+
+func (s recencySnapshot) bucket(name string) int {
+	if s.r == nil || len(s.r.last) == 0 {
 		return 2
 	}
-	r.mu.Lock()
-	at, ok := r.last[lower(name)]
-	now := r.now()
-	r.mu.Unlock()
-	switch {
-	case !ok:
+	at, ok := s.r.last[lower(name)]
+	if !ok {
 		return 2
-	case now.Sub(at) < recencyVeryRecent:
+	}
+	switch age := s.now.Sub(at); {
+	case age < recencyVeryRecent:
 		return 0
-	case now.Sub(at) < recencyRecent:
+	case age < recencyRecent:
 		return 1
 	}
 	return 2

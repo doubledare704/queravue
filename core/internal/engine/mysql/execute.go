@@ -1,6 +1,7 @@
 package mysql
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -69,14 +70,15 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		if err != nil {
 			return c.execError(ctx, err)
 		}
-		var typeNames []string
+		var colMeta []columnMeta
 		if len(cts) > 0 {
 			cols := make([]engine.Column, len(cts))
-			typeNames = make([]string, len(cts))
+			colMeta = make([]columnMeta, len(cts))
 			for i, ct := range cts {
 				tn := ct.DatabaseTypeName()
-				typeNames[i] = tn
-				cols[i] = engine.Column{Name: ct.Name(), TypeName: strings.ToLower(tn), Kind: kindOf(tn)}
+				meta := columnMetaOf(tn)
+				colMeta[i] = meta
+				cols[i] = engine.Column{Name: ct.Name(), TypeName: strings.ToLower(tn), Kind: meta.kind}
 			}
 			sum.HasRows = true
 			if err := sink.Columns(cols); err != nil {
@@ -97,7 +99,7 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 			}
 			row := batch.NextRow()
 			for i, b := range raw {
-				row[i] = convert(typeNames[i], b)
+				row[i] = convert(colMeta[i], b)
 			}
 			if err := batch.Commit(sink); err != nil {
 				sum.RowsRead = batch.RowsRead()
@@ -215,9 +217,25 @@ func returnsRows(sql string) bool {
 	return true
 }
 
-// kindOf maps a column type name (driver DatabaseTypeName) to a value kind.
+type columnMeta struct {
+	kind     engine.ValueKind
+	unsigned bool
+}
+
+func columnMetaOf(typeName string) columnMeta {
+	upper := strings.ToUpper(typeName)
+	return columnMeta{
+		kind:     kindOfUpper(upper),
+		unsigned: strings.HasPrefix(upper, "UNSIGNED"),
+	}
+}
+
 func kindOf(typeName string) engine.ValueKind {
-	t := strings.TrimPrefix(strings.ToUpper(typeName), "UNSIGNED ")
+	return kindOfUpper(strings.ToUpper(typeName))
+}
+
+func kindOfUpper(upper string) engine.ValueKind {
+	t := strings.TrimPrefix(upper, "UNSIGNED ")
 	switch t {
 	case "TINYINT", "SMALLINT", "MEDIUMINT", "INT", "BIGINT", "YEAR":
 		return engine.VInt
@@ -235,38 +253,35 @@ func kindOf(typeName string) engine.ValueKind {
 	return engine.VText
 }
 
-// convert turns one text-format value into a typed value. Anything it cannot
-// parse (zero dates, out-of-range numbers) falls back to text, so a result is
-// never lost to a decode bug.
-func convert(typeName string, raw sql.RawBytes) engine.Value {
+// Anything convert cannot parse (zero dates, out-of-range numbers) falls back to text so results are never lost.
+func convert(col columnMeta, raw sql.RawBytes) engine.Value {
 	if raw == nil {
 		return engine.Null()
 	}
-	s := string(raw) // copies; raw is reused by the driver
-	switch kindOf(typeName) {
+	switch col.kind {
 	case engine.VInt:
-		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+		if i, err := strconv.ParseInt(string(raw), 10, 64); err == nil {
 			return engine.Int(i)
 		}
-		if strings.HasPrefix(strings.ToUpper(typeName), "UNSIGNED") {
-			return engine.Decimal(s) // above MaxInt64
+		if col.unsigned {
+			return engine.Decimal(string(raw))
 		}
 	case engine.VFloat:
-		if f, err := strconv.ParseFloat(s, 64); err == nil {
+		if f, err := strconv.ParseFloat(string(raw), 64); err == nil {
 			return engine.Float(f)
 		}
 	case engine.VDecimal:
-		return engine.Decimal(s)
+		return engine.Decimal(string(raw))
 	case engine.VTimestamptz:
-		if t, ok := parseDateTime(s); ok {
+		if t, ok := parseDateTime(string(raw)); ok {
 			return engine.Timestamptz(t)
 		}
 	case engine.VJSON:
-		return engine.JSON(s)
+		return engine.JSON(string(raw))
 	case engine.VBytes:
-		return engine.Bytes([]byte(s))
+		return engine.Bytes(bytes.Clone(raw))
 	}
-	return engine.Text(s)
+	return engine.Text(string(raw))
 }
 
 var dtLayouts = []string{"2006-01-02 15:04:05.999999", "2006-01-02 15:04:05"}

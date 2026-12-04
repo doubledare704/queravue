@@ -82,3 +82,66 @@ func TestScriptRunnerStopsWhenTheSourceFails(t *testing.T) {
 		t.Errorf("result = %+v", res)
 	}
 }
+
+func TestScriptRunnerHandlesLargeSingleStatement(t *testing.T) {
+	payload := strings.Repeat("a", 8<<20)
+	bigStmt := "INSERT INTO t VALUES ('" + payload + "')"
+	script := bigStmt + ";\nSELECT 2;"
+
+	ex := &recordingExecutor{}
+	runner := &transfer.ScriptRunner{
+		Executor:          ex,
+		Dialect:           sqlsplit.Postgres,
+		MaxStatementBytes: 16 << 20,
+		BytesRead:         func() uint64 { return 0 },
+		Progress:          func(uint64, uint64) error { return nil },
+	}
+	res := runner.Run(context.Background(), strings.NewReader(script))
+	if res.Err != nil || res.Statements != 2 || len(ex.statements) != 2 {
+		t.Fatalf("result = %+v, count = %d", res, len(ex.statements))
+	}
+	if len(ex.statements[0]) != len(bigStmt) || ex.statements[1] != "SELECT 2" {
+		t.Fatalf("got lens %d and %q, want %d and %q", len(ex.statements[0]), ex.statements[1], len(bigStmt), "SELECT 2")
+	}
+}
+
+func TestScriptRunnerMySQLLargeStatementWithCustomDelimiter(t *testing.T) {
+	body := strings.Repeat("SELECT 1; ", 30_000)
+	script := "DELIMITER $$\nCREATE PROCEDURE p() BEGIN " + body + "END$$\nDELIMITER ;\nSELECT 2;\n"
+
+	ex := &recordingExecutor{}
+	runner := &transfer.ScriptRunner{
+		Executor:          ex,
+		Dialect:           sqlsplit.MySQL,
+		MaxStatementBytes: 4 << 20,
+		BytesRead:         func() uint64 { return 0 },
+		Progress:          func(uint64, uint64) error { return nil },
+	}
+	res := runner.Run(context.Background(), strings.NewReader(script))
+	if res.Err != nil || res.Statements != 2 || len(ex.statements) != 2 || ex.statements[1] != "SELECT 2" {
+		t.Fatalf("result = %+v, count = %d", res, len(ex.statements))
+	}
+}
+
+func TestScriptRunnerStopsOnCancelBetweenStatements(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	ex := &recordingExecutor{}
+	runner := &transfer.ScriptRunner{
+		Executor:  ex,
+		Dialect:   sqlsplit.Postgres,
+		BytesRead: func() uint64 { return 0 },
+		Progress:  func(uint64, uint64) error { return nil },
+		AfterStatement: func(string) {
+			cancel()
+		},
+	}
+	res := runner.Run(ctx, strings.NewReader("SELECT 1; SELECT 2; SELECT 3;"))
+	if res.Err == nil || res.Err.Kind != transfer.KindCanceled {
+		t.Fatalf("result = %+v, want KindCanceled", res)
+	}
+	if res.Statements != 1 || len(ex.statements) != 1 || ex.statements[0] != "SELECT 1" {
+		t.Fatalf("executed %q, want only SELECT 1", ex.statements)
+	}
+}

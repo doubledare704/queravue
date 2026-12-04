@@ -104,6 +104,7 @@ func TestConvert(t *testing.T) {
 		{"decimal", "DECIMAL", []byte("12.3400"), engine.Decimal("12.3400")},
 		{"money", "MONEY", []byte("922337203685477.5807"), engine.Decimal("922337203685477.5807")},
 		{"nvarchar", "NVARCHAR", "héllo", engine.Text("héllo")},
+		{"json", "JSON", `{"a":1}`, engine.JSON(`{"a":1}`)},
 		{"xml", "XML", "<a/>", engine.Text("<a/>")},
 		{"datetime2", "DATETIME2", ts, engine.Timestamptz(ts)},
 		{"date", "DATE", ts, engine.Text("2026-01-02")},
@@ -114,10 +115,37 @@ func TestConvert(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := convert(tt.typ, tt.in)
+			got := convert(columnMetaOf(tt.typ), tt.in)
 			if got.Kind != tt.want.Kind || got.Int != tt.want.Int || got.Bool != tt.want.Bool || got.Float != tt.want.Float ||
 				got.Str != tt.want.Str || string(got.Bytes) != string(tt.want.Bytes) || !got.Time.Equal(tt.want.Time) {
 				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestConvertScalarAllocs(t *testing.T) {
+	ts := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	tests := []struct {
+		name string
+		col  columnMeta
+		in   any
+	}{
+		{"null", columnMetaOf("INT"), nil},
+		{"int", columnMetaOf("BIGINT"), int64(42)},
+		{"bit", columnMetaOf("BIT"), true},
+		{"float", columnMetaOf("FLOAT"), 3.14},
+		{"nvarchar", columnMetaOf("NVARCHAR"), "hello"},
+		{"json", columnMetaOf("JSON"), `{"a":1}`},
+		{"datetime2", columnMetaOf("DATETIME2"), ts},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allocs := testing.AllocsPerRun(100, func() {
+				_ = convert(tt.col, tt.in)
+			})
+			if allocs != 0 {
+				t.Errorf("convert(%s) allocated %v times, want 0", tt.name, allocs)
 			}
 		})
 	}

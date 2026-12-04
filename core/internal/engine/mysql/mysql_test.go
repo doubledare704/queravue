@@ -129,8 +129,10 @@ func TestConvert(t *testing.T) {
 		{"null", "INT", nil, engine.Null()},
 		{"int", "INT", sql.RawBytes("-42"), engine.Int(-42)},
 		{"tinyint", "TINYINT", sql.RawBytes("1"), engine.Int(1)},
+		{"year", "YEAR", sql.RawBytes("2026"), engine.Int(2026)},
 		{"unsigned fits", "UNSIGNED BIGINT", sql.RawBytes("9223372036854775807"), engine.Int(9223372036854775807)},
 		{"unsigned max", "UNSIGNED BIGINT", sql.RawBytes("18446744073709551615"), engine.Decimal("18446744073709551615")},
+		{"lowercase unsigned max", "unsigned bigint", sql.RawBytes("18446744073709551615"), engine.Decimal("18446744073709551615")},
 		{"decimal", "DECIMAL", sql.RawBytes("12.3400"), engine.Decimal("12.3400")},
 		{"double", "DOUBLE", sql.RawBytes("1.5"), engine.Float(1.5)},
 		{"datetime", "DATETIME", sql.RawBytes("2026-01-02 03:04:05.5"), engine.Timestamptz(time.Date(2026, 1, 2, 3, 4, 5, 500_000_000, time.UTC))},
@@ -145,10 +147,34 @@ func TestConvert(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := convert(tt.typ, tt.raw)
+			got := convert(columnMetaOf(tt.typ), tt.raw)
 			if got.Kind != tt.want.Kind || got.Int != tt.want.Int || got.Float != tt.want.Float ||
 				got.Str != tt.want.Str || string(got.Bytes) != string(tt.want.Bytes) || !got.Time.Equal(tt.want.Time) {
 				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestConvertScalarAllocs(t *testing.T) {
+	tests := []struct {
+		name string
+		col  columnMeta
+		raw  sql.RawBytes
+	}{
+		{"null", columnMetaOf("INT"), nil},
+		{"int", columnMetaOf("INT"), sql.RawBytes("123456789")},
+		{"unsigned int", columnMetaOf("UNSIGNED BIGINT"), sql.RawBytes("9223372036854775807")},
+		{"double", columnMetaOf("DOUBLE"), sql.RawBytes("3.1415926")},
+		{"datetime", columnMetaOf("DATETIME"), sql.RawBytes("2026-01-02 03:04:05.5")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allocs := testing.AllocsPerRun(100, func() {
+				_ = convert(tt.col, tt.raw)
+			})
+			if allocs != 0 {
+				t.Errorf("convert(%s) allocated %v times, want 0", tt.name, allocs)
 			}
 		})
 	}

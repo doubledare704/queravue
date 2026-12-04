@@ -315,6 +315,28 @@ func TestUniqueSuccessAndExhaustion(t *testing.T) {
 	}
 }
 
+func TestUniqueTrackingCap(t *testing.T) {
+	target := TargetRef{Database: "app", Schema: "public", Name: "items"}
+	inner := &sequenceGenerator{nextVal: 1, step: 1}
+	g := newUniqueGenerator(target, "code", inner)
+	g.limit = 10
+
+	for i := range 10 {
+		v, err := g.next(&genContext{})
+		if err != nil {
+			t.Fatalf("row %d: unexpected err %v", i, err)
+		}
+		if v.val.Int != int64(i+1) {
+			t.Fatalf("row %d: got %d, want %d", i, v.val.Int, i+1)
+		}
+	}
+	_, err := g.next(&genContext{})
+	var me *Error
+	if !errors.As(err, &me) || me.Kind != ErrUniqueExhausted || !strings.Contains(me.Message, "maximum tracked unique values") {
+		t.Fatalf("got err=%v, want ErrUniqueExhausted tracking cap error", err)
+	}
+}
+
 func TestRuleValidationErrors(t *testing.T) {
 	target := TargetRef{Database: "app", Schema: "public", Name: "bad"}
 	cases := []struct {

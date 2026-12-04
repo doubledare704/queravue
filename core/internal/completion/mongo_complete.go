@@ -62,9 +62,10 @@ func CompleteMongo(ctx context.Context, req MongoRequest) (Result, error) {
 		a.ReplaceEnd = cursor
 	}
 	start, end := om.ToUTF16(a.ReplaceStart), om.ToUTF16(a.ReplaceEnd)
+	matcher := newPrefixMatcher(a.Prefix)
 	items := make([]Item, 0, len(cands))
 	for _, c := range cands {
-		class, ok := matchName(a.Prefix, c.label)
+		class, ok := matcher.match(c.label)
 		if !ok {
 			continue
 		}

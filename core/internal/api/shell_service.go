@@ -58,27 +58,40 @@ func NewShellService(sessions *session.Manager, c *connections.Service, log *slo
 	return &ShellService{sessions: sessions, connections: c, log: log, shells: map[string]*openShell{}}
 }
 
-func (s *ShellService) dropOrphans() {
+func (s *ShellService) takeOrphansLocked() []*openShell {
+	var orphans []*openShell
 	for id, o := range s.shells {
 		if _, err := s.sessions.Get(o.sessionID); err != nil {
-			o.sh.Close()
+			orphans = append(orphans, o)
 			delete(s.shells, id)
 		}
+	}
+	return orphans
+}
+
+func closeShells(shells []*openShell) {
+	for _, o := range shells {
+		o.sh.Close()
 	}
 }
 
 func (s *ShellService) lookup(shellID string) (*openShell, *session.Session, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.dropOrphans()
+	orphans := s.takeOrphansLocked()
 	o, ok := s.shells[shellID]
-	if !ok {
-		return nil, nil, status.Error(codes.NotFound, "shell not found")
+	var sess *session.Session
+	if ok {
+		var err error
+		sess, err = s.sessions.Get(o.sessionID)
+		if err != nil {
+			orphans = append(orphans, o)
+			delete(s.shells, shellID)
+			ok = false
+		}
 	}
-	sess, err := s.sessions.Get(o.sessionID)
-	if err != nil {
-		o.sh.Close()
-		delete(s.shells, shellID)
+	s.mu.Unlock()
+	closeShells(orphans)
+	if !ok {
 		return nil, nil, status.Error(codes.NotFound, "shell not found")
 	}
 	return o, sess, nil
@@ -99,9 +112,10 @@ func (s *ShellService) OpenShell(ctx context.Context, req *queravuev1.OpenShellR
 	}
 	id := uuid.NewString()
 	s.mu.Lock()
-	s.dropOrphans()
+	orphans := s.takeOrphansLocked()
 	s.shells[id] = &openShell{sh: sh, sessionID: sess.ID, connID: sess.ConnectionID}
 	s.mu.Unlock()
+	closeShells(orphans)
 	return &queravuev1.OpenShellResponse{ShellId: id, Database: opts.Database}, nil
 }
 
@@ -279,13 +293,15 @@ func (s *ShellService) CloseShell(_ context.Context, req *queravuev1.CloseShellR
 // runtimes and cursors are freed at once instead of at the next shell call.
 func (s *ShellService) CloseSession(sessionID string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var toClose []*openShell
 	for id, o := range s.shells {
 		if o.sessionID == sessionID {
-			o.sh.Close()
+			toClose = append(toClose, o)
 			delete(s.shells, id)
 		}
 	}
+	s.mu.Unlock()
+	closeShells(toClose)
 }
 
 // Len returns the number of open shells.
@@ -298,9 +314,11 @@ func (s *ShellService) Len() int {
 // Shutdown closes every open shell.
 func (s *ShellService) Shutdown() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	toClose := make([]*openShell, 0, len(s.shells))
 	for id, o := range s.shells {
-		o.sh.Close()
+		toClose = append(toClose, o)
 		delete(s.shells, id)
 	}
+	s.mu.Unlock()
+	closeShells(toClose)
 }

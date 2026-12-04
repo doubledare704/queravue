@@ -20,6 +20,7 @@ import (
 
 const (
 	maxUniqueRetries = 64
+	maxUniqueTracked = 1_000_000
 	maxDecimalScale  = 38
 	maxArrayLength   = 10_000
 )
@@ -548,16 +549,25 @@ type uniqueGenerator struct {
 	target TargetRef
 	col    string
 	inner  colGenerator
+	limit  int
 	// Store 128-bit digests instead of raw strings so 1M unique rows stay within the RSS budget.
 	seen map[[2]uint64]struct{}
 	ints map[int64]struct{}
 }
 
 func newUniqueGenerator(target TargetRef, col string, inner colGenerator) *uniqueGenerator {
-	return &uniqueGenerator{target: target, col: col, inner: inner}
+	return &uniqueGenerator{target: target, col: col, inner: inner, limit: maxUniqueTracked}
+}
+
+func (g *uniqueGenerator) maxTracked() int {
+	if g.limit > 0 {
+		return g.limit
+	}
+	return maxUniqueTracked
 }
 
 func (g *uniqueGenerator) next(ctxGen *genContext) (generatedValue, error) {
+	maxTracked := g.maxTracked()
 	for range maxUniqueRetries {
 		v, err := g.inner.next(ctxGen)
 		if err != nil {
@@ -565,6 +575,14 @@ func (g *uniqueGenerator) next(ctxGen *genContext) (generatedValue, error) {
 		}
 		if v.val.Kind == engine.VNull {
 			return v, nil
+		}
+		if len(g.ints)+len(g.seen) >= maxTracked {
+			return generatedValue{}, &Error{
+				Kind:    ErrUniqueExhausted,
+				Message: fmt.Sprintf("exceeded maximum tracked unique values (%d); use sequence for larger unique columns", maxTracked),
+				Target:  &g.target,
+				Column:  g.col,
+			}
 		}
 		if v.val.Kind == engine.VInt && len(v.fields) == 0 && len(v.elements) == 0 {
 			if g.ints == nil {

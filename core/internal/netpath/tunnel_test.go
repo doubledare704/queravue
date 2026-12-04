@@ -345,3 +345,30 @@ func TestAgentWithoutSocketIsConfigError(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestChannelConnDeadlineReturnsImmediately(t *testing.T) {
+	r := newRig(t)
+	r.trust(t)
+	tun, err := OpenTunnel(context.Background(), r.cfg, r.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tun.Close() }()
+	c, err := tun.DialContext(context.Background(), "tcp", echoServer(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.SetReadDeadline(time.Now().Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	_, err = c.Read(make([]byte, 1))
+	elapsed := time.Since(start)
+	if !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("err = %v, want os.ErrDeadlineExceeded", err)
+	}
+	if elapsed >= 50*time.Millisecond {
+		t.Fatalf("read with expired deadline stalled for %s, want < 50ms", elapsed)
+	}
+}

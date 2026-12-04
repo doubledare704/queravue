@@ -377,21 +377,55 @@ func (s *RunStore) ActiveRuns(ctx context.Context) ([]Run, error) {
 // MarkInterrupted closes runs left queued or running by a core that died.
 // Their fires stay used; the user can run the job again.
 func (s *RunStore) MarkInterrupted(ctx context.Context, now time.Time) ([]Run, error) {
-	stale, err := s.ActiveRuns(ctx)
-	if err != nil || len(stale) == 0 {
-		return nil, err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("tasks: begin mark interrupted: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE status IN ('queued','running') ORDER BY seq`)
+	if err != nil {
+		return nil, fmt.Errorf("tasks: active runs: %w", err)
+	}
+	var stale []Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("tasks: scan run: %w", err)
+		}
+		stale = append(stale, r)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, fmt.Errorf("tasks: active runs: %w", err)
+	}
+	_ = rows.Close()
+	if len(stale) == 0 {
+		return nil, nil
+	}
+	const (
+		beforeStartReason  = "the core stopped before this run started"
+		whileRunningReason = "the core stopped while this run was running"
+	)
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status=?, finished_ms=?,
+ reason=CASE WHEN started_ms=0 THEN ? ELSE ? END
+ WHERE status IN ('queued','running')`,
+		string(StatusInterrupted), ms(now), beforeStartReason, whileRunningReason); err != nil {
+		return nil, fmt.Errorf("tasks: mark interrupted: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("tasks: commit mark interrupted: %w", err)
 	}
 	for i := range stale {
 		if stale[i].StartedAt.IsZero() {
-			stale[i].Reason = "the core stopped before this run started"
+			stale[i].Reason = beforeStartReason
 		} else {
-			stale[i].Reason = "the core stopped while this run was running"
+			stale[i].Reason = whileRunningReason
 		}
 		stale[i].Status = StatusInterrupted
 		stale[i].FinishedAt = now
-		if err := s.UpdateRun(ctx, stale[i]); err != nil {
-			return nil, err
-		}
 	}
 	return stale, nil
 }
@@ -556,12 +590,13 @@ func (s *RunStore) Prune(ctx context.Context, keep Retention, now time.Time) (in
 	return removed + n, err
 }
 
+const pruneSizeBatch = 50
+
 func (s *RunStore) usedBytes(ctx context.Context) (int64, error) {
 	var pages, free, size int64
-	for query, dst := range map[string]*int64{"page_count": &pages, "freelist_count": &free, "page_size": &size} {
-		if err := s.db.QueryRowContext(ctx, "PRAGMA "+query).Scan(dst); err != nil {
-			return 0, fmt.Errorf("tasks: measure tasks.db: %w", err)
-		}
+	err := s.db.QueryRowContext(ctx, `SELECT (SELECT page_count FROM pragma_page_count), (SELECT freelist_count FROM pragma_freelist_count), (SELECT page_size FROM pragma_page_size)`).Scan(&pages, &free, &size)
+	if err != nil {
+		return 0, fmt.Errorf("tasks: measure tasks.db: %w", err)
 	}
 	return (pages - free) * size, nil
 }
@@ -577,42 +612,87 @@ func (s *RunStore) pruneBySize(ctx context.Context, maxBytes int64) (int, error)
 		if err != nil || used <= maxBytes {
 			return removed, err
 		}
-		withLogs := true
-		ids, err := s.oldestFinished(ctx, 1, withLogs)
-		if err == nil && len(ids) == 0 {
-			withLogs = false
-			ids, err = s.oldestFinished(ctx, 50, withLogs)
-		}
-		if err != nil || len(ids) == 0 {
+		n, more, err := s.pruneSizeStep(ctx, used-maxBytes)
+		removed += n
+		if err != nil || !more {
 			return removed, err
-		}
-		marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-		args := make([]any, len(ids))
-		for i, id := range ids {
-			args[i] = id
-		}
-		table, column := "runs", "id"
-		if withLogs {
-			table, column = "log_lines", "run_id"
-		}
-		res, err := s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+column+` IN (`+marks+`)`, args...) //nolint:gosec // table and column are constants
-		if err != nil {
-			return removed, fmt.Errorf("tasks: prune by size: %w", err)
-		}
-		if !withLogs {
-			n, _ := res.RowsAffected()
-			removed += int(n)
 		}
 	}
 	return removed, nil
 }
 
-func (s *RunStore) oldestFinished(ctx context.Context, limit int, withLogs bool) ([]string, error) {
-	query := `SELECT id FROM runs WHERE status NOT IN ('queued','running')`
-	if withLogs {
-		query += ` AND EXISTS (SELECT 1 FROM log_lines WHERE run_id=runs.id)`
+func (s *RunStore) pruneSizeStep(ctx context.Context, excess int64) (int, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, fmt.Errorf("tasks: begin prune by size: %w", err)
 	}
-	rows, err := s.db.QueryContext(ctx, query+` ORDER BY seq LIMIT ?`, limit)
+	defer func() { _ = tx.Rollback() }()
+	withLogs := true
+	ids, err := oldestFinishedLogsBatch(ctx, tx, pruneSizeBatch, excess)
+	if err == nil && len(ids) == 0 {
+		withLogs = false
+		ids, err = oldestFinishedRuns(ctx, tx, pruneSizeBatch)
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if len(ids) == 0 {
+		return 0, false, nil
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	table, column := "runs", "id"
+	if withLogs {
+		table, column = "log_lines", "run_id"
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+column+` IN (`+marks+`)`, args...) //nolint:gosec // table and column are constants
+	if err != nil {
+		return 0, false, fmt.Errorf("tasks: prune by size: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("tasks: commit prune by size: %w", err)
+	}
+	if withLogs {
+		return 0, true, nil
+	}
+	n, _ := res.RowsAffected()
+	return int(n), true, nil
+}
+
+func oldestFinishedLogsBatch(ctx context.Context, tx *sql.Tx, limit int, targetBytes int64) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT r.id, COALESCE((SELECT SUM(CASE WHEN LENGTH(l.message)>900 THEN ((LENGTH(l.message)+4095)/4096)*4096 ELSE LENGTH(l.message)+64 END) FROM log_lines l WHERE l.run_id=r.id), 0)
+ FROM runs r
+ WHERE r.status NOT IN ('queued','running') AND EXISTS (SELECT 1 FROM log_lines l WHERE l.run_id=r.id)
+ ORDER BY r.seq LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("tasks: oldest runs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	var total int64
+	for rows.Next() {
+		var id string
+		var approx int64
+		if err := rows.Scan(&id, &approx); err != nil {
+			return nil, fmt.Errorf("tasks: scan run id: %w", err)
+		}
+		ids = append(ids, id)
+		total += approx
+		if total >= targetBytes {
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("tasks: oldest runs: %w", err)
+	}
+	return ids, nil
+}
+
+func oldestFinishedRuns(ctx context.Context, tx *sql.Tx, limit int) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM runs WHERE status NOT IN ('queued','running') ORDER BY seq LIMIT ?`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("tasks: oldest runs: %w", err)
 	}

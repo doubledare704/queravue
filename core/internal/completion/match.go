@@ -15,17 +15,88 @@ const (
 
 func lower(s string) string { return strings.ToLower(s) }
 
-// matchName reports how name matches the typed prefix, case-insensitively:
-// prefix, then the start of a word inside the name or the initials of its
-// words (camelCase and underscore words), then any substring, then any
-// subsequence.
-func matchName(prefix, name string) (class int, ok bool) {
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCIIByte(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
+func isUpperASCII(b byte) bool { return b >= 'A' && b <= 'Z' }
+func isLowerASCII(b byte) bool { return b >= 'a' && b <= 'z' }
+func isDigitASCII(b byte) bool { return b >= '0' && b <= '9' }
+
+func compareLower(a, b string) int {
+	n := min(len(a), len(b))
+	for i := 0; i < n; i++ {
+		ca, cb := a[i], b[i]
+		if ca >= 0x80 || cb >= 0x80 {
+			return strings.Compare(lower(a), lower(b))
+		}
+		la, lb := lowerASCIIByte(ca), lowerASCIIByte(cb)
+		if la != lb {
+			if la < lb {
+				return -1
+			}
+			return 1
+		}
+	}
+	if len(a) < len(b) {
+		return -1
+	}
+	if len(a) > len(b) {
+		return 1
+	}
+	return 0
+}
+
+type prefixMatcher struct {
+	lower string
+	runes []rune
+	ascii bool
+}
+
+func newPrefixMatcher(prefix string) prefixMatcher {
 	if prefix == "" {
+		return prefixMatcher{ascii: true}
+	}
+	low := lower(prefix)
+	if isASCII(low) {
+		return prefixMatcher{lower: low, ascii: true}
+	}
+	return prefixMatcher{lower: low, runes: []rune(low)}
+}
+
+func matchName(prefix, name string) (class int, ok bool) {
+	return newPrefixMatcher(prefix).match(name)
+}
+
+func (m prefixMatcher) match(name string) (class int, ok bool) {
+	if m.lower == "" {
 		return matchPrefix, true
 	}
-	p, n := []rune(lower(prefix)), []rune(lower(name))
+	if m.ascii && isASCII(name) {
+		return matchASCII(m.lower, name)
+	}
+	p := m.runes
+	if p == nil {
+		p = []rune(m.lower)
+	}
+	n := []rune(lower(name))
 	if hasRunePrefix(n, p) {
 		return matchPrefix, true
+	}
+	if !isSubsequence(p, n) {
+		return 0, false
 	}
 	if wordMatch(p, splitWords(name)) {
 		return matchWord, true
@@ -33,10 +104,136 @@ func matchName(prefix, name string) (class int, ok bool) {
 	if hasRuneSubstring(n, p) {
 		return matchSubstring, true
 	}
-	if isSubsequence(p, n) {
-		return matchFuzzy, true
+	return matchFuzzy, true
+}
+
+func matchASCII(lowerP, name string) (int, bool) {
+	if len(lowerP) > len(name) {
+		return 0, false
 	}
-	return 0, false
+	if hasPrefixLowerASCII(name, lowerP) {
+		return matchPrefix, true
+	}
+	if !isSubsequenceLowerASCII(lowerP, name) {
+		return 0, false
+	}
+	if wordMatchASCII(lowerP, name) {
+		return matchWord, true
+	}
+	if hasSubstringLowerASCII(name, lowerP) {
+		return matchSubstring, true
+	}
+	return matchFuzzy, true
+}
+
+func hasPrefixLowerASCII(s, lowerPrefix string) bool {
+	if len(lowerPrefix) > len(s) {
+		return false
+	}
+	for i := 0; i < len(lowerPrefix); i++ {
+		if lowerASCIIByte(s[i]) != lowerPrefix[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func hasSubstringLowerASCII(s, lowerSub string) bool {
+	limit := len(s) - len(lowerSub)
+	first := lowerSub[0]
+	for i := 0; i <= limit; i++ {
+		if lowerASCIIByte(s[i]) != first {
+			continue
+		}
+		matched := true
+		for j := 1; j < len(lowerSub); j++ {
+			if lowerASCIIByte(s[i+j]) != lowerSub[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
+func isSubsequenceLowerASCII(lowerP, s string) bool {
+	i := 0
+	for j := 0; j < len(s); j++ {
+		if lowerASCIIByte(s[j]) == lowerP[i] {
+			i++
+			if i == len(lowerP) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func wordMatchASCII(lowerP, name string) bool {
+	pLen := len(lowerP)
+	var stack [128]bool
+	var cur, next []bool
+	if pLen <= 64 {
+		cur = stack[:pLen]
+		next = stack[64 : 64+pLen]
+	} else {
+		buf := make([]bool, pLen*2)
+		cur = buf[:pLen]
+		next = buf[pLen:]
+	}
+	step := func(word string) bool {
+		clear(next)
+		for i := 0; i < pLen; i++ {
+			if i > 0 && !cur[i] {
+				continue
+			}
+			maxK := min(len(word), pLen-i)
+			for k := 0; k < maxK; k++ {
+				if lowerASCIIByte(word[k]) != lowerP[i+k] {
+					break
+				}
+				if i+k+1 == pLen {
+					return true
+				}
+				next[i+k+1] = true
+			}
+		}
+		cur, next = next, cur
+		return false
+	}
+
+	wordStart := -1
+	for i := 0; i < len(name); i++ {
+		b := name[i]
+		if b == '_' || b == '-' || b == ' ' || b == '.' || b == '$' {
+			if wordStart >= 0 {
+				if step(name[wordStart:i]) {
+					return true
+				}
+				wordStart = -1
+			}
+			continue
+		}
+		if wordStart >= 0 {
+			prev := name[i-1]
+			if (isUpperASCII(b) && (isLowerASCII(prev) || isDigitASCII(prev))) ||
+				(isDigitASCII(b) && !isDigitASCII(prev)) {
+				if step(name[wordStart:i]) {
+					return true
+				}
+				wordStart = i
+			}
+		} else {
+			wordStart = i
+		}
+	}
+	if wordStart >= 0 {
+		return step(name[wordStart:])
+	}
+	return false
 }
 
 func hasRunePrefix(s, prefix []rune) bool {
@@ -99,26 +296,38 @@ func splitWords(name string) [][]rune {
 // wordMatch reports whether p is spelled by prefixes of consecutive words,
 // starting at any word, with each used word contributing at least one rune.
 func wordMatch(p []rune, words [][]rune) bool {
-	for start := range words {
-		if consume(p, words, start) {
-			return true
-		}
-	}
-	return false
-}
-
-func consume(p []rune, words [][]rune, at int) bool {
-	if len(p) == 0 {
+	pLen := len(p)
+	if pLen == 0 {
 		return true
 	}
-	if at >= len(words) {
-		return false
+	var stack [128]bool
+	var cur, next []bool
+	if pLen <= 64 {
+		cur = stack[:pLen]
+		next = stack[64 : 64+pLen]
+	} else {
+		buf := make([]bool, pLen*2)
+		cur = buf[:pLen]
+		next = buf[pLen:]
 	}
-	w := words[at]
-	for k := min(len(w), len(p)); k >= 1; k-- {
-		if hasRunePrefix(w, p[:k]) && consume(p[k:], words, at+1) {
-			return true
+	for _, w := range words {
+		clear(next)
+		for i := 0; i < pLen; i++ {
+			if i > 0 && !cur[i] {
+				continue
+			}
+			maxK := min(len(w), pLen-i)
+			for k := 0; k < maxK; k++ {
+				if w[k] != p[i+k] {
+					break
+				}
+				if i+k+1 == pLen {
+					return true
+				}
+				next[i+k+1] = true
+			}
 		}
+		cur, next = next, cur
 	}
 	return false
 }

@@ -19,6 +19,16 @@ type KeyPool struct {
 	strs    []string
 	strKind engine.ValueKind
 	vals    []engine.Value
+	cap     int
+	seen    uint64
+	rng     *rand.Rand
+}
+
+func (p *KeyPool) limit() int {
+	if p.cap > 0 {
+		return p.cap
+	}
+	return DefaultExistingKeySampleCap
 }
 
 // Len returns how many keys the pool holds.
@@ -29,11 +39,27 @@ func (p *KeyPool) Len() int {
 	return len(p.ints) + len(p.strs) + len(p.vals)
 }
 
-// Add appends a non-null key using the most compact backing slice.
+// Add appends a non-null key, switching to deterministic reservoir sampling once the pool reaches its cap.
 func (p *KeyPool) Add(v engine.Value) {
 	if v.Kind == engine.VNull {
 		return
 	}
+	p.seen++
+	lim := p.limit()
+	if p.Len() < lim {
+		p.appendVal(v)
+		return
+	}
+	if p.rng == nil {
+		p.rng = rand.New(rand.NewPCG(0x9e3779b97f4a7c15, 0xbf58476d1ce4e5b9)) //nolint:gosec // deterministic reservoir sampling
+	}
+	slot := p.rng.Uint64N(p.seen)
+	if slot < uint64(lim) { //nolint:gosec // lim is positive
+		p.replaceVal(int(slot), v) //nolint:gosec // slot < lim
+	}
+}
+
+func (p *KeyPool) appendVal(v engine.Value) {
 	if len(p.vals) == 0 {
 		switch v.Kind {
 		case engine.VInt:
@@ -51,6 +77,25 @@ func (p *KeyPool) Add(v engine.Value) {
 		p.spillToVals()
 	}
 	p.vals = append(p.vals, v)
+}
+
+func (p *KeyPool) replaceVal(idx int, v engine.Value) {
+	if len(p.vals) == 0 {
+		switch v.Kind {
+		case engine.VInt:
+			if len(p.ints) > 0 {
+				p.ints[idx] = v.Int
+				return
+			}
+		case engine.VText, engine.VUUID, engine.VDecimal:
+			if len(p.strs) > 0 && p.strKind == v.Kind {
+				p.strs[idx] = v.Str
+				return
+			}
+		}
+		p.spillToVals()
+	}
+	p.vals[idx] = v
 }
 
 func (p *KeyPool) spillToVals() {
@@ -100,11 +145,11 @@ func newKeyStore() *keyStore {
 	return &keyStore{pools: map[keyPoolKey]*KeyPool{}}
 }
 
-func (s *keyStore) ensure(targetKey, col string) *KeyPool {
+func (s *keyStore) ensure(targetKey, col string, rng *rand.Rand) *KeyPool {
 	k := keyPoolKey{target: targetKey, column: strings.ToLower(col)}
 	p, ok := s.pools[k]
 	if !ok {
-		p = &KeyPool{}
+		p = &KeyPool{cap: DefaultExistingKeySampleCap, rng: rng}
 		s.pools[k] = p
 	}
 	return p
@@ -147,7 +192,7 @@ func (l *SQLExistingKeyLoader) LoadKeys(ctx context.Context, parent TargetRef, c
 	rawSQL := fmt.Sprintf("SELECT %s FROM %s WHERE %s IS NOT NULL", qCol, qTable, qCol)
 	querySQL, _ := l.dialect.Paginate(rawSQL, uint64(limit), false)
 
-	sink := &keyPoolSink{pool: &KeyPool{}, limit: limit}
+	sink := &keyPoolSink{pool: &KeyPool{cap: limit}, limit: limit}
 	_, err := l.exec.Execute(ctx, engine.Statement{SQL: querySQL}, sink)
 	if err != nil {
 		return nil, fmt.Errorf("mockdata: sample parent keys %s.%s: %w", parent.Name, column, err)

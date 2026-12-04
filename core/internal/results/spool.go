@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
@@ -38,7 +39,6 @@ type Spool struct {
 	cap  int64
 
 	mu        sync.RWMutex
-	f         *os.File
 	pages     []page // one entry per full or flushed page
 	size      int64  // bytes written
 	flushed   uint64 // rows in flushed pages
@@ -46,6 +46,10 @@ type Spool struct {
 	columns   []*queravuev1.Column
 	done      bool
 	truncated bool
+	closed    bool
+
+	fileMu sync.RWMutex
+	f      *os.File
 }
 
 // newSpool creates the spool file at path.
@@ -79,7 +83,7 @@ func (s *Spool) Columns() []*queravuev1.Column {
 func (s *Spool) Append(rows []*queravuev1.Row) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.f == nil {
+	if s.closed {
 		return ErrClosed
 	}
 	for _, r := range rows {
@@ -115,6 +119,7 @@ func (s *Spool) flushLocked() error {
 	s.pages = append(s.pages, page{off: s.size, n: int32(len(b))}) //nolint:gosec // a page of 500 rows is far below 2 GiB
 	s.size += int64(len(b))
 	s.flushed += uint64(len(s.pending))
+	clear(s.pending)
 	s.pending = s.pending[:0]
 	return nil
 }
@@ -123,7 +128,7 @@ func (s *Spool) flushLocked() error {
 func (s *Spool) Finish() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.f == nil {
+	if s.closed {
 		return ErrClosed
 	}
 	s.done = true
@@ -157,56 +162,96 @@ func (s *Spool) Size() int64 {
 // pages, independent of offset.
 func (s *Spool) ReadRows(offset uint64, limit int) ([]*queravuev1.Row, error) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.f == nil {
+	if s.closed {
+		s.mu.RUnlock()
 		return nil, ErrClosed
 	}
 	total := s.flushed + uint64(len(s.pending))
 	if limit <= 0 || offset >= total {
+		s.mu.RUnlock()
 		return nil, nil
 	}
 	end := min(offset+uint64(limit), total)
-	out := make([]*queravuev1.Row, 0, end-offset)
-	for pos := offset; pos < end; {
-		pi := int(pos / PageRows) //nolint:gosec // page index fits int
-		var rows []*queravuev1.Row
-		if pi < len(s.pages) {
-			p := s.pages[pi]
-			buf := make([]byte, p.n)
-			if _, err := s.f.ReadAt(buf, p.off); err != nil {
-				return nil, fmt.Errorf("results: read page %d: %w", pi, err)
-			}
-			var batch queravuev1.RowBatch
-			if err := proto.Unmarshal(buf, &batch); err != nil {
-				return nil, fmt.Errorf("results: decode page %d: %w", pi, err)
-			}
-			rows = batch.Rows
-		} else {
-			rows = s.pending
-		}
-		from := int(pos - uint64(pi)*PageRows)  //nolint:gosec // < PageRows
-		to := min(len(rows), from+int(end-pos)) //nolint:gosec // end-pos <= limit
-		out = append(out, rows[from:to]...)
-		pos += uint64(to - from) //nolint:gosec // to >= from
+	firstPage := int(offset / PageRows)   //nolint:gosec // page index fits int
+	lastPage := int((end - 1) / PageRows) //nolint:gosec // page index fits int
+	flushedPages := len(s.pages)
 
-		if to == from {
-			break
-		}
+	var pages []page
+	if firstPage < flushedPages {
+		pages = slices.Clone(s.pages[firstPage:min(lastPage+1, flushedPages)])
 	}
+	var pendingCopy []*queravuev1.Row
+	if lastPage >= flushedPages {
+		pendingBase := uint64(flushedPages) * PageRows
+		pendingFrom := 0
+		if offset > pendingBase {
+			pendingFrom = int(offset - pendingBase) //nolint:gosec // < PageRows
+		}
+		pendingTo := int(end - pendingBase) //nolint:gosec // <= PageRows
+		pendingCopy = slices.Clone(s.pending[pendingFrom:pendingTo])
+	}
+	s.mu.RUnlock()
+
+	out := make([]*queravuev1.Row, 0, end-offset)
+	for i, p := range pages {
+		pi := firstPage + i
+		rows, err := s.readPage(pi, p)
+		if err != nil {
+			return nil, err
+		}
+		pageStart := uint64(pi) * PageRows //nolint:gosec // pi >= 0
+		from := 0
+		if offset > pageStart {
+			from = int(offset - pageStart) //nolint:gosec // < PageRows
+		}
+		to := min(len(rows), from+int(end-max(offset, pageStart))) //nolint:gosec // <= limit
+		out = append(out, rows[from:to]...)
+	}
+	out = append(out, pendingCopy...)
 	return out, nil
+}
+
+func (s *Spool) readPage(pi int, p page) ([]*queravuev1.Row, error) {
+	buf := make([]byte, p.n)
+	s.fileMu.RLock()
+	f := s.f
+	if f == nil {
+		s.fileMu.RUnlock()
+		return nil, ErrClosed
+	}
+	_, err := f.ReadAt(buf, p.off)
+	s.fileMu.RUnlock()
+	if err != nil {
+		return nil, fmt.Errorf("results: read page %d: %w", pi, err)
+	}
+	var batch queravuev1.RowBatch
+	if err := proto.Unmarshal(buf, &batch); err != nil {
+		return nil, fmt.Errorf("results: decode page %d: %w", pi, err)
+	}
+	return batch.Rows, nil
 }
 
 // Close deletes the spool file. It is safe to call more than once.
 func (s *Spool) Close() error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.f == nil {
+	if s.closed {
+		s.mu.Unlock()
 		return nil
 	}
-	err := s.f.Close()
-	s.f = nil
+	s.closed = true
 	s.pending = nil
 	s.pages = nil
+	s.mu.Unlock()
+
+	s.fileMu.Lock()
+	f := s.f
+	s.f = nil
+	s.fileMu.Unlock()
+
+	var err error
+	if f != nil {
+		err = f.Close()
+	}
 	if rerr := os.Remove(s.path); rerr != nil && !errors.Is(rerr, os.ErrNotExist) && err == nil {
 		err = rerr
 	}
