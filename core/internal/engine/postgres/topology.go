@@ -5,6 +5,8 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/monitorutil"
 )
@@ -69,8 +71,12 @@ func buildTopology(self serverFacts, standbys []standbyRow, receiver *walReceive
 
 // Topology reads pg_stat_replication on a primary and pg_stat_wal_receiver on a standby.
 func (c *Conn) Topology(ctx context.Context) (engine.Topology, error) {
+	conn, err := c.live("topology")
+	if err != nil {
+		return engine.Topology{}, err
+	}
 	var member bool
-	if err := c.conn.QueryRow(ctx, "SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')").Scan(&member); err != nil {
+	if err := conn.QueryRow(ctx, "SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')").Scan(&member); err != nil {
 		return engine.Topology{}, c.monitorError("check replication grant", "pg_read_all_stats", err)
 	}
 	if !member {
@@ -78,7 +84,7 @@ func (c *Conn) Topology(ctx context.Context) (engine.Topology, error) {
 	}
 	var self serverFacts
 	var host, port *string
-	err := c.conn.QueryRow(ctx, `
+	err = conn.QueryRow(ctx, `
 		SELECT current_setting('server_version'), pg_is_in_recovery(),
 		       extract(epoch FROM now() - pg_postmaster_start_time())::bigint,
 		       host(inet_server_addr()), inet_server_port()::text,
@@ -91,21 +97,21 @@ func (c *Conn) Topology(ctx context.Context) (engine.Topology, error) {
 		self.address = net.JoinHostPort(*host, *port)
 	}
 	if self.inRecovery {
-		receiver, err := c.readWalReceiver(ctx)
+		receiver, err := c.readWalReceiver(ctx, conn)
 		if err != nil {
 			return engine.Topology{}, err
 		}
 		return buildTopology(self, nil, receiver), nil
 	}
-	standbys, err := c.readStandbys(ctx)
+	standbys, err := c.readStandbys(ctx, conn)
 	if err != nil {
 		return engine.Topology{}, err
 	}
 	return buildTopology(self, standbys, nil), nil
 }
 
-func (c *Conn) readStandbys(ctx context.Context) ([]standbyRow, error) {
-	rows, err := c.conn.Query(ctx, `
+func (c *Conn) readStandbys(ctx context.Context, conn *pgx.Conn) ([]standbyRow, error) {
+	rows, err := conn.Query(ctx, `
 		SELECT coalesce(application_name, ''), coalesce(host(client_addr), ''), coalesce(state, ''), coalesce(sync_state, ''),
 		       extract(epoch FROM replay_lag)::float8, pg_wal_lsn_diff(sent_lsn, replay_lsn)::bigint
 		  FROM pg_stat_replication
@@ -125,8 +131,8 @@ func (c *Conn) readStandbys(ctx context.Context) ([]standbyRow, error) {
 	return out, c.monitorError("read replication", "pg_read_all_stats", rows.Err())
 }
 
-func (c *Conn) readWalReceiver(ctx context.Context) (*walReceiverRow, error) {
-	rows, err := c.conn.Query(ctx, "SELECT coalesce(status, ''), coalesce(sender_host, ''), coalesce(sender_port, 0) FROM pg_stat_wal_receiver")
+func (c *Conn) readWalReceiver(ctx context.Context, conn *pgx.Conn) (*walReceiverRow, error) {
+	rows, err := conn.Query(ctx, "SELECT coalesce(status, ''), coalesce(sender_host, ''), coalesce(sender_port, 0) FROM pg_stat_wal_receiver")
 	if err != nil {
 		return nil, c.monitorError("read WAL receiver", "pg_read_all_stats", err)
 	}

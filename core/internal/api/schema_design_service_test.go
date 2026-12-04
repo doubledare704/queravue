@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/doubledare704/queravue/core/internal/api"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/session"
 )
 
 func designEnv(t *testing.T, production bool) (indexEnv, *queravuev1.TableRef) {
@@ -242,5 +244,35 @@ func TestSchemaDesignRebuildFailureRollsBack(t *testing.T) {
 	}
 	if err := runSQL(t, e, `INSERT INTO stock (note) VALUES (NULL)`); err != nil {
 		t.Errorf("the original table is not intact: %v", err)
+	}
+}
+
+func TestSchemaDesignService_RollbackWithCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	conn := &fakeTxConn{cancelOnStmt: cancel}
+	mgr := session.NewManager(fakeTxOpener{conn: conn})
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := api.NewSchemaDesignService(mgr, nil, nil, nil, nil)
+	resp, err := svc.ApplyDDL(ctx, &queravuev1.ApplyDDLRequest{
+		SessionId: sess.ID,
+		TableRef:  &queravuev1.TableRef{Table: "users"},
+		Confirmed: true,
+		Changes:   []*queravuev1.SchemaChange{addColumn("email", "TEXT")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.GetError() == nil {
+		t.Fatal("expected error")
+	}
+	if !conn.rollbackRan || !conn.rollbackChecked {
+		t.Fatalf("ROLLBACK did not run; sql=%v", conn.executedSQL)
+	}
+	if conn.rollbackCtxErr != nil {
+		t.Fatalf("ROLLBACK ran with cancelled context: %v", conn.rollbackCtxErr)
 	}
 }

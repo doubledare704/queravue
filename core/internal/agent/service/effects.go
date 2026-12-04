@@ -15,6 +15,7 @@ import (
 type Effects interface {
 	Run(ctx context.Context, name string, args ...string) ([]byte, error)
 	WriteFile(path string, data []byte, mode os.FileMode) error
+	WriteTempFile(pattern string, data []byte) (string, error)
 	Remove(path string) error
 }
 
@@ -42,6 +43,25 @@ func (OSEffects) WriteFile(path string, data []byte, mode os.FileMode) error {
 	return nil
 }
 
+// WriteTempFile implements Effects.
+func (OSEffects) WriteTempFile(pattern string, data []byte) (string, error) {
+	f, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return "", fmt.Errorf("service: create temp %s: %w", pattern, err)
+	}
+	path := f.Name()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return "", fmt.Errorf("service: write %s: %w", path, err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", fmt.Errorf("service: close %s: %w", path, err)
+	}
+	return path, nil
+}
+
 // Remove implements Effects.
 func (OSEffects) Remove(path string) error {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -61,6 +81,12 @@ func (d DryRunEffects) Run(_ context.Context, name string, args ...string) ([]by
 // WriteFile implements Effects.
 func (d DryRunEffects) WriteFile(path string, data []byte, _ os.FileMode) error {
 	return d.print("write: %s\n%s\n", path, data)
+}
+
+// WriteTempFile implements Effects.
+func (d DryRunEffects) WriteTempFile(pattern string, data []byte) (string, error) {
+	path := filepath.Join(os.TempDir(), pattern)
+	return path, d.print("write: %s\n%s\n", path, data)
 }
 
 // Remove implements Effects.

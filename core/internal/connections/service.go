@@ -167,7 +167,10 @@ func (s *Service) List(_ context.Context) ([]Connection, error) {
 	if err := s.load(); err != nil {
 		return nil, err
 	}
-	out := slices.Clone(s.conns)
+	out := make([]Connection, len(s.conns))
+	for i, c := range s.conns {
+		out[i] = c.Clone()
+	}
 	slices.SortStableFunc(out, func(a, b Connection) int {
 		return cmp.Or(
 			cmp.Compare(strings.ToLower(a.Folder), strings.ToLower(b.Folder)),
@@ -188,7 +191,7 @@ func (s *Service) Get(_ context.Context, id string) (Connection, error) {
 	if i < 0 {
 		return Connection{}, ErrNotFound
 	}
-	return s.conns[i], nil
+	return s.conns[i].Clone(), nil
 }
 
 func (s *Service) index(id string) int {
@@ -198,6 +201,7 @@ func (s *Service) index(id string) int {
 // sanitize validates c against its engine and strips params the engine does
 // not know, including any password-kind key, so secrets can never reach disk.
 func (s *Service) sanitize(c Connection) (Connection, error) {
+	c = c.Clone()
 	c.Name = strings.TrimSpace(c.Name)
 	if c.Name == "" {
 		return c, engine.Errorf(engine.KindInvalidConfig, c.EngineID, "validate", "Name is required")
@@ -248,25 +252,28 @@ func (s *Service) CreateWith(_ context.Context, c Connection, sec Secrets) (Conn
 	now := s.now().UTC()
 	c.ID, c.CreatedAt, c.UpdatedAt, c.SecretRef = s.newID(), now, now, ""
 	clearStoredFlags(&c)
+	var backups []secretBackup
 	if sec.Password != nil && *sec.Password != "" {
 		ref := secretRef(c.ID)
 		if err := s.secrets.Set(ref, *sec.Password); err != nil {
 			return Connection{}, fmt.Errorf("connections: store password: %w", err)
 		}
+		backups = append(backups, secretBackup{ref: ref})
 		c.SecretRef = ref
 	}
-	written, _, err := s.applyNetworkSecrets(&c, nil, sec)
+	netBackups, _, err := s.applyNetworkSecrets(&c, nil, sec)
 	if err != nil {
-		s.deleteSecrets(c.SecretRef, written)
+		s.restoreSecrets(backups)
 		return Connection{}, err
 	}
+	backups = append(backups, netBackups...)
 	next := append(slices.Clone(s.conns), c)
 	if err := s.store.Save(next); err != nil {
-		s.deleteSecrets(c.SecretRef, written)
+		s.restoreSecrets(backups)
 		return Connection{}, err
 	}
 	s.conns = next
-	return c, nil
+	return c.Clone(), nil
 }
 
 // Update replaces a connection's settings. password nil keeps the stored
@@ -293,13 +300,16 @@ func (s *Service) UpdateWith(_ context.Context, c Connection, sec Secrets) (Conn
 	old := s.conns[i]
 	c.CreatedAt, c.UpdatedAt, c.SecretRef = old.CreatedAt, s.now().UTC(), old.SecretRef
 
+	var backups []secretBackup
 	deleteAfter := []string{}
 	switch {
 	case sec.Password != nil && *sec.Password != "":
 		ref := secretRef(c.ID)
+		backup := s.backupSecret(ref, old.SecretRef != "")
 		if err := s.secrets.Set(ref, *sec.Password); err != nil {
 			return Connection{}, fmt.Errorf("connections: store password: %w", err)
 		}
+		backups = append(backups, backup)
 		c.SecretRef = ref
 	case sec.ClearPassword || (sec.Password != nil && *sec.Password == ""):
 		if old.SecretRef != "" {
@@ -307,15 +317,18 @@ func (s *Service) UpdateWith(_ context.Context, c Connection, sec Secrets) (Conn
 		}
 		c.SecretRef = ""
 	}
-	_, stale, err := s.applyNetworkSecrets(&c, &old, sec)
+	netBackups, stale, err := s.applyNetworkSecrets(&c, &old, sec)
 	if err != nil {
+		s.restoreSecrets(backups)
 		return Connection{}, err
 	}
+	backups = append(backups, netBackups...)
 	deleteAfter = append(deleteAfter, stale...)
 
 	next := slices.Clone(s.conns)
 	next[i] = c
 	if err := s.store.Save(next); err != nil {
+		s.restoreSecrets(backups)
 		return Connection{}, err
 	}
 	s.conns = next
@@ -324,7 +337,37 @@ func (s *Service) UpdateWith(_ context.Context, c Connection, sec Secrets) (Conn
 			s.log.Warn("delete stale secret", "connection", c.ID, "err", err)
 		}
 	}
-	return c, nil
+	return c.Clone(), nil
+}
+
+type secretBackup struct {
+	ref     string
+	hadPrev bool
+	prev    string
+}
+
+func (s *Service) backupSecret(ref string, hadPrev bool) secretBackup {
+	if !hadPrev {
+		return secretBackup{ref: ref}
+	}
+	v, err := s.secrets.Get(ref)
+	if err != nil {
+		return secretBackup{ref: ref}
+	}
+	return secretBackup{ref: ref, hadPrev: true, prev: v}
+}
+
+func (s *Service) restoreSecrets(backups []secretBackup) {
+	for i := len(backups) - 1; i >= 0; i-- {
+		b := backups[i]
+		if b.hadPrev {
+			if err := s.secrets.Set(b.ref, b.prev); err != nil {
+				s.log.Warn("restore secret", "ref", b.ref, "err", err)
+			}
+		} else {
+			_ = s.secrets.Delete(b.ref)
+		}
+	}
 }
 
 func clearStoredFlags(c *Connection) {
@@ -336,9 +379,9 @@ func clearStoredFlags(c *Connection) {
 }
 
 // applyNetworkSecrets writes the tunnel and TLS secrets sec carries and sets
-// the Has flags on c. It returns the refs it wrote and the refs of stored
-// secrets that no longer apply, for the caller to delete after saving.
-func (s *Service) applyNetworkSecrets(c, old *Connection, sec Secrets) (written, stale []string, err error) {
+// the Has flags on c. It returns backups for every written secret and the refs
+// of stored secrets that no longer apply, for the caller to delete after saving.
+func (s *Service) applyNetworkSecrets(c, old *Connection, sec Secrets) (backups []secretBackup, stale []string, err error) {
 	for _, slot := range allSlots {
 		ref := slotRef(c.ID, slot)
 		flag := c.flag(slot)
@@ -357,11 +400,12 @@ func (s *Service) applyNetworkSecrets(c, old *Connection, sec Secrets) (written,
 		v := sec.value(slot)
 		switch {
 		case v != nil && *v != "":
+			backup := s.backupSecret(ref, oldHad)
 			if err := s.secrets.Set(ref, *v); err != nil {
-				s.deleteSecrets("", written)
+				s.restoreSecrets(backups)
 				return nil, nil, fmt.Errorf("connections: store %s: %w", slot, err)
 			}
-			written = append(written, ref)
+			backups = append(backups, backup)
 			*flag = true
 		case (v != nil && *v == "") || sec.clears(slot):
 			*flag = false
@@ -372,16 +416,7 @@ func (s *Service) applyNetworkSecrets(c, old *Connection, sec Secrets) (written,
 			*flag = oldHad
 		}
 	}
-	return written, stale, nil
-}
-
-func (s *Service) deleteSecrets(ref string, refs []string) {
-	if ref != "" {
-		refs = append(refs, ref)
-	}
-	for _, r := range refs {
-		_ = s.secrets.Delete(r)
-	}
+	return backups, stale, nil
 }
 
 // Delete removes a connection, then its keychain secrets.
@@ -675,8 +710,8 @@ func (s *Service) Open(ctx context.Context, id string) (engine.Conn, engine.Desc
 		return nil, engine.Descriptor{}, err
 	}
 	if release != nil {
-		release()
 		_ = conn.Close()
+		release()
 		return nil, engine.Descriptor{}, engine.Errorf(engine.KindInvalidConfig, desc.ID, "open", "this connection uses an SSH tunnel; open it through a session")
 	}
 	return conn, desc, nil

@@ -60,15 +60,22 @@ func (d mssqlDialect) OrderTerm(col string, desc bool, nulls Nulls) string {
 
 // Paginate uses OFFSET … FETCH, which needs an ORDER BY. Without one it
 // orders by a constant and reports the page order as not stable.
-func (mssqlDialect) Paginate(sql string, limit uint64, hasOrderBy bool) (string, bool) {
-	if limit == 0 {
+func (d mssqlDialect) Paginate(sql string, limit uint64, hasOrderBy bool) (string, bool) {
+	return d.PaginateOffset(sql, limit, 0, hasOrderBy)
+}
+
+func (mssqlDialect) PaginateOffset(sql string, limit, offset uint64, hasOrderBy bool) (string, bool) {
+	if limit == 0 && offset == 0 {
 		return sql, true
 	}
 	stable := hasOrderBy
 	if !hasOrderBy {
 		sql += " ORDER BY (SELECT NULL)"
 	}
-	return fmt.Sprintf("%s OFFSET 0 ROWS FETCH NEXT %d ROWS ONLY", sql, limit), stable
+	if limit > 0 {
+		return fmt.Sprintf("%s OFFSET %d ROWS FETCH NEXT %d ROWS ONLY", sql, offset, limit), stable
+	}
+	return fmt.Sprintf("%s OFFSET %d ROWS", sql, offset), stable
 }
 
 // FormatLiteral writes N'…' strings and 0x… binary literals. Booleans are

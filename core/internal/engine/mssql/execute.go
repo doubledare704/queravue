@@ -2,6 +2,7 @@ package mssql
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -50,7 +51,10 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		return sum, nil
 	}
 
-	rows, err := conn.QueryContext(ctx, stmt.SQL, args...)
+	qctx, cancelQuery := context.WithCancel(ctx)
+	defer cancelQuery()
+
+	rows, err := conn.QueryContext(qctx, stmt.SQL, args...)
 	if err != nil {
 		return sum, c.execError(ctx, err)
 	}
@@ -71,7 +75,7 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		}
 		sum.HasRows = true
 		if err := sink.Columns(cols); err != nil {
-			return c.finish(ctx, sum, err)
+			return finish(rows, cancelQuery, sum, err)
 		}
 	}
 
@@ -101,7 +105,7 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		batch = append(batch, row)
 		if len(batch) == engine.MaxBatchRows {
 			if err := flush(); err != nil {
-				return c.finish(ctx, sum, err)
+				return finish(rows, cancelQuery, sum, err)
 			}
 		}
 	}
@@ -109,14 +113,14 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		return sum, c.execError(ctx, err)
 	}
 	if err := flush(); err != nil {
-		return c.finish(ctx, sum, err)
+		return finish(rows, cancelQuery, sum, err)
 	}
 	return sum, nil
 }
 
-// finish maps a sink error: ErrStop ends the statement cleanly. The deferred
-// rows.Close in Execute then drains or cancels the rest of the stream.
-func (c *Conn) finish(_ context.Context, sum engine.Summary, sinkErr error) (engine.Summary, error) {
+func finish(rows *sql.Rows, cancelQuery context.CancelFunc, sum engine.Summary, sinkErr error) (engine.Summary, error) {
+	cancelQuery()
+	_ = rows.Close()
 	if errors.Is(sinkErr, engine.ErrStop) {
 		return sum, nil
 	}

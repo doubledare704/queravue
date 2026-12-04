@@ -28,10 +28,13 @@ var reservedWords = map[string]bool{
 
 var aggregateNames = map[string]bool{"COUNT": true, "SUM": true, "AVG": true, "MIN": true, "MAX": true}
 
+const maxExprDepth = 128
+
 type parser struct {
-	sql  string
-	toks []token
-	pos  int
+	sql   string
+	toks  []token
+	pos   int
+	depth int
 }
 
 func parse(sql string) (*statement, *queravuev1.QueryBuilderError) {
@@ -454,7 +457,21 @@ func (p *parser) parseCount() (uint64, *queravuev1.QueryBuilderError) {
 	return uint64(n), nil //nolint:gosec // ParseInt of digits only is non-negative
 }
 
-func (p *parser) parseExpr() (expr, *queravuev1.QueryBuilderError) { return p.parseOr() }
+func (p *parser) enterExpr(offset int) *queravuev1.QueryBuilderError {
+	if p.depth >= maxExprDepth {
+		return parseError("expression nesting too deep", offset)
+	}
+	p.depth++
+	return nil
+}
+
+func (p *parser) parseExpr() (expr, *queravuev1.QueryBuilderError) {
+	if err := p.enterExpr(p.peek().start); err != nil {
+		return nil, err
+	}
+	defer func() { p.depth-- }()
+	return p.parseOr()
+}
 
 func (p *parser) parseOr() (expr, *queravuev1.QueryBuilderError) {
 	return p.parseLogical("OR", false, p.parseAnd)
@@ -489,6 +506,10 @@ func (p *parser) parseNot() (expr, *queravuev1.QueryBuilderError) {
 	if !tok.isWord("NOT") {
 		return p.parsePredicate()
 	}
+	if err := p.enterExpr(tok.start); err != nil {
+		return nil, err
+	}
+	defer func() { p.depth-- }()
 	p.pos++
 	if p.peek().isWord("EXISTS") {
 		return nil, unsupportedError("EXISTS subqueries are not supported", p.peek().start)

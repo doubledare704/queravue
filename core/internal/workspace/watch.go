@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -148,6 +149,7 @@ func (s *Service) Watch(ctx context.Context, rootIDs []string, emit func(Change)
 	timer.Stop()
 	defer timer.Stop()
 
+	errorsCh := w.Errors
 	for {
 		select {
 		case <-ctx.Done():
@@ -161,8 +163,14 @@ func (s *Service) Watch(ctx context.Context, rootIDs []string, emit func(Change)
 			}
 			s.handleEvent(w, ev, mark)
 			timer.Reset(s.opt.DebounceInterval)
-		case err := <-w.Errors:
-			_ = err
+		case err, ok := <-errorsCh:
+			if !ok {
+				errorsCh = nil
+				continue
+			}
+			if err != nil {
+				slog.Warn("workspace: watcher error", "err", err)
+			}
 		case r := <-renames:
 			if !wantsRoot(roots, r.rootID) {
 				continue

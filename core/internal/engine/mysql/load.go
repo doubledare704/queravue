@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 
@@ -305,6 +307,11 @@ func (s *loadSession) cancellable(ctx context.Context, fn func(qctx context.Cont
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("mysql: load cancel watcher panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			}
+		}()
 		select {
 		case <-ctx.Done():
 			if err := s.c.killConnectionQuery(s.connID); err != nil {
@@ -313,10 +320,11 @@ func (s *loadSession) cancellable(ctx context.Context, fn func(qctx context.Cont
 		case <-done:
 		}
 	}()
-	err := fn(qctx)
-	close(done)
-	wg.Wait()
-	return err
+	defer func() {
+		close(done)
+		wg.Wait()
+	}()
+	return fn(qctx)
 }
 
 var duplicateKeyRe = regexp.MustCompile(`for key '([^']*)'$`)

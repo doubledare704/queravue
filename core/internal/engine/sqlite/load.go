@@ -30,11 +30,9 @@ func (c *Conn) LoadRows(ctx context.Context, t engine.LoadTarget, columns []stri
 	if len(columns) > maxBoundVariables {
 		return engine.LoadStats{}, engine.Errorf(engine.KindInvalidConfig, ID, op, "too many columns")
 	}
-	c.mu.Lock()
-	db := c.db
-	c.mu.Unlock()
-	if db == nil {
-		return engine.LoadStats{}, &engine.Error{Kind: engine.KindConnectionLost, Engine: ID, Op: op, Msg: "connection is closed"}
+	db, err := c.live(op)
+	if err != nil {
+		return engine.LoadStats{}, err
 	}
 	insert := insertBuilder{target: t, columns: columns, rowsPerStatement: min(maxRowsPerInsert, maxBoundVariables/len(columns))}
 	commit := func(ctx context.Context, rows [][]engine.Value) (engine.LoadStats, error) {

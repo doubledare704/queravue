@@ -171,3 +171,32 @@ func TestWarmWaitsForARunningStatement(t *testing.T) {
 		t.Errorf("state = %v, want ready after the statement ended", got)
 	}
 }
+
+func TestCancelledWarmUpCanRestart(t *testing.T) {
+	sess, _ := seededSession(t)
+	m := completion.NewManager()
+	t.Cleanup(m.Shutdown)
+
+	_, finish, err := sess.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	watchCtx, cancel := context.WithCancel(context.Background())
+	err = m.Watch(watchCtx, sess, "", func(completion.Progress) error {
+		cancel()
+		return nil
+	})
+	if err == nil {
+		t.Fatal("expected cancelled watch error")
+	}
+	finish()
+	time.Sleep(50 * time.Millisecond)
+
+	seen := watchUntilDone(t, m, sess)
+	if last := seen[len(seen)-1]; !last.Done || last.Err != nil {
+		t.Fatalf("second warm-up progress = %+v, want done without error", last)
+	}
+	if got := m.Snapshot(sess.ID, "").State(); got != completion.StateReady {
+		t.Errorf("state = %v, want ready", got)
+	}
+}

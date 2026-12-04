@@ -35,11 +35,9 @@ func (c *Conn) Explain(ctx context.Context, req engine.ExplainRequest) (plan eng
 	if req.SQL == nil {
 		return engine.Plan{}, engine.Errorf(engine.KindUnsupported, c.id, "explain", "only SQL statements can be explained")
 	}
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return engine.Plan{}, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "explain", Msg: "connection is closed"}
+	conn, err := c.live("explain")
+	if err != nil {
+		return engine.Plan{}, err
 	}
 	if db := req.SQL.Database; db != "" && db != conn.Config().Database {
 		return engine.Plan{}, engine.Errorf(engine.KindUnsupported, c.id, "explain", "explain runs in the session's database %q", conn.Config().Database)

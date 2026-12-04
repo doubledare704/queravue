@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -279,6 +280,8 @@ func serveCore(p coreParams) error {
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stopSignals()
 	ctx, stop := context.WithCancel(signalCtx)
+	var bg sync.WaitGroup
+	defer bg.Wait()
 	defer stop()
 	if p.stdinEOF {
 		ctx = watchStdin(ctx, p.stdin, log)
@@ -286,7 +289,16 @@ func serveCore(p coreParams) error {
 	if err := taskMgr.Start(ctx); err != nil {
 		return fmt.Errorf("start scheduler: %w", err)
 	}
-	go notifier.Run(ctx)
+	bg.Add(1)
+	go func() {
+		defer bg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				log.Error("notifier panic", "panic", r)
+			}
+		}()
+		notifier.Run(ctx)
+	}()
 	leases := agent.NewLeases(*p.flags.leaseGrace, func() {
 		sessions.CloseAll()
 		debug.FreeOSMemory()

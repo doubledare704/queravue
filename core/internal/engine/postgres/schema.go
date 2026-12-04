@@ -15,11 +15,9 @@ var _ engine.SchemaInspector = (*Conn)(nil)
 
 // ListDatabases implements engine.SchemaInspector.
 func (c *Conn) ListDatabases(ctx context.Context) ([]string, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "list databases", Msg: "connection is closed"}
+	conn, err := c.live("list databases")
+	if err != nil {
+		return nil, err
 	}
 
 	query := `SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname;`
@@ -45,11 +43,9 @@ func (c *Conn) ListDatabases(ctx context.Context) ([]string, error) {
 
 // ListSchemas implements engine.SchemaInspector.
 func (c *Conn) ListSchemas(ctx context.Context, _ string) ([]string, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "list schemas", Msg: "connection is closed"}
+	conn, err := c.live("list schemas")
+	if err != nil {
+		return nil, err
 	}
 
 	query := `SELECT nspname FROM pg_namespace 
@@ -79,11 +75,9 @@ ORDER BY nspname;`
 
 // ListObjects implements engine.SchemaInspector.
 func (c *Conn) ListObjects(ctx context.Context, _, schema string) ([]engine.SchemaObject, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "list objects", Msg: "connection is closed"}
+	conn, err := c.live("list objects")
+	if err != nil {
+		return nil, err
 	}
 
 	if schema == "" {
@@ -140,11 +134,9 @@ ORDER BY c.relname;`
 
 // DescribeTable implements engine.SchemaInspector.
 func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string) (engine.TableDetails, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return engine.TableDetails{}, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "describe table", Msg: "connection is closed"}
+	conn, err := c.live("describe table")
+	if err != nil {
+		return engine.TableDetails{}, err
 	}
 
 	if schema == "" {
@@ -172,7 +164,7 @@ FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1 AND c.relname = $2;`
 
-	err := conn.QueryRow(ctx, c.forVariant(relQuery), schema, table).Scan(&relOID, &relkind, &estRows)
+	err = conn.QueryRow(ctx, c.forVariant(relQuery), schema, table).Scan(&relOID, &relkind, &estRows)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return details, &engine.Error{Kind: engine.KindNotFound, Engine: c.id, Op: "describe table", Msg: fmt.Sprintf("table %q not found in schema %q", table, schema)}

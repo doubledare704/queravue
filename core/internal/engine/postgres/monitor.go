@@ -31,9 +31,13 @@ func (c *Conn) MetricCatalog() []engine.MetricDescriptor {
 
 // SampleMetrics keeps database statistics available when an independent source fails.
 func (c *Conn) SampleMetrics(ctx context.Context) (engine.MetricSample, error) {
+	conn, err := c.live("sample metrics")
+	if err != nil {
+		return engine.MetricSample{}, err
+	}
 	values := make(map[string]float64)
 	var commits, hits, reads, open, active, limit *float64
-	err := c.conn.QueryRow(ctx, `
+	err = conn.QueryRow(ctx, `
 		SELECT (SELECT sum(xact_commit) FROM pg_stat_database)::float8,
 		       (SELECT sum(blks_hit) FROM pg_stat_database)::float8,
 		       (SELECT sum(blks_read) FROM pg_stat_database)::float8,
@@ -58,18 +62,18 @@ func (c *Conn) SampleMetrics(ctx context.Context) (engine.MetricSample, error) {
 	} else if monitorutil.IsNetwork(statsErr) {
 		return engine.MetricSample{}, statsErr
 	}
-	ioErr := c.sampleWrites(ctx, values)
+	ioErr := c.sampleWrites(ctx, conn, values)
 	if monitorutil.IsNetwork(ioErr) {
 		return engine.MetricSample{}, ioErr
 	}
 	var lag *float64
-	lagErr := c.conn.QueryRow(ctx, "SELECT extract(epoch FROM max(replay_lag))::float8 FROM pg_stat_replication").Scan(&lag)
+	lagErr := conn.QueryRow(ctx, "SELECT extract(epoch FROM max(replay_lag))::float8 FROM pg_stat_replication").Scan(&lag)
 	monitorutil.Put(values, engine.MetricReplicationLagSeconds, lag)
 	return engine.MetricSample{Values: values}, errors.Join(statsErr, ioErr, c.monitorError("replication statistics", "pg_read_all_stats", lagErr))
 }
 
-func (c *Conn) sampleWrites(ctx context.Context, values map[string]float64) error {
-	version := c.conn.PgConn().ParameterStatus("server_version")
+func (c *Conn) sampleWrites(ctx context.Context, conn *pgx.Conn, values map[string]float64) error {
+	version := conn.PgConn().ParameterStatus("server_version")
 	major := postgresMajorVersion(version)
 	query := "SELECT (buffers_checkpoint + buffers_clean + buffers_backend)::float8 FROM pg_stat_bgwriter"
 	if major >= 17 {
@@ -79,7 +83,7 @@ func (c *Conn) sampleWrites(ctx context.Context, values map[string]float64) erro
 		}
 	}
 	var blocks *float64
-	if err := c.conn.QueryRow(ctx, query).Scan(&blocks); err != nil {
+	if err := conn.QueryRow(ctx, query).Scan(&blocks); err != nil {
 		return c.monitorError("I/O statistics", "pg_read_all_stats", err)
 	}
 	monitorutil.Put(values, blocksWrittenPerSec, blocks)
@@ -94,7 +98,11 @@ func postgresMajorVersion(version string) int {
 
 // ListActivity leaves restricted activity text unset.
 func (c *Conn) ListActivity(ctx context.Context, includeIdle bool) ([]engine.Activity, error) {
-	rows, err := c.conn.Query(ctx, `
+	conn, err := c.live("list activity")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, `
 		SELECT pid::text, coalesce(usename, ''), coalesce(datname, ''),
 		       coalesce(nullif(application_name, ''), client_addr::text, ''),
 		       coalesce(state, ''), coalesce(query, ''),
@@ -138,6 +146,10 @@ func (c *Conn) ListActivity(ctx context.Context, includeIdle bool) ([]engine.Act
 
 // CancelActivity signals a backend other than the monitoring connection.
 func (c *Conn) CancelActivity(ctx context.Context, id string, terminate bool) error {
+	conn, err := c.live("cancel activity")
+	if err != nil {
+		return err
+	}
 	pid, err := strconv.ParseInt(id, 10, 32)
 	if err != nil || pid <= 0 {
 		return engine.Errorf(engine.KindNotFound, c.id, "cancel activity", "invalid backend ID")
@@ -147,7 +159,7 @@ func (c *Conn) CancelActivity(ctx context.Context, id string, terminate bool) er
 		query = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = $1 AND application_name <> 'queravue-monitor'"
 	}
 	var stopped bool
-	if err := c.conn.QueryRow(ctx, query, int32(pid)).Scan(&stopped); err != nil {
+	if err := conn.QueryRow(ctx, query, int32(pid)).Scan(&stopped); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return engine.Errorf(engine.KindNotFound, c.id, "cancel activity", "backend is no longer available")
 		}
@@ -167,7 +179,8 @@ func (c *Conn) monitorError(op, grant string, err error) error {
 	if errors.As(err, &pgErr) && pgErr.Code == "42501" {
 		return &monitorutil.GrantError{Hint: grant}
 	}
-	if c.conn.IsClosed() {
+	conn, liveErr := c.live(op)
+	if liveErr != nil || conn.IsClosed() {
 		return &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: op, Msg: "connection closed", Err: err}
 	}
 	return classify(c.id, op, err, c.secret)

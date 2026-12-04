@@ -17,6 +17,10 @@ ORDER BY m.name, p.cid`
 
 // ListColumns implements engine.ColumnLister.
 func (c *Conn) ListColumns(ctx context.Context, database, schema string) ([]engine.ColumnRef, error) {
+	db, err := c.live("list columns")
+	if err != nil {
+		return nil, err
+	}
 	target := schema
 	if target == "" {
 		target = database
@@ -25,7 +29,7 @@ func (c *Conn) ListColumns(ctx context.Context, database, schema string) ([]engi
 		target = "main"
 	}
 	query := fmt.Sprintf(listColumnsQuery, quoteIdent(target)) //nolint:gosec // query targets quoted identifier
-	rows, err := c.db.QueryContext(ctx, query, target)
+	rows, err := db.QueryContext(ctx, query, target)
 	if err != nil {
 		return nil, classify("list columns", err)
 	}

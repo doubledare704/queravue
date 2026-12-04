@@ -62,15 +62,18 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		return sum, nil
 	}
 
-	rows, err := runner.QueryContext(ctx, text, args...)
+	qctx, cancelQuery := context.WithCancel(ctx)
+	defer cancelQuery()
+
+	rows, err := runner.QueryContext(qctx, text, args...)
 	if err != nil {
 		return sum, c.execError(ctx, err)
 	}
 	defer func() { _ = rows.Close() }()
-	return c.stream(ctx, rows, sink, sum)
+	return c.stream(ctx, rows, cancelQuery, sink, sum)
 }
 
-func (c *Conn) stream(ctx context.Context, rows *sql.Rows, sink engine.RowSink, sum engine.Summary) (engine.Summary, error) {
+func (c *Conn) stream(ctx context.Context, rows *sql.Rows, cancelQuery context.CancelFunc, sink engine.RowSink, sum engine.Summary) (engine.Summary, error) {
 	cts, err := rows.ColumnTypes()
 	if err != nil {
 		return sum, c.execError(ctx, err)
@@ -86,7 +89,7 @@ func (c *Conn) stream(ctx context.Context, rows *sql.Rows, sink engine.RowSink, 
 	}
 	sum.HasRows = true
 	if err := sink.Columns(cols); err != nil {
-		return finish(sum, err)
+		return finish(rows, cancelQuery, sum, err)
 	}
 
 	vals := make([]any, len(cts))
@@ -115,7 +118,7 @@ func (c *Conn) stream(ctx context.Context, rows *sql.Rows, sink engine.RowSink, 
 		batch = append(batch, row)
 		if len(batch) == engine.MaxBatchRows {
 			if err := flush(); err != nil {
-				return finish(sum, err)
+				return finish(rows, cancelQuery, sum, err)
 			}
 		}
 	}
@@ -123,13 +126,14 @@ func (c *Conn) stream(ctx context.Context, rows *sql.Rows, sink engine.RowSink, 
 		return sum, c.execError(ctx, err)
 	}
 	if err := flush(); err != nil {
-		return finish(sum, err)
+		return finish(rows, cancelQuery, sum, err)
 	}
 	return sum, nil
 }
 
-// finish maps a sink error: ErrStop ends the statement cleanly.
-func finish(sum engine.Summary, sinkErr error) (engine.Summary, error) {
+func finish(rows *sql.Rows, cancelQuery context.CancelFunc, sum engine.Summary, sinkErr error) (engine.Summary, error) {
+	cancelQuery()
+	_ = rows.Close()
 	if errors.Is(sinkErr, engine.ErrStop) {
 		return sum, nil
 	}

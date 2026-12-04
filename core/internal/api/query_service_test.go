@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -321,5 +322,42 @@ func TestExecuteCallsTheSchemaChangeHookOnlyAfterSuccessfulDDL(t *testing.T) {
 	f.exec(t, &queravuev1.ExecuteRequest{Text: "CREATE TABLE t (id INTEGER); INSERT INTO t VALUES (1)", Mode: queravuev1.ExecuteMode_EXECUTE_MODE_ALL})
 	if len(calls) != 1 || calls[0] != f.sess.ID {
 		t.Errorf("hook calls = %v, want one for the session", calls)
+	}
+}
+
+type failOnDataStream struct {
+	grpc.ServerStream
+	ctx      context.Context
+	resultID string
+}
+
+func (s *failOnDataStream) Context() context.Context { return s.ctx }
+func (s *failOnDataStream) Send(ev *queravuev1.ExecuteResponse) error {
+	if st := ev.GetStarted(); st != nil {
+		s.resultID = st.GetResultId()
+		return nil
+	}
+	if ev.GetPlan() != nil {
+		return nil
+	}
+	return errors.New("client disconnected")
+}
+
+func TestExecuteClosesSpoolOnSendErr(t *testing.T) {
+	f := newFixture(t)
+	st := &failOnDataStream{ctx: context.Background()}
+	err := f.q.Execute(&queravuev1.ExecuteRequest{
+		SessionId: f.sess.ID,
+		Text:      "SELECT 1",
+		Mode:      queravuev1.ExecuteMode_EXECUTE_MODE_ALL,
+	}, st)
+	if err == nil {
+		t.Fatal("expected stream send error")
+	}
+	if st.resultID == "" {
+		t.Fatal("Started event was not sent")
+	}
+	if _, err := f.res.Get(st.resultID); !errors.Is(err, results.ErrNotFound) {
+		t.Fatalf("spool %q still open after sendErr: err=%v", st.resultID, err)
 	}
 }

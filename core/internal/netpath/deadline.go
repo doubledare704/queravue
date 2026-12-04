@@ -2,6 +2,7 @@ package netpath
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"sync"
@@ -44,6 +45,15 @@ func newDeadlineConn(c net.Conn) *deadlineConn {
 }
 
 func (c *deadlineConn) pump() {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("netpath: deadline conn pump panicked", "panic", fmt.Sprint(r))
+			select {
+			case c.chunks <- chunk{err: fmt.Errorf("netpath: read panicked: %v", r)}:
+			case <-c.closed:
+			}
+		}
+	}()
 	for {
 		buf := make([]byte, pumpChunk)
 		n, err := c.Conn.Read(buf)

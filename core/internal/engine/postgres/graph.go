@@ -49,11 +49,9 @@ WHERE n.nspname = $1 AND con.contype = 'f'
 ORDER BY cl.relname, con.conname`
 
 func (c *Conn) graphConn(op, schema string) (*pgx.Conn, string, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return nil, "", &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: op, Msg: "connection is closed"}
+	conn, err := c.live(op)
+	if err != nil {
+		return nil, "", err
 	}
 	if schema == "" {
 		schema = "public"

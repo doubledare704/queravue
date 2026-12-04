@@ -136,6 +136,11 @@ func (s *Scheduler) Start(ctx context.Context) error {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				s.cfg.Logger.Error("tasks: scheduler loop panicked", "panic", fmt.Sprint(r))
+			}
+		}()
 		s.loop(ctx)
 	}()
 	return nil
@@ -593,6 +598,16 @@ func (s *Scheduler) startLocked(ctx context.Context, job *queravuev1.Job, run Ru
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				s.cfg.Logger.Error("tasks: execute panicked", "run", ar.run.ID, "job", ar.run.JobID, "panic", fmt.Sprint(r))
+				s.release(ar)
+				if logger, ok := s.cfg.Logs.Active(ar.run.ID); ok {
+					logger.Close()
+				}
+				s.Kick()
+			}
+		}()
 		s.execute(ar, job)
 	}()
 }

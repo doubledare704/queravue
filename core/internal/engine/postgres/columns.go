@@ -10,11 +10,9 @@ var _ engine.ColumnLister = (*Conn)(nil)
 
 // ListColumns implements engine.ColumnLister.
 func (c *Conn) ListColumns(ctx context.Context, _, schema string) ([]engine.ColumnRef, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "list columns", Msg: "connection is closed"}
+	conn, err := c.live("list columns")
+	if err != nil {
+		return nil, err
 	}
 	if schema == "" {
 		schema = "public"

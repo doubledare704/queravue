@@ -31,6 +31,7 @@ const (
 	scriptName       = "shell"
 	maxCallStack     = 1000
 	defaultFetchPage = 50
+	maxHandles       = 256
 )
 
 // Options configures a Shell.
@@ -108,9 +109,10 @@ type Shell struct {
 	live      map[string]engine.DocCursor
 	nextLive  int
 
-	handlesMu sync.Mutex
-	handles   map[string]engine.CursorSpec
-	nextH     int
+	handlesMu   sync.Mutex
+	handles     map[string]engine.CursorSpec
+	handleOrder []string
+	nextH       int
 }
 
 type runState struct {
@@ -152,7 +154,11 @@ func New(backend engine.ShellBackend, opt Options) (*Shell, error) {
 func (s *Shell) loop(ready chan<- error) {
 	s.vm = goja.New()
 	s.vm.SetMaxCallStackSize(maxCallStack)
-	ready <- s.loadPrelude()
+	err := s.loadPrelude()
+	ready <- err
+	if err != nil {
+		return
+	}
 	for {
 		select {
 		case j := <-s.jobs:

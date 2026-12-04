@@ -28,7 +28,7 @@ type tableBatchSource struct {
 	generated  uint64
 	batchRows  int
 	batchBytes int
-	onBatch    func(committed uint64)
+	onBatch    func(committed uint64) error
 }
 
 func newTableBatchSource(
@@ -36,7 +36,7 @@ func newTableBatchSource(
 	spec TargetSpec,
 	referencedCols map[string]bool,
 	store *keyStore,
-	onBatch func(uint64),
+	onBatch func(uint64) error,
 ) (*tableBatchSource, error) {
 	cols := make([]compiledColumn, 0, len(spec.Rules))
 	colNames := make([]string, 0, len(spec.Rules))
@@ -75,7 +75,9 @@ func newTableBatchSource(
 func (s *tableBatchSource) Next(ctx context.Context) ([][]engine.Value, error) {
 	if s.generated > 0 && s.onBatch != nil {
 		// Loader has committed the previous batch by the time it pulls the next one.
-		s.onBatch(s.generated)
+		if err := s.onBatch(s.generated); err != nil {
+			return nil, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("mockdata: next row batch: %w", err)
@@ -143,14 +145,14 @@ type docBatchSource struct {
 	generated  uint64
 	batchRows  int
 	batchBytes int
-	onBatch    func(committed uint64)
+	onBatch    func(committed uint64) error
 }
 
 func newDocBatchSource(
 	seed uint64,
 	spec TargetSpec,
 	store *keyStore,
-	onBatch func(uint64),
+	onBatch func(uint64) error,
 ) (*docBatchSource, error) {
 	root, err := compileDocTree(seed, spec.Target, spec.Rules)
 	if err != nil {
@@ -168,7 +170,9 @@ func newDocBatchSource(
 
 func (s *docBatchSource) Next(ctx context.Context) ([]engine.Document, error) {
 	if s.generated > 0 && s.onBatch != nil {
-		s.onBatch(s.generated)
+		if err := s.onBatch(s.generated); err != nil {
+			return nil, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("mockdata: next document batch: %w", err)

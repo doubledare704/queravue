@@ -86,3 +86,10 @@ func TestDeadlineWritesPassThrough(t *testing.T) {
 		t.Fatalf("inner value = %q", got)
 	}
 }
+
+func TestDeadlineRecoversPanic(t *testing.T) {
+	store := WithDeadline(&fakeStore{get: func(string) (string, error) { panic("boom") }}, time.Second)
+	if _, err := store.Get("ref"); err == nil {
+		t.Fatal("expected error from panicking store")
+	}
+}

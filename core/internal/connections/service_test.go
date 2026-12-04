@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/netpath"
 	"github.com/doubledare704/queravue/core/internal/secrets"
 )
 
@@ -313,5 +314,107 @@ func TestParseURIUnknownEngine(t *testing.T) {
 	params, sec, err := env.svc.ParseURI("fake", "fake://h:pw")
 	if err != nil || params["host"] != "h" || sec.Reveal() != "pw" {
 		t.Errorf("parse = %v %v %v", params, sec, err)
+	}
+}
+
+func TestCloneIsolatesServiceState(t *testing.T) {
+	env := newNetEnv(t)
+	ctx := t.Context()
+	in := Connection{
+		Name:     "n",
+		EngineID: "pg-like",
+		Params:   map[string]string{"host": "db"},
+		SSH:      &SSHTunnel{Host: "b1", Port: 22, User: "u1", Jump: &SSHTunnel{Host: "j1", Port: 22, User: "u2"}},
+		TLS:      &TLSSettings{Mode: netpath.TLSRequire, ServerName: "s1"},
+	}
+	created, err := env.svc.CreateWith(ctx, in, Secrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Params["host"] = "mutated-in"
+	in.SSH.Host = "mutated-in"
+	in.SSH.Jump.Host = "mutated-in"
+	in.TLS.ServerName = "mutated-in"
+	created.Params["host"] = "mutated-created"
+	created.SSH.Host = "mutated-created"
+	created.SSH.Jump.Host = "mutated-created"
+	created.TLS.ServerName = "mutated-created"
+
+	got, err := env.svc.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Params["host"] != "db" || got.SSH.Host != "b1" || got.SSH.Jump.Host != "j1" || got.TLS.ServerName != "s1" {
+		t.Fatalf("Get saw mutated state: %+v %+v %+v", got.Params, got.SSH, got.TLS)
+	}
+	got.Params["host"] = "mutated-get"
+	got.SSH.Jump.Host = "mutated-get"
+
+	list, err := env.svc.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Params["host"] != "db" || list[0].SSH.Jump.Host != "j1" {
+		t.Fatalf("List saw mutated state: %+v", list)
+	}
+}
+
+type failingPersister struct {
+	inner   Persister
+	failErr error
+}
+
+func (p *failingPersister) Load() ([]Connection, error) { return p.inner.Load() }
+func (p *failingPersister) Save(cs []Connection) error {
+	if p.failErr != nil {
+		return p.failErr
+	}
+	return p.inner.Save(cs)
+}
+
+func TestUpdateWithRollsBackSecretsOnSaveFailure(t *testing.T) {
+	eng := &netEngine{family: netpath.FamilyPostgres}
+	reg, err := engine.NewRegistry(eng)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mem := secrets.NewMemory()
+	fp := &failingPersister{inner: NewFileStore(t.TempDir())}
+	svc := NewService(reg, fp, mem)
+	ctx := t.Context()
+
+	created, err := svc.CreateWith(ctx, Connection{
+		Name:     "n",
+		EngineID: "pg-like",
+		Params:   map[string]string{"host": "db"},
+		SSH:      &SSHTunnel{Host: "b1", Port: 22, User: "u1"},
+	}, Secrets{
+		Password: ptr("old-db-pw"),
+		SSH:      SSHSecrets{Password: ptr("old-ssh-pw")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fp.failErr = errors.New("disk full")
+	updated := created.Clone()
+	updated.TLS = &TLSSettings{Mode: netpath.TLSRequire}
+	_, err = svc.UpdateWith(ctx, updated, Secrets{
+		Password: ptr("new-db-pw"),
+		SSH:      SSHSecrets{Password: ptr("new-ssh-pw")},
+		TLS:      TLSSecrets{ClientKeyPassphrase: ptr("new-tls-pass")},
+	})
+	if err == nil {
+		t.Fatal("expected Save error")
+	}
+
+	if got, _ := mem.Get(secretRef(created.ID)); got != "old-db-pw" {
+		t.Errorf("db password = %q, want old-db-pw", got)
+	}
+	if got, _ := mem.Get(slotRef(created.ID, slotSSHPassword)); got != "old-ssh-pw" {
+		t.Errorf("ssh password = %q, want old-ssh-pw", got)
+	}
+	if _, err := mem.Get(slotRef(created.ID, slotTLSKeyPassphrase)); !errors.Is(err, secrets.ErrNotFound) {
+		t.Errorf("newly added tls passphrase was not rolled back: err=%v", err)
 	}
 }

@@ -2,6 +2,7 @@ package querybuilder_test
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -912,11 +913,49 @@ func TestGenerateErrors(t *testing.T) {
 		{From: tbl("", "t", ""), Where: cmp(opAgg(queravuev1.SqlAggregate_SQL_AGGREGATE_COUNT, nil, false), queravuev1.SqlOperator_SQL_OPERATOR_GT, false, opInt(1))},
 		{From: tbl("", "t", ""), OrderBy: []*queravuev1.SqlOrderTerm{ord(opInt(1), false, 0)}},
 		{From: tbl("", "t", ""), Where: grp(queravuev1.SqlBoolOp_SQL_BOOL_OP_AND, false)},
+		{From: tbl("", "t", ""), Where: cmp(opCol("", "v"), queravuev1.SqlOperator_SQL_OPERATOR_EQ, false, opFloat(math.NaN()))},
+		{From: tbl("", "t", ""), Where: cmp(opCol("", "v"), queravuev1.SqlOperator_SQL_OPERATOR_EQ, false, opFloat(math.Inf(1)))},
 	}
 	for i, m := range invalid {
 		_, err := querybuilder.Generate(sqldialect.Postgres, m)
 		if err == nil || err.Kind != queravuev1.QueryBuilderErrorKind_QUERY_BUILDER_ERROR_KIND_INVALID_MODEL {
 			t.Errorf("case %d: got err %v, want INVALID_MODEL", i, err)
 		}
+	}
+}
+
+func TestPaginationPreservesLiteralsAndHandlesOffsetOnly(t *testing.T) {
+	litModel := &queravuev1.SqlQueryModel{
+		From:   tbl("", "logs", ""),
+		Where:  cmp(opCol("", "msg"), queravuev1.SqlOperator_SQL_OPERATOR_EQ, false, opStr(" OFFSET 0 ROWS FETCH ")),
+		Limit:  proto.Uint64(10),
+		Offset: proto.Uint64(20),
+	}
+	gotMSSQL, err := querybuilder.Generate(sqldialect.MSSQL, litModel)
+	if err != nil {
+		t.Fatalf("MSSQL Generate failed: %v", err)
+	}
+	wantMSSQL := "SELECT * FROM [logs] WHERE [msg] = N' OFFSET 0 ROWS FETCH ' ORDER BY (SELECT NULL) OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY"
+	if gotMSSQL != wantMSSQL {
+		t.Errorf("MSSQL:\ngot  %q\nwant %q", gotMSSQL, wantMSSQL)
+	}
+
+	offsetOnly := &queravuev1.SqlQueryModel{
+		From:   tbl("", "users", ""),
+		Offset: proto.Uint64(10),
+	}
+	gotMySQL, err := querybuilder.Generate(sqldialect.MySQL, offsetOnly)
+	if err != nil {
+		t.Fatalf("MySQL Generate failed: %v", err)
+	}
+	if want := "SELECT * FROM `users` LIMIT 18446744073709551615 OFFSET 10"; gotMySQL != want {
+		t.Errorf("MySQL:\ngot  %q\nwant %q", gotMySQL, want)
+	}
+	gotSQLite, err := querybuilder.Generate(sqldialect.SQLite, offsetOnly)
+	if err != nil {
+		t.Fatalf("SQLite Generate failed: %v", err)
+	}
+	if want := `SELECT * FROM "users" LIMIT -1 OFFSET 10`; gotSQLite != want {
+		t.Errorf("SQLite:\ngot  %q\nwant %q", gotSQLite, want)
 	}
 }

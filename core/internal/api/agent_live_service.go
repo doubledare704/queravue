@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -33,7 +35,8 @@ type LiveAgentConfig struct {
 // LiveAgentService implements AgentService for a running core.
 type LiveAgentService struct {
 	queravuev1.UnimplementedAgentServiceServer
-	cfg LiveAgentConfig
+	cfg      LiveAgentConfig
+	stopOnce sync.Once
 }
 
 // NewLiveAgentService returns the AgentService backed by cfg.
@@ -78,16 +81,25 @@ func (s *LiveAgentService) StopAgent(_ context.Context, req *queravuev1.StopAgen
 	if req.GetWaitSeconds() > 0 {
 		wait = time.Duration(req.GetWaitSeconds()) * time.Second
 	}
-	go s.stopAfter(req.GetDrain(), wait)
+	s.stopOnce.Do(func() {
+		go s.stopAfter(req.GetDrain(), wait)
+	})
 	return &queravuev1.StopAgentResponse{ActiveRuns: active}, nil
 }
 
 func (s *LiveAgentService) stopAfter(drain bool, wait time.Duration) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("stop agent panic", "panic", r)
+		}
+	}()
 	if drain {
 		deadline := time.Now().Add(wait)
 		for s.cfg.ActiveRuns() > 0 && time.Now().Before(deadline) {
 			time.Sleep(s.cfg.DrainPoll)
 		}
 	}
-	s.cfg.Stop()
+	if s.cfg.Stop != nil {
+		s.cfg.Stop()
+	}
 }

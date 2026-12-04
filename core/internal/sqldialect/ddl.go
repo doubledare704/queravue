@@ -433,8 +433,10 @@ func (b *ddlBuilder) alterColumn(before, after ColumnSpec) error {
 		b.emit(table+" ALTER COLUMN "+col+" "+after.TypeName+collation+nullability, summary, typeChanged)
 	case "oracle":
 		return b.oracleAlterColumn(before, after, summary)
-	default:
+	case "sqlite":
 		return unsupported("SQLite cannot alter a column in place; create a new table, copy the rows, and swap them")
+	default:
+		return unsupported("%s cannot alter a column in place here", b.d.ID())
 	}
 	return nil
 }

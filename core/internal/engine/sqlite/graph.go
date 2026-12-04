@@ -35,9 +35,13 @@ func attachedName(database, schema string) string {
 
 // ListKeyedColumns implements engine.RelationLister.
 func (c *Conn) ListKeyedColumns(ctx context.Context, database, schema string) ([]engine.KeyedColumn, error) {
+	db, err := c.live("list keyed columns")
+	if err != nil {
+		return nil, err
+	}
 	target := attachedName(database, schema)
 	query := fmt.Sprintf(keyedColumnsQuery, quoteIdent(target)) //nolint:gosec // query targets quoted identifier
-	rows, err := c.db.QueryContext(ctx, query, target)
+	rows, err := db.QueryContext(ctx, query, target)
 	if err != nil {
 		return nil, classify("list keyed columns", err)
 	}
@@ -62,9 +66,13 @@ func (c *Conn) ListKeyedColumns(ctx context.Context, database, schema string) ([
 // names; they get the ones DescribeTable gives them. They cannot point into
 // another attached database, so ReferencedSchema stays empty.
 func (c *Conn) ListRelations(ctx context.Context, database, schema string) ([]engine.TableRelation, error) {
+	db, err := c.live("list relations")
+	if err != nil {
+		return nil, err
+	}
 	target := attachedName(database, schema)
 	query := fmt.Sprintf(relationsQuery, quoteIdent(target)) //nolint:gosec // query targets quoted identifier
-	rows, err := c.db.QueryContext(ctx, query, target)
+	rows, err := db.QueryContext(ctx, query, target)
 	if err != nil {
 		return nil, classify("list relations", err)
 	}

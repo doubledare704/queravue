@@ -176,9 +176,22 @@ type Conn struct {
 	conn *pgx.Conn
 }
 
+func (c *Conn) live(op string) (*pgx.Conn, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil {
+		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: op, Msg: "connection is closed"}
+	}
+	return c.conn, nil
+}
+
 // Ping implements engine.Conn.
 func (c *Conn) Ping(ctx context.Context) error {
-	if err := c.conn.Ping(ctx); err != nil {
+	conn, err := c.live("ping")
+	if err != nil {
+		return err
+	}
+	if err := conn.Ping(ctx); err != nil {
 		return classify(c.id, "ping", err, c.secret)
 	}
 	return nil
@@ -186,11 +199,15 @@ func (c *Conn) Ping(ctx context.Context) error {
 
 // ServerInfo implements engine.Conn.
 func (c *Conn) ServerInfo(ctx context.Context) (engine.ServerInfo, error) {
+	conn, err := c.live("server info")
+	if err != nil {
+		return engine.ServerInfo{}, err
+	}
 	var banner string
-	if err := c.conn.QueryRow(ctx, "SELECT version()").Scan(&banner); err != nil {
+	if err := conn.QueryRow(ctx, "SELECT version()").Scan(&banner); err != nil {
 		return engine.ServerInfo{}, classify(c.id, "server info", err, c.secret)
 	}
-	return parseBanner(banner, c.conn.PgConn().ParameterStatus("server_version")), nil
+	return parseBanner(banner, conn.PgConn().ParameterStatus("server_version")), nil
 }
 
 // Close implements engine.Conn.

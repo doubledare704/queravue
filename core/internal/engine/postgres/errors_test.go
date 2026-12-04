@@ -55,3 +55,47 @@ func TestClassifyRedacts(t *testing.T) {
 		t.Errorf("prefix not trimmed: %v", err)
 	}
 }
+
+func TestClosedConnReturnsConnectionLost(t *testing.T) {
+	c := &Conn{id: IDPostgres, notices: &notices{}}
+	ctx := context.Background()
+	calls := []struct {
+		name string
+		fn   func() error
+	}{
+		{"Ping", func() error { return c.Ping(ctx) }},
+		{"ServerInfo", func() error { _, err := c.ServerInfo(ctx); return err }},
+		{"SampleMetrics", func() error { _, err := c.SampleMetrics(ctx); return err }},
+		{"ListActivity", func() error { _, err := c.ListActivity(ctx, false); return err }},
+		{"CancelActivity", func() error { return c.CancelActivity(ctx, "1", false) }},
+		{"Topology", func() error { _, err := c.Topology(ctx); return err }},
+		{"SlowQuerySources", func() error { _, err := c.SlowQuerySources(ctx); return err }},
+		{"ListSlowQueries", func() error { _, err := c.ListSlowQueries(ctx, engine.SlowQueryRequest{}); return err }},
+		{"Execute", func() error { _, err := c.Execute(ctx, engine.Statement{SQL: "SELECT 1"}, nil); return err }},
+		{"ListDatabases", func() error { _, err := c.ListDatabases(ctx); return err }},
+		{"ListSchemas", func() error { _, err := c.ListSchemas(ctx, ""); return err }},
+		{"ListObjects", func() error { _, err := c.ListObjects(ctx, "", ""); return err }},
+		{"DescribeTable", func() error { _, err := c.DescribeTable(ctx, "", "", "t"); return err }},
+		{"ListColumns", func() error { _, err := c.ListColumns(ctx, "", ""); return err }},
+		{"ListIndexes", func() error { _, err := c.ListIndexes(ctx, "", "", "t"); return err }},
+		{"TableStats", func() error { _, err := c.TableStats(ctx, "", "", "t"); return err }},
+		{"ListKeyedColumns", func() error { _, err := c.ListKeyedColumns(ctx, "", ""); return err }},
+		{"ListRelations", func() error { _, err := c.ListRelations(ctx, "", ""); return err }},
+		{"Explain", func() error {
+			_, err := c.Explain(ctx, engine.ExplainRequest{SQL: &engine.SQLExplainTarget{Text: "SELECT 1"}})
+			return err
+		}},
+		{"LoadRows", func() error {
+			_, err := c.LoadRows(ctx, engine.LoadTarget{Table: "t"}, []string{"a"}, nil)
+			return err
+		}},
+	}
+	for _, tc := range calls {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.fn()
+			if engine.KindOf(err) != engine.KindConnectionLost {
+				t.Fatalf("kind = %v (%v), want connection_lost", engine.KindOf(err), err)
+			}
+		})
+	}
+}

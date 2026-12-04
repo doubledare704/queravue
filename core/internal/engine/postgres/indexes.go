@@ -42,11 +42,9 @@ func (c *Conn) ListIndexes(ctx context.Context, _, schema, table string) ([]engi
 	if c.variant == VariantCockroach {
 		return c.listCockroachIndexes(ctx, schemaOrPublic(schema), table)
 	}
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "list indexes", Msg: "connection is closed"}
+	conn, err := c.live("list indexes")
+	if err != nil {
+		return nil, err
 	}
 	rows, err := conn.Query(ctx, listIndexesSQL, schemaOrPublic(schema), table)
 	if err != nil {
@@ -102,24 +100,20 @@ func (c *Conn) ListIndexes(ctx context.Context, _, schema, table string) ([]engi
 }
 
 func (c *Conn) requireTable(ctx context.Context, schema, table string) error {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "list indexes", Msg: "connection is closed"}
+	conn, err := c.live("list indexes")
+	if err != nil {
+		return err
 	}
 	var one int
-	err := conn.QueryRow(ctx, `SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	err = conn.QueryRow(ctx, `SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p', 'v', 'm')`, schema, table).Scan(&one)
 	return c.statsError(ctx, err, schema, table)
 }
 
 func (c *Conn) listCockroachIndexes(ctx context.Context, schema, table string) ([]engine.IndexInfo, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "list indexes", Msg: "connection is closed"}
+	conn, err := c.live("list indexes")
+	if err != nil {
+		return nil, err
 	}
 	qualified := quoteIdent(schema) + "." + quoteIdent(table)
 	rows, err := conn.Query(ctx, `SELECT index_name, non_unique, column_name, direction, storing, implicit FROM [SHOW INDEXES FROM `+qualified+`]`)
@@ -189,18 +183,16 @@ func (c *Conn) TableStats(ctx context.Context, _, schema, table string) (engine.
 	if c.variant == VariantCockroach {
 		return c.cockroachTableStats(ctx, schemaOrPublic(schema), table)
 	}
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return engine.TableStats{}, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "table stats", Msg: "connection is closed"}
+	conn, err := c.live("table stats")
+	if err != nil {
+		return engine.TableStats{}, err
 	}
 	var (
 		rowsEstimate, data, index, total  int64
 		live, dead                        *int64
 		vacuum, autovacuum, analyze, auto *time.Time
 	)
-	err := conn.QueryRow(ctx, tableStatsSQL, schemaOrPublic(schema), table).
+	err = conn.QueryRow(ctx, tableStatsSQL, schemaOrPublic(schema), table).
 		Scan(&rowsEstimate, &data, &index, &total, &live, &dead, &vacuum, &autovacuum, &analyze, &auto)
 	if err != nil {
 		return engine.TableStats{}, c.statsError(ctx, err, schema, table)
@@ -235,14 +227,12 @@ func (c *Conn) TableStats(ctx context.Context, _, schema, table string) (engine.
 }
 
 func (c *Conn) cockroachTableStats(ctx context.Context, schema, table string) (engine.TableStats, error) {
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return engine.TableStats{}, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "table stats", Msg: "connection is closed"}
+	conn, err := c.live("table stats")
+	if err != nil {
+		return engine.TableStats{}, err
 	}
 	var estimate int64
-	err := conn.QueryRow(ctx, c.forVariant(`SELECT c.reltuples::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	err = conn.QueryRow(ctx, c.forVariant(`SELECT c.reltuples::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p', 'm')`), schema, table).Scan(&estimate)
 	if err != nil {
 		return engine.TableStats{}, c.statsError(ctx, err, schema, table)

@@ -122,6 +122,7 @@ func (t *TableService) OpenTable(req *queravuev1.OpenTableRequest, stream querav
 
 	sum, execErr := ex.Execute(ctx, engine.Statement{SQL: sqlText, Params: params}, sink)
 	if sink.sendErr != nil {
+		t.results.Close(id)
 		return sink.sendErr
 	}
 
@@ -276,9 +277,7 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 	var totalAffected int64
 	startTime := time.Now()
 
-	// Helper to rollback and record history on failure
-	rollback := func(failErr error) (*queravuev1.ApplyChangesResponse, error) {
-		_, _ = ex.Execute(sctx, engine.Statement{SQL: "ROLLBACK;"}, nilSink{})
+	recordFailure := func(failErr error) {
 		if t.history != nil {
 			_, _ = t.history.Append(context.Background(), history.Entry{
 				ConnectionID: sess.ConnectionID,
@@ -289,6 +288,13 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 				Error:        failErr.Error(),
 			})
 		}
+	}
+
+	rollback := func(failErr error) (*queravuev1.ApplyChangesResponse, error) {
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(sctx), 5*time.Second)
+		defer cancel()
+		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, nilSink{})
+		recordFailure(failErr)
 		return &queravuev1.ApplyChangesResponse{
 			GeneratedSql: previewSQL,
 			Success:      false,
@@ -296,9 +302,14 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 		}, nil
 	}
 
-	// Begin transaction
 	if _, err := ex.Execute(sctx, engine.Statement{SQL: dialect.Begin()}, nilSink{}); err != nil {
-		return rollback(fmt.Errorf("begin transaction: %w", err))
+		failErr := fmt.Errorf("begin transaction: %w", err)
+		recordFailure(failErr)
+		return &queravuev1.ApplyChangesResponse{
+			GeneratedSql: previewSQL,
+			Success:      false,
+			ErrorMessage: failErr.Error(),
+		}, nil
 	}
 
 	// Execute each statement

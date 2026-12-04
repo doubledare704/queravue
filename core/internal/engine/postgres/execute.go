@@ -64,11 +64,9 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 			err = &engine.Error{Kind: engine.KindUnknown, Engine: c.id, Op: "execute", Msg: "internal error while running the statement"}
 		}
 	}()
-	c.mu.Lock()
-	conn := c.conn
-	c.mu.Unlock()
-	if conn == nil {
-		return sum, &engine.Error{Kind: engine.KindConnectionLost, Engine: c.id, Op: "execute", Msg: "connection is closed"}
+	conn, err := c.live("execute")
+	if err != nil {
+		return sum, err
 	}
 	c.notices.take()
 

@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -158,6 +159,11 @@ func capLine(message string) string {
 
 func (r *RunLogger) loop() {
 	defer close(r.stopped)
+	defer func() {
+		if rec := recover(); rec != nil {
+			r.logs.log.Error("tasks: run log loop panicked", "run", r.runID, "panic", fmt.Sprint(rec))
+		}
+	}()
 	for {
 		select {
 		case <-r.kick:

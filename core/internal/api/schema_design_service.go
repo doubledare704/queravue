@@ -253,17 +253,22 @@ func (s *SchemaDesignService) runInTransaction(ctx context.Context, ex engine.Ex
 	if _, err := ex.Execute(ctx, engine.Statement{SQL: p.sess.Dialect.Begin()}, nilSink{}); err != nil {
 		return 0, toAdminError(err)
 	}
+	rollback := func() {
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, nilSink{})
+	}
 	for _, st := range p.script.Statements {
 		started := time.Now()
 		_, err := ex.Execute(ctx, engine.Statement{SQL: st.SQL}, nilSink{})
 		s.record(p.sess, st.SQL, started, err)
 		if err != nil {
-			_, _ = ex.Execute(ctx, engine.Statement{SQL: "ROLLBACK;"}, nilSink{})
+			rollback()
 			return 0, toAdminError(err)
 		}
 	}
 	if _, err := ex.Execute(ctx, engine.Statement{SQL: "COMMIT;"}, nilSink{}); err != nil {
-		_, _ = ex.Execute(ctx, engine.Statement{SQL: "ROLLBACK;"}, nilSink{})
+		rollback()
 		return 0, toAdminError(err)
 	}
 	return uint32(len(p.script.Statements)), nil //nolint:gosec // statement count is small

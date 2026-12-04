@@ -212,3 +212,21 @@ func TestNoChangesIsAnError(t *testing.T) {
 		t.Error("expected an error for an empty change list")
 	}
 }
+
+func TestClickHouseAlterColumnErrorDoesNotMentionSQLite(t *testing.T) {
+	before := sqldialect.ColumnSpec{Name: "a", TypeName: "Int32"}
+	after := sqldialect.ColumnSpec{Name: "a", TypeName: "Int64"}
+	_, err := sqldialect.BuildDDL(sqldialect.ClickHouse, sqldialect.Target{Table: "t"}, nil, []sqldialect.Change{
+		sqldialect.AlterColumn{Before: before, After: after},
+	})
+	if err == nil {
+		t.Fatal("expected unsupported error")
+	}
+	var u *sqldialect.UnsupportedError
+	if !errors.As(err, &u) {
+		t.Fatalf("error = %v, want UnsupportedError", err)
+	}
+	if !strings.Contains(err.Error(), "clickhouse") || strings.Contains(err.Error(), "SQLite") {
+		t.Errorf("error = %q, want ClickHouse-specific message", err.Error())
+	}
+}

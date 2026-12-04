@@ -252,6 +252,11 @@ func (c *Conn) runInterruptible(ctx context.Context, fn func(qctx context.Contex
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("mysql: explain cancel watcher panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			}
+		}()
 		select {
 		case <-ctx.Done():
 			mu.Lock()

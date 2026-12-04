@@ -55,6 +55,15 @@ type Secrets struct {
 	TLS           TLSSecrets
 }
 
+func (t *SSHTunnel) clone() *SSHTunnel {
+	if t == nil {
+		return nil
+	}
+	cp := *t
+	cp.Jump = t.Jump.clone()
+	return &cp
+}
+
 func (t *SSHTunnel) netpathConfig(creds credentials, jump bool) netpath.SSHConfig {
 	cfg := netpath.SSHConfig{
 		Host: t.Host, Port: t.Port, User: t.User, Auth: t.Auth, KeyFile: t.KeyFile,

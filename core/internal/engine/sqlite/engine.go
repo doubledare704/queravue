@@ -177,11 +177,24 @@ type Conn struct {
 	db *sql.DB
 }
 
+func (c *Conn) live(op string) (*sql.DB, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.db == nil {
+		return nil, &engine.Error{Kind: engine.KindConnectionLost, Engine: ID, Op: op, Msg: "connection is closed"}
+	}
+	return c.db, nil
+}
+
 // Ping implements engine.Conn. It reads the schema table, because SQLite only
 // notices a non-database file on the first read.
 func (c *Conn) Ping(ctx context.Context) error {
+	db, err := c.live("ping")
+	if err != nil {
+		return err
+	}
 	var n int
-	if err := c.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n); err != nil {
 		return classify("ping", err)
 	}
 	return nil
@@ -189,8 +202,12 @@ func (c *Conn) Ping(ctx context.Context) error {
 
 // ServerInfo implements engine.Conn.
 func (c *Conn) ServerInfo(ctx context.Context) (engine.ServerInfo, error) {
+	db, err := c.live("server info")
+	if err != nil {
+		return engine.ServerInfo{}, err
+	}
 	var v string
-	if err := c.db.QueryRowContext(ctx, "SELECT sqlite_version()").Scan(&v); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT sqlite_version()").Scan(&v); err != nil {
 		return engine.ServerInfo{}, classify("server info", err)
 	}
 	return engine.ServerInfo{Product: "SQLite", Version: v, Banner: "SQLite " + v}, nil

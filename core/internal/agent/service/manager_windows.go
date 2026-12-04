@@ -5,9 +5,7 @@ package service
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/user"
-	"path/filepath"
 	"unicode/utf16"
 )
 
@@ -47,8 +45,8 @@ func (t *taskScheduler) Install(ctx context.Context, spec Spec) error {
 	if err != nil {
 		return err
 	}
-	file := filepath.Join(os.TempDir(), t.label+".task.xml")
-	if err := t.fx.WriteFile(file, encodeUTF16(data), 0o600); err != nil {
+	file, err := t.fx.WriteTempFile(t.label+"-*.task.xml", encodeUTF16(data))
+	if err != nil {
 		return err
 	}
 	defer func() { _ = t.fx.Remove(file) }()

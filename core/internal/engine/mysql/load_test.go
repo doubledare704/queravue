@@ -101,3 +101,17 @@ func TestLoadErrorWhenContextCancelled(t *testing.T) {
 		t.Fatalf("kind = %v", engine.KindOf(err))
 	}
 }
+
+func TestLoadSessionCancellableUnwindsOnPanic(t *testing.T) {
+	s := &loadSession{c: &Conn{id: IDMySQL}}
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		_ = s.cancellable(context.Background(), func(context.Context) error {
+			panic("boom")
+		})
+	}()
+	if recovered != "boom" {
+		t.Fatalf("recovered = %v, want boom", recovered)
+	}
+}

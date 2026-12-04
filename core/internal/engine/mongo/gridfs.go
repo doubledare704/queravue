@@ -430,6 +430,7 @@ func (c *Conn) openChunkDownload(ctx context.Context, b *mongo.GridFSBucket, idv
 }
 
 type rangeDownloadReader struct {
+	mu            sync.Mutex
 	conn          *Conn
 	ctx           context.Context
 	cur           *mongo.Cursor
@@ -443,10 +444,11 @@ type rangeDownloadReader struct {
 	skipInFirst   int
 	done          bool
 	closed        bool
-	closeOnce     sync.Once
 }
 
 func (r *rangeDownloadReader) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.closed {
 		return 0, r.conn.fail("download", mongo.ErrStreamClosed)
 	}
@@ -479,6 +481,7 @@ func (r *rangeDownloadReader) fillBuffer() error {
 		r.done = true
 		if err := r.cur.Err(); err != nil {
 			closeCursor(r.cur)
+			r.cur = nil
 			return r.conn.fail("download", err)
 		}
 		if r.expectedChunk != r.numChunks {
@@ -530,12 +533,16 @@ func (r *rangeDownloadReader) fillBuffer() error {
 }
 
 func (r *rangeDownloadReader) Close() error {
-	r.closeOnce.Do(func() {
-		r.closed = true
-		if r.cur != nil {
-			closeCursor(r.cur)
-		}
-	})
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil
+	}
+	r.closed = true
+	if r.cur != nil {
+		closeCursor(r.cur)
+		r.cur = nil
+	}
 	return nil
 }
 

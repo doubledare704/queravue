@@ -12,7 +12,11 @@ var _ engine.SchemaInspector = (*Conn)(nil)
 
 // ListDatabases implements engine.SchemaInspector.
 func (c *Conn) ListDatabases(ctx context.Context) ([]string, error) {
-	rows, err := c.db.QueryContext(ctx, "PRAGMA database_list;")
+	db, err := c.live("list databases")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, "PRAGMA database_list;")
 	if err != nil {
 		return nil, classify("list databases", err)
 	}
@@ -48,6 +52,10 @@ func (c *Conn) ListSchemas(_ context.Context, database string) ([]string, error)
 
 // ListObjects implements engine.SchemaInspector.
 func (c *Conn) ListObjects(ctx context.Context, database, schema string) ([]engine.SchemaObject, error) {
+	db, err := c.live("list objects")
+	if err != nil {
+		return nil, err
+	}
 	target := schema
 	if target == "" {
 		target = database
@@ -57,7 +65,7 @@ func (c *Conn) ListObjects(ctx context.Context, database, schema string) ([]engi
 	}
 
 	query := fmt.Sprintf(`SELECT name, type FROM %s.sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%%' ORDER BY name;`, quoteIdent(target)) //nolint:gosec // query targets quoted identifier
-	rows, err := c.db.QueryContext(ctx, query)
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, classify("list objects", err)
 	}
@@ -87,6 +95,10 @@ func (c *Conn) ListObjects(ctx context.Context, database, schema string) ([]engi
 
 // DescribeTable implements engine.SchemaInspector.
 func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string) (engine.TableDetails, error) {
+	db, err := c.live("describe table")
+	if err != nil {
+		return engine.TableDetails{}, err
+	}
 	target := schema
 	if target == "" {
 		target = database
@@ -106,13 +118,13 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 	// 1. Check object type (table or view)
 	var typeStr string
 	typeQuery := fmt.Sprintf(`SELECT type FROM %s.sqlite_master WHERE name = ? LIMIT 1;`, quoteIdent(target)) //nolint:gosec // target is quoted identifier
-	if err := c.db.QueryRowContext(ctx, typeQuery, table).Scan(&typeStr); err == nil && typeStr == "view" {
+	if err := db.QueryRowContext(ctx, typeQuery, table).Scan(&typeStr); err == nil && typeStr == "view" {
 		details.Type = engine.ObjectTypeView
 	}
 
 	// 2. Read column info
 	colQuery := fmt.Sprintf(`PRAGMA %s.table_info(%s);`, quoteIdent(target), quoteIdent(table))
-	colRows, err := c.db.QueryContext(ctx, colQuery)
+	colRows, err := db.QueryContext(ctx, colQuery)
 	if err != nil {
 		return details, classify("describe table columns", err)
 	}
@@ -155,7 +167,7 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 
 	// 3. Read index info
 	idxQuery := fmt.Sprintf(`PRAGMA %s.index_list(%s);`, quoteIdent(target), quoteIdent(table))
-	idxRows, err := c.db.QueryContext(ctx, idxQuery)
+	idxRows, err := db.QueryContext(ctx, idxQuery)
 	if err == nil {
 		defer func() { _ = idxRows.Close() }()
 		type rawIdx struct {
@@ -182,7 +194,7 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 
 		for _, ri := range indexes {
 			colListQuery := fmt.Sprintf(`PRAGMA %s.index_info(%s);`, quoteIdent(target), quoteIdent(ri.name))
-			infoRows, err := c.db.QueryContext(ctx, colListQuery)
+			infoRows, err := db.QueryContext(ctx, colListQuery)
 			if err != nil {
 				continue
 			}
@@ -207,7 +219,7 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 
 	// 4. Read foreign keys
 	fkQuery := fmt.Sprintf(`PRAGMA %s.foreign_key_list(%s);`, quoteIdent(target), quoteIdent(table))
-	fkRows, err := c.db.QueryContext(ctx, fkQuery)
+	fkRows, err := db.QueryContext(ctx, fkQuery)
 	if err == nil {
 		defer func() { _ = fkRows.Close() }()
 		type fkPart struct {

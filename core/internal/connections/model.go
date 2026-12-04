@@ -4,6 +4,7 @@ package connections
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"time"
 )
@@ -68,6 +69,17 @@ type Connection struct {
 
 // HasPassword reports whether a password is stored for c.
 func (c Connection) HasPassword() bool { return c.SecretRef != "" }
+
+// Clone returns a deep copy of c.
+func (c Connection) Clone() Connection {
+	c.Params = maps.Clone(c.Params)
+	c.SSH = c.SSH.clone()
+	if c.TLS != nil {
+		cp := *c.TLS
+		c.TLS = &cp
+	}
+	return c
+}
 
 // NormalizeFolder trims each "/"-separated segment and drops empty ones:
 // " Work / /Clients/ " → "Work/Clients".

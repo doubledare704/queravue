@@ -207,3 +207,56 @@ func TestCloseAllKeepsManagerUsable(t *testing.T) {
 		t.Fatalf("Open after CloseAll: %v", err)
 	}
 }
+
+func TestBeginDoubleFinishDoesNotPanic(t *testing.T) {
+	m := newMgr(t, &fakeOpener{})
+	s, err := m.Open(context.Background(), "pg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, finish, err := s.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	finish()
+}
+
+func TestHoldWaitsOnShutdownAndNoopsAfterClose(t *testing.T) {
+	var order []string
+	var mu sync.Mutex
+	record := func(step string) {
+		mu.Lock()
+		order = append(order, step)
+		mu.Unlock()
+	}
+	o := &releasingOpener{order: &order}
+	m := newMgr(t, o)
+	s, err := m.Open(context.Background(), "pg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := s.Hold()
+	closed := make(chan struct{})
+	go func() {
+		m.Close(s.ID)
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		t.Fatal("Close returned while Hold was still active")
+	case <-time.After(30 * time.Millisecond):
+	}
+	record("release-hold")
+	release()
+	release()
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close did not finish after Hold released")
+	}
+	if len(order) != 3 || order[0] != "release-hold" || order[1] != "close" || order[2] != "release" {
+		t.Fatalf("order = %v, want [release-hold close release]", order)
+	}
+	s.Hold()()
+}
