@@ -97,32 +97,57 @@ func (w *rowWriter) Columns(ctx context.Context, columns []engine.Column) error 
 	return w.flush()
 }
 
-func (w *rowWriter) setObjectKeys(columns []engine.Column) error {
-	used := make(map[string]bool, len(columns))
-	reserved := make(map[string]bool, len(columns))
-	nextSuffix := make(map[string]int)
-	for _, col := range columns {
-		reserved[col.Name] = true
+// UniqueColumnNames returns distinct column names, suffixing duplicate
+// occurrences with _2, _3, ... while preserving any existing names in cols.
+func UniqueColumnNames(cols []string, caseInsensitive bool) []string {
+	key := func(s string) string {
+		if caseInsensitive {
+			return strings.ToLower(s)
+		}
+		return s
 	}
-	for i, col := range columns {
-		name := col.Name
-		if !w.clipboard {
-			if !utf8.ValidString(name) {
-				return fmt.Errorf("dataformat: invalid JSON column %d", i+1)
-			}
-			if used[name] {
-				for suffix := max(2, nextSuffix[name]); ; suffix++ {
-					candidate := fmt.Sprintf("%s_%d", name, suffix)
-					if !used[candidate] && !reserved[candidate] {
-						nextSuffix[name] = suffix + 1
-						name = candidate
-						break
-					}
+	reserved := make(map[string]bool, len(cols))
+	for _, c := range cols {
+		reserved[key(c)] = true
+	}
+	used := make(map[string]bool, len(cols))
+	nextSuffix := make(map[string]int)
+	out := make([]string, len(cols))
+	for i, name := range cols {
+		k := key(name)
+		if used[k] {
+			for suffix := max(2, nextSuffix[k]); ; suffix++ {
+				candidate := fmt.Sprintf("%s_%d", name, suffix)
+				ck := key(candidate)
+				if !used[ck] && !reserved[ck] {
+					nextSuffix[k] = suffix + 1
+					name = candidate
+					k = ck
+					break
 				}
 			}
-			used[name] = true
 		}
-		w.names[i], _ = json.Marshal(strings.ToValidUTF8(name, "\uFFFD"))
+		used[k] = true
+		out[i] = name
+	}
+	return out
+}
+
+func (w *rowWriter) setObjectKeys(columns []engine.Column) error {
+	names := make([]string, len(columns))
+	for i, col := range columns {
+		if !w.clipboard && !utf8.ValidString(col.Name) {
+			return fmt.Errorf("dataformat: invalid JSON column %d", i+1)
+		}
+		names[i] = col.Name
+	}
+	if !w.clipboard {
+		names = UniqueColumnNames(names, false)
+	}
+	for i, name := range names {
+		var keyBuf bytes.Buffer
+		WriteJSONString(&keyBuf, name)
+		w.names[i] = keyBuf.Bytes()
 	}
 	return nil
 }

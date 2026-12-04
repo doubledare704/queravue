@@ -41,9 +41,9 @@ func unsupported(msg string) *queravuev1.AdminError {
 
 // Complete implements the RPC.
 func (c *CompletionService) Complete(ctx context.Context, req *queravuev1.CompleteRequest) (*queravuev1.CompleteResponse, error) {
-	sess, err := c.sessions.Get(req.GetSessionId())
+	sess, err := getSession(c.sessions, req.GetSessionId())
 	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
+		return nil, err
 	}
 	switch req.GetKind() {
 	case queravuev1.CompletionContextKind_COMPLETION_CONTEXT_KIND_SQL:
@@ -138,9 +138,9 @@ func (m mongoSource) FieldPaths(ctx context.Context, database, collection string
 
 // WarmCatalog implements the RPC.
 func (c *CompletionService) WarmCatalog(req *queravuev1.WarmCatalogRequest, stream queravuev1.CompletionService_WarmCatalogServer) error {
-	sess, err := c.sessions.Get(req.GetSessionId())
+	sess, err := getSession(c.sessions, req.GetSessionId())
 	if err != nil {
-		return status.Error(codes.NotFound, "session not found")
+		return err
 	}
 	send := func(p completion.Progress) error {
 		msg := &queravuev1.WarmCatalogResponse{

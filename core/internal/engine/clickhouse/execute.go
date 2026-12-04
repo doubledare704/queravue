@@ -8,12 +8,12 @@ import (
 	"log/slog"
 	"reflect"
 	"runtime/debug"
-	"strings"
 	"time"
 
 	chdriver "github.com/ClickHouse/clickhouse-go/v2"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 )
 
 var _ engine.Executor = (*Conn)(nil)
@@ -77,37 +77,30 @@ func (c *Conn) stream(ctx context.Context, rows *sql.Rows, cancelQuery context.C
 		targets[i] = reflect.New(ct.ScanType())
 		dest[i] = targets[i].Interface()
 	}
-	batch := make([][]engine.Value, 0, engine.MaxBatchRows)
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		err := sink.Batch(batch)
-		sum.RowsRead += int64(len(batch))
-		batch = batch[:0]
-		return err
-	}
+	batch := sqlutil.NewRowBatcher(len(cts))
 	for rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
+			sum.RowsRead = batch.RowsRead()
 			return sum, c.execError(ctx, err)
 		}
-		row := make([]engine.Value, len(targets))
+		row := batch.NextRow()
 		for i, target := range targets {
 			row[i] = convert(typeNames[i], target.Elem())
 		}
-		batch = append(batch, row)
-		if len(batch) == engine.MaxBatchRows {
-			if err := flush(); err != nil {
-				return finish(rows, cancelQuery, sum, err)
-			}
+		if err := batch.Commit(sink); err != nil {
+			sum.RowsRead = batch.RowsRead()
+			return finish(rows, cancelQuery, sum, err)
 		}
 	}
 	if err := rows.Err(); err != nil {
+		sum.RowsRead = batch.RowsRead()
 		return sum, c.execError(ctx, err)
 	}
-	if err := flush(); err != nil {
+	if err := batch.Flush(sink); err != nil {
+		sum.RowsRead = batch.RowsRead()
 		return finish(rows, cancelQuery, sum, err)
 	}
+	sum.RowsRead = batch.RowsRead()
 	return sum, nil
 }
 
@@ -133,35 +126,9 @@ func (c *Conn) execError(ctx context.Context, err error) error {
 }
 
 func returnsRows(sql string) bool {
-	switch firstWord(sql) {
+	switch sqlutil.LeadingWordHash(sql) {
 	case "SELECT", "WITH", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "EXISTS", "CHECK", "VALUES":
 		return true
 	}
 	return false
-}
-
-func firstWord(s string) string {
-	for {
-		s = strings.TrimLeft(s, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(s, "--"), strings.HasPrefix(s, "#"):
-			i := strings.IndexByte(s, '\n')
-			if i < 0 {
-				return ""
-			}
-			s = s[i+1:]
-		case strings.HasPrefix(s, "/*"):
-			i := strings.Index(s, "*/")
-			if i < 0 {
-				return ""
-			}
-			s = s[i+2:]
-		default:
-			i := 0
-			for i < len(s) && (s[i] >= 'a' && s[i] <= 'z' || s[i] >= 'A' && s[i] <= 'Z') {
-				i++
-			}
-			return strings.ToUpper(s[:i])
-		}
-	}
 }

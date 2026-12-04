@@ -1519,21 +1519,7 @@ func (p *parser) unquote(tok token) string {
 	if tok.kind != sqlsplit.TokenQuotedIdent {
 		return tok.text
 	}
-	text := tok.text
-	open := text[0]
-	closer := open
-	if open == '[' {
-		closer = ']'
-	}
-	body := text[1 : len(text)-1]
-	if p.lexer == sqlsplit.MSSQL && open == '[' {
-		return strings.ReplaceAll(body, "]]", "]")
-	}
-	if p.lexer == sqlsplit.ClickHouse {
-		body = strings.ReplaceAll(body, string([]byte{closer, closer}), string(closer))
-		return strings.ReplaceAll(body, `\\`, `\`)
-	}
-	return strings.ReplaceAll(body, string([]byte{closer, closer}), string(closer))
+	return sqlsplit.UnquoteIdent(p.lexer, tok.text)
 }
 
 func (p *parser) unquoteString(raw string) string {

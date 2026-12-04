@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
@@ -97,37 +98,30 @@ func (c *Conn) stream(ctx context.Context, rows *sql.Rows, cancelQuery context.C
 	for i := range vals {
 		dest[i] = &vals[i]
 	}
-	batch := make([][]engine.Value, 0, engine.MaxBatchRows)
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		err := sink.Batch(batch)
-		sum.RowsRead += int64(len(batch))
-		batch = batch[:0]
-		return err
-	}
+	batch := sqlutil.NewRowBatcher(len(cts))
 	for rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
+			sum.RowsRead = batch.RowsRead()
 			return sum, c.execError(ctx, err)
 		}
-		row := make([]engine.Value, len(vals))
+		row := batch.NextRow()
 		for i, v := range vals {
 			row[i] = convert(kinds[i], natives[i], v)
 		}
-		batch = append(batch, row)
-		if len(batch) == engine.MaxBatchRows {
-			if err := flush(); err != nil {
-				return finish(rows, cancelQuery, sum, err)
-			}
+		if err := batch.Commit(sink); err != nil {
+			sum.RowsRead = batch.RowsRead()
+			return finish(rows, cancelQuery, sum, err)
 		}
 	}
 	if err := rows.Err(); err != nil {
+		sum.RowsRead = batch.RowsRead()
 		return sum, c.execError(ctx, err)
 	}
-	if err := flush(); err != nil {
+	if err := batch.Flush(sink); err != nil {
+		sum.RowsRead = batch.RowsRead()
 		return finish(rows, cancelQuery, sum, err)
 	}
+	sum.RowsRead = batch.RowsRead()
 	return sum, nil
 }
 
@@ -152,7 +146,7 @@ func (c *Conn) runner(conn *sql.Conn) queryRunner {
 // transactionControl handles the statements that start or end a transaction
 // and reports whether text was one of them.
 func (c *Conn) transactionControl(ctx context.Context, conn *sql.Conn, text string) (bool, error) {
-	words := leadingWords(text, 3)
+	words := sqlutil.LeadingWords(text, 3)
 	switch {
 	case len(words) >= 2 && words[0] == "SET" && words[1] == "TRANSACTION":
 		return true, c.beginTransaction(conn)
@@ -221,46 +215,10 @@ func withoutTerminator(text string) string {
 	return strings.TrimSpace(text)
 }
 
-// returnsRows reports whether text is read with Query rather than Exec.
 func returnsRows(text string) bool {
-	switch first := leadingWords(text, 1); {
-	case len(first) == 0:
-		return false
-	case first[0] == "SELECT" || first[0] == "WITH" || first[0] == "VALUES" || first[0] == "TABLE":
+	switch sqlutil.LeadingWord(text) {
+	case "SELECT", "WITH", "VALUES", "TABLE":
 		return true
 	}
 	return false
-}
-
-// leadingWords returns up to n upper-cased keywords, skipping comments.
-func leadingWords(s string, n int) []string {
-	var out []string
-	for len(out) < n {
-		s = strings.TrimLeft(s, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(s, "--"):
-			i := strings.IndexByte(s, '\n')
-			if i < 0 {
-				return out
-			}
-			s = s[i+1:]
-		case strings.HasPrefix(s, "/*"):
-			i := strings.Index(s, "*/")
-			if i < 0 {
-				return out
-			}
-			s = s[i+2:]
-		default:
-			i := 0
-			for i < len(s) && (s[i] >= 'a' && s[i] <= 'z' || s[i] >= 'A' && s[i] <= 'Z') {
-				i++
-			}
-			if i == 0 {
-				return out
-			}
-			out = append(out, strings.ToUpper(s[:i]))
-			s = s[i:]
-		}
-	}
-	return out
 }

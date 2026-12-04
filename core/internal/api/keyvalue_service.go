@@ -8,7 +8,6 @@ import (
 	"math"
 	"time"
 
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/doubledare704/queravue/core/internal/connections"
@@ -40,24 +39,7 @@ func NewKeyValueService(s *session.Manager, c *connections.Service, log *slog.Lo
 }
 
 func (k *KeyValueService) store(sessionID string) (*session.Session, engine.KeyValueStore, error) {
-	sess, err := k.sessions.Get(sessionID)
-	if err != nil {
-		return nil, nil, status.Error(codes.NotFound, "session not found")
-	}
-	kv, ok := engine.As[engine.KeyValueStore](sess.Conn)
-	if !ok {
-		return nil, nil, status.Error(codes.FailedPrecondition, "connection does not support key-value access")
-	}
-	sess.Touch()
-	return sess, kv, nil
-}
-
-func (k *KeyValueService) production(ctx context.Context, sess *session.Session) bool {
-	if k.connections == nil || sess.ConnectionID == "" {
-		return false
-	}
-	c, err := k.connections.Get(ctx, sess.ConnectionID)
-	return err == nil && c.Production
+	return getCapability[engine.KeyValueStore](k.sessions, sessionID, true, "connection does not support key-value access")
 }
 
 func confirmationRequired(operation string) *queravuev1.KeyValueError {
@@ -243,7 +225,7 @@ func (k *KeyValueService) DeleteKeys(ctx context.Context, req *queravuev1.Delete
 		return nil, err
 	}
 	keys := req.GetKeys()
-	if !req.GetConfirmed() && rediscli.DeleteNeedsConfirmation(len(keys)) && k.production(ctx, sess) {
+	if !req.GetConfirmed() && rediscli.DeleteNeedsConfirmation(len(keys)) && isProduction(ctx, k.connections, sess.ConnectionID) {
 		return &queravuev1.DeleteKeysResponse{Error: confirmationRequired(fmt.Sprintf("delete %d keys", len(keys)))}, nil
 	}
 	n, err := kv.DeleteKeys(ctx, req.GetDatabase(), keys)
@@ -261,7 +243,7 @@ func (k *KeyValueService) ExecuteCommand(ctx context.Context, req *queravuev1.Ex
 		return nil, err
 	}
 	args := req.GetArgs()
-	if op := rediscli.Inspect(args).ConfirmOperation; op != "" && !req.GetConfirmed() && k.production(ctx, sess) {
+	if op := rediscli.Inspect(args).ConfirmOperation; op != "" && !req.GetConfirmed() && isProduction(ctx, k.connections, sess.ConnectionID) {
 		return &queravuev1.ExecuteCommandResponse{Error: confirmationRequired(op)}, nil
 	}
 	started := time.Now()

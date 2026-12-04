@@ -220,9 +220,6 @@ ORDER BY a.attnum;`
 	}
 	defer colRows.Close()
 
-	hasPK := false
-	notNullCols := make(map[string]bool)
-
 	for colRows.Next() {
 		var name, fullType, rawType string
 		var typeOID uint32
@@ -234,13 +231,6 @@ ORDER BY a.attnum;`
 
 		if err := colRows.Scan(&name, &fullType, &rawType, &typeOID, &nullable, &defaultVal, &isPK, &pkPos, &identity, &collation); err != nil {
 			return details, c.execError(ctx, err)
-		}
-
-		if isPK {
-			hasPK = true
-		}
-		if !nullable {
-			notNullCols[name] = true
 		}
 
 		details.Columns = append(details.Columns, engine.ColumnDef{
@@ -348,38 +338,7 @@ ORDER BY con.conname;`
 		return details, c.execError(ctx, err)
 	}
 
-	// 5. Determine editability
-	switch {
-	case details.Type == engine.ObjectTypeView || details.Type == engine.ObjectTypeMaterializedView:
-		details.CanEdit = false
-		details.EditDisabledReason = "Views and materialized views are read-only."
-	case hasPK:
-		details.CanEdit = true
-	default:
-		hasUniqueNotNull := false
-		for _, idx := range details.Indexes {
-			if idx.IsUnique && len(idx.Columns) > 0 {
-				allNotNull := true
-				for _, c := range idx.Columns {
-					if !notNullCols[c] {
-						allNotNull = false
-						break
-					}
-				}
-				if allNotNull {
-					hasUniqueNotNull = true
-					break
-				}
-			}
-		}
-		if hasUniqueNotNull {
-			details.CanEdit = true
-		} else {
-			details.CanEdit = false
-			details.EditDisabledReason = "Table has no primary key or unique NOT NULL column. Edits are disabled."
-		}
-	}
-
+	details.ComputeEditability()
 	return details, nil
 }
 

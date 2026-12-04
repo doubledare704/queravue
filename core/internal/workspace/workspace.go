@@ -3,7 +3,6 @@
 package workspace
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +18,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/doubledare704/queravue/core/internal/atomicfile"
 )
 
 // Defaults.
@@ -191,8 +192,8 @@ func (s *Service) SetRoots(roots []Root) ([]Root, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := atomicWrite(s.settingsPath(), b, 0o644); err != nil {
-		return nil, err
+	if err := atomicfile.Write(s.settingsPath(), b, 0o644); err != nil {
+		return nil, fmt.Errorf("workspace: write settings: %w", err)
 	}
 	s.roots, s.ready = out, true
 	return append([]Root(nil), out...), nil
@@ -381,7 +382,7 @@ func (s *Service) Write(rootID, rel, content string, check WriteCheck) (*File, e
 		return nil, ioError("write "+rel, err)
 	}
 	s.beginOwnWrite(abs)
-	if err := atomicWrite(abs, []byte(content), mode); err != nil {
+	if err := atomicfile.Write(abs, []byte(content), mode); err != nil {
 		return nil, ioError("write "+rel, err)
 	}
 	s.noteWrite(abs, hashOf([]byte(content)))
@@ -493,42 +494,5 @@ func (s *Service) Delete(rootID, rel string) error {
 	s.ownMu.Lock()
 	delete(s.hashes, abs)
 	s.ownMu.Unlock()
-	return nil
-}
-
-func atomicWrite(path string, data []byte, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, tempPrefix+"*")
-	if err != nil {
-		return fmt.Errorf("workspace: create temp file: %w", err)
-	}
-	name := tmp.Name()
-	cleanup := func() { _ = os.Remove(name) }
-	if _, err := io.Copy(tmp, bytes.NewReader(data)); err != nil {
-		_ = tmp.Close()
-		cleanup()
-		return fmt.Errorf("workspace: write temp file: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		cleanup()
-		return fmt.Errorf("workspace: sync temp file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		cleanup()
-		return fmt.Errorf("workspace: close temp file: %w", err)
-	}
-	if err := os.Chmod(name, mode); err != nil {
-		cleanup()
-		return fmt.Errorf("workspace: chmod temp file: %w", err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		cleanup()
-		return fmt.Errorf("workspace: replace %s: %w", filepath.Base(path), err)
-	}
-	if d, err := os.Open(dir); err == nil { //nolint:gosec // dir is the parent of a resolved workspace path
-		_ = d.Sync()
-		_ = d.Close()
-	}
 	return nil
 }

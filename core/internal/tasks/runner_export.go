@@ -81,23 +81,11 @@ func exportSpecOf(job Job) (*queravuev1.ExportSpec, transfer.Format, transfer.Op
 }
 
 func (r *exportRunner) checkConnection(ctx context.Context, id string, spec *queravuev1.ExportSpec) error {
-	conn, err := r.Connections.Get(ctx, id)
-	if err != nil {
-		return &RunError{Kind: ErrorMapping, Message: "the job's connection no longer exists"}
+	needed := engine.CapExecute
+	if spec.GetSource().GetCollection() != nil {
+		needed = engine.CapDocumentStore
 	}
-	for _, d := range r.Connections.Engines() {
-		if d.ID != conn.EngineID {
-			continue
-		}
-		needed := engine.CapExecute
-		if spec.GetSource().GetCollection() != nil {
-			needed = engine.CapDocumentStore
-		}
-		if !d.HasCapability(needed) {
-			return &RunError{Kind: ErrorUnsupported, Message: "this connection cannot run that export"}
-		}
-	}
-	return nil
+	return requireCapabilities(ctx, r.Connections, id, "this connection cannot run that export", needed)
 }
 
 func collectionExport(spec *queravuev1.ExportSpec, format transfer.Format, opts transfer.Options, parquet transfer.ParquetConfig) transfer.CollectionExport {
@@ -114,16 +102,11 @@ func (r *exportRunner) Run(ctx context.Context, job Job, env *RunEnv) (RunResult
 	if err != nil {
 		return RunResult{}, err
 	}
-	conn, _, release, err := r.Connections.OpenReleasing(ctx, job.ConnectionID)
+	conn, _, cleanup, err := openJobConnection(ctx, r.Connections, job.ConnectionID)
 	if err != nil {
-		return RunResult{}, exportRunError(ctx, err)
+		return RunResult{}, classifyRunError(ctx, err, "the export")
 	}
-	defer func() {
-		_ = conn.Close()
-		if release != nil {
-			release()
-		}
-	}()
+	defer cleanup()
 	env.Log.Log(LevelInfo, "connected")
 
 	dir, base, err := r.outputTarget(spec, job, env, format)
@@ -168,7 +151,7 @@ func (r *exportRunner) Run(ctx context.Context, job Job, env *RunEnv) (RunResult
 		err = cerr
 	}
 	if err != nil {
-		return RunResult{Summary: partial}, exportRunError(ctx, err)
+		return RunResult{Summary: partial}, classifyRunError(ctx, err, "the export")
 	}
 	final, err := moveIntoPlace(tmp.Name(), dir, base)
 	if err != nil {
@@ -311,36 +294,4 @@ func (r *exportRunner) pruneOlder(ctx context.Context, spec *queravuev1.ExportSp
 	if deleted > 0 {
 		env.Log.Log(LevelInfo, fmt.Sprintf("removed %d older outputs (keeping the newest %d)", deleted, limit))
 	}
-}
-
-func exportRunError(ctx context.Context, err error) error {
-	var runErr *RunError
-	switch {
-	case errors.As(err, &runErr):
-		return runErr
-	case errors.Is(err, context.Canceled) || ctx.Err() != nil && errors.Is(ctx.Err(), context.Canceled):
-		return &RunError{Kind: ErrorCanceled, Message: "the export was canceled"}
-	case errors.Is(err, context.DeadlineExceeded):
-		return &RunError{Kind: ErrorTimeout, Message: "the export timed out"}
-	}
-	var engineErr *engine.Error
-	if errors.As(err, &engineErr) {
-		return transferRunError(transfer.Classify(err))
-	}
-	var typed *transfer.Error
-	if errors.As(err, &typed) {
-		return transferRunError(typed)
-	}
-	return &RunError{Kind: ErrorServer, Message: "the export failed"}
-}
-
-var transferErrorKinds = map[transfer.ErrorKind]ErrorKind{
-	transfer.KindServer: ErrorServer, transfer.KindParse: ErrorParse, transfer.KindMapping: ErrorMapping,
-	transfer.KindConstraint: ErrorConstraint, transfer.KindConfirmationRequired: ErrorConfirmationRequired,
-	transfer.KindAuth: ErrorAuth, transfer.KindNetwork: ErrorNetwork, transfer.KindTimeout: ErrorTimeout,
-	transfer.KindCanceled: ErrorCanceled, transfer.KindUnsupported: ErrorUnsupported,
-}
-
-func transferRunError(e *transfer.Error) *RunError {
-	return &RunError{Kind: transferErrorKinds[e.Kind], Message: e.Message}
 }

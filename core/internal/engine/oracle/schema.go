@@ -166,7 +166,7 @@ func (c *Conn) DescribeTable(ctx context.Context, _, schema, table string) (engi
 			details.Columns[i].IsPrimaryKey, details.Columns[i].PrimaryKeyOrder = true, order
 		}
 	}
-	c.decideEditable(&details, pk)
+	details.ComputeEditability()
 	return details, nil
 }
 
@@ -336,35 +336,4 @@ ORDER BY i.index_name, ic.column_position`, owner, table)
 		return nil, c.execError(ctx, err)
 	}
 	return out, nil
-}
-
-// decideEditable allows edits for tables with a primary key, or a unique
-// index over NOT NULL columns; views are read-only.
-func (c *Conn) decideEditable(details *engine.TableDetails, pk primaryKey) {
-	switch {
-	case details.Type != engine.ObjectTypeTable:
-		details.EditDisabledReason = "Views are read-only."
-		return
-	case len(pk.order) > 0:
-		details.CanEdit = true
-		return
-	}
-	notNull := map[string]bool{}
-	for _, col := range details.Columns {
-		notNull[col.Name] = !col.Nullable
-	}
-	for _, idx := range details.Indexes {
-		if !idx.IsUnique || len(idx.Columns) == 0 {
-			continue
-		}
-		all := true
-		for _, col := range idx.Columns {
-			all = all && notNull[col]
-		}
-		if all {
-			details.CanEdit = true
-			return
-		}
-	}
-	details.EditDisabledReason = "Table has no primary key or unique NOT NULL column. Edits are disabled."
 }

@@ -3,6 +3,8 @@ package explain
 import (
 	"slices"
 	"strings"
+
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 var filterKeywords = wordSet("AND", "OR", "NOT", "IS", "NULL", "TRUE", "FALSE", "UNKNOWN", "IN", "LIKE", "ILIKE",
@@ -21,75 +23,56 @@ func FilterColumns(expr string) []string {
 			out = append(out, name)
 		}
 	}
+	// MongoSQL lexes both "..." and `...` as quoted identifiers while keeping [...] as punctuation for array casts.
+	toks := sqlsplit.Tokenize(sqlsplit.MongoSQL, expr)
 	afterCast := false
-	for i := 0; i < len(expr); {
-		c := expr[i]
-		switch {
-		case c == '\'':
-			i = skipQuoted(expr, i, '\'')
+	for i := 0; i < len(toks); i++ {
+		t := toks[i]
+		switch t.Kind {
+		case sqlsplit.TokenSpace, sqlsplit.TokenComment:
+		case sqlsplit.TokenString:
 			afterCast = false
-		case c == '"' || c == '`':
-			end := skipQuoted(expr, i, c)
-			name := strings.ReplaceAll(expr[i+1:max(end-1, i+1)], string([]byte{c, c}), string(c))
-			i = end
-			if !followedBy(expr, i, '(') && !followedBy(expr, i, '.') {
-				add(name)
+		case sqlsplit.TokenNumber:
+		case sqlsplit.TokenQuotedIdent:
+			next := nextPunct(toks, i, expr)
+			if next != "(" && next != "." {
+				add(sqlsplit.UnquoteIdent(sqlsplit.MongoSQL, t.Text(expr)))
 			}
 			afterCast = false
-		case c == ':' && i+1 < len(expr) && expr[i+1] == ':':
-			afterCast = true
-			i += 2
-		case isIdentStart(c):
-			j := i
-			for j < len(expr) && isIdentPart(expr[j]) {
-				j++
-			}
-			word := expr[i:j]
-			i = j
-			switch {
-			case afterCast, followedBy(expr, i, '('), followedBy(expr, i, '.'), filterKeywords[strings.ToUpper(word)]:
-			default:
+		case sqlsplit.TokenWord:
+			word := t.Text(expr)
+			next := nextPunct(toks, i, expr)
+			if !afterCast && next != "(" && next != "." && !filterKeywords[strings.ToUpper(word)] {
 				add(word)
 			}
-			afterCast = afterCast && followedBy(expr, i, '.')
-		case c >= '0' && c <= '9' || c == '$':
-			i++
-			for i < len(expr) && (isIdentPart(expr[i]) || expr[i] == '.') {
+			afterCast = afterCast && next == "."
+		case sqlsplit.TokenPunct:
+			txt := t.Text(expr)
+			switch {
+			case txt == ":" && i+1 < len(toks) && toks[i+1].Kind == sqlsplit.TokenPunct && toks[i+1].Start == t.End && toks[i+1].Text(expr) == ":":
+				afterCast = true
 				i++
-			}
-		default:
-			if c != ' ' && c != '[' && c != ']' {
+			case txt == "$":
+				if i+1 < len(toks) && toks[i+1].Start == t.End && (toks[i+1].Kind == sqlsplit.TokenNumber || toks[i+1].Kind == sqlsplit.TokenWord) {
+					i++
+				}
+			case txt != "[" && txt != "]":
 				afterCast = false
 			}
-			i++
 		}
 	}
 	return out
 }
 
-func isIdentStart(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c >= 0x80
-}
-
-func isIdentPart(c byte) bool { return isIdentStart(c) || c >= '0' && c <= '9' || c == '$' }
-
-func skipQuoted(s string, start int, q byte) int {
-	for i := start + 1; i < len(s); i++ {
-		if s[i] != q {
+func nextPunct(toks []sqlsplit.Token, i int, expr string) string {
+	for j := i + 1; j < len(toks); j++ {
+		if toks[j].Kind == sqlsplit.TokenSpace {
 			continue
 		}
-		if i+1 < len(s) && s[i+1] == q {
-			i++
-			continue
+		if toks[j].Kind == sqlsplit.TokenPunct {
+			return toks[j].Text(expr)
 		}
-		return i + 1
+		return ""
 	}
-	return len(s)
-}
-
-func followedBy(s string, i int, c byte) bool {
-	for i < len(s) && s[i] == ' ' {
-		i++
-	}
-	return i < len(s) && s[i] == c
+	return ""
 }

@@ -10,16 +10,6 @@ import (
 	"github.com/doubledare704/queravue/core/internal/engine"
 )
 
-func schemaOf(database, schema string) string {
-	switch {
-	case schema != "":
-		return schema
-	case database != "":
-		return database
-	}
-	return "main"
-}
-
 // ListIndexes implements engine.IndexManager. SQLite keeps no usage statistics.
 func (c *Conn) ListIndexes(ctx context.Context, database, schema, table string) ([]engine.IndexInfo, error) {
 	db, err := c.live("list indexes")

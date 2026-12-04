@@ -88,3 +88,38 @@ func FuzzTokenizeCoversText(f *testing.F) {
 		}
 	})
 }
+
+func TestUnquoteIdent(t *testing.T) {
+	tests := []struct {
+		name string
+		d    sqlsplit.Dialect
+		tok  string
+		want string
+	}{
+		{"empty", sqlsplit.Postgres, "", ""},
+		{"unquoted", sqlsplit.Postgres, "users", "users"},
+		{"double quoted", sqlsplit.Postgres, `"users"`, "users"},
+		{"double quoted escaped", sqlsplit.Postgres, `"a""b"`, `a"b`},
+		{"double quoted empty", sqlsplit.Postgres, `""`, ""},
+		{"double quoted unterminated", sqlsplit.Postgres, `"users`, "users"},
+		{"double quoted unterminated single quote", sqlsplit.Postgres, `"`, ""},
+		{"double quoted unterminated trailing escape", sqlsplit.Postgres, `"a""`, `a"`},
+		{"double quoted terminated trailing escape", sqlsplit.Postgres, `"a"""`, `a"`},
+		{"mysql backtick", sqlsplit.MySQL, "`a``b`", "a`b"},
+		{"mysql backtick unterminated", sqlsplit.MySQL, "`a``", "a`"},
+		{"clickhouse backtick escapes", sqlsplit.ClickHouse, "`we``ird\\\\`", "we`ird\\"},
+		{"clickhouse double quote backslash", sqlsplit.ClickHouse, `"a""b\\c"`, `a"b\c`},
+		{"mssql bracket", sqlsplit.MSSQL, `[a]]b]`, `a]b`},
+		{"mssql bracket unterminated", sqlsplit.MSSQL, `[a]]`, `a]`},
+		{"mssql bracket terminated trailing escape", sqlsplit.MSSQL, `[a]]]`, `a]`},
+		{"sqlite bracket", sqlsplit.SQLite, `[order items]`, `order items`},
+		{"sqlite bracket unterminated", sqlsplit.SQLite, `[order`, `order`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sqlsplit.UnquoteIdent(tc.d, tc.tok); got != tc.want {
+				t.Errorf("UnquoteIdent(%d, %q) = %q, want %q", tc.d, tc.tok, got, tc.want)
+			}
+		})
+	}
+}

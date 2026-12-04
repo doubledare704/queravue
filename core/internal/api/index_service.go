@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -39,9 +38,9 @@ func NewIndexService(s *session.Manager, c *connections.Service, h *history.Stor
 }
 
 func (i *IndexService) target(sessionID string, ref *queravuev1.TableRef) (*session.Session, error) {
-	sess, err := i.sessions.Get(sessionID)
+	sess, err := getSession(i.sessions, sessionID)
 	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
+		return nil, err
 	}
 	if ref.GetTable() == "" {
 		return nil, status.Error(codes.InvalidArgument, "table reference is required")
@@ -83,7 +82,7 @@ func (i *IndexService) CreateIndex(ctx context.Context, req *queravuev1.CreateIn
 	if spec.Name == "" && len(spec.Keys) > 0 && sess.Dialect != nil {
 		spec.Name = sqldialect.DefaultIndexName(ref.GetTable(), spec.Keys)
 	}
-	if !req.GetDryRun() && !req.GetConfirmed() && isProduction(ctx, i.connections, sess) {
+	if !req.GetDryRun() && !req.GetConfirmed() && isProduction(ctx, i.connections, sess.ConnectionID) {
 		return &queravuev1.CreateIndexResponse{Error: adminConfirmation("create index "+spec.Name,
 			"This connection is flagged as production. Confirmation is required to create an index.")}, nil
 	}
@@ -92,7 +91,9 @@ func (i *IndexService) CreateIndex(ctx context.Context, req *queravuev1.CreateIn
 		started := time.Now()
 		statement, name, err := writer.CreateIndex(ctx, ref.GetDatabase(), ref.GetSchema(), ref.GetTable(), spec, req.GetDryRun())
 		if err != nil {
-			i.record(sess, statement, started, req.GetDryRun(), err)
+			if !req.GetDryRun() {
+				recordHistory(i.history, sess.ConnectionID, statement, started, 0, err)
+			}
 			return &queravuev1.CreateIndexResponse{Statement: statement, DryRun: req.GetDryRun(), Error: toAdminError(err)}, nil
 		}
 		i.finish(sess, ref, statement, started, req.GetDryRun())
@@ -138,7 +139,9 @@ func (i *IndexService) DropIndex(ctx context.Context, req *queravuev1.DropIndexR
 		started := time.Now()
 		statement, err := writer.DropIndex(ctx, ref.GetDatabase(), ref.GetSchema(), ref.GetTable(), name, req.GetDryRun())
 		if err != nil {
-			i.record(sess, statement, started, req.GetDryRun(), err)
+			if !req.GetDryRun() {
+				recordHistory(i.history, sess.ConnectionID, statement, started, 0, err)
+			}
 			return &queravuev1.DropIndexResponse{Statement: statement, DryRun: req.GetDryRun(), Error: toAdminError(err)}, nil
 		}
 		i.finish(sess, ref, statement, started, req.GetDryRun())
@@ -170,8 +173,8 @@ func (i *IndexService) executeSQL(ctx context.Context, sess *session.Session, re
 	}
 	defer finish()
 	started := time.Now()
-	_, err = ex.Execute(sctx, engine.Statement{SQL: statement}, nilSink{})
-	i.record(sess, statement, started, false, err)
+	_, err = ex.Execute(sctx, engine.Statement{SQL: statement}, discardSink{})
+	recordHistory(i.history, sess.ConnectionID, statement, started, 0, err)
 	if err != nil {
 		return toAdminError(err)
 	}
@@ -183,7 +186,7 @@ func (i *IndexService) finish(sess *session.Session, ref *queravuev1.TableRef, s
 	if dryRun {
 		return
 	}
-	i.record(sess, statement, started, false, nil)
+	recordHistory(i.history, sess.ConnectionID, statement, started, 0, nil)
 	i.invalidate(sess, ref)
 }
 
@@ -191,21 +194,6 @@ func (i *IndexService) invalidate(sess *session.Session, ref *queravuev1.TableRe
 	if i.cache != nil {
 		i.cache.Invalidate(sess.ID, ref)
 	}
-}
-
-func (i *IndexService) record(sess *session.Session, statement string, started time.Time, dryRun bool, err error) {
-	if i.history == nil || dryRun || statement == "" {
-		return
-	}
-	e := history.Entry{ConnectionID: sess.ConnectionID, QueryText: statement, StartedAt: started, Duration: time.Since(started)}
-	if err != nil {
-		e.Error = "failed"
-		var ee *engine.Error
-		if errors.As(err, &ee) {
-			e.Error = ee.Msg
-		}
-	}
-	_, _ = i.history.Append(context.Background(), e)
 }
 
 func indexSpecFromProto(p *queravuev1.IndexSpec) engine.IndexSpec {

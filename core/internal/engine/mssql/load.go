@@ -7,10 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"regexp"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +17,7 @@ import (
 	mssqldb "github.com/microsoft/go-mssqldb"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
 
@@ -84,11 +83,11 @@ func (r *loadRun) commitBatch(ctx context.Context, rows [][]engine.Value) (engin
 	}
 	inserted, err := r.copyRows(ctx, tx, converted)
 	if err != nil {
-		rollback(tx)
+		sqlutil.RollbackWithTimeout(tx, rollbackTimeout)
 		return engine.LoadStats{}, err
 	}
 	if err := ctx.Err(); err != nil {
-		rollback(tx)
+		sqlutil.RollbackWithTimeout(tx, rollbackTimeout)
 		return engine.LoadStats{}, r.c.loadError(ctx, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -138,23 +137,6 @@ func (r *loadRun) copyRows(ctx context.Context, tx *sql.Tx, rows [][]any) (uint6
 		return 0, r.c.loadError(ctx, err)
 	}
 	return uint64(inserted), nil //nolint:gosec // a row count is non-negative
-}
-
-func rollback(tx *sql.Tx) {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("mssql: rollback panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
-			}
-		}()
-		_ = tx.Rollback()
-	}()
-	select {
-	case <-done:
-	case <-time.After(rollbackTimeout):
-	}
 }
 
 type valueConverter func(engine.Value) (any, error)

@@ -10,11 +10,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	drv "github.com/go-sql-driver/mysql"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 )
 
 var _ engine.Executor = (*Conn)(nil)
@@ -42,39 +44,126 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	if err != nil {
 		return sum, err
 	}
-	args, err := toArgs(stmt.Params)
+	args, err := sqlutil.ToArgsWithTime(stmt.Params, formatTime)
 	if err != nil {
 		return sum, &engine.Error{Kind: engine.KindInvalidConfig, Engine: c.id, Op: "execute", Msg: err.Error()}
 	}
 
+	cancelled, err := c.runWithCancel(ctx, c.connID, "execute", func(qctx context.Context, kill func()) error {
+		if !returnsRows(stmt.SQL) {
+			res, err := conn.ExecContext(qctx, stmt.SQL, args...)
+			if err != nil {
+				return c.execError(ctx, err)
+			}
+			sum.RowsAffected, _ = res.RowsAffected()
+			return nil
+		}
+
+		rows, err := conn.QueryContext(qctx, stmt.SQL, args...)
+		if err != nil {
+			return c.execError(ctx, err)
+		}
+		defer func() { _ = rows.Close() }()
+
+		cts, err := rows.ColumnTypes()
+		if err != nil {
+			return c.execError(ctx, err)
+		}
+		var typeNames []string
+		if len(cts) > 0 {
+			cols := make([]engine.Column, len(cts))
+			typeNames = make([]string, len(cts))
+			for i, ct := range cts {
+				tn := ct.DatabaseTypeName()
+				typeNames[i] = tn
+				cols[i] = engine.Column{Name: ct.Name(), TypeName: strings.ToLower(tn), Kind: kindOf(tn)}
+			}
+			sum.HasRows = true
+			if err := sink.Columns(cols); err != nil {
+				return c.finish(ctx, rows, kill, err)
+			}
+		}
+
+		raw := make([]sql.RawBytes, len(cts))
+		dest := make([]any, len(cts))
+		for i := range raw {
+			dest[i] = &raw[i]
+		}
+		batch := sqlutil.NewRowBatcher(len(cts))
+		for rows.Next() {
+			if err := rows.Scan(dest...); err != nil {
+				sum.RowsRead = batch.RowsRead()
+				return c.execError(ctx, err)
+			}
+			row := batch.NextRow()
+			for i, b := range raw {
+				row[i] = convert(typeNames[i], b)
+			}
+			if err := batch.Commit(sink); err != nil {
+				sum.RowsRead = batch.RowsRead()
+				return c.finish(ctx, rows, kill, err)
+			}
+		}
+		if rows.Err() == nil {
+			if err := batch.Flush(sink); err != nil {
+				sum.RowsRead = batch.RowsRead()
+				return c.finish(ctx, rows, kill, err)
+			}
+		}
+		sum.RowsRead = batch.RowsRead()
+		return c.finish(ctx, rows, kill, nil)
+	})
+	if cancelled && err == nil {
+		err = &engine.Error{Kind: engine.KindCanceled, Engine: c.id, Op: "execute", Msg: "statement cancelled"}
+	}
+	return sum, err
+}
+
+// finish closes rows and builds the result. A sink error stops the query on
+// the server first, so an abandoned 1M-row SELECT does not keep streaming.
+func (c *Conn) finish(ctx context.Context, rows *sql.Rows, kill func(), sinkErr error) error {
+	if sinkErr != nil {
+		kill()
+	}
+	_ = rows.Close()
+	if sinkErr != nil {
+		if errors.Is(sinkErr, engine.ErrStop) {
+			return nil
+		}
+		return sinkErr
+	}
+	if err := rows.Err(); err != nil {
+		return c.execError(ctx, err)
+	}
+	return nil
+}
+
+// runWithCancel runs fn on a context that cancelling ctx does not reach,
+// sending KILL QUERY for connID when ctx ends (cutting the socket if that
+// fails). It waits for the watcher before returning so a late KILL never hits
+// a later statement.
+func (c *Conn) runWithCancel(ctx context.Context, connID uint64, op string, fn func(qctx context.Context, kill func()) error) (cancelled bool, err error) {
 	qctx, cutSocket := context.WithCancel(context.WithoutCancel(ctx))
 	defer cutSocket()
-
-	// The watcher kills the running query when ctx is cancelled. Execute
-	// waits for it before returning, so a late KILL can never hit the next
-	// statement on this connection.
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-	var cancelled bool
-	var cmu sync.Mutex
 	kill := func() {
-		if err := c.killQuery(); err != nil {
-			cutSocket() // last resort: drop the socket
+		if c.killConnectionQuery(connID) != nil {
+			cutSocket()
 		}
 	}
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	var triggered atomic.Bool
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		defer func() {
 			if r := recover(); r != nil {
-				slog.Error("mysql: execute cancel watcher panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+				slog.Error("mysql: cancel watcher panic", "op", op, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
 			}
 		}()
 		select {
 		case <-ctx.Done():
-			cmu.Lock()
-			cancelled = true
-			cmu.Unlock()
+			triggered.Store(true)
 			kill()
 		case <-done:
 		}
@@ -82,110 +171,10 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	defer func() {
 		close(done)
 		wg.Wait()
-		cmu.Lock()
-		was := cancelled
-		cmu.Unlock()
-		if was && err == nil {
-			err = &engine.Error{Kind: engine.KindCanceled, Engine: c.id, Op: "execute", Msg: "statement cancelled"}
-		}
+		cancelled = triggered.Load()
 	}()
-
-	if !returnsRows(stmt.SQL) {
-		res, err := conn.ExecContext(qctx, stmt.SQL, args...)
-		if err != nil {
-			return sum, c.execError(ctx, err)
-		}
-		sum.RowsAffected, _ = res.RowsAffected()
-		return sum, nil
-	}
-
-	rows, err := conn.QueryContext(qctx, stmt.SQL, args...)
-	if err != nil {
-		return sum, c.execError(ctx, err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	cts, err := rows.ColumnTypes()
-	if err != nil {
-		return sum, c.execError(ctx, err)
-	}
-	var kinds []engine.ValueKind
-	var typeNames []string
-	if len(cts) > 0 {
-		cols := make([]engine.Column, len(cts))
-		kinds = make([]engine.ValueKind, len(cts))
-		typeNames = make([]string, len(cts))
-		for i, ct := range cts {
-			tn := ct.DatabaseTypeName()
-			typeNames[i] = tn
-			kinds[i] = kindOf(tn)
-			cols[i] = engine.Column{Name: ct.Name(), TypeName: strings.ToLower(tn), Kind: kinds[i]}
-		}
-		sum.HasRows = true
-		if err := sink.Columns(cols); err != nil {
-			return c.finish(ctx, sum, rows, kill, err)
-		}
-	}
-
-	raw := make([]sql.RawBytes, len(cts))
-	dest := make([]any, len(cts))
-	for i := range raw {
-		dest[i] = &raw[i]
-	}
-	batch := make([][]engine.Value, 0, engine.MaxBatchRows)
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		err := sink.Batch(batch)
-		sum.RowsRead += int64(len(batch))
-		batch = batch[:0]
-		return err
-	}
-	for rows.Next() {
-		if err := rows.Scan(dest...); err != nil {
-			return sum, c.execError(ctx, err)
-		}
-		row := make([]engine.Value, len(raw))
-		for i, b := range raw {
-			row[i] = convert(typeNames[i], b)
-		}
-		batch = append(batch, row)
-		if len(batch) == engine.MaxBatchRows {
-			if err := flush(); err != nil {
-				return c.finish(ctx, sum, rows, kill, err)
-			}
-		}
-	}
-	if rows.Err() == nil {
-		if err := flush(); err != nil {
-			return c.finish(ctx, sum, rows, kill, err)
-		}
-	}
-	return c.finish(ctx, sum, rows, kill, nil)
+	return false, fn(qctx, kill)
 }
-
-// finish closes rows and builds the result. A sink error stops the query on
-// the server first, so an abandoned 1M-row SELECT does not keep streaming.
-func (c *Conn) finish(ctx context.Context, sum engine.Summary, rows *sql.Rows, kill func(), sinkErr error) (engine.Summary, error) {
-	if sinkErr != nil {
-		kill()
-	}
-	_ = rows.Close()
-	if sinkErr != nil {
-		if errors.Is(sinkErr, engine.ErrStop) {
-			return sum, nil
-		}
-		return sum, sinkErr
-	}
-	if err := rows.Err(); err != nil {
-		return sum, c.execError(ctx, err)
-	}
-	return sum, nil
-}
-
-// killQuery stops the statement running on the session connection.
-func (c *Conn) killQuery() error { return c.killConnectionQuery(c.connID) }
 
 // killConnectionQuery stops the statement running on the server connection id.
 func (c *Conn) killConnectionQuery(connID uint64) error {
@@ -219,39 +208,11 @@ func (c *Conn) execError(ctx context.Context, err error) error {
 // returnsRows reports whether sql is read with Query (may return a result
 // set) rather than Exec (reports rows affected). Only plain DML is Exec'd.
 func returnsRows(sql string) bool {
-	w := firstWord(sql)
-	switch w {
+	switch sqlutil.LeadingWordHash(sql) {
 	case "INSERT", "UPDATE", "DELETE", "REPLACE":
 		return strings.Contains(strings.ToUpper(sql), "RETURNING")
 	}
 	return true
-}
-
-// firstWord returns the upper-cased first keyword, skipping comments.
-func firstWord(s string) string {
-	for {
-		s = strings.TrimLeft(s, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(s, "--") || strings.HasPrefix(s, "#"):
-			i := strings.IndexByte(s, '\n')
-			if i < 0 {
-				return ""
-			}
-			s = s[i+1:]
-		case strings.HasPrefix(s, "/*"):
-			i := strings.Index(s, "*/")
-			if i < 0 {
-				return ""
-			}
-			s = s[i+2:]
-		default:
-			i := 0
-			for i < len(s) && (s[i] >= 'a' && s[i] <= 'z' || s[i] >= 'A' && s[i] <= 'Z') {
-				i++
-			}
-			return strings.ToUpper(s[:i])
-		}
-	}
 }
 
 // kindOf maps a column type name (driver DatabaseTypeName) to a value kind.
@@ -321,28 +282,6 @@ func parseDateTime(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// toArgs converts bind parameters to driver arguments.
-func toArgs(vals []engine.Value) ([]any, error) {
-	out := make([]any, len(vals))
-	for i, v := range vals {
-		switch v.Kind {
-		case engine.VNull:
-			out[i] = nil
-		case engine.VBool:
-			out[i] = v.Bool
-		case engine.VInt:
-			out[i] = v.Int
-		case engine.VFloat:
-			out[i] = v.Float
-		case engine.VDecimal, engine.VText, engine.VJSON, engine.VUUID:
-			out[i] = v.Str
-		case engine.VBytes:
-			out[i] = v.Bytes
-		case engine.VTimestamptz:
-			out[i] = v.Time.UTC().Format("2006-01-02 15:04:05.999999")
-		default:
-			return nil, fmt.Errorf("parameter %d: unsupported type", i+1)
-		}
-	}
-	return out, nil
+func formatTime(t time.Time) any {
+	return t.UTC().Format("2006-01-02 15:04:05.999999")
 }

@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/doubledare704/queravue/core/internal/connections"
@@ -41,24 +40,7 @@ func NewGridFsService(s *session.Manager, c *connections.Service, log *slog.Logg
 }
 
 func (g *GridFsService) store(sessionID string) (*session.Session, engine.GridFS, error) {
-	sess, err := g.sessions.Get(sessionID)
-	if err != nil {
-		return nil, nil, status.Error(codes.NotFound, "session not found")
-	}
-	fs, ok := engine.As[engine.GridFS](sess.Conn)
-	if !ok {
-		return nil, nil, status.Error(codes.FailedPrecondition, "connection does not support GridFS")
-	}
-	sess.Touch()
-	return sess, fs, nil
-}
-
-func (g *GridFsService) production(ctx context.Context, sess *session.Session) bool {
-	if g.connections == nil || sess.ConnectionID == "" {
-		return false
-	}
-	c, err := g.connections.Get(ctx, sess.ConnectionID)
-	return err == nil && c.Production
+	return getCapability[engine.GridFS](g.sessions, sessionID, true, "connection does not support GridFS")
 }
 
 func gridFsConfirmationError(action string) *queravuev1.GridFsError {
@@ -322,7 +304,7 @@ func (g *GridFsService) Upload(stream queravuev1.GridFsService_UploadServer) err
 	}
 	defer sess.Hold()()
 
-	if strings.TrimSpace(hdr.GetReplaceIdEjson()) != "" && !hdr.GetConfirmed() && g.production(stream.Context(), sess) {
+	if strings.TrimSpace(hdr.GetReplaceIdEjson()) != "" && !hdr.GetConfirmed() && isProduction(stream.Context(), g.connections, sess.ConnectionID) {
 		return sendUploadResult(stream, &queravuev1.UploadResponse{Error: gridFsConfirmationError("replace file")})
 	}
 
@@ -392,7 +374,7 @@ func (g *GridFsService) DeleteFile(ctx context.Context, req *queravuev1.DeleteFi
 	if err != nil {
 		return nil, err
 	}
-	if !req.GetConfirmed() && g.production(ctx, sess) {
+	if !req.GetConfirmed() && isProduction(ctx, g.connections, sess.ConnectionID) {
 		return &queravuev1.DeleteFileResponse{Error: gridFsConfirmationError("delete file")}, nil
 	}
 	if err := fs.DeleteFile(ctx, req.GetDatabase(), req.GetBucket(), req.GetIdEjson()); err != nil {

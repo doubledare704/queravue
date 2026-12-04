@@ -34,7 +34,7 @@ func (t *TransferService) InferImport(stream queravuev1.TransferService_InferImp
 	if hdr == nil {
 		return status.Error(codes.InvalidArgument, "the first message must be the header")
 	}
-	sess, err := t.session(hdr.GetSessionId())
+	sess, err := getSession(t.sessions, hdr.GetSessionId())
 	if err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func (t *TransferService) Import(stream queravuev1.TransferService_ImportServer)
 		return status.Error(codes.InvalidArgument, "the first message must be the header")
 	}
 	hdr := first.GetHeader()
-	sess, err := t.session(hdr.GetSessionId())
+	sess, err := getSession(t.sessions, hdr.GetSessionId())
 	if err != nil {
 		return err
 	}
@@ -133,10 +133,10 @@ func (t *TransferService) Import(stream queravuev1.TransferService_ImportServer)
 	if rejected := r.checkRequest(); rejected != nil {
 		return r.sendError(rejected)
 	}
-	if isProduction(stream.Context(), t.connections, sess) && !hdr.GetConfirmed() {
+	if isProduction(stream.Context(), t.connections, sess.ConnectionID) && !hdr.GetConfirmed() {
 		return r.sendError(&transfer.Error{Kind: transfer.KindConfirmationRequired, Message: "This connection is flagged as production. Confirmation is required to import."})
 	}
-	ctx, finish, err := beginTransfer(stream.Context(), sess)
+	ctx, finish, err := beginSession(stream.Context(), sess)
 	if err != nil {
 		return err
 	}
@@ -331,7 +331,7 @@ func (r *importRun) createTable(ctx context.Context) error {
 	}
 	ex, _ := engine.As[engine.Executor](r.sess.Conn)
 	for _, stmt := range script.Statements {
-		if _, err := ex.Execute(ctx, engine.Statement{SQL: stmt.SQL}, discardRows{}); err != nil {
+		if _, err := ex.Execute(ctx, engine.Statement{SQL: stmt.SQL}, discardSink{}); err != nil {
 			return fmt.Errorf("create table: %w", err)
 		}
 		r.ddl += stmt.SQL + "\n"
@@ -394,11 +394,6 @@ func (r *importRun) schemaChanged() {
 		r.svc.schemaChanged(r.sess.ID)
 	}
 }
-
-type discardRows struct{}
-
-func (discardRows) Columns([]engine.Column) error { return nil }
-func (discardRows) Batch([][]engine.Value) error  { return nil }
 
 func sendInferResponse(stream queravuev1.TransferService_InferImportServer, resp *queravuev1.InferImportResponse) error {
 	if err := stream.SendAndClose(resp); err != nil {

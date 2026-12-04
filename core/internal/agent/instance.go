@@ -7,8 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
+
+	"github.com/doubledare704/queravue/core/internal/atomicfile"
 )
 
 // ErrAlreadyRunning means another core holds the agent lock.
@@ -68,7 +69,10 @@ func (i *Instance) PublishDescriptor(d Descriptor) error {
 	if err != nil {
 		return fmt.Errorf("agent: encode descriptor: %w", err)
 	}
-	return writeFileAtomic(i.dirs.Descriptor(), data)
+	if err := atomicfile.Write(i.dirs.Descriptor(), data, FileMode); err != nil {
+		return fmt.Errorf("agent: write descriptor: %w", err)
+	}
+	return nil
 }
 
 // RotateToken writes a new random token to run/agent.token and returns it.
@@ -78,8 +82,8 @@ func (i *Instance) RotateToken() (string, error) {
 		return "", fmt.Errorf("agent: generate token: %w", err)
 	}
 	token := hex.EncodeToString(b)
-	if err := writeFileAtomic(i.dirs.Token(), []byte(token)); err != nil {
-		return "", err
+	if err := atomicfile.Write(i.dirs.Token(), []byte(token), FileMode); err != nil {
+		return "", fmt.Errorf("agent: write token: %w", err)
 	}
 	return token, nil
 }
@@ -135,27 +139,4 @@ func removeRunFiles(dirs Dirs) {
 	for _, p := range []string{dirs.Descriptor(), dirs.Token(), dirs.Socket()} {
 		_ = os.Remove(p)
 	}
-}
-
-func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*")
-	if err != nil {
-		return fmt.Errorf("agent: create temp file: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := tmp.Chmod(FileMode); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("agent: chmod temp file: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("agent: write temp file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("agent: close temp file: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("agent: replace %s: %w", filepath.Base(path), err)
-	}
-	return nil
 }

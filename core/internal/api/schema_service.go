@@ -31,16 +31,7 @@ func NewSchemaService(s *session.Manager, c *schema.Cache) *SchemaService {
 }
 
 func (s *SchemaService) getInspector(sessionID string) (*session.Session, engine.SchemaInspector, error) {
-	sess, err := s.sessions.Get(sessionID)
-	if err != nil {
-		return nil, nil, status.Error(codes.NotFound, "session not found")
-	}
-	inspector, ok := engine.As[engine.SchemaInspector](sess.Conn)
-	if !ok {
-		return nil, nil, status.Error(codes.FailedPrecondition, "connection does not support schema inspection")
-	}
-	sess.Touch()
-	return sess, inspector, nil
+	return getCapability[engine.SchemaInspector](s.sessions, sessionID, true, "connection does not support schema inspection")
 }
 
 // ListDatabases implements the RPC.

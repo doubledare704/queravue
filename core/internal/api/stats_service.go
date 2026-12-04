@@ -25,9 +25,9 @@ func NewStatsService(s *session.Manager) *StatsService {
 
 // GetStats implements the RPC.
 func (s *StatsService) GetStats(ctx context.Context, req *queravuev1.GetStatsRequest) (*queravuev1.GetStatsResponse, error) {
-	sess, err := s.sessions.Get(req.GetSessionId())
+	sess, err := getSession(s.sessions, req.GetSessionId())
 	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
+		return nil, err
 	}
 	ref := req.GetTableRef()
 	if ref.GetTable() == "" {

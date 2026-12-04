@@ -3,9 +3,6 @@ package api
 import (
 	"context"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/querybuilder"
 	"github.com/doubledare704/queravue/core/internal/session"
@@ -23,17 +20,9 @@ func NewQueryBuilderService(s *session.Manager) *QueryBuilderService {
 	return &QueryBuilderService{sessions: s}
 }
 
-func (q *QueryBuilderService) session(id string) (*session.Session, error) {
-	sess, err := q.sessions.Get(id)
-	if err != nil {
-		return nil, status.Error(codes.NotFound, "session not found")
-	}
-	return sess, nil
-}
-
 // GenerateSql implements queravuev1.QueryBuilderServiceServer.
 func (q *QueryBuilderService) GenerateSql(_ context.Context, req *queravuev1.GenerateSqlRequest) (*queravuev1.GenerateSqlResponse, error) { //nolint:revive // matches generated QueryBuilderServiceServer
-	sess, err := q.session(req.GetSessionId())
+	sess, err := getSession(q.sessions, req.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +43,7 @@ func (q *QueryBuilderService) GenerateSql(_ context.Context, req *queravuev1.Gen
 
 // ParseSql implements queravuev1.QueryBuilderServiceServer.
 func (q *QueryBuilderService) ParseSql(_ context.Context, req *queravuev1.ParseSqlRequest) (*queravuev1.ParseSqlResponse, error) { //nolint:revive // matches generated QueryBuilderServiceServer
-	sess, err := q.session(req.GetSessionId())
+	sess, err := getSession(q.sessions, req.GetSessionId())
 	if err != nil {
 		return nil, err
 	}

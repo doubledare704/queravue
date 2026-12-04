@@ -4,10 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"log/slog"
 	"math"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +12,7 @@ import (
 	"github.com/sijms/go-ora/v2/network"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
 
@@ -80,11 +78,11 @@ func (r *loadRun) commitBatch(ctx context.Context, rows [][]engine.Value) (engin
 	}
 	inserted, err := r.insertChunks(ctx, tx, rows)
 	if err != nil {
-		rollback(tx)
+		sqlutil.RollbackWithTimeout(tx, rollbackTimeout)
 		return engine.LoadStats{}, err
 	}
 	if err := ctx.Err(); err != nil {
-		rollback(tx)
+		sqlutil.RollbackWithTimeout(tx, rollbackTimeout)
 		return engine.LoadStats{}, r.c.loadError(ctx, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -173,23 +171,6 @@ func sendFloatsAsText(column []any) {
 func representableAsNumber(f float64) bool {
 	magnitude := math.Abs(f)
 	return f == 0 || (magnitude >= minNumberMagnitude && magnitude < maxNumberMagnitude)
-}
-
-func rollback(tx *sql.Tx) {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("oracle: rollback panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
-			}
-		}()
-		_ = tx.Rollback()
-	}()
-	select {
-	case <-done:
-	case <-time.After(rollbackTimeout):
-	}
 }
 
 const (

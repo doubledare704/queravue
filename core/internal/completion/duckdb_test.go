@@ -32,7 +32,10 @@ func TestDuckDBIdentifierQuoting(t *testing.T) {
 			t.Errorf("needsQuoting(%q) = %v, want %v", name, got, want)
 		}
 	}
-	if got := quoteIdent(sqlsplit.DuckDB, `we"ird`); got != `"we""ird"` {
-		t.Errorf("quoteIdent = %s", got)
+	if got := identForInsert(sqlsplit.DuckDB, `we"ird`); got != `"we""ird"` {
+		t.Errorf("identForInsert(DuckDB) = %s", got)
+	}
+	if got := identForInsert(sqlsplit.ClickHouse, "we`ird\\"); got != "`we``ird\\\\`" {
+		t.Errorf("identForInsert(ClickHouse) = %s", got)
 	}
 }

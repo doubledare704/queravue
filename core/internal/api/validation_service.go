@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
@@ -31,9 +30,9 @@ func NewValidationService(s *session.Manager, c *connections.Service, h *history
 }
 
 func (v *ValidationService) target(sessionID string, ref *queravuev1.TableRef) (*session.Session, engine.ValidationManager, error) {
-	sess, err := v.sessions.Get(sessionID)
+	sess, err := getSession(v.sessions, sessionID)
 	if err != nil {
-		return nil, nil, status.Error(codes.NotFound, "session not found")
+		return nil, nil, err
 	}
 	if ref.GetTable() == "" {
 		return nil, nil, status.Error(codes.InvalidArgument, "table reference is required")
@@ -68,7 +67,7 @@ func (v *ValidationService) SetValidation(ctx context.Context, req *queravuev1.S
 	if err != nil {
 		return nil, err
 	}
-	if !req.GetDryRun() && !req.GetConfirmed() && isProduction(ctx, v.connections, sess) {
+	if !req.GetDryRun() && !req.GetConfirmed() && isProduction(ctx, v.connections, sess.ConnectionID) {
 		return &queravuev1.SetValidationResponse{Error: adminConfirmation("set validation",
 			"This connection is flagged as production. Confirmation is required to change a validator.")}, nil
 	}
@@ -80,28 +79,13 @@ func (v *ValidationService) SetValidation(ctx context.Context, req *queravuev1.S
 	}
 	started := time.Now()
 	command, err := vm.SetValidation(ctx, ref.GetDatabase(), ref.GetTable(), rule, req.GetDryRun())
-	if !req.GetDryRun() && command != "" {
-		v.record(sess, command, started, err)
+	if !req.GetDryRun() {
+		recordHistory(v.history, sess.ConnectionID, command, started, 0, err)
 	}
 	if err != nil {
 		return &queravuev1.SetValidationResponse{Command: command, DryRun: req.GetDryRun(), Error: toAdminError(err)}, nil
 	}
 	return &queravuev1.SetValidationResponse{Command: command, DryRun: req.GetDryRun()}, nil
-}
-
-func (v *ValidationService) record(sess *session.Session, command string, started time.Time, err error) {
-	if v.history == nil {
-		return
-	}
-	e := history.Entry{ConnectionID: sess.ConnectionID, QueryText: command, StartedAt: started, Duration: time.Since(started)}
-	if err != nil {
-		e.Error = "failed"
-		var ee *engine.Error
-		if errors.As(err, &ee) {
-			e.Error = ee.Msg
-		}
-	}
-	_, _ = v.history.Append(context.Background(), e)
 }
 
 func validationLevelFromProto(l queravuev1.ValidationLevel) string {

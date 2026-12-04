@@ -10,6 +10,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
 
@@ -65,10 +66,8 @@ func (b insertBuilder) sql(rows int) string {
 }
 
 func commitBatch(ctx context.Context, db *sql.DB, insert insertBuilder, rows [][]engine.Value) (engine.LoadStats, error) {
-	for i, row := range rows {
-		if len(row) != len(insert.columns) {
-			return engine.LoadStats{}, engine.Errorf(engine.KindInvalidConfig, ID, "load rows", "row %d has %d values for %d columns", i, len(row), len(insert.columns))
-		}
+	if err := engine.CheckLoadWidths(ID, rows, len(insert.columns)); err != nil {
+		return engine.LoadStats{}, err
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -109,11 +108,11 @@ func insertRows(ctx context.Context, tx *sql.Tx, insert insertBuilder, rows [][]
 		}
 		args = args[:0]
 		for _, row := range chunk {
-			rowArgs, err := toArgs(row)
+			var err error
+			args, err = sqlutil.AppendArgs(args, row)
 			if err != nil {
 				return 0, &engine.Error{Kind: engine.KindInvalidConfig, Engine: ID, Op: "load rows", Msg: err.Error()}
 			}
-			args = append(args, rowArgs...)
 		}
 		res, err := stmt.ExecContext(ctx, args...)
 		if err != nil {

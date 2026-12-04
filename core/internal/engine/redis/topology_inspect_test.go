@@ -62,18 +62,18 @@ func TestBuildClusterTopologyFromShards(t *testing.T) {
 }
 
 func TestBuildReplicationTopology(t *testing.T) {
-	master := parseInfo("# Replication\r\nrole:master\r\nconnected_slaves:1\r\nslave0:ip=10.0.0.2,port=6379,state=online,offset=100,lag=1\r\n")
+	master := infoFields("# Replication\r\nrole:master\r\nconnected_slaves:1\r\nslave0:ip=10.0.0.2,port=6379,state=online,offset=100,lag=1\r\n")
 	got := buildReplicationTopology(master, "10.0.0.1:6379")
 	if got.Kind != engine.TopologyPrimaryReplica || len(got.Groups[0].Members) != 2 || *got.Groups[0].Members[1].LagSeconds != 1 || got.Groups[0].Members[1].Address != "10.0.0.2:6379" {
 		t.Fatalf("master = %+v", got)
 	}
-	replica := parseInfo("role:slave\nmaster_host:10.0.0.1\nmaster_port:6379\nmaster_link_status:up\nmaster_last_io_seconds_ago:2\n")
+	replica := infoFields("role:slave\nmaster_host:10.0.0.1\nmaster_port:6379\nmaster_link_status:up\nmaster_last_io_seconds_ago:2\n")
 	got = buildReplicationTopology(replica, "10.0.0.2:6379")
 	members := got.Groups[0].Members
 	if got.Kind != engine.TopologyPrimaryReplica || members[1].Role != engine.TopologyReplica || members[1].SyncSource != "10.0.0.1:6379" || !members[1].Healthy {
 		t.Fatalf("replica = %+v", got)
 	}
-	alone := buildReplicationTopology(parseInfo("role:master\nconnected_slaves:0\n"), "h:6379")
+	alone := buildReplicationTopology(infoFields("role:master\nconnected_slaves:0\n"), "h:6379")
 	if alone.Kind != engine.TopologyStandalone {
 		t.Fatalf("standalone = %+v", alone)
 	}

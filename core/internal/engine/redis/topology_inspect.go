@@ -1,6 +1,7 @@
 package redis
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"slices"
@@ -16,17 +17,6 @@ const (
 	unknownSubcommand = "unknown subcommand"
 	shardNamePrefix   = 8
 )
-
-func parseInfo(text string) map[string]string {
-	out := map[string]string{}
-	for line := range strings.SplitSeq(text, "\n") {
-		line = strings.TrimSpace(line)
-		if key, value, ok := strings.Cut(line, ":"); ok && !strings.HasPrefix(line, "#") {
-			out[key] = value
-		}
-	}
-	return out
-}
 
 func slotRangeText(ranges []goredis.SlotRange) string {
 	parts := make([]string, 0, len(ranges))
@@ -50,7 +40,7 @@ func buildClusterTopology(shards []goredis.ClusterShard, currentAddr string) eng
 			if port == 0 {
 				port = n.TLSPort
 			}
-			address := net.JoinHostPort(cmpOr(n.IP, n.Endpoint, n.Hostname), strconv.FormatInt(port, 10))
+			address := net.JoinHostPort(cmp.Or(n.IP, n.Endpoint, n.Hostname), strconv.FormatInt(port, 10))
 			member := engine.TopologyMember{ID: n.ID, Address: address, Role: engine.TopologyReplica, State: n.Health,
 				Healthy: n.Health == "online", IsCurrent: address == currentAddr,
 				Details: []engine.StatEntry{{Key: "replication_offset", Label: "Replication offset", Value: strconv.FormatInt(n.ReplicationOffset, 10)}}}
@@ -89,15 +79,6 @@ func addressOf(members []engine.TopologyMember, id string) string {
 	for _, m := range members {
 		if m.ID == id {
 			return m.Address
-		}
-	}
-	return ""
-}
-
-func cmpOr(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
 		}
 	}
 	return ""
@@ -144,7 +125,7 @@ func parseClusterNodes(text string) ([]goredis.ClusterShard, string) {
 			}
 			start, end, _ := strings.Cut(slot, "-")
 			s, errStart := strconv.ParseInt(start, 10, 64)
-			e, errEnd := strconv.ParseInt(cmpOr(end, start), 10, 64)
+			e, errEnd := strconv.ParseInt(cmp.Or(end, start), 10, 64)
 			if errStart == nil && errEnd == nil {
 				line.slots = append(line.slots, goredis.SlotRange{Start: s, End: e})
 			}
@@ -220,11 +201,11 @@ func buildSentinelTopology(masterName string, master map[string]string, replicas
 	group := engine.TopologyGroup{Name: masterName, Kind: engine.TopologyGroupReplicaSet}
 	masterAddress := sentinelAddress(master)
 	group.Members = append(group.Members, engine.TopologyMember{ID: masterAddress, Address: masterAddress, Role: engine.TopologyPrimary,
-		State: cmpOr(master["flags"], "master"), Healthy: !flagged(master["flags"], "s_down", "o_down"),
+		State: cmp.Or(master["flags"], "master"), Healthy: !flagged(master["flags"], "s_down", "o_down"),
 		Details: []engine.StatEntry{{Key: "quorum", Label: "Quorum", Value: master["quorum"]}}})
 	for _, r := range replicas {
 		member := engine.TopologyMember{ID: sentinelAddress(r), Address: sentinelAddress(r), Role: engine.TopologyReplica,
-			State: cmpOr(r["flags"], "slave"), SyncSource: masterAddress,
+			State: cmp.Or(r["flags"], "slave"), SyncSource: masterAddress,
 			Healthy: !flagged(r["flags"], "s_down", "o_down", "disconnected") && r["master-link-status"] != "err",
 			Details: []engine.StatEntry{{Key: "replication_offset", Label: "Replication offset", Value: r["slave-repl-offset"]}}}
 		if priority, err := strconv.ParseFloat(r["slave-priority"], 64); err == nil {
@@ -237,7 +218,7 @@ func buildSentinelTopology(masterName string, master map[string]string, replicas
 		State: "sentinel", Healthy: true, IsCurrent: true})
 	for _, s := range sentinels {
 		peers.Members = append(peers.Members, engine.TopologyMember{ID: sentinelAddress(s), Address: sentinelAddress(s), Role: engine.TopologySentinelNode,
-			State: cmpOr(s["flags"], "sentinel"), Healthy: !flagged(s["flags"], "s_down", "o_down")})
+			State: cmp.Or(s["flags"], "sentinel"), Healthy: !flagged(s["flags"], "s_down", "o_down")})
 	}
 	return engine.Topology{Kind: engine.TopologySentinel, Groups: []engine.TopologyGroup{group, peers}, CurrentMemberID: queried,
 		Details: []engine.StatEntry{{Key: "master_name", Label: "Master name", Value: masterName}}}
@@ -275,7 +256,7 @@ func (c *Conn) clusterTopology(ctx context.Context) (engine.Topology, error) {
 		return engine.Topology{}, c.monitorError("read cluster nodes", "+cluster|nodes", err)
 	}
 	parsed, myself := parseClusterNodes(text)
-	return buildClusterTopology(parsed, cmpOr(myself, node)), nil
+	return buildClusterTopology(parsed, cmp.Or(myself, node)), nil
 }
 
 func (c *Conn) replicationTopology(ctx context.Context) (engine.Topology, error) {
@@ -287,7 +268,7 @@ func (c *Conn) replicationTopology(ctx context.Context) (engine.Topology, error)
 	if err != nil {
 		return engine.Topology{}, c.monitorError("read replication", "+info", err)
 	}
-	return buildReplicationTopology(parseInfo(text), c.topo.addrs[0]), nil
+	return buildReplicationTopology(infoFields(text), c.topo.addrs[0]), nil
 }
 
 func (c *Conn) sentinelTopology(ctx context.Context) (engine.Topology, error) {

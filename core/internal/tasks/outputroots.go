@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/doubledare704/queravue/core/internal/atomicfile"
 	"github.com/doubledare704/queravue/core/internal/workspace"
 )
 
@@ -127,8 +128,8 @@ func (r *OutputRoots) SetRoots(roots []OutputRoot) ([]OutputRoot, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := writeFileAtomic(r.path, data); err != nil {
-		return nil, err
+	if err := atomicfile.Write(r.path, data, 0o600); err != nil {
+		return nil, fmt.Errorf("tasks: write output roots: %w", err)
 	}
 	r.roots, r.ready = out, true
 	return append([]OutputRoot(nil), out...), nil

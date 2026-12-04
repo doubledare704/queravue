@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
@@ -239,44 +238,12 @@ func (c *Conn) requireNoOpenTransaction(ctx context.Context, conn *sql.Conn) err
 	return nil
 }
 
-// runInterruptible runs fn on a context that cancelling ctx does not cancel,
-// and sends KILL QUERY when ctx ends, as Execute does: the driver would
-// otherwise close the socket and lose the session.
-func (c *Conn) runInterruptible(ctx context.Context, fn func(qctx context.Context) error) (err error) {
-	qctx, cutSocket := context.WithCancel(context.WithoutCancel(ctx))
-	defer cutSocket()
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	cancelled := false
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("mysql: explain cancel watcher panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
-			}
-		}()
-		select {
-		case <-ctx.Done():
-			mu.Lock()
-			cancelled = true
-			mu.Unlock()
-			if c.killQuery() != nil {
-				cutSocket()
-			}
-		case <-done:
-		}
-	}()
-	defer func() {
-		close(done)
-		wg.Wait()
-		mu.Lock()
-		was := cancelled
-		mu.Unlock()
-		if was && err == nil {
-			err = &engine.Error{Kind: engine.KindCanceled, Engine: c.id, Op: "explain", Msg: "explain cancelled"}
-		}
-	}()
-	return fn(qctx)
+func (c *Conn) runInterruptible(ctx context.Context, fn func(qctx context.Context) error) error {
+	cancelled, err := c.runWithCancel(ctx, c.connID, "explain", func(qctx context.Context, _ func()) error {
+		return fn(qctx)
+	})
+	if cancelled && err == nil {
+		return &engine.Error{Kind: engine.KindCanceled, Engine: c.id, Op: "explain", Msg: "explain cancelled"}
+	}
+	return err
 }

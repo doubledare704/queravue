@@ -13,6 +13,7 @@ import (
 	mssqldb "github.com/microsoft/go-mssqldb"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 )
 
 var _ engine.Executor = (*Conn)(nil)
@@ -37,7 +38,7 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	if err != nil {
 		return sum, err
 	}
-	args, err := toArgs(stmt.Params)
+	args, err := sqlutil.ToArgs(stmt.Params)
 	if err != nil {
 		return sum, &engine.Error{Kind: engine.KindInvalidConfig, Engine: ID, Op: "execute", Msg: err.Error()}
 	}
@@ -84,37 +85,30 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 	for i := range vals {
 		dest[i] = &vals[i]
 	}
-	batch := make([][]engine.Value, 0, engine.MaxBatchRows)
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		err := sink.Batch(batch)
-		sum.RowsRead += int64(len(batch))
-		batch = batch[:0]
-		return err
-	}
+	batch := sqlutil.NewRowBatcher(len(cts))
 	for rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
+			sum.RowsRead = batch.RowsRead()
 			return sum, c.execError(ctx, err)
 		}
-		row := make([]engine.Value, len(vals))
+		row := batch.NextRow()
 		for i, v := range vals {
 			row[i] = convert(typeNames[i], v)
 		}
-		batch = append(batch, row)
-		if len(batch) == engine.MaxBatchRows {
-			if err := flush(); err != nil {
-				return finish(rows, cancelQuery, sum, err)
-			}
+		if err := batch.Commit(sink); err != nil {
+			sum.RowsRead = batch.RowsRead()
+			return finish(rows, cancelQuery, sum, err)
 		}
 	}
 	if err := rows.Err(); err != nil {
+		sum.RowsRead = batch.RowsRead()
 		return sum, c.execError(ctx, err)
 	}
-	if err := flush(); err != nil {
+	if err := batch.Flush(sink); err != nil {
+		sum.RowsRead = batch.RowsRead()
 		return finish(rows, cancelQuery, sum, err)
 	}
+	sum.RowsRead = batch.RowsRead()
 	return sum, nil
 }
 
@@ -145,38 +139,11 @@ func (c *Conn) execError(ctx context.Context, err error) error {
 // set) rather than Exec (reports rows affected). Only plain DML without an
 // OUTPUT clause is Exec'd.
 func returnsRows(sql string) bool {
-	switch firstWord(sql) {
+	switch sqlutil.LeadingWord(sql) {
 	case "INSERT", "UPDATE", "DELETE", "MERGE":
 		return strings.Contains(strings.ToUpper(sql), "OUTPUT")
 	}
 	return true
-}
-
-// firstWord returns the upper-cased first keyword, skipping comments.
-func firstWord(s string) string {
-	for {
-		s = strings.TrimLeft(s, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(s, "--"):
-			i := strings.IndexByte(s, '\n')
-			if i < 0 {
-				return ""
-			}
-			s = s[i+1:]
-		case strings.HasPrefix(s, "/*"):
-			i := strings.Index(s, "*/")
-			if i < 0 {
-				return ""
-			}
-			s = s[i+2:]
-		default:
-			i := 0
-			for i < len(s) && (s[i] >= 'a' && s[i] <= 'z' || s[i] >= 'A' && s[i] <= 'Z') {
-				i++
-			}
-			return strings.ToUpper(s[:i])
-		}
-	}
 }
 
 // kindOf maps an upper-case type name to a value kind.
@@ -243,30 +210,4 @@ func convert(typeName string, v any) engine.Value {
 		return engine.Text(string(x))
 	}
 	return engine.Text(fmt.Sprint(v))
-}
-
-// toArgs converts bind parameters to driver arguments.
-func toArgs(vals []engine.Value) ([]any, error) {
-	out := make([]any, len(vals))
-	for i, v := range vals {
-		switch v.Kind {
-		case engine.VNull:
-			out[i] = nil
-		case engine.VBool:
-			out[i] = v.Bool
-		case engine.VInt:
-			out[i] = v.Int
-		case engine.VFloat:
-			out[i] = v.Float
-		case engine.VDecimal, engine.VText, engine.VJSON, engine.VUUID:
-			out[i] = v.Str
-		case engine.VBytes:
-			out[i] = v.Bytes
-		case engine.VTimestamptz:
-			out[i] = v.Time
-		default:
-			return nil, fmt.Errorf("parameter %d: unsupported type", i+1)
-		}
-	}
-	return out, nil
 }

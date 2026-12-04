@@ -52,19 +52,23 @@ func (c *Conn) ListSchemas(_ context.Context, database string) ([]string, error)
 	return []string{database}, nil
 }
 
+func schemaOf(database, schema string) string {
+	switch {
+	case schema != "":
+		return schema
+	case database != "":
+		return database
+	}
+	return "main"
+}
+
 // ListObjects implements engine.SchemaInspector.
 func (c *Conn) ListObjects(ctx context.Context, database, schema string) ([]engine.SchemaObject, error) {
 	db, err := c.live("list objects")
 	if err != nil {
 		return nil, err
 	}
-	target := schema
-	if target == "" {
-		target = database
-	}
-	if target == "" {
-		target = "main"
-	}
+	target := schemaOf(database, schema)
 
 	query := fmt.Sprintf(`SELECT name, type FROM %s.sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%%' ORDER BY name;`, quoteIdent(target)) //nolint:gosec // query targets quoted identifier
 	rows, err := db.QueryContext(ctx, query)
@@ -101,13 +105,7 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 	if err != nil {
 		return engine.TableDetails{}, err
 	}
-	target := schema
-	if target == "" {
-		target = database
-	}
-	if target == "" {
-		target = "main"
-	}
+	target := schemaOf(database, schema)
 
 	details := engine.TableDetails{
 		Database:      database,
@@ -132,9 +130,6 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 	}
 	defer func() { _ = colRows.Close() }()
 
-	hasPK := false
-	notNullCols := make(map[string]bool)
-
 	for colRows.Next() {
 		var cid, notnull, pk int
 		var name, typeName string
@@ -144,22 +139,13 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 			return details, classify("scan column info", err)
 		}
 
-		isPK := pk > 0
-		if isPK {
-			hasPK = true
-		}
-		nullable := notnull == 0
-		if !nullable {
-			notNullCols[name] = true
-		}
-
 		details.Columns = append(details.Columns, engine.ColumnDef{
 			Name:            name,
 			TypeName:        typeName,
 			Kind:            mapSQLiteType(typeName),
-			Nullable:        nullable,
+			Nullable:        notnull == 0,
 			DefaultValue:    dfltVal,
-			IsPrimaryKey:    isPK,
+			IsPrimaryKey:    pk > 0,
 			PrimaryKeyOrder: pk,
 		})
 	}
@@ -297,38 +283,7 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 		})
 	}
 
-	// 5. Determine editability
-	switch {
-	case details.Type == engine.ObjectTypeView:
-		details.CanEdit = false
-		details.EditDisabledReason = "Views are read-only."
-	case hasPK:
-		details.CanEdit = true
-	default:
-		// Check for unique index where all columns are NOT NULL
-		hasUniqueNotNull := false
-		for _, idx := range details.Indexes {
-			if idx.IsUnique && len(idx.Columns) > 0 {
-				allNotNull := true
-				for _, c := range idx.Columns {
-					if !notNullCols[c] {
-						allNotNull = false
-						break
-					}
-				}
-				if allNotNull {
-					hasUniqueNotNull = true
-					break
-				}
-			}
-		}
-		if hasUniqueNotNull {
-			details.CanEdit = true
-		} else {
-			details.CanEdit = false
-			details.EditDisabledReason = "Table has no primary key or unique NOT NULL column. Edits are disabled."
-		}
-	}
+	details.ComputeEditability()
 
 	if details.Type == engine.ObjectTypeTable {
 		details.Rebuild = c.tableRebuild(ctx, target, table)

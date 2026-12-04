@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/doubledare704/queravue/core/internal/sqldialect"
 	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
@@ -415,7 +416,7 @@ func (g *generator) rank(cands []candidate, om sqlsplit.OffsetMap) []Item {
 		}
 		insert := c.insert
 		if g.a.Quoted && c.kind != KindKeyword && c.kind != KindFunction && !isQuotedIdent(insert) {
-			insert = quoteIdent(g.req.Dialect, c.matchName)
+			insert = sqldialect.For(g.req.Dialect).QuoteIdent(c.matchName)
 		}
 		items = append(items, Item{
 			Label: c.label, Kind: c.kind, Detail: c.detail, InsertText: insert, ReplaceStart: start, ReplaceEnd: end,
@@ -438,7 +439,7 @@ func (g *generator) touchRecency() {
 		if t.Start == g.a.ReplaceStart && t.End == g.a.ReplaceEnd && g.a.Prefix != "" {
 			continue
 		}
-		text := unquoteIdent(t.Text(g.req.Text))
+		text := sqlsplit.UnquoteIdent(g.req.Dialect, t.Text(g.req.Text))
 		if t.Kind == sqlsplit.TokenWord && (slices.Contains(keywordsOf(g.req.Dialect), strings.ToUpper(text)) || reservedWords(g.req.Dialect)[strings.ToUpper(text)]) {
 			continue
 		}
