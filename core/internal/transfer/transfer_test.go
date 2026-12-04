@@ -94,6 +94,64 @@ func TestPathExtractor(t *testing.T) {
 	}
 }
 
+func TestPathExtractorSharedNestedPrefixes(t *testing.T) {
+	paths := []string{
+		"address.city",
+		"address.zip",
+		"address.country",
+		"address.city",
+		"address.missing",
+		"orders.[].sku",
+		"orders.[].meta.weight",
+		"orders.[].missing",
+		"orders.0.sku",
+		"orders.0.meta.weight",
+		"orders.1.meta.missing",
+		"scalar.sub",
+		"scalar",
+		"nullField.sub",
+	}
+	ext := transfer.NewPathExtractor(paths, true)
+
+	doc := `{"address":{"city":"Kyiv","zip":"01001","country":"UA"},` +
+		`"orders":[{"sku":"a","meta":{"weight":10}},{"sku":"b","meta":{"weight":20}},{"other":1}],` +
+		`"scalar":"plain","nullField":null}`
+	got, err := ext.Row(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []engine.Value{
+		engine.Text("Kyiv"),
+		engine.Text("01001"),
+		engine.Text("UA"),
+		engine.Text("Kyiv"),
+		engine.Null(),
+		engine.JSON(`["a","b"]`),
+		engine.JSON(`[10,20]`),
+		engine.Null(),
+		engine.Text("a"),
+		engine.Int(10),
+		engine.Null(),
+		engine.Null(),
+		engine.Text("plain"),
+		engine.Null(),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+
+	scalarDoc := `{"address":"not-an-object","orders":42,"scalar":7}`
+	gotScalar, err := ext.Row(scalarDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantScalar := make([]engine.Value, len(paths))
+	wantScalar[12] = engine.Int(7)
+	if !reflect.DeepEqual(gotScalar, wantScalar) {
+		t.Fatalf("scalar doc:\ngot  %+v\nwant %+v", gotScalar, wantScalar)
+	}
+}
+
 func TestChunkWriterNeverEmitsMoreThanOneMiB(t *testing.T) {
 	var sizes []int
 	w := transfer.NewChunkWriter(func(b []byte) error {

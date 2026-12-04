@@ -44,11 +44,11 @@ func (n node) isOwnLineComment() bool { return n.kind == commentNode && n.tok.ne
 
 func isLineComment(text string) bool { return !strings.HasPrefix(text, "/*") }
 
-func parse(d sqlsplit.Dialect, text string) ([]node, bool) {
+func parseTokens(d sqlsplit.Dialect, text string, tokens []sqlsplit.Token) ([]node, bool) {
 	frames := [][]node{nil}
 	var opens []token
 	sawSpace, sawNewline := false, false
-	for _, t := range sqlsplit.Tokenize(d, text) {
+	for _, t := range tokens {
 		s := t.Text(text)
 		if t.Kind == sqlsplit.TokenSpace {
 			sawSpace = true

@@ -154,71 +154,41 @@ func (c *Conn) DescribeTable(ctx context.Context, database, schema, table string
 	}
 	_ = colRows.Close()
 
-	idxQuery := fmt.Sprintf(`PRAGMA %s.index_list(%s);`, quoteIdent(target), quoteIdent(table))
-	idxRows, err := db.QueryContext(ctx, idxQuery)
+	const idxQuery = `SELECT il.seq, il.name, il."unique", il.origin, ii.name
+FROM pragma_index_list(?, ?) il
+LEFT JOIN pragma_index_info(il.name, ?) ii
+ORDER BY il.seq, ii.seqno`
+	idxRows, err := db.QueryContext(ctx, idxQuery, table, target, target)
 	if err != nil {
 		return details, classify("describe table indexes", err)
 	}
-	type rawIdx struct {
-		seq     int
-		name    string
-		unique  bool
-		origin  string
-		partial int
-	}
-	var indexes []rawIdx
+	lastSeq := -1
 	for idxRows.Next() {
-		var seq, unique, partial int
+		var seq, unique int
 		var name, origin string
-		if err := idxRows.Scan(&seq, &name, &unique, &origin, &partial); err != nil {
+		var colName sql.NullString
+		if err := idxRows.Scan(&seq, &name, &unique, &origin, &colName); err != nil {
 			_ = idxRows.Close()
-			return details, classify("scan index list", err)
+			return details, classify("scan index info", err)
 		}
-		indexes = append(indexes, rawIdx{
-			seq:     seq,
-			name:    name,
-			unique:  unique == 1,
-			origin:  origin,
-			partial: partial,
-		})
+		if len(details.Indexes) == 0 || seq != lastSeq {
+			lastSeq = seq
+			details.Indexes = append(details.Indexes, engine.IndexDef{
+				Name:      name,
+				IsUnique:  unique == 1,
+				IsPrimary: origin == "pk",
+			})
+		}
+		if colName.Valid {
+			last := &details.Indexes[len(details.Indexes)-1]
+			last.Columns = append(last.Columns, colName.String)
+		}
 	}
 	if err := idxRows.Err(); err != nil {
 		_ = idxRows.Close()
-		return details, classify("read index list", err)
+		return details, classify("read index info", err)
 	}
 	_ = idxRows.Close()
-
-	for _, ri := range indexes {
-		colListQuery := fmt.Sprintf(`PRAGMA %s.index_info(%s);`, quoteIdent(target), quoteIdent(ri.name))
-		infoRows, err := db.QueryContext(ctx, colListQuery)
-		if err != nil {
-			return details, classify("describe index columns", err)
-		}
-		var idxCols []string
-		for infoRows.Next() {
-			var seqno, cid int
-			var colName sql.NullString
-			if err := infoRows.Scan(&seqno, &cid, &colName); err != nil {
-				_ = infoRows.Close()
-				return details, classify("scan index column", err)
-			}
-			if colName.Valid {
-				idxCols = append(idxCols, colName.String)
-			}
-		}
-		if err := infoRows.Err(); err != nil {
-			_ = infoRows.Close()
-			return details, classify("read index columns", err)
-		}
-		_ = infoRows.Close()
-
-		details.Indexes = append(details.Indexes, engine.IndexDef{
-			Name:      ri.name,
-			Columns:   idxCols,
-			IsUnique:  ri.unique,
-			IsPrimary: ri.origin == "pk",
-		})
-	}
 
 	fkQuery := fmt.Sprintf(`PRAGMA %s.foreign_key_list(%s);`, quoteIdent(target), quoteIdent(table))
 	fkRows, err := db.QueryContext(ctx, fkQuery)

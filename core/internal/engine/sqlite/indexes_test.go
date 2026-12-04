@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
@@ -97,5 +98,96 @@ func TestTableStatsReportsPages(t *testing.T) {
 	}
 	if !keys["page_size"] || !keys["page_count"] {
 		t.Errorf("extras = %+v", st.Extras)
+	}
+}
+
+func TestDescribeTableAndListIndexesMultipleIndexes(t *testing.T) {
+	c, err := connect(t, map[string]string{ParamPath: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	conn := c.(*Conn)
+	for _, stmt := range []string{
+		`CREATE TABLE events (
+			tenant_id INTEGER NOT NULL,
+			id INTEGER NOT NULL,
+			customer INTEGER,
+			created TEXT,
+			note TEXT,
+			PRIMARY KEY (tenant_id, id)
+		)`,
+		`CREATE INDEX idx_events_cust_created ON events (customer, created DESC, id)`,
+		`CREATE UNIQUE INDEX idx_events_note_partial ON events (note) WHERE note IS NOT NULL`,
+		`CREATE INDEX idx_events_active_cust ON events (customer) WHERE customer > 0`,
+		`CREATE INDEX idx_events_lower_note ON events (lower(note))`,
+	} {
+		if _, err := conn.Execute(ctx, engine.Statement{SQL: stmt}, nil); err != nil {
+			t.Fatalf("exec %q: %v", stmt, err)
+		}
+	}
+
+	details, err := conn.DescribeTable(ctx, "main", "main", "events")
+	if err != nil {
+		t.Fatalf("DescribeTable: %v", err)
+	}
+	byDef := map[string]engine.IndexDef{}
+	for _, ix := range details.Indexes {
+		byDef[ix.Name] = ix
+	}
+	if len(byDef) != 5 {
+		t.Fatalf("DescribeTable indexes = %d, want 5 (%+v)", len(byDef), details.Indexes)
+	}
+	var pkDef engine.IndexDef
+	for _, ix := range details.Indexes {
+		if ix.IsPrimary {
+			pkDef = ix
+		}
+	}
+	if !pkDef.IsPrimary || !pkDef.IsUnique || !slices.Equal(pkDef.Columns, []string{"tenant_id", "id"}) {
+		t.Errorf("DescribeTable pk = %+v", pkDef)
+	}
+	if got := byDef["idx_events_cust_created"]; got.IsUnique || got.IsPrimary || !slices.Equal(got.Columns, []string{"customer", "created", "id"}) {
+		t.Errorf("DescribeTable composite = %+v", got)
+	}
+	if got := byDef["idx_events_note_partial"]; !got.IsUnique || got.IsPrimary || !slices.Equal(got.Columns, []string{"note"}) {
+		t.Errorf("DescribeTable unique partial = %+v", got)
+	}
+	if got := byDef["idx_events_active_cust"]; got.IsUnique || !slices.Equal(got.Columns, []string{"customer"}) {
+		t.Errorf("DescribeTable partial = %+v", got)
+	}
+	if got := byDef["idx_events_lower_note"]; got.IsUnique || len(got.Columns) != 0 {
+		t.Errorf("DescribeTable expression = %+v", got)
+	}
+
+	listed, err := conn.ListIndexes(ctx, "main", "main", "events")
+	if err != nil {
+		t.Fatalf("ListIndexes: %v", err)
+	}
+	byInfo := map[string]engine.IndexInfo{}
+	for _, ix := range listed {
+		byInfo[ix.Spec.Name] = ix
+	}
+	if len(byInfo) != 5 {
+		t.Fatalf("ListIndexes count = %d, want 5", len(byInfo))
+	}
+	if got := byInfo[pkDef.Name]; !got.IsPrimary || !got.Spec.Unique ||
+		len(got.Spec.Keys) != 2 || got.Spec.Keys[0].Name != "tenant_id" || got.Spec.Keys[1].Name != "id" {
+		t.Errorf("ListIndexes pk = %+v", got)
+	}
+	if got := byInfo["idx_events_cust_created"]; got.Spec.Unique || len(got.Spec.Keys) != 3 ||
+		got.Spec.Keys[0] != (engine.IndexKey{Name: "customer"}) ||
+		got.Spec.Keys[1] != (engine.IndexKey{Name: "created", Kind: engine.IndexKeyDescending}) ||
+		got.Spec.Keys[2] != (engine.IndexKey{Name: "id"}) {
+		t.Errorf("ListIndexes composite = %+v", got.Spec)
+	}
+	if got := byInfo["idx_events_note_partial"]; !got.Spec.Unique || got.Spec.PartialPredicate != "note IS NOT NULL" {
+		t.Errorf("ListIndexes unique partial = %+v", got.Spec)
+	}
+	if got := byInfo["idx_events_active_cust"]; got.Spec.Unique || got.Spec.PartialPredicate != "customer > 0" {
+		t.Errorf("ListIndexes partial = %+v", got.Spec)
+	}
+	if got := byInfo["idx_events_lower_note"]; len(got.Spec.Keys) != 1 || !got.Spec.Keys[0].IsExpression || got.Spec.Keys[0].Name != "<expression>" {
+		t.Errorf("ListIndexes expression = %+v", got.Spec)
 	}
 }

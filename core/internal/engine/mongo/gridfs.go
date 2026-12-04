@@ -739,11 +739,12 @@ func (c *Conn) Upload(ctx context.Context, u engine.GridFSUpload, r io.Reader) (
 		cleanup()
 		return engine.GridFSFile{}, c.fail("upload", err)
 	}
+	uploadDate := bson.NewDateTimeFromTime(time.Now())
 	fileDoc := bson.D{
 		{Key: "_id", Value: fileID},
 		{Key: "length", Value: length},
 		{Key: "chunkSize", Value: int32(chunkSize)},
-		{Key: "uploadDate", Value: bson.NewDateTimeFromTime(time.Now())},
+		{Key: "uploadDate", Value: uploadDate},
 		{Key: "filename", Value: u.Filename},
 	}
 	if meta != nil {
@@ -754,13 +755,20 @@ func (c *Conn) Upload(ctx context.Context, u engine.GridFSUpload, r io.Reader) (
 		return engine.GridFSFile{}, c.fail("upload", err)
 	}
 
-	raw, err := b.GetFilesCollection().FindOne(ctx, bson.D{{Key: "_id", Value: bson.D{{Key: "$eq", Value: fileID}}}}).Raw()
-	if err != nil {
-		return engine.GridFSFile{}, c.fail("upload", err)
+	file := engine.GridFSFile{
+		ID:          fmt.Sprintf(`{"$oid":"%s"}`, fileID.Hex()),
+		Filename:    u.Filename,
+		Length:      uint64(length), //nolint:gosec // length is non-negative
+		ChunkSize:   uint32(chunkSize),
+		UploadDate:  time.UnixMilli(int64(uploadDate)).UTC(),
+		ContentType: metadataContentType(meta),
 	}
-	file, err := decodeGridFSFile(raw)
-	if err != nil {
-		return engine.GridFSFile{}, c.fail("upload", err)
+	if meta != nil {
+		mJSON, err := CanonicalEJSON(meta)
+		if err != nil {
+			return engine.GridFSFile{}, c.fail("upload", err)
+		}
+		file.Metadata = mJSON
 	}
 
 	if hasReplace {
@@ -769,6 +777,18 @@ func (c *Conn) Upload(ctx context.Context, u engine.GridFSUpload, r io.Reader) (
 		}
 	}
 	return file, nil
+}
+
+func metadataContentType(meta bson.D) string {
+	for _, e := range meta {
+		if e.Key == "contentType" {
+			if ct, ok := e.Value.(string); ok {
+				return ct
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 // DeleteFile implements engine.GridFS.

@@ -158,8 +158,34 @@ func (r *renderer) closeGroup(g node, level int) {
 
 func (r *renderer) fits(nodes []node) bool {
 	s := r.w.scratch()
-	flatInto(s, nodes)
-	return !s.forced && s.col+1 <= r.o.MaxLineWidth
+	if s.forced || s.col+1 > r.o.MaxLineWidth {
+		return false
+	}
+	return fitsInto(&s, nodes)
+}
+
+func fitsInto(w *writer, nodes []node) bool {
+	for _, n := range nodes {
+		switch n.kind {
+		case atomNode:
+			w.atom(n.tok)
+		case commentNode:
+			w.flatComment(n.tok)
+		case groupNode:
+			w.atom(n.tok)
+			if w.forced || w.col+1 > w.opts.MaxLineWidth {
+				return false
+			}
+			if !fitsInto(w, n.kids) {
+				return false
+			}
+			w.atom(n.close)
+		}
+		if w.forced || w.col+1 > w.opts.MaxLineWidth {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *renderer) flat(nodes []node) { flatInto(r.w, nodes) }

@@ -157,6 +157,10 @@ type downloadStream struct {
 
 func (s *downloadStream) Context() context.Context { return s.ctx }
 func (s *downloadStream) Send(m *queravuev1.DownloadResponse) error {
+	if c, ok := m.Event.(*queravuev1.DownloadResponse_Chunk); ok {
+		cp := append([]byte(nil), c.Chunk...)
+		m = &queravuev1.DownloadResponse{Event: &queravuev1.DownloadResponse_Chunk{Chunk: cp}}
+	}
 	s.msgs = append(s.msgs, m)
 	return nil
 }

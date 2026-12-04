@@ -113,11 +113,9 @@ VALUES (?, ?, ?, ?, ?, ?);`
 		return 0, fmt.Errorf("history: last insert id: %w", err)
 	}
 
-	// Prune oldest if cap exceeded
-	pruneQuery := `DELETE FROM query_history WHERE id NOT IN (
-    SELECT id FROM query_history ORDER BY id DESC LIMIT ?
-);`
-	if _, err := s.db.ExecContext(ctx, pruneQuery, s.maxEntries); err != nil {
+	// Subquery yields NULL when fewer than maxEntries rows exist, so id < NULL deletes 0 rows.
+	const pruneQuery = `DELETE FROM query_history WHERE id < (SELECT id FROM query_history ORDER BY id DESC LIMIT 1 OFFSET ?);`
+	if _, err := s.db.ExecContext(ctx, pruneQuery, s.maxEntries-1); err != nil {
 		s.log.Warn("history: failed to prune old entries", "err", err)
 	}
 

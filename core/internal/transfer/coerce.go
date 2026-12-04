@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -18,10 +17,46 @@ import (
 
 var errCoerce = errors.New("value does not fit the column type")
 
-var plainNumber = regexp.MustCompile(`^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+func isPlainNumber(s string) bool {
+	i, n := 0, len(s)
+	if i < n && (s[i] == '+' || s[i] == '-') {
+		i++
+	}
+	intStart := i
+	for i < n && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	intDigits := i - intStart
+	fracDigits := 0
+	if i < n && s[i] == '.' {
+		i++
+		fracStart := i
+		for i < n && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		fracDigits = i - fracStart
+	}
+	if intDigits == 0 && fracDigits == 0 {
+		return false
+	}
+	if i < n && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		if i < n && (s[i] == '+' || s[i] == '-') {
+			i++
+		}
+		expStart := i
+		for i < n && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == expStart {
+			return false
+		}
+	}
+	return i == n
+}
 
 func parseFloatText(s string) (float64, bool) {
-	if !plainNumber.MatchString(s) {
+	if !isPlainNumber(s) {
 		return 0, false
 	}
 	f, err := strconv.ParseFloat(s, 64)
@@ -114,7 +149,7 @@ func coerceDecimal(v engine.Value) (engine.Value, error) {
 		}
 		return engine.Decimal(strconv.FormatFloat(v.Float, 'f', -1, 64)), nil
 	case engine.VText:
-		if s := strings.TrimSpace(v.Str); plainNumber.MatchString(s) {
+		if s := strings.TrimSpace(v.Str); isPlainNumber(s) {
 			return engine.Decimal(s), nil
 		}
 	}

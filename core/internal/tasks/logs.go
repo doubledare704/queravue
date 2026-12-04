@@ -88,6 +88,8 @@ type RunLogger struct {
 	headEnd        uint64
 	headBytes      int
 	tail           []sizedLine
+	tailHead       int
+	tailCount      int
 	tailBytes      int
 	evictedThrough uint64
 	closed         bool
@@ -130,12 +132,27 @@ func (r *RunLogger) account(seq uint64, size int) {
 		r.headEnd, r.headBytes = seq, r.headBytes+size
 		return
 	}
-	r.tail = append(r.tail, sizedLine{seq, size})
+	if r.tail == nil {
+		r.tail = make([]sizedLine, TailLines)
+	}
+	if r.tailCount == len(r.tail) {
+		oldest := r.tail[r.tailHead]
+		r.evictedThrough = oldest.seq
+		r.tailBytes -= oldest.size
+		r.tail[r.tailHead] = sizedLine{seq, size}
+		r.tailHead = (r.tailHead + 1) % len(r.tail)
+	} else {
+		r.tail[(r.tailHead+r.tailCount)%len(r.tail)] = sizedLine{seq, size}
+		r.tailCount++
+	}
 	r.tailBytes += size
-	for len(r.tail) > 1 && (len(r.tail) > TailLines || r.headBytes+r.tailBytes > MaxLogBytes) {
-		r.evictedThrough = r.tail[0].seq
-		r.tailBytes -= r.tail[0].size
-		r.tail = r.tail[1:]
+	for r.tailCount > 1 && r.headBytes+r.tailBytes > MaxLogBytes {
+		oldest := r.tail[r.tailHead]
+		r.evictedThrough = oldest.seq
+		r.tailBytes -= oldest.size
+		r.tail[r.tailHead] = sizedLine{}
+		r.tailHead = (r.tailHead + 1) % len(r.tail)
+		r.tailCount--
 	}
 }
 

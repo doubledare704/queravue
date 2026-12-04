@@ -227,13 +227,14 @@ func decodeObject(data []byte, start position, limit int) (map[string]json.RawMe
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return nil, start.failure(errors.New("expected JSON object"))
 	}
-	// Validate the full frame so decoder offsets refer to the start of the record.
-	var checked json.RawMessage
-	if err := json.Unmarshal(data, &checked); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	openTok, err := dec.Token()
+	if err != nil {
 		return nil, jsonError(start, data, fmt.Errorf("decode JSON object: %w", err))
 	}
-	dec := json.NewDecoder(bytes.NewReader(checked))
-	_, _ = dec.Token()
+	if openTok != json.Delim('{') {
+		return nil, start.failure(errors.New("expected JSON object"))
+	}
 	obj := make(map[string]json.RawMessage)
 	for dec.More() {
 		offset := dec.InputOffset()
@@ -244,7 +245,7 @@ func decodeObject(data []byte, start position, limit int) (map[string]json.RawMe
 		name, ok := key.(string)
 		_, duplicate := obj[name]
 		if !ok || duplicate {
-			return nil, relativePosition(start, data[:offset+int64(len(data)-len(trimmed))]).failure(errors.New("invalid or duplicate JSON object key"))
+			return nil, relativePosition(start, data[:min(int64(len(data)), offset)]).failure(errors.New("invalid or duplicate JSON object key"))
 		}
 		if len(data)+(len(obj)+1)*valueBudget+1 > limit {
 			return nil, start.failure(errRecordSize)
@@ -254,6 +255,20 @@ func decodeObject(data []byte, start position, limit int) (map[string]json.RawMe
 			return nil, jsonError(start, data, fmt.Errorf("decode JSON value: %w", err))
 		}
 		obj[name] = value
+	}
+	closeTok, err := dec.Token()
+	if err != nil {
+		return nil, jsonError(start, data, fmt.Errorf("decode JSON object: %w", err))
+	}
+	if closeTok != json.Delim('}') {
+		return nil, start.failure(errors.New("decode JSON object: expected '}'"))
+	}
+	offset := dec.InputOffset()
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return nil, jsonError(start, data, fmt.Errorf("decode JSON object: %w", err))
+		}
+		return nil, relativePosition(start, data[:min(int64(len(data)), offset)]).failure(errors.New("decode JSON object: unexpected trailing data"))
 	}
 	return obj, nil
 }

@@ -133,6 +133,11 @@ func exportFormat(options *queravuev1.ExportOptions) (transfer.Format, transfer.
 
 // waitForColumns holds back an export of a result whose query has started but not yet reported its columns.
 func waitForColumns(ctx context.Context, spool *results.Spool) error {
+	if len(spool.Columns()) > 0 {
+		return nil
+	}
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
 	for len(spool.Columns()) == 0 {
 		if _, done, _ := spool.State(); done {
 			return nil
@@ -140,7 +145,7 @@ func waitForColumns(ctx context.Context, spool *results.Spool) error {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("transfer: %w", ctx.Err())
-		case <-time.After(20 * time.Millisecond):
+		case <-ticker.C:
 		}
 	}
 	return nil

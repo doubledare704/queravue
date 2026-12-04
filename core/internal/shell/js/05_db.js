@@ -156,10 +156,15 @@ function requireOperators(update) {
   if (!keys.length || keys[0][0] !== '$') throw new Error('Update document requires atomic operators');
 }
 
-function runUpdate(coll, filter, update, options, multi) {
+function buildUpdateStmt(filter, update, options, multi) {
   var stmt = { q: filter || {}, u: update, multi: multi };
   options = options || {};
   ['upsert', 'arrayFilters', 'hint', 'collation'].forEach(function (k) { if (options[k] !== undefined) stmt[k] = options[k]; });
+  return stmt;
+}
+
+function runUpdate(coll, filter, update, options, multi) {
+  var stmt = buildUpdateStmt(filter, update, options, multi);
   var res = checkWrite(runCmd(coll._database._name, { update: coll._name, updates: [stmt] }));
   var upserted = res.upserted && res.upserted.length ? res.upserted[0]._id : null;
   return { matched: res.n - (upserted === null ? 0 : 1), modified: res.nModified, upsertedId: upserted };
@@ -225,34 +230,77 @@ C('findOneAndDelete', function (filter, options) {
   return findAndModify(this, filter, options, { remove: true });
 });
 
+function buildDeleteStmt(filter, limit, options) {
+  var stmt = { q: filter || {}, limit: limit };
+  options = options || {};
+  ['collation', 'hint'].forEach(function (k) { if (options[k] !== undefined) stmt[k] = options[k]; });
+  return stmt;
+}
+
 C('bulkWrite', function (ops, options) {
   if (!Array.isArray(ops)) throw new Error('bulkWrite() requires an array of operations');
+  var ordered = !(options && options.ordered === false);
   var out = { acknowledged: true, insertedCount: 0, matchedCount: 0, modifiedCount: 0, deletedCount: 0, upsertedCount: 0, insertedIds: {}, upsertedIds: {} };
+  var batches = [], cur = null;
+  var push = function (kind, item, idx) {
+    if (!cur || cur.kind !== kind) {
+      cur = { kind: kind, items: [], indices: [] };
+      batches.push(cur);
+    }
+    cur.items.push(item);
+    cur.indices.push(idx);
+  };
   var self = this;
   ops.forEach(function (op, i) {
     var name = commandName(op), a = op[name];
     switch (name) {
-      case 'insertOne':
-        out.insertedIds[String(i)] = insertDocs(self, [a.document])['0'];
-        out.insertedCount++;
-        break;
-      case 'updateOne': case 'updateMany': case 'replaceOne': {
-        if (name === 'replaceOne') a = { filter: a.filter, update: a.replacement, upsert: a.upsert };
-        if (name === 'updateMany' && isEmptyFilter(a.filter)) N.gate('bulkWrite updateMany({}) on ' + self.getFullName(), false);
-        var r = runUpdate(self, a.filter, a.update, a, name === 'updateMany');
-        out.matchedCount += r.matched;
-        out.modifiedCount += r.modified;
-        if (r.upsertedId !== null) { out.upsertedCount++; out.upsertedIds[String(i)] = r.upsertedId; }
+      case 'insertOne': {
+        var doc = requireDocument(a.document, 'document');
+        if (doc._id === undefined) doc = Object.assign({ _id: ObjectId() }, doc);
+        push('insert', doc, i);
         break;
       }
-      case 'deleteOne': out.deletedCount += runDelete(self, a.filter, 1); break;
+      case 'updateOne': case 'updateMany': case 'replaceOne': {
+        if (name === 'replaceOne') a = { filter: a.filter, update: a.replacement, upsert: a.upsert, hint: a.hint, collation: a.collation };
+        if (name === 'updateMany' && isEmptyFilter(a.filter)) N.gate('bulkWrite updateMany({}) on ' + self.getFullName(), false);
+        push('update', buildUpdateStmt(a.filter, a.update, a, name === 'updateMany'), i);
+        break;
+      }
+      case 'deleteOne':
+        push('delete', buildDeleteStmt(a.filter, 1, a), i);
+        break;
       case 'deleteMany':
         if (isEmptyFilter(a.filter)) N.gate('bulkWrite deleteMany({}) on ' + self.getFullName(), false);
-        out.deletedCount += runDelete(self, a.filter, 0);
+        push('delete', buildDeleteStmt(a.filter, 0, a), i);
         break;
-      default: throw unsupported('bulkWrite operation ' + name);
+      default:
+        throw unsupported('bulkWrite operation ' + name);
     }
   });
+  var dbName = this._database._name, collName = this._name, firstErr = null;
+  batches.forEach(function (batch) {
+    var cmd;
+    if (batch.kind === 'insert') cmd = { insert: collName, documents: batch.items, ordered: ordered };
+    else if (batch.kind === 'update') cmd = { update: collName, updates: batch.items, ordered: ordered };
+    else cmd = { delete: collName, deletes: batch.items, ordered: ordered };
+    var res = runCmd(dbName, cmd);
+    var err = writeErrorOf(res);
+    if (err && ordered) throw err;
+    if (err && !firstErr) firstErr = err;
+    if (batch.kind === 'insert') {
+      out.insertedCount += res.n !== undefined ? res.n : batch.items.length;
+      batch.items.forEach(function (doc, k) { out.insertedIds[String(batch.indices[k])] = doc._id; });
+    } else if (batch.kind === 'update') {
+      var upserted = res.upserted || [];
+      out.upsertedCount += upserted.length;
+      upserted.forEach(function (u) { out.upsertedIds[String(batch.indices[u.index])] = u._id; });
+      out.matchedCount += (res.n || 0) - upserted.length;
+      out.modifiedCount += res.nModified || 0;
+    } else {
+      out.deletedCount += res.n || 0;
+    }
+  });
+  if (firstErr) throw firstErr;
   return result('bulkWrite', out);
 });
 

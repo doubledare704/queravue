@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+
 	"github.com/doubledare704/queravue/core/internal/engine"
 )
 
@@ -94,5 +96,18 @@ func TestBuildReplicaSetGroupIgnoresEpochOptime(t *testing.T) {
 		{Name: "b:1", Health: 1, State: 5, StateStr: "STARTUP2", OptimeDate: time.Unix(0, 0)}}}, replConfig{}, "")
 	if group.Members[1].LagSeconds != nil {
 		t.Fatalf("lag = %v", *group.Members[1].LagSeconds)
+	}
+}
+
+func TestChunkMatchFilter(t *testing.T) {
+	uuid := bson.RawValue{Type: bson.TypeBinary, Value: []byte{4, 1, 2, 3, 4}}
+	if got := chunkMatchFilter(bson.A{uuid}, nil); len(got) != 1 || got[0].Key != "uuid" {
+		t.Fatalf("uuid only = %v", got)
+	}
+	if got := chunkMatchFilter(nil, bson.A{"db.c"}); len(got) != 1 || got[0].Key != "ns" {
+		t.Fatalf("ns only = %v", got)
+	}
+	if got := chunkMatchFilter(bson.A{uuid}, bson.A{"db.c"}); len(got) != 1 || got[0].Key != "$or" {
+		t.Fatalf("mixed = %v", got)
 	}
 }

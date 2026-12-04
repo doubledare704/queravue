@@ -76,3 +76,51 @@ func TestStore_CapAndSearch(t *testing.T) {
 		t.Errorf("expected 0 entries after clear, got %d", totalAfterClear)
 	}
 }
+
+func TestStore_CapBoundary(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name       string
+		maxEntries int
+	}{
+		{"cap one", 1},
+		{"cap three", 3},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := history.NewStore(":memory:", tc.maxEntries, nil)
+			if err != nil {
+				t.Fatalf("new store: %v", err)
+			}
+			defer func() { _ = store.Close() }()
+
+			base := time.Now()
+			for i := 1; i <= tc.maxEntries+2; i++ {
+				if _, err := store.Append(ctx, history.Entry{
+					ConnectionID: "c1",
+					QueryText:    fmt.Sprintf("SELECT %d;", i),
+					StartedAt:    base.Add(time.Duration(i) * time.Second),
+				}); err != nil {
+					t.Fatalf("append %d: %v", i, err)
+				}
+
+				entries, total, err := store.List(ctx, "", "", 100, 0)
+				if err != nil {
+					t.Fatalf("list after %d: %v", i, err)
+				}
+				wantCount := min(i, tc.maxEntries)
+				if total != int64(wantCount) || len(entries) != wantCount {
+					t.Fatalf("after %d inserts: total=%d len=%d, want %d", i, total, len(entries), wantCount)
+				}
+				if entries[0].QueryText != fmt.Sprintf("SELECT %d;", i) {
+					t.Errorf("newest = %q, want SELECT %d;", entries[0].QueryText, i)
+				}
+				oldest := max(1, i-tc.maxEntries+1)
+				if entries[len(entries)-1].QueryText != fmt.Sprintf("SELECT %d;", oldest) {
+					t.Errorf("oldest = %q, want SELECT %d;", entries[len(entries)-1].QueryText, oldest)
+				}
+			}
+		})
+	}
+}

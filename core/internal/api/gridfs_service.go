@@ -244,9 +244,7 @@ func (g *GridFsService) Download(req *queravuev1.DownloadRequest, stream queravu
 		}
 		n, rerr := rc.Read(readSlice)
 		if n > 0 {
-			chunk := make([]byte, n)
-			copy(chunk, readSlice[:n])
-			if serr := sendDownload(stream, &queravuev1.DownloadResponse{Event: &queravuev1.DownloadResponse_Chunk{Chunk: chunk}}); serr != nil {
+			if serr := sendDownload(stream, &queravuev1.DownloadResponse{Event: &queravuev1.DownloadResponse_Chunk{Chunk: readSlice[:n]}}); serr != nil {
 				return serr
 			}
 			if limited {

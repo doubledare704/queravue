@@ -69,7 +69,7 @@ ORDER BY i.index_name, ic.column_position`, owner, table)
 			return nil, err
 		}
 	}
-	c.addIndexSizes(ctx, conn, owner, out)
+	c.addIndexSizes(ctx, conn, owner, table, out)
 	return out, nil
 }
 
@@ -108,9 +108,16 @@ AND object_type IN ('TABLE', 'VIEW', 'MATERIALIZED VIEW')`, owner, table).Scan(&
 	return nil
 }
 
-// addIndexSizes is best effort: user_segments covers only the connected user.
-func (c *Conn) addIndexSizes(ctx context.Context, conn *sql.Conn, owner string, indexes []engine.IndexInfo) {
-	rows, err := c.runner(conn).QueryContext(ctx, `SELECT segment_name, bytes FROM all_segments WHERE owner = :1 AND segment_type LIKE 'INDEX%'`, owner)
+// addIndexSizes is best effort: all_segments may be inaccessible to restricted users.
+func (c *Conn) addIndexSizes(ctx context.Context, conn *sql.Conn, owner, table string, indexes []engine.IndexInfo) {
+	if len(indexes) == 0 {
+		return
+	}
+	rows, err := c.runner(conn).QueryContext(ctx, `SELECT s.segment_name, SUM(s.bytes)
+FROM all_segments s
+JOIN all_indexes i ON i.owner = s.owner AND i.index_name = s.segment_name
+WHERE i.table_owner = :1 AND i.table_name = :2 AND s.segment_type LIKE 'INDEX%'
+GROUP BY s.segment_name`, owner, table)
 	if err != nil {
 		return
 	}

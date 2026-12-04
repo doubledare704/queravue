@@ -10,14 +10,18 @@ import (
 type dropQueue[T any] struct {
 	mu      sync.Mutex
 	items   []T
-	max     int
+	head    int
+	count   int
 	dropped int
 	closed  bool
 	notify  chan struct{}
 }
 
 func newDropQueue[T any](capacity int) *dropQueue[T] {
-	return &dropQueue[T]{max: capacity, notify: make(chan struct{}, 1)}
+	return &dropQueue[T]{
+		items:  make([]T, max(capacity, 1)),
+		notify: make(chan struct{}, 1),
+	}
 }
 
 func (q *dropQueue[T]) Push(v T) {
@@ -26,11 +30,14 @@ func (q *dropQueue[T]) Push(v T) {
 		q.mu.Unlock()
 		return
 	}
-	if len(q.items) >= q.max {
-		q.items = q.items[1:]
+	if q.count == len(q.items) {
+		q.items[q.head] = v
+		q.head = (q.head + 1) % len(q.items)
 		q.dropped++
+	} else {
+		q.items[(q.head+q.count)%len(q.items)] = v
+		q.count++
 	}
-	q.items = append(q.items, v)
 	q.mu.Unlock()
 	q.wake()
 }
@@ -59,9 +66,12 @@ func (q *dropQueue[T]) Pop(ctx context.Context) (item T, gap int, ok bool) {
 			gap, q.dropped = q.dropped, 0
 			q.mu.Unlock()
 			return item, gap, true
-		case len(q.items) > 0:
-			item = q.items[0]
-			q.items = q.items[1:]
+		case q.count > 0:
+			var zero T
+			item = q.items[q.head]
+			q.items[q.head] = zero
+			q.head = (q.head + 1) % len(q.items)
+			q.count--
 			q.mu.Unlock()
 			return item, 0, true
 		case q.closed:

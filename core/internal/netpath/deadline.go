@@ -16,7 +16,23 @@ import (
 
 const pumpChunk = 32 << 10
 
+var pumpBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, pumpChunk)
+		return &b
+	},
+}
+
+func getPumpBuf() *[]byte { return pumpBufPool.Get().(*[]byte) }
+
+func putPumpBuf(bp *[]byte) {
+	if bp != nil {
+		pumpBufPool.Put(bp)
+	}
+}
+
 type chunk struct {
+	buf  *[]byte
 	data []byte
 	err  error
 }
@@ -29,9 +45,10 @@ type deadlineConn struct {
 	closed   chan struct{}
 	closeMu  sync.Once
 
-	readMu sync.Mutex
-	left   []byte
-	err    error
+	readMu  sync.Mutex
+	leftBuf *[]byte
+	left    []byte
+	err     error
 
 	readDL  deadline
 	writeDL deadline
@@ -55,11 +72,19 @@ func (c *deadlineConn) pump() {
 		}
 	}()
 	for {
-		buf := make([]byte, pumpChunk)
-		n, err := c.Conn.Read(buf)
+		bp := getPumpBuf()
+		n, err := c.Conn.Read(*bp)
+		var ch chunk
+		if n > 0 {
+			ch = chunk{buf: bp, data: (*bp)[:n], err: err}
+		} else {
+			putPumpBuf(bp)
+			ch = chunk{err: err}
+		}
 		select {
-		case c.chunks <- chunk{buf[:n], err}:
+		case c.chunks <- ch:
 		case <-c.closed:
+			putPumpBuf(ch.buf)
 			return
 		}
 		if err != nil {
@@ -76,6 +101,9 @@ func (c *deadlineConn) Read(p []byte) (int, error) {
 		if len(c.left) > 0 {
 			n := copy(p, c.left)
 			c.left = c.left[n:]
+			if len(c.left) == 0 {
+				c.releaseLeftLocked()
+			}
 			return n, nil
 		}
 		if c.err != nil {
@@ -83,13 +111,19 @@ func (c *deadlineConn) Read(p []byte) (int, error) {
 		}
 		select {
 		case ch := <-c.chunks:
-			c.left, c.err = ch.data, ch.err
+			c.leftBuf, c.left, c.err = ch.buf, ch.data, ch.err
 		case <-c.readDL.wait():
 			return 0, os.ErrDeadlineExceeded
 		case <-c.closed:
 			return 0, net.ErrClosed
 		}
 	}
+}
+
+func (c *deadlineConn) releaseLeftLocked() {
+	putPumpBuf(c.leftBuf)
+	c.leftBuf = nil
+	c.left = nil
 }
 
 func (c *deadlineConn) Write(p []byte) (int, error) {
@@ -109,7 +143,11 @@ func (c *deadlineConn) Close() error {
 	c.closeMu.Do(func() { close(c.closed) })
 	c.readDL.stop()
 	c.writeDL.stop()
-	if err := c.Conn.Close(); err != nil {
+	err := c.Conn.Close()
+	c.readMu.Lock()
+	c.releaseLeftLocked()
+	c.readMu.Unlock()
+	if err != nil {
 		return fmt.Errorf("netpath: close: %w", err)
 	}
 	return nil

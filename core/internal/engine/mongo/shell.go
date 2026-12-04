@@ -108,7 +108,7 @@ func (c *Conn) aggregate(ctx context.Context, coll *mongo.Collection, spec engin
 		V []bson.D `bson:"v"`
 	}
 	text := `{"v":` + spec.Pipeline + `}`
-	if err := checkSyntax(text, engine.InputDocument); err != nil {
+	if err := validateJSON(text, false, engine.InputDocument); err != nil {
 		return nil, c.parseErr(err)
 	}
 	if err := bson.UnmarshalExtJSON([]byte(text), true, &wrapped); err != nil {

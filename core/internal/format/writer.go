@@ -30,12 +30,20 @@ type writer struct {
 	last      emitted
 	has       bool
 	forced    bool
+	measure   bool
 }
 
 func newWriter(opts Options) *writer { return &writer{opts: opts, lineStart: true} }
 
-func (w *writer) scratch() *writer {
-	return &writer{opts: w.opts, col: w.column(), lineStart: w.lineStart || w.pending, last: w.last, has: w.has}
+func (w *writer) scratch() writer {
+	return writer{
+		opts:      w.opts,
+		col:       w.column(),
+		lineStart: w.lineStart || w.pending,
+		last:      w.last,
+		has:       w.has,
+		measure:   true,
+	}
 }
 
 func (w *writer) newline(level int) {
@@ -51,7 +59,9 @@ func (w *writer) column() int {
 }
 
 func (w *writer) put(s string) {
-	w.b.WriteString(s)
+	if !w.measure {
+		w.b.WriteString(s)
+	}
 	w.col += utf8.RuneCountInString(s)
 	w.lineStart = false
 }
@@ -78,7 +88,11 @@ func (w *writer) atom(t token) {
 	if !w.lineStart && w.has && w.needSpace(t, unary) {
 		w.put(" ")
 	}
-	w.put(w.cased(t, keyword))
+	if w.measure {
+		w.put(t.text)
+	} else {
+		w.put(w.cased(t, keyword))
+	}
 	w.last = emitted{text: t.text, kind: t.kind, keyword: keyword, unarySign: unary}
 	w.has = true
 }

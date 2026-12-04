@@ -15,17 +15,47 @@ import (
 // PathExtractor turns an EJSON document into the values of dotted field paths.
 // A "[]" segment visits every element of an array; a number picks one.
 type PathExtractor struct {
-	paths     [][]string
+	root      *pathNode
+	count     int
 	canonical bool
+}
+
+type pathNode struct {
+	targets  []int
+	children map[string]*pathNode
+	wildcard *pathNode
+	indices  []indexChild
+}
+
+type indexChild struct {
+	index int
+	node  *pathNode
 }
 
 // NewPathExtractor prepares paths; canonical keeps nested values in canonical EJSON, otherwise relaxed.
 func NewPathExtractor(paths []string, canonical bool) *PathExtractor {
-	split := make([][]string, len(paths))
+	root := &pathNode{}
 	for i, p := range paths {
-		split[i] = strings.Split(p, ".")
+		cur := root
+		for _, seg := range strings.Split(p, ".") {
+			if cur.children == nil {
+				cur.children = make(map[string]*pathNode)
+			}
+			next, ok := cur.children[seg]
+			if !ok {
+				next = &pathNode{}
+				cur.children[seg] = next
+				if seg == "[]" {
+					cur.wildcard = next
+				} else if index, err := strconv.Atoi(seg); err == nil && index >= 0 {
+					cur.indices = append(cur.indices, indexChild{index: index, node: next})
+				}
+			}
+			cur = next
+		}
+		cur.targets = append(cur.targets, i)
 	}
-	return &PathExtractor{paths: split, canonical: canonical}
+	return &PathExtractor{root: root, count: len(paths), canonical: canonical}
 }
 
 // Columns are the output columns: one text column per path, since values differ in type across documents.
@@ -51,67 +81,69 @@ func (p *PathExtractor) Row(doc engine.Document) ([]engine.Value, error) {
 	if err := json.Unmarshal([]byte(text), &fields); err != nil {
 		return nil, newError(KindParse, "a document is not valid EJSON")
 	}
-	row := make([]engine.Value, len(p.paths))
-	for i, segments := range p.paths {
-		child, ok := fields[segments[0]]
-		if !ok {
-			continue
-		}
-		if raw, ok := lookup(child, segments[1:]); ok {
-			row[i] = scalarOf(raw)
+	row := make([]engine.Value, p.count)
+	emit := func(idx int, raw json.RawMessage) {
+		row[idx] = scalarOf(raw)
+	}
+	for seg, child := range p.root.children {
+		if raw, ok := fields[seg]; ok {
+			walkPath(raw, child, emit)
 		}
 	}
 	return row, nil
 }
 
-func lookup(node json.RawMessage, segments []string) (json.RawMessage, bool) {
-	if len(segments) == 0 {
-		return node, true
+func walkPath(raw json.RawMessage, n *pathNode, emit func(int, json.RawMessage)) {
+	for _, idx := range n.targets {
+		emit(idx, raw)
 	}
-	node = bytes.TrimSpace(node)
-	if len(node) == 0 {
-		return nil, false
+	if len(n.children) == 0 {
+		return
 	}
-	switch node[0] {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return
+	}
+	switch raw[0] {
 	case '{':
 		var fields map[string]json.RawMessage
-		if json.Unmarshal(node, &fields) != nil {
-			return nil, false
+		if json.Unmarshal(raw, &fields) != nil {
+			return
 		}
-		child, ok := fields[segments[0]]
-		if !ok {
-			return nil, false
+		for seg, child := range n.children {
+			if v, ok := fields[seg]; ok {
+				walkPath(v, child, emit)
+			}
 		}
-		return lookup(child, segments[1:])
 	case '[':
+		if n.wildcard == nil && len(n.indices) == 0 {
+			return
+		}
 		var items []json.RawMessage
-		if json.Unmarshal(node, &items) != nil {
-			return nil, false
+		if json.Unmarshal(raw, &items) != nil {
+			return
 		}
-		if segments[0] == "[]" {
-			return collect(items, segments[1:])
+		for _, ic := range n.indices {
+			if ic.index < len(items) {
+				walkPath(items[ic.index], ic.node, emit)
+			}
 		}
-		index, err := strconv.Atoi(segments[0])
-		if err != nil || index < 0 || index >= len(items) {
-			return nil, false
+		if n.wildcard != nil {
+			var collected map[int][]json.RawMessage
+			for _, item := range items {
+				walkPath(item, n.wildcard, func(target int, v json.RawMessage) {
+					if collected == nil {
+						collected = make(map[int][]json.RawMessage)
+					}
+					collected[target] = append(collected[target], v)
+				})
+			}
+			for target, found := range collected {
+				joined, _ := json.Marshal(found)
+				emit(target, joined)
+			}
 		}
-		return lookup(items[index], segments[1:])
 	}
-	return nil, false
-}
-
-func collect(items []json.RawMessage, rest []string) (json.RawMessage, bool) {
-	var found []json.RawMessage
-	for _, item := range items {
-		if value, ok := lookup(item, rest); ok {
-			found = append(found, value)
-		}
-	}
-	if len(found) == 0 {
-		return nil, false
-	}
-	joined, _ := json.Marshal(found)
-	return joined, true
 }
 
 func scalarOf(raw json.RawMessage) engine.Value {

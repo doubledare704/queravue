@@ -69,27 +69,38 @@ func (c *Conn) readString(ctx context.Context, cl goredis.UniversalClient, k str
 	if err != nil {
 		return engine.ValuePage{}, badCursor(err)
 	}
-	head, err := cl.GetRange(ctx, k, 0, 3).Result()
+	pipe := cl.Pipeline()
+	lenCmd := pipe.StrLen(ctx, k)
+	rangeCmd := pipe.GetRange(ctx, k, offset, offset+int64(o.MaxBytes)-1)
+	var headCmd *goredis.StringCmd
+	if offset > 0 || o.MaxBytes < 4 {
+		headCmd = pipe.GetRange(ctx, k, 0, 3)
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return engine.ValuePage{}, err
+	}
+	total, err := lenCmd.Result()
 	if err != nil {
 		return engine.ValuePage{}, err
 	}
-	if head == "HYLL" {
+	data, err := rangeCmd.Result()
+	if err != nil {
+		return engine.ValuePage{}, err
+	}
+	isHLL := strings.HasPrefix(data, "HYLL")
+	if headCmd != nil {
+		head, err := headCmd.Result()
+		if err != nil {
+			return engine.ValuePage{}, err
+		}
+		isHLL = head == "HYLL"
+	}
+	if isHLL {
 		n, err := cl.PFCount(ctx, k).Result()
 		if err != nil {
 			return engine.ValuePage{}, err
 		}
 		return engine.ValuePage{Type: engine.KeyTypeHyperLogLog, Cardinality: uint64(max(n, 0))}, nil
-	}
-	total, err := cl.StrLen(ctx, k).Result()
-	if err != nil {
-		return engine.ValuePage{}, err
-	}
-	data := ""
-	if offset < total {
-		data, err = cl.GetRange(ctx, k, offset, offset+int64(o.MaxBytes)-1).Result()
-		if err != nil {
-			return engine.ValuePage{}, err
-		}
 	}
 	chunk := []byte(data)
 	if offset+int64(len(chunk)) < total {

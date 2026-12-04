@@ -336,13 +336,21 @@ func (c *Conn) chunkCounts(ctx context.Context, config *mongo.Database) map[stri
 		ID   string        `bson:"_id"`
 		UUID bson.RawValue `bson:"uuid"`
 	}
-	if cursor.All(ctx, &collections) != nil {
+	if cursor.All(ctx, &collections) != nil || len(collections) == 0 {
 		return nil
 	}
+	uuids := make(bson.A, 0, len(collections))
+	nsList := make(bson.A, 0, len(collections))
 	for _, coll := range collections {
 		namespaces[chunkKey(coll.UUID, coll.ID)] = coll.ID
+		if _, _, ok := coll.UUID.BinaryOK(); ok {
+			uuids = append(uuids, coll.UUID)
+		} else {
+			nsList = append(nsList, coll.ID)
+		}
 	}
 	grouped, err := config.Collection("chunks").Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: chunkMatchFilter(uuids, nsList)}},
 		{{Key: "$group", Value: bson.D{{Key: "_id", Value: bson.D{{Key: "uuid", Value: "$uuid"}, {Key: "ns", Value: "$ns"}, {Key: "shard", Value: "$shard"}}},
 			{Key: "n", Value: bson.D{{Key: "$sum", Value: 1}}}}}},
 	})
@@ -372,6 +380,20 @@ func (c *Conn) chunkCounts(ctx context.Context, config *mongo.Database) map[stri
 		out[r.ID.Shard][ns] += r.N
 	}
 	return out
+}
+
+func chunkMatchFilter(uuids, nsList bson.A) bson.D {
+	switch {
+	case len(uuids) > 0 && len(nsList) > 0:
+		return bson.D{{Key: "$or", Value: bson.A{
+			bson.D{{Key: "uuid", Value: bson.D{{Key: "$in", Value: uuids}}}},
+			bson.D{{Key: "ns", Value: bson.D{{Key: "$in", Value: nsList}}}},
+		}}}
+	case len(uuids) > 0:
+		return bson.D{{Key: "uuid", Value: bson.D{{Key: "$in", Value: uuids}}}}
+	default:
+		return bson.D{{Key: "ns", Value: bson.D{{Key: "$in", Value: nsList}}}}
+	}
 }
 
 func chunkKey(uuid bson.RawValue, ns string) string {

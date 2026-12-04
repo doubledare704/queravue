@@ -194,18 +194,33 @@ func looksLikeSQL(trimmed []byte) bool {
 
 // sniffDelimiter picks the candidate that appears the same number of times on the most leading lines.
 func sniffDelimiter(sample []byte, fallback rune) rune {
-	lines := strings.SplitN(string(sample), "\n", 12)
+	var lines [10][]byte
+	nLines := 0
+	rest := sample
+	for nLines < len(lines) {
+		i := bytes.IndexByte(rest, '\n')
+		if i < 0 {
+			lines[nLines] = rest
+			nLines++
+			break
+		}
+		lines[nLines] = rest[:i]
+		nLines++
+		rest = rest[i+1:]
+	}
 	best, bestScore := fallback, 0
-	for _, candidate := range []rune{',', '\t', ';', '|'} {
+	var sep [1]byte
+	for _, candidate := range []byte{',', '\t', ';', '|'} {
+		sep[0] = candidate
 		counts := map[int]int{}
-		for _, line := range lines[:min(len(lines), 10)] {
-			if n := strings.Count(line, string(candidate)); n > 0 {
+		for _, line := range lines[:nLines] {
+			if n := bytes.Count(line, sep[:]); n > 0 {
 				counts[n]++
 			}
 		}
 		for n, lineCount := range counts {
 			if score := lineCount * n; lineCount >= 1 && n >= 1 && score > bestScore {
-				best, bestScore = candidate, score
+				best, bestScore = rune(candidate), score
 			}
 		}
 	}

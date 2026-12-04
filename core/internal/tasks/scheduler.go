@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/redact"
@@ -75,6 +76,12 @@ type activeRun struct {
 	abandoned bool
 }
 
+type cachedTriggers struct {
+	defs  []*queravuev1.Trigger
+	built []BuiltTrigger
+	err   error
+}
+
 // Scheduler fires jobs on their triggers and runs them (ADR 0030).
 type Scheduler struct {
 	cfg SchedulerConfig
@@ -88,6 +95,9 @@ type Scheduler struct {
 	lastTick time.Time
 	states   map[string]*JobState
 	flushed  map[string]time.Time
+
+	triggerMu sync.Mutex
+	triggers  map[string]cachedTriggers
 
 	mu             sync.Mutex
 	queue          []*queuedRun
@@ -118,7 +128,8 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 	return &Scheduler{
 		cfg: cfg, baseCtx: ctx, baseCancel: cancel, kick: make(chan struct{}, 1),
 		states: map[string]*JobState{}, flushed: map[string]time.Time{},
-		running: map[string]*activeRun{}, connBusy: map[string]string{},
+		triggers: map[string]cachedTriggers{},
+		running:  map[string]*activeRun{}, connBusy: map[string]string{},
 	}
 }
 
@@ -207,6 +218,37 @@ func (s *Scheduler) sleepFor() time.Duration {
 	return max(wait, minSleep)
 }
 
+func (s *Scheduler) triggersFor(job *queravuev1.Job) ([]BuiltTrigger, error) {
+	id := job.GetId()
+	defs := job.GetTriggers()
+	s.triggerMu.Lock()
+	if c, ok := s.triggers[id]; ok && triggersMatch(c.defs, defs) {
+		built, err := c.built, c.err
+		s.triggerMu.Unlock()
+		return built, err
+	}
+	s.triggerMu.Unlock()
+
+	built, err := BuildTriggers(defs)
+
+	s.triggerMu.Lock()
+	s.triggers[id] = cachedTriggers{defs: defs, built: built, err: err}
+	s.triggerMu.Unlock()
+	return built, err
+}
+
+func triggersMatch(a, b []*queravuev1.Trigger) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !proto.Equal(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // NextFire is the earliest upcoming fire of an enabled job.
 func (s *Scheduler) NextFire() (time.Time, bool) {
 	now := s.now()
@@ -215,7 +257,7 @@ func (s *Scheduler) NextFire() (time.Time, bool) {
 		if !job.GetEnabled() || job.GetDefinitionError() != nil {
 			continue
 		}
-		built, err := BuildTriggers(job.GetTriggers())
+		built, err := s.triggersFor(job)
 		if err != nil {
 			continue
 		}
@@ -304,6 +346,13 @@ func (s *Scheduler) forgetDeleted(ctx context.Context, known map[string]bool) {
 			_ = s.cfg.Runs.DeleteState(ctx, id)
 		}
 	}
+	s.triggerMu.Lock()
+	for id := range s.triggers {
+		if !known[id] {
+			delete(s.triggers, id)
+		}
+	}
+	s.triggerMu.Unlock()
 }
 
 func (s *Scheduler) evaluateJob(ctx context.Context, job *queravuev1.Job, now time.Time, catchUp bool) {
@@ -317,7 +366,7 @@ func (s *Scheduler) evaluateJob(ctx context.Context, job *queravuev1.Job, now ti
 	if !job.GetEnabled() || job.GetDefinitionError() != nil {
 		return
 	}
-	built, err := BuildTriggers(job.GetTriggers())
+	built, err := s.triggersFor(job)
 	if err != nil {
 		return
 	}
@@ -948,14 +997,16 @@ func notificationEvent(status Status) (Event, bool) {
 func (s *Scheduler) Stop(drain bool, wait time.Duration) {
 	if drain && wait > 0 {
 		timer := s.cfg.Clock.NewTimer(wait)
+		ticker := time.NewTicker(50 * time.Millisecond)
 		for s.ActiveRuns() > 0 {
 			select {
 			case <-timer.C():
-			case <-time.After(50 * time.Millisecond):
+			case <-ticker.C:
 				continue
 			}
 			break
 		}
+		ticker.Stop()
 		timer.Stop()
 	}
 	s.mu.Lock()
@@ -970,9 +1021,11 @@ func (s *Scheduler) Stop(drain bool, wait time.Duration) {
 	s.interruptQueued(abandoned)
 	done := make(chan struct{})
 	go func() { s.wg.Wait(); close(done) }()
+	stopTimer := time.NewTimer(s.cfg.AbandonAfter + 5*time.Second)
+	defer stopTimer.Stop()
 	select {
 	case <-done:
-	case <-time.After(s.cfg.AbandonAfter + 5*time.Second):
+	case <-stopTimer.C:
 	}
 	s.flushStates()
 }

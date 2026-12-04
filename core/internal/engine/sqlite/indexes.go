@@ -10,6 +10,12 @@ import (
 	"github.com/doubledare704/queravue/core/internal/engine"
 )
 
+const listIndexesQuery = `SELECT il.seq, il.name, il."unique", il.origin, il.partial,
+       ix.seqno, ix.cid, ix.name, ix."desc"
+FROM pragma_index_list(?, ?) il
+LEFT JOIN pragma_index_xinfo(il.name, ?) ix ON ix.key != 0
+ORDER BY il.seq, ix.seqno`
+
 // ListIndexes implements engine.IndexManager. SQLite keeps no usage statistics.
 func (c *Conn) ListIndexes(ctx context.Context, database, schema, table string) ([]engine.IndexInfo, error) {
 	db, err := c.live("list indexes")
@@ -17,25 +23,46 @@ func (c *Conn) ListIndexes(ctx context.Context, database, schema, table string) 
 		return nil, err
 	}
 	target := schemaOf(database, schema)
-	rows, err := db.QueryContext(ctx, fmt.Sprintf(`PRAGMA %s.index_list(%s);`, quoteIdent(target), quoteIdent(table)))
+	rows, err := db.QueryContext(ctx, listIndexesQuery, table, target, target)
 	if err != nil {
 		return nil, classify("list indexes", err)
 	}
-	type listed struct {
-		name    string
-		unique  bool
-		primary bool
-		partial bool
-	}
-	var found []listed
+	var out []engine.IndexInfo
+	var partialIdx []int
+	var names []string
+	lastSeq := -1
 	for rows.Next() {
 		var seq, unique, partial int
 		var name, origin string
-		if err := rows.Scan(&seq, &name, &unique, &origin, &partial); err != nil {
+		var seqno, cid, desc sql.NullInt64
+		var colName sql.NullString
+		if err := rows.Scan(&seq, &name, &unique, &origin, &partial, &seqno, &cid, &colName, &desc); err != nil {
 			_ = rows.Close()
 			return nil, classify("list indexes", err)
 		}
-		found = append(found, listed{name: name, unique: unique == 1, primary: origin == "pk", partial: partial == 1})
+		if len(out) == 0 || seq != lastSeq {
+			lastSeq = seq
+			if partial == 1 {
+				partialIdx = append(partialIdx, len(out))
+			}
+			names = append(names, name)
+			out = append(out, engine.IndexInfo{
+				IsPrimary: origin == "pk",
+				Spec:      engine.IndexSpec{Name: name, Unique: unique == 1},
+			})
+		}
+		if !seqno.Valid {
+			continue
+		}
+		k := engine.IndexKey{Name: colName.String, IsExpression: cid.Int64 == -2}
+		if cid.Int64 == -2 {
+			k.Name = "<expression>"
+		}
+		if desc.Int64 == 1 {
+			k.Kind = engine.IndexKeyDescending
+		}
+		last := &out[len(out)-1]
+		last.Spec.Keys = append(last.Spec.Keys, k)
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
@@ -43,24 +70,24 @@ func (c *Conn) ListIndexes(ctx context.Context, database, schema, table string) 
 	}
 	_ = rows.Close()
 
-	if len(found) == 0 {
+	if len(out) == 0 {
 		if err := c.requireTable(ctx, db, target, table); err != nil {
 			return nil, err
 		}
+		return out, nil
 	}
-	out := make([]engine.IndexInfo, 0, len(found))
-	for _, f := range found {
-		info := engine.IndexInfo{IsPrimary: f.primary, Spec: engine.IndexSpec{Name: f.name, Unique: f.unique}}
-		keys, err := c.indexKeys(ctx, db, target, f.name)
-		if err != nil {
-			return nil, err
+	if len(partialIdx) > 0 {
+		predicates := c.partialPredicates(ctx, db, target, table)
+		for _, i := range partialIdx {
+			out[i].Spec.PartialPredicate = predicates[out[i].Spec.Name]
 		}
-		info.Spec.Keys = keys
-		if f.partial {
-			info.Spec.PartialPredicate = c.partialPredicate(ctx, db, target, f.name)
+	}
+	if sizes := c.indexSizes(ctx, db, target, names); len(sizes) > 0 {
+		for i := range out {
+			if sz, ok := sizes[out[i].Spec.Name]; ok {
+				out[i].SizeBytes = &sz
+			}
 		}
-		info.SizeBytes = c.indexSize(ctx, db, target, f.name)
-		out = append(out, info)
 	}
 	return out, nil
 }
@@ -77,60 +104,63 @@ func (c *Conn) requireTable(ctx context.Context, db *sql.DB, target, table strin
 	return nil
 }
 
-func (c *Conn) indexKeys(ctx context.Context, db *sql.DB, target, index string) ([]engine.IndexKey, error) {
-	rows, err := db.QueryContext(ctx, fmt.Sprintf(`PRAGMA %s.index_xinfo(%s);`, quoteIdent(target), quoteIdent(index)))
+// SQLite does not expose predicates, so they are cut from stored CREATE INDEX text.
+func (c *Conn) partialPredicates(ctx context.Context, db *sql.DB, target, table string) map[string]string {
+	query := fmt.Sprintf(`SELECT name, sql FROM %s.sqlite_master WHERE type = 'index' AND tbl_name = ?`, quoteIdent(target)) //nolint:gosec // target is quoted identifier
+	rows, err := db.QueryContext(ctx, query, table)
 	if err != nil {
-		return nil, classify("list indexes", err)
+		return nil
 	}
 	defer func() { _ = rows.Close() }()
-	var keys []engine.IndexKey
+	predicates := map[string]string{}
 	for rows.Next() {
-		var seqno, cid, desc, key int
-		var name, coll sql.NullString
-		if err := rows.Scan(&seqno, &cid, &name, &desc, &coll, &key); err != nil {
-			return nil, classify("list indexes", err)
+		var name string
+		var ddl sql.NullString
+		if rows.Scan(&name, &ddl) != nil {
+			return predicates
 		}
-		if key == 0 {
+		if !ddl.Valid {
 			continue
 		}
-		k := engine.IndexKey{Name: name.String, IsExpression: cid == -2}
-		if cid == -2 {
-			k.Name = "<expression>"
+		at := strings.LastIndex(strings.ToUpper(ddl.String), " WHERE ")
+		if at < 0 {
+			continue
 		}
-		if desc == 1 {
-			k.Kind = engine.IndexKeyDescending
-		}
-		keys = append(keys, k)
+		predicates[name] = strings.TrimSpace(ddl.String[at+len(" WHERE "):])
 	}
-	if err := rows.Err(); err != nil {
-		return nil, classify("list indexes", err)
-	}
-	return keys, nil
-}
-
-// SQLite does not expose the predicate, so it is cut from the stored CREATE INDEX text.
-func (c *Conn) partialPredicate(ctx context.Context, db *sql.DB, target, index string) string {
-	var ddl sql.NullString
-	err := db.QueryRowContext(ctx, fmt.Sprintf(`SELECT sql FROM %s.sqlite_master WHERE type = 'index' AND name = ?`, quoteIdent(target)), index).Scan(&ddl)
-	if err != nil || !ddl.Valid {
-		return ""
-	}
-	at := strings.LastIndex(strings.ToUpper(ddl.String), " WHERE ")
-	if at < 0 {
-		return ""
-	}
-	return strings.TrimSpace(ddl.String[at+len(" WHERE "):])
+	return predicates
 }
 
 // dbstat is a compile-time option: without it sizes stay unknown.
-func (c *Conn) indexSize(ctx context.Context, db *sql.DB, target, object string) *uint64 {
-	var size sql.NullInt64
-	err := db.QueryRowContext(ctx, `SELECT SUM(pgsize) FROM dbstat WHERE name = ? AND schema = ?`, object, target).Scan(&size)
-	if err != nil || !size.Valid {
+func (c *Conn) indexSizes(ctx context.Context, db *sql.DB, target string, objects []string) map[string]uint64 {
+	if len(objects) == 0 {
 		return nil
 	}
-	v := uint64(max(size.Int64, 0))
-	return &v
+	placeholders := strings.Repeat("?,", len(objects))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, 0, len(objects)+1)
+	args = append(args, target)
+	for _, obj := range objects {
+		args = append(args, obj)
+	}
+	query := fmt.Sprintf(`SELECT name, SUM(pgsize) FROM dbstat WHERE schema = ? AND name IN (%s) GROUP BY name`, placeholders) //nolint:gosec // placeholders contain only question marks
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	sizes := map[string]uint64{}
+	for rows.Next() {
+		var name string
+		var size sql.NullInt64
+		if rows.Scan(&name, &size) != nil {
+			return sizes
+		}
+		if size.Valid {
+			sizes[name] = uint64(max(size.Int64, 0))
+		}
+	}
+	return sizes
 }
 
 // TableStats implements engine.StatsProvider.
@@ -144,7 +174,11 @@ func (c *Conn) TableStats(ctx context.Context, database, schema, table string) (
 		return engine.TableStats{}, err
 	}
 	var st engine.TableStats
-	st.DataBytes = c.indexSize(ctx, db, target, table)
+	if sizes := c.indexSizes(ctx, db, target, []string{table}); len(sizes) > 0 {
+		if sz, ok := sizes[table]; ok {
+			st.DataBytes = &sz
+		}
+	}
 	if indexes, err := c.ListIndexes(ctx, database, schema, table); err == nil {
 		var total uint64
 		var hasIndexSize bool
