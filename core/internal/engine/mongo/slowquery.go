@@ -58,9 +58,7 @@ func (c *Conn) probeRunning(ctx context.Context) error {
 	if err != nil {
 		return c.monitorError("check running operations", "clusterMonitor (inprog)", err)
 	}
-	if err := cursor.Close(ctx); err != nil {
-		return fmt.Errorf("mongo: close current operations: %w", err)
-	}
+	closeCursor(cursor)
 	return nil
 }
 
@@ -165,7 +163,7 @@ func (c *Conn) profileEntries(ctx context.Context, db *mongo.Database) ([]profil
 	if err != nil {
 		return nil, c.monitorError("read profiler", "read on system.profile", err)
 	}
-	defer func() { _ = cursor.Close(ctx) }()
+	defer closeCursor(cursor)
 	var entries []profileEntry
 	for cursor.Next(ctx) {
 		var e profileEntry
@@ -335,7 +333,7 @@ func (c *Conn) currentOpQueries(ctx context.Context, admin *mongo.Database, data
 	if err != nil {
 		return nil, fmt.Errorf("mongo: aggregate current operations: %w", err)
 	}
-	defer func() { _ = cursor.Close(ctx) }()
+	defer closeCursor(cursor)
 	var out []engine.SlowQuery
 	now := time.Now()
 	for cursor.Next(ctx) {

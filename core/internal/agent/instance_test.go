@@ -169,6 +169,47 @@ func TestRotatingFile(t *testing.T) {
 	}
 }
 
+func TestRotatingFileRecoversAfterRotateReopenFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX unlinking of open log dir required")
+	}
+	dir := filepath.Join(t.TempDir(), "logs")
+	path := filepath.Join(dir, "agent.log")
+	r, err := OpenRotatingFile(path, 10, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	if _, err := r.Write([]byte("aaaaaaaa\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Write([]byte("bbbbbbbb\n")); err == nil {
+		t.Fatal("expected rotate reopen to fail when log dir is missing")
+	}
+	if _, err := r.Write([]byte("cccccccc\n")); err == nil || errors.Is(err, os.ErrClosed) {
+		t.Fatalf("write while closed err = %v, want open error (not ErrClosed)", err)
+	}
+	if err := os.MkdirAll(dir, RunDirMode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Write([]byte("dddddddd\n")); err != nil {
+		t.Fatalf("write after recovery: %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "dddddddd\n" {
+		t.Fatalf("log = %q, %v; want %q", got, err, "dddddddd\n")
+	}
+	if err := r.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+}
+
 func TestLeasesGrace(t *testing.T) {
 	var idle atomic.Int32
 	idled := make(chan struct{}, 4)

@@ -110,6 +110,7 @@ func stopAgent(dirs agent.Dirs, drain bool, wait time.Duration) error {
 	if status.Descriptor == nil || status.Descriptor.Mode != agent.ModeAgent {
 		return errors.New("the running core is not a background agent; close the app instead")
 	}
+	wait = max(wait, 0)
 	if err := requestStop(dirs, status.Descriptor.Socket, drain, wait); err != nil {
 		return err
 	}
@@ -128,6 +129,7 @@ func requestStop(dirs agent.Dirs, socket string, drain bool, wait time.Duration)
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer "+token), 10*time.Second)
 	defer cancel()
+	wait = max(wait, 0)
 	_, err = queravuev1.NewAgentServiceClient(conn).StopAgent(ctx, &queravuev1.StopAgentRequest{Drain: drain, WaitSeconds: uint32(wait.Seconds())})
 	if err != nil {
 		return fmt.Errorf("stop agent: %w", err)

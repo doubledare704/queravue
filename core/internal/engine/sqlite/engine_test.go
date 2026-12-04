@@ -120,6 +120,65 @@ func TestConnectValidation(t *testing.T) {
 	}
 }
 
+func TestConnectMemoryDefaultOptions(t *testing.T) {
+	c, err := connect(t, map[string]string{"path": ":memory:"})
+	if err != nil {
+		t.Fatalf("connect :memory:: %v", err)
+	}
+	if err := c.Ping(t.Context()); err != nil {
+		t.Fatalf("ping :memory:: %v", err)
+	}
+}
+
+func TestDescribeTableDeterministicForeignKeyOrder(t *testing.T) {
+	c, err := connect(t, map[string]string{"path": ":memory:"})
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	ctx := t.Context()
+	ddl := `
+		CREATE TABLE p0 (id INTEGER PRIMARY KEY);
+		CREATE TABLE p1 (id INTEGER PRIMARY KEY);
+		CREATE TABLE p2 (id INTEGER PRIMARY KEY);
+		CREATE TABLE p3 (id INTEGER PRIMARY KEY);
+		CREATE TABLE p4 (id INTEGER PRIMARY KEY);
+		CREATE TABLE child (
+			id INTEGER PRIMARY KEY,
+			a0 INTEGER REFERENCES p0(id),
+			a1 INTEGER REFERENCES p1(id),
+			a2 INTEGER REFERENCES p2(id),
+			a3 INTEGER REFERENCES p3(id),
+			a4 INTEGER REFERENCES p4(id)
+		);
+	`
+	conn := c.(*Conn)
+	for stmt := range strings.SplitSeq(ddl, ";") {
+		stmt = strings.TrimSpace(stmt)
+		if stmt == "" {
+			continue
+		}
+		if _, err := conn.Execute(ctx, engine.Statement{SQL: stmt}, nil); err != nil {
+			t.Fatalf("exec %q: %v", stmt, err)
+		}
+	}
+
+	want := []string{"fk_child_0", "fk_child_1", "fk_child_2", "fk_child_3", "fk_child_4"}
+	for range 10 {
+		details, err := conn.DescribeTable(ctx, "main", "main", "child")
+		if err != nil {
+			t.Fatalf("DescribeTable: %v", err)
+		}
+		if len(details.ForeignKeys) != len(want) {
+			t.Fatalf("got %d foreign keys, want %d", len(details.ForeignKeys), len(want))
+		}
+		for i, fk := range details.ForeignKeys {
+			if fk.Name != want[i] {
+				t.Fatalf("fk[%d].Name = %q, want %q", i, fk.Name, want[i])
+			}
+		}
+	}
+}
+
 func TestClosedConnReturnsConnectionLost(t *testing.T) {
 	c := &Conn{}
 	ctx := context.Background()

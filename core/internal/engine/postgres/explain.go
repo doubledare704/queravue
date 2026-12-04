@@ -149,11 +149,12 @@ func (c *Conn) onlySchemaWith(ctx context.Context, conn *pgx.Conn, table string)
 	var have []string
 	for rows.Next() {
 		var schema string
-		if rows.Scan(&schema) == nil {
-			have = append(have, schema)
+		if rows.Scan(&schema) != nil {
+			return ""
 		}
+		have = append(have, schema)
 	}
-	if len(have) != 1 {
+	if rows.Err() != nil || len(have) != 1 {
 		return ""
 	}
 	return have[0]

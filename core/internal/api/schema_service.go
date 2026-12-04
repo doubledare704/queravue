@@ -39,6 +39,7 @@ func (s *SchemaService) getInspector(sessionID string) (*session.Session, engine
 	if !ok {
 		return nil, nil, status.Error(codes.FailedPrecondition, "connection does not support schema inspection")
 	}
+	sess.Touch()
 	return sess, inspector, nil
 }
 

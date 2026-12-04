@@ -7,10 +7,13 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/session"
 )
 
 func newTestCache() (*ttlCache[string, int], *time.Time) {
-	c := newTTLCache[string, int](time.Minute)
+	c := newTTLCache[string, int](context.Background(), time.Minute)
 	now := time.Unix(1000, 0)
 	c.now = func() time.Time { return now }
 	return c, &now
@@ -117,5 +120,47 @@ func TestTTLCacheWaiterGivesUpButTheRunFinishesInTheBackground(t *testing.T) {
 			t.Fatalf("background result never became available: %d, %v", v, err)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+type blockingDocStore struct {
+	engine.Conn
+	engine.DocumentStore
+	started chan struct{}
+	bgErr   chan error
+}
+
+func (b *blockingDocStore) SampleFieldPaths(ctx context.Context, _, _ string, _ engine.PathSampleOptions) (engine.FieldPathSample, error) {
+	close(b.started)
+	<-ctx.Done()
+	b.bgErr <- ctx.Err()
+	return engine.FieldPathSample{}, ctx.Err()
+}
+
+func TestMongoCatalogCancelsBackgroundFetchOnManagerShutdown(t *testing.T) {
+	m := NewManager()
+	store := &blockingDocStore{
+		started: make(chan struct{}),
+		bgErr:   make(chan error, 1),
+	}
+	sess := &session.Session{ID: "s", Conn: store}
+
+	reqCtx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err := m.Mongo().FieldPaths(reqCtx, sess, PathsRequest{Database: "db", Collection: "items"})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("FieldPaths err = %v, want deadline exceeded", err)
+	}
+
+	<-store.started
+	m.Shutdown()
+
+	select {
+	case bgErr := <-store.bgErr:
+		if !errors.Is(bgErr, context.Canceled) {
+			t.Fatalf("background ctx err = %v, want context.Canceled", bgErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("background fetch was not cancelled on Manager.Shutdown")
 	}
 }

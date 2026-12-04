@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -75,7 +76,10 @@ func (l *launchd) Stop(ctx context.Context) error {
 
 func (l *launchd) State(context.Context) (State, error) {
 	if _, err := os.Stat(l.plist()); err != nil {
-		return NotRegistered, nil
+		if errors.Is(err, os.ErrNotExist) {
+			return NotRegistered, nil
+		}
+		return NotRegistered, fmt.Errorf("service: stat %s: %w", l.plist(), err)
 	}
 	return Registered, nil
 }

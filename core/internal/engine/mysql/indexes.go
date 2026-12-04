@@ -101,9 +101,13 @@ WHERE database_name = ? AND table_name = ? AND stat_name = 'size'`, db, table)
 	for rows.Next() {
 		var name string
 		var value uint64
-		if rows.Scan(&name, &value) == nil {
-			pages[name] = value
+		if rows.Scan(&name, &value) != nil {
+			return
 		}
+		pages[name] = value
+	}
+	if rows.Err() != nil {
+		return
 	}
 	for i := range indexes {
 		if p, ok := pages[indexes[i].Spec.Name]; ok {
@@ -125,9 +129,13 @@ WHERE object_schema = ? AND object_name = ? AND index_name IS NOT NULL`, db, tab
 	for rows.Next() {
 		var name string
 		var n uint64
-		if rows.Scan(&name, &n) == nil {
-			reads[name] = n
+		if rows.Scan(&name, &n) != nil {
+			return
 		}
+		reads[name] = n
+	}
+	if rows.Err() != nil {
+		return
 	}
 	for i := range indexes {
 		if n, ok := reads[indexes[i].Spec.Name]; ok {

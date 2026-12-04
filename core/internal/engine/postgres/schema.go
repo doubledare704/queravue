@@ -258,8 +258,8 @@ ORDER BY a.attnum;`
 	if err := colRows.Err(); err != nil {
 		return details, c.execError(ctx, err)
 	}
+	colRows.Close()
 
-	// 3. Query indexes
 	idxQuery := `SELECT c2.relname AS index_name,
        i.indisunique,
        i.indisprimary,
@@ -274,27 +274,32 @@ WHERE i.indrelid = $1
 ORDER BY c2.relname;`
 
 	idxRows, err := conn.Query(ctx, idxQuery, relOID)
-	if err == nil {
-		defer idxRows.Close()
-		for idxRows.Next() {
-			var name string
-			var isUnique, isPrimary bool
-			var columns []string
-			if err := idxRows.Scan(&name, &isUnique, &isPrimary, &columns); err == nil {
-				if c.variant == VariantCockroach && isPrimary && !allVisible(columns, details.Columns) {
-					continue // implicit rowid primary key
-				}
-				details.Indexes = append(details.Indexes, engine.IndexDef{
-					Name:      name,
-					Columns:   columns,
-					IsUnique:  isUnique,
-					IsPrimary: isPrimary,
-				})
-			}
-		}
+	if err != nil {
+		return details, c.execError(ctx, err)
 	}
+	defer idxRows.Close()
+	for idxRows.Next() {
+		var name string
+		var isUnique, isPrimary bool
+		var columns []string
+		if err := idxRows.Scan(&name, &isUnique, &isPrimary, &columns); err != nil {
+			return details, c.execError(ctx, err)
+		}
+		if c.variant == VariantCockroach && isPrimary && !allVisible(columns, details.Columns) {
+			continue
+		}
+		details.Indexes = append(details.Indexes, engine.IndexDef{
+			Name:      name,
+			Columns:   columns,
+			IsUnique:  isUnique,
+			IsPrimary: isPrimary,
+		})
+	}
+	if err := idxRows.Err(); err != nil {
+		return details, c.execError(ctx, err)
+	}
+	idxRows.Close()
 
-	// 4. Query foreign keys
 	fkQuery := `SELECT con.conname,
        ARRAY(
          SELECT a.attname
@@ -318,24 +323,29 @@ WHERE con.conrelid = $1 AND con.contype = 'f'
 ORDER BY con.conname;`
 
 	fkRows, err := conn.Query(ctx, fkQuery, relOID)
-	if err == nil {
-		defer fkRows.Close()
-		for fkRows.Next() {
-			var name, refSchema, refTable string
-			var srcCols, refCols []string
-			var onDelete, onUpdate string
-			if err := fkRows.Scan(&name, &srcCols, &refSchema, &refTable, &refCols, &onDelete, &onUpdate); err == nil {
-				details.ForeignKeys = append(details.ForeignKeys, engine.ForeignKeyDef{
-					Name:              name,
-					Columns:           srcCols,
-					ReferencedSchema:  refSchema,
-					ReferencedTable:   refTable,
-					ReferencedColumns: refCols,
-					OnDelete:          pgReferentialAction(onDelete),
-					OnUpdate:          pgReferentialAction(onUpdate),
-				})
-			}
+	if err != nil {
+		return details, c.execError(ctx, err)
+	}
+	defer fkRows.Close()
+	for fkRows.Next() {
+		var name, refSchema, refTable string
+		var srcCols, refCols []string
+		var onDelete, onUpdate string
+		if err := fkRows.Scan(&name, &srcCols, &refSchema, &refTable, &refCols, &onDelete, &onUpdate); err != nil {
+			return details, c.execError(ctx, err)
 		}
+		details.ForeignKeys = append(details.ForeignKeys, engine.ForeignKeyDef{
+			Name:              name,
+			Columns:           srcCols,
+			ReferencedSchema:  refSchema,
+			ReferencedTable:   refTable,
+			ReferencedColumns: refCols,
+			OnDelete:          pgReferentialAction(onDelete),
+			OnUpdate:          pgReferentialAction(onUpdate),
+		})
+	}
+	if err := fkRows.Err(); err != nil {
+		return details, c.execError(ctx, err)
 	}
 
 	// 5. Determine editability

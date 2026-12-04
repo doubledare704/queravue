@@ -42,6 +42,7 @@ func (v *ValidationService) target(sessionID string, ref *queravuev1.TableRef) (
 	if !ok {
 		return nil, nil, status.Error(codes.FailedPrecondition, "connection has no collection validation")
 	}
+	sess.Touch()
 	return sess, vm, nil
 }
 

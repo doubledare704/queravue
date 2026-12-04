@@ -75,7 +75,7 @@ func (h *MonitorService) WatchMetrics(req *queravuev1.WatchMetricsRequest, strea
 		if errors.Is(err, session.ErrNotFound) {
 			return status.Error(codes.NotFound, "session not found")
 		}
-		return status.FromContextError(err).Err()
+		return grpcError(err)
 	}
 	defer watch.Close()
 	backfill := &queravuev1.MetricBackfill{Metrics: metricDescriptors(catalog),

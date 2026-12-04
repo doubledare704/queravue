@@ -75,15 +75,21 @@ func (s *ShellService) dropOrphans() {
 	}
 }
 
-func (s *ShellService) lookup(shellID string) (*openShell, error) {
+func (s *ShellService) lookup(shellID string) (*openShell, *session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.dropOrphans()
 	o, ok := s.shells[shellID]
 	if !ok {
-		return nil, status.Error(codes.NotFound, "shell not found")
+		return nil, nil, status.Error(codes.NotFound, "shell not found")
 	}
-	return o, nil
+	sess, err := s.sessions.Get(o.sessionID)
+	if err != nil {
+		o.sh.Close()
+		delete(s.shells, shellID)
+		return nil, nil, status.Error(codes.NotFound, "shell not found")
+	}
+	return o, sess, nil
 }
 
 // OpenShell implements the RPC.
@@ -96,6 +102,7 @@ func (s *ShellService) OpenShell(ctx context.Context, req *queravuev1.OpenShellR
 	if !ok {
 		return nil, status.Error(codes.FailedPrecondition, "connection does not support the shell")
 	}
+	sess.Touch()
 	opts := s.shellOpts
 	opts.Database = req.GetDatabase()
 	opts.Production = s.production(ctx, sess)
@@ -199,10 +206,11 @@ func sendEval(stream queravuev1.ShellService_EvalServer, m *queravuev1.EvalRespo
 
 // Eval implements the RPC.
 func (s *ShellService) Eval(req *queravuev1.EvalRequest, stream queravuev1.ShellService_EvalServer) error {
-	o, err := s.lookup(req.GetShellId())
+	o, sess, err := s.lookup(req.GetShellId())
 	if err != nil {
 		return err
 	}
+	defer sess.Hold()()
 	started := time.Now()
 	sink := &evalSink{stream: stream}
 	dur, evalErr := o.sh.Eval(stream.Context(), req.GetCode(), req.GetConfirmed(), sink)
@@ -232,10 +240,11 @@ func (s *ShellService) record(o *openShell, code string, start time.Time, n uint
 
 // FetchCursor implements the RPC.
 func (s *ShellService) FetchCursor(req *queravuev1.FetchCursorRequest, stream queravuev1.ShellService_FetchCursorServer) error {
-	o, err := s.lookup(req.GetShellId())
+	o, sess, err := s.lookup(req.GetShellId())
 	if err != nil {
 		return err
 	}
+	defer sess.Hold()()
 	ctx := stream.Context()
 	err = o.sh.FetchCursor(ctx, req.GetCursorId(), req.GetSkip(), int(req.GetLimit()),
 		func(offset uint64, docs []engine.Document, done bool) error {

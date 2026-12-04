@@ -75,7 +75,7 @@ func (e *Engine) Connect(ctx context.Context, cfg engine.Config, _ engine.Secret
 	}
 	readOnly := cfg.Param(ParamReadOnly, "false") == "true"
 	create := cfg.Param(ParamCreateIfMissing, "false") == "true" && !readOnly
-	if !create {
+	if path != ":memory:" && !create {
 		if _, err := os.Stat(path); err != nil {
 			return nil, &engine.Error{Kind: classifyStat(err), Engine: ID, Op: "connect", Msg: statMsg(path, err), Err: err}
 		}

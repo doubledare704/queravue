@@ -104,6 +104,7 @@ func (d *DocumentService) store(sessionID string) (*session.Session, engine.Docu
 	if !ok {
 		return nil, nil, status.Error(codes.FailedPrecondition, "connection does not support documents")
 	}
+	sess.Touch()
 	return sess, ds, nil
 }
 
@@ -121,6 +122,7 @@ func (d *DocumentService) Find(req *queravuev1.FindRequest, stream queravuev1.Do
 	if err != nil {
 		return err
 	}
+	defer sess.Hold()()
 	started := time.Now()
 	opt := engine.FindOptions{
 		Database: req.GetDatabase(), Collection: req.GetCollection(),

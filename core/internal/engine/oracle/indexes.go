@@ -119,9 +119,15 @@ func (c *Conn) addIndexSizes(ctx context.Context, conn *sql.Conn, owner string, 
 	for rows.Next() {
 		var name string
 		var bytes sql.NullInt64
-		if rows.Scan(&name, &bytes) == nil && bytes.Valid {
+		if rows.Scan(&name, &bytes) != nil {
+			return
+		}
+		if bytes.Valid {
 			sizes[name] = uint64(max(bytes.Int64, 0))
 		}
+	}
+	if rows.Err() != nil {
+		return
 	}
 	for i := range indexes {
 		if size, ok := sizes[indexes[i].Spec.Name]; ok {

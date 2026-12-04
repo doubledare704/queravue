@@ -574,7 +574,7 @@ func prepareGridFSIndexes(ctx context.Context, b *mongo.GridFSBucket) error {
 				Key bson.D `bson:"key"`
 			}
 			if err := cursor.Decode(&doc); err != nil {
-				_ = cursor.Close(ctx)
+				closeCursor(cursor)
 				return fmt.Errorf("decode gridfs index: %w", err)
 			}
 			if len(doc.Key) == len(index.keys) {
@@ -591,10 +591,10 @@ func prepareGridFSIndexes(ctx context.Context, b *mongo.GridFSBucket) error {
 			}
 		}
 		if err := cursor.Err(); err != nil {
-			_ = cursor.Close(ctx)
+			closeCursor(cursor)
 			return fmt.Errorf("read gridfs indexes: %w", err)
 		}
-		_ = cursor.Close(ctx)
+		closeCursor(cursor)
 		if !found {
 			model := mongo.IndexModel{Keys: index.keys}
 			if index.unique {

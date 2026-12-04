@@ -46,6 +46,7 @@ func (i *IndexService) target(sessionID string, ref *queravuev1.TableRef) (*sess
 	if ref.GetTable() == "" {
 		return nil, status.Error(codes.InvalidArgument, "table reference is required")
 	}
+	sess.Touch()
 	return sess, nil
 }
 

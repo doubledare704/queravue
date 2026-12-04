@@ -2,7 +2,9 @@ package api_test
 
 import (
 	"context"
+	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -14,14 +16,20 @@ import (
 	"github.com/doubledare704/queravue/core/internal/session"
 )
 
-type fakeShellConn struct{ docs []string }
+type fakeShellConn struct {
+	docs  []string
+	onCmd func(context.Context)
+}
 
 func (*fakeShellConn) Ping(context.Context) error { return nil }
 func (*fakeShellConn) ServerInfo(context.Context) (engine.ServerInfo, error) {
 	return engine.ServerInfo{}, nil
 }
 func (*fakeShellConn) Close() error { return nil }
-func (*fakeShellConn) RunCommand(context.Context, string, engine.Document) (engine.Document, error) {
+func (c *fakeShellConn) RunCommand(ctx context.Context, _ string, _ engine.Document) (engine.Document, error) {
+	if c.onCmd != nil {
+		c.onCmd(ctx)
+	}
 	return `{"ok":{"$numberInt":"1"}}`, nil
 }
 
@@ -229,5 +237,52 @@ func TestShellServiceClosesShellsWhenTheirSessionCloses(t *testing.T) {
 	st := &evalStream{ctx: context.Background()}
 	if err := svc.Eval(&queravuev1.EvalRequest{ShellId: keep, Code: "1"}, st); err != nil {
 		t.Fatalf("the other session's shell broke: %v", err)
+	}
+}
+
+func TestShellServiceKeepsSessionAlive(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Unix(1000, 0)
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	conn := &fakeShellConn{onCmd: func(context.Context) {
+		close(entered)
+		<-release
+	}}
+	mgr := session.NewManager(shellOpener{conn: conn}, session.WithIdleTimeout(time.Minute), session.WithClock(clock))
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := api.NewShellService(mgr, nil, nil)
+	t.Cleanup(svc.Shutdown)
+
+	advance(45 * time.Second)
+	shellID := openShell(t, svc, sess.ID)
+	advance(45 * time.Second)
+	if n := mgr.Sweep(); n != 0 {
+		t.Fatalf("OpenShell did not touch session: swept %d", n)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- svc.Eval(&queravuev1.EvalRequest{ShellId: shellID, Code: `db.runCommand({ping: 1})`}, &evalStream{ctx: context.Background()})
+	}()
+	<-entered
+	advance(2 * time.Minute)
+	if n := mgr.Sweep(); n != 0 {
+		t.Fatalf("active Eval was swept: %d", n)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	advance(45 * time.Second)
+	if n := mgr.Sweep(); n != 0 {
+		t.Fatalf("finished Eval did not refresh session: swept %d", n)
 	}
 }

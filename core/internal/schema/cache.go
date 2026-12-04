@@ -8,18 +8,29 @@ import (
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
+type objKey struct {
+	database string
+	schema   string
+}
+
+type tableKey struct {
+	database string
+	schema   string
+	table    string
+}
+
 type sessionCache struct {
 	databases    []string
 	schemas      map[string][]string
-	objects      map[string][]engine.SchemaObject
-	tableDetails map[string]engine.TableDetails
+	objects      map[objKey][]engine.SchemaObject
+	tableDetails map[tableKey]engine.TableDetails
 }
 
 func newSessionCache() *sessionCache {
 	return &sessionCache{
 		schemas:      make(map[string][]string),
-		objects:      make(map[string][]engine.SchemaObject),
-		tableDetails: make(map[string]engine.TableDetails),
+		objects:      make(map[objKey][]engine.SchemaObject),
+		tableDetails: make(map[tableKey]engine.TableDetails),
 	}
 }
 
@@ -103,10 +114,6 @@ func (c *Cache) SetSchemas(sessionID, database string, schemas []string) {
 	sc.schemas[database] = schemas
 }
 
-func objKey(database, schema string) string {
-	return database + "." + schema
-}
-
 // GetObjects returns cached objects for schema in sessionID.
 func (c *Cache) GetObjects(sessionID, database, schema string) ([]engine.SchemaObject, bool) {
 	c.mu.RLock()
@@ -115,7 +122,7 @@ func (c *Cache) GetObjects(sessionID, database, schema string) ([]engine.SchemaO
 	if !ok {
 		return nil, false
 	}
-	objs, ok := sc.objects[objKey(database, schema)]
+	objs, ok := sc.objects[objKey{database: database, schema: schema}]
 	return objs, ok
 }
 
@@ -124,11 +131,7 @@ func (c *Cache) SetObjects(sessionID, database, schema string, objs []engine.Sch
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	sc := c.getOrCreate(sessionID)
-	sc.objects[objKey(database, schema)] = objs
-}
-
-func tableKey(database, schema, table string) string {
-	return database + "." + schema + "." + table
+	sc.objects[objKey{database: database, schema: schema}] = objs
 }
 
 // GetTableDetails returns cached table details for sessionID.
@@ -139,7 +142,7 @@ func (c *Cache) GetTableDetails(sessionID, database, schema, table string) (engi
 	if !ok {
 		return engine.TableDetails{}, false
 	}
-	td, ok := sc.tableDetails[tableKey(database, schema, table)]
+	td, ok := sc.tableDetails[tableKey{database: database, schema: schema, table: table}]
 	return td, ok
 }
 
@@ -148,7 +151,7 @@ func (c *Cache) SetTableDetails(sessionID, database, schema, table string, detai
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	sc := c.getOrCreate(sessionID)
-	sc.tableDetails[tableKey(database, schema, table)] = details
+	sc.tableDetails[tableKey{database: database, schema: schema, table: table}] = details
 }
 
 // Invalidate clears all or targeted schema cache entries for a session.
@@ -164,18 +167,34 @@ func (c *Cache) Invalidate(sessionID string, ref *queravuev1.TableRef) {
 		delete(c.sessions, sessionID)
 		return
 	}
-	if ref.GetTable() != "" {
-		delete(sc.tableDetails, tableKey(ref.GetDatabase(), ref.GetSchema(), ref.GetTable()))
-		delete(sc.objects, objKey(ref.GetDatabase(), ref.GetSchema()))
+	db, sch, tbl := ref.GetDatabase(), ref.GetSchema(), ref.GetTable()
+	if tbl != "" {
+		delete(sc.tableDetails, tableKey{database: db, schema: sch, table: tbl})
+		delete(sc.objects, objKey{database: db, schema: sch})
 		return
 	}
-	if ref.GetSchema() != "" {
-		delete(sc.objects, objKey(ref.GetDatabase(), ref.GetSchema()))
-		delete(sc.schemas, ref.GetDatabase())
+	if sch != "" {
+		delete(sc.objects, objKey{database: db, schema: sch})
+		for k := range sc.tableDetails {
+			if k.database == db && k.schema == sch {
+				delete(sc.tableDetails, k)
+			}
+		}
+		delete(sc.schemas, db)
 		return
 	}
-	if ref.GetDatabase() != "" {
-		delete(sc.schemas, ref.GetDatabase())
+	if db != "" {
+		delete(sc.schemas, db)
+		for k := range sc.objects {
+			if k.database == db {
+				delete(sc.objects, k)
+			}
+		}
+		for k := range sc.tableDetails {
+			if k.database == db {
+				delete(sc.tableDetails, k)
+			}
+		}
 		sc.databases = nil
 	}
 }

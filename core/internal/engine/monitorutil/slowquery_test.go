@@ -67,3 +67,93 @@ func TestProbeSourcesReportsReasons(t *testing.T) {
 		t.Fatalf("network err = %v", err)
 	}
 }
+
+func TestProbeSourcesStopsOnContextError(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+	}{
+		{"canceled", context.Canceled},
+		{"deadline", context.DeadlineExceeded},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			secondCalled := false
+			_, err := ProbeSources(t.Context(),
+				SourceProbe{Kind: engine.SlowQuerySlowlog, Name: "first", Check: func(context.Context) error { return tt.err }},
+				SourceProbe{Kind: engine.SlowQueryProfiler, Name: "second", Check: func(context.Context) error {
+					secondCalled = true
+					return nil
+				}},
+			)
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("err = %v, want %v", err, tt.err)
+			}
+			if secondCalled {
+				t.Fatal("second probe should not run after context error")
+			}
+		})
+	}
+
+	t.Run("precanceled ctx", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		called := false
+		_, err := ProbeSources(ctx, SourceProbe{Kind: engine.SlowQuerySlowlog, Name: "first", Check: func(context.Context) error {
+			called = true
+			return nil
+		}})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if called {
+			t.Fatal("probe should not run when context is already canceled")
+		}
+	})
+}
+
+func TestReadSlowQueriesStopsOnContextError(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+	}{
+		{"canceled", context.Canceled},
+		{"deadline", context.DeadlineExceeded},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			secondCalled := false
+			_, err := ReadSlowQueries(t.Context(), engine.SlowQueryRequest{},
+				reader(engine.SlowQueryStatementSummary, "", tt.err),
+				SlowQueryReader{Kind: engine.SlowQueryRunning, Read: func(context.Context) ([]engine.SlowQuery, error) {
+					secondCalled = true
+					return []engine.SlowQuery{{Fingerprint: "r1"}}, nil
+				}},
+			)
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("err = %v, want %v", err, tt.err)
+			}
+			if secondCalled {
+				t.Fatal("second reader should not run after context error")
+			}
+		})
+	}
+
+	t.Run("precanceled ctx", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		called := false
+		_, err := ReadSlowQueries(ctx, engine.SlowQueryRequest{},
+			SlowQueryReader{Kind: engine.SlowQueryRunning, Read: func(context.Context) ([]engine.SlowQuery, error) {
+				called = true
+				return nil, nil
+			}},
+		)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if called {
+			t.Fatal("reader should not run when context is already canceled")
+		}
+	})
+}

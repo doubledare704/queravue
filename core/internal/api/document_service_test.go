@@ -2,8 +2,10 @@ package api_test
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -19,6 +21,7 @@ import (
 type fakeDocConn struct {
 	docs     []string
 	findErr  error
+	onFind   func(context.Context)
 	replace  func(id, doc string, w engine.WriteOptions) (string, error)
 	findOpts engine.FindOptions
 	pathRuns atomic.Int32
@@ -30,8 +33,11 @@ func (*fakeDocConn) ServerInfo(context.Context) (engine.ServerInfo, error) {
 }
 func (*fakeDocConn) Close() error { return nil }
 
-func (f *fakeDocConn) Find(_ context.Context, o engine.FindOptions, sink engine.DocSink) error {
+func (f *fakeDocConn) Find(ctx context.Context, o engine.FindOptions, sink engine.DocSink) error {
 	f.findOpts = o
+	if f.onFind != nil {
+		f.onFind(ctx)
+	}
 	if f.findErr != nil {
 		return f.findErr
 	}
@@ -194,5 +200,53 @@ func TestDocumentServiceSampleFieldPathsUnknownSessionIsNotFound(t *testing.T) {
 	_, err := svc.SampleFieldPaths(context.Background(), &queravuev1.SampleFieldPathsRequest{SessionId: "nope"})
 	if status.Code(err) != codes.NotFound {
 		t.Errorf("code = %v", status.Code(err))
+	}
+}
+
+func TestDocumentServiceKeepsSessionAlive(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Unix(1000, 0)
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	conn := &fakeDocConn{onFind: func(context.Context) {
+		close(entered)
+		<-release
+	}}
+	mgr := session.NewManager(fakeDocOpener{conn: conn}, session.WithIdleTimeout(time.Minute), session.WithClock(clock))
+	t.Cleanup(mgr.Shutdown)
+	sess, err := mgr.Open(context.Background(), "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := api.NewDocumentService(mgr, nil, nil)
+
+	advance(45 * time.Second)
+	if _, err := svc.Count(context.Background(), &queravuev1.CountRequest{SessionId: sess.ID}); err != nil {
+		t.Fatal(err)
+	}
+	advance(45 * time.Second)
+	if n := mgr.Sweep(); n != 0 {
+		t.Fatalf("Count did not touch session: swept %d", n)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- svc.Find(&queravuev1.FindRequest{SessionId: sess.ID}, &findStream{ctx: context.Background()})
+	}()
+	<-entered
+	advance(2 * time.Minute)
+	if n := mgr.Sweep(); n != 0 {
+		t.Fatalf("active Find was swept: %d", n)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	advance(45 * time.Second)
+	if n := mgr.Sweep(); n != 0 {
+		t.Fatalf("finished Find did not refresh session: swept %d", n)
 	}
 }

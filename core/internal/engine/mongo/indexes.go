@@ -32,7 +32,7 @@ func (c *Conn) ListIndexes(ctx context.Context, database, _, collection string) 
 	if err != nil {
 		return nil, c.fail("list indexes", err)
 	}
-	defer func() { _ = cur.Close(ctx) }()
+	defer closeCursor(cur)
 
 	var out []engine.IndexInfo
 	for cur.Next(ctx) {
@@ -187,7 +187,7 @@ func (c *Conn) indexUsage(ctx context.Context, coll *mongo.Collection) map[strin
 	if err != nil {
 		return nil
 	}
-	defer func() { _ = cur.Close(ctx) }()
+	defer closeCursor(cur)
 	usage := map[string]engine.IndexUsage{}
 	for cur.Next(ctx) {
 		name, ok := cur.Current.Lookup("name").StringValueOK()

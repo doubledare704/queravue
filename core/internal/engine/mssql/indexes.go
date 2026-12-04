@@ -118,14 +118,21 @@ WHERE s.name = @p1 AND o.name = @p2 GROUP BY ps.index_id`, schema, table)
 		return
 	}
 	defer func() { _ = rows.Close() }()
+	sizes := map[int64]uint64{}
 	for rows.Next() {
 		var id, pages int64
 		if rows.Scan(&id, &pages) != nil {
-			continue
+			return
 		}
+		sizes[id] = uint64(max(pages, 0)) * pageBytes
+	}
+	if rows.Err() != nil {
+		return
+	}
+	for id, size := range sizes {
 		if at, ok := ids[id]; ok {
-			size := uint64(max(pages, 0)) * pageBytes
-			indexes[at].SizeBytes = &size
+			s := size
+			indexes[at].SizeBytes = &s
 		}
 	}
 }
@@ -147,18 +154,16 @@ WHERE u.database_id = DB_ID(@p1) AND s.name = @p2 AND o.name = @p3`, db, schema,
 		return
 	}
 	defer func() { _ = rows.Close() }()
-	seen := map[int64]bool{}
+	usages := map[int64]engine.IndexUsage{}
 	for rows.Next() {
 		var id, reads int64
 		var last sql.NullTime
 		if rows.Scan(&id, &reads, &last) != nil {
+			return
+		}
+		if _, ok := ids[id]; !ok {
 			continue
 		}
-		at, ok := ids[id]
-		if !ok {
-			continue
-		}
-		seen[id] = true
 		scans := uint64(max(reads, 0))
 		usage := engine.IndexUsage{Available: true, Scans: &scans}
 		if last.Valid {
@@ -169,10 +174,14 @@ WHERE u.database_id = DB_ID(@p1) AND s.name = @p2 AND o.name = @p3`, db, schema,
 			t := since.Time.UTC()
 			usage.TrackingSince = &t
 		}
-		indexes[at].Usage = usage
+		usages[id] = usage
+	}
+	if rows.Err() != nil {
+		return
 	}
 	for id, at := range ids {
-		if seen[id] {
+		if usage, ok := usages[id]; ok {
+			indexes[at].Usage = usage
 			continue
 		}
 		zero := uint64(0)

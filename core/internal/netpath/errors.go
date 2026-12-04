@@ -1,6 +1,10 @@
 package netpath
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"os"
+)
 
 // HostKeyUnknownError means the bastion's host key is in no known_hosts file.
 type HostKeyUnknownError struct {
@@ -52,3 +56,11 @@ func (e *TunnelLostError) Unwrap() error { return e.Err }
 type ConfigError struct{ Msg string }
 
 func (e *ConfigError) Error() string { return e.Msg }
+
+func unwrapPathErr(err error) string {
+	var pe *os.PathError
+	if errors.As(err, &pe) && pe.Err != nil {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}

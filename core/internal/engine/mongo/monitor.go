@@ -138,7 +138,7 @@ func listCurrentOps(ctx context.Context, db *mongo.Database, includeIdle, allUse
 	if err != nil {
 		return nil, fmt.Errorf("aggregate current operations: %w", err)
 	}
-	defer func() { _ = cursor.Close(ctx) }()
+	defer closeCursor(cursor)
 	var result []engine.Activity
 	for cursor.Next(ctx) {
 		var entry struct {

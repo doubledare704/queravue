@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	pathsTTL       = 5 * time.Minute
-	collectionsTTL = 30 * time.Second
+	pathsTTL            = 5 * time.Minute
+	collectionsTTL      = 30 * time.Second
+	mongoCatalogTimeout = 30 * time.Second
 
 	defaultSampleSize = 100
 	maxSampleSize     = 1000
@@ -29,13 +30,24 @@ type flight[V any] struct {
 
 type ttlCache[K comparable, V any] struct {
 	mu        sync.Mutex
+	root      context.Context
+	timeout   time.Duration
 	ttl       time.Duration
 	now       func() time.Time
 	bySession map[string]map[K]*flight[V]
 }
 
-func newTTLCache[K comparable, V any](ttl time.Duration) *ttlCache[K, V] {
-	return &ttlCache[K, V]{ttl: ttl, now: time.Now, bySession: map[string]map[K]*flight[V]{}}
+func newTTLCache[K comparable, V any](root context.Context, ttl time.Duration) *ttlCache[K, V] {
+	if root == nil {
+		root = context.Background()
+	}
+	return &ttlCache[K, V]{
+		root:      root,
+		timeout:   mongoCatalogTimeout,
+		ttl:       ttl,
+		now:       time.Now,
+		bySession: map[string]map[K]*flight[V]{},
+	}
 }
 
 func (c *ttlCache[K, V]) get(ctx context.Context, sessionID string, key K, refresh bool, compute func(context.Context) (V, error)) (V, error) {
@@ -62,7 +74,9 @@ func (c *ttlCache[K, V]) get(ctx context.Context, sessionID string, key K, refre
 	c.mu.Unlock()
 
 	go func() {
-		val, err := compute(context.WithoutCancel(ctx))
+		bgCtx, cancel := context.WithTimeout(c.root, c.timeout)
+		defer cancel()
+		val, err := compute(bgCtx)
 		f.val, f.err, f.at = val, err, c.now()
 		close(f.done)
 		if err != nil {
@@ -109,9 +123,16 @@ type MongoCatalog struct {
 
 // NewMongoCatalog returns an empty catalog.
 func NewMongoCatalog() *MongoCatalog {
+	return newMongoCatalog(context.Background())
+}
+
+func newMongoCatalog(root context.Context) *MongoCatalog {
+	if root == nil {
+		root = context.Background()
+	}
 	return &MongoCatalog{
-		paths:       newTTLCache[pathsKey, engine.FieldPathSample](pathsTTL),
-		collections: newTTLCache[collectionsKey, []string](collectionsTTL),
+		paths:       newTTLCache[pathsKey, engine.FieldPathSample](root, pathsTTL),
+		collections: newTTLCache[collectionsKey, []string](root, collectionsTTL),
 	}
 }
 
