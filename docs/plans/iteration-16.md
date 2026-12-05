@@ -35,7 +35,7 @@ Added exit criteria (gated separately, see D1):
 Carry-forward gaps this iteration meets:
 | Gap | What it means here |
 |---|---|
-| Plan compare, side by side (It. 14 "belongs to It. 16") | PR 12 builds the view over saved `*.plan.json`; small, app-only, last, droppable. |
+| Plan compare, side by side (It. 14 "belongs to It. 16") | PR 12 builds the view over saved `*.plan.json` of the same engine; small, app-only, last, droppable; if cut, PR 13 records it as a known gap. |
 | `COMPARE` job reserved (It. 15) | PR 8 adds the runner: scheduled drift check, summary only, notify when differences exceed a threshold. |
 | No `single_transaction` import (It. 13) | Not needed: sync apply uses its own transactions and is idempotent by key. |
 | No cancel RPC for transfers (It. 13) | Diff and apply are cancellable calls with committed counts in the summary, as in jobs. |
@@ -130,7 +130,7 @@ Additive, protocol version 16, `proto/queravue/v1/compare.proto` (new) and `task
 - **Data.** Table pairs list with key picker, mapping and ignore, counts per pair as the run progresses and a cancel; a row view of two aligned virtualized panes with changed cells marked, filters (only source, only target, changed), select all in filter, direction, "include deletes", script preview, apply with progress and committed count.
 - **Sync.** Job editor section for `SYNC`: tables, mapping, initial copy mode, thresholds, the preflight result as a checklist with fixes, then the live status panel in the Task manager (state, rate, lag, retained WAL, last checkpoint, "Drop slot").
 - **Drift job.** "Schedule this compare…" prefills a `COMPARE` job.
-- **Plan compare** (PR 12): two saved plans side by side with node alignment and cost delta.
+- **Plan compare** (PR 12): two saved plans of the same engine side by side, aligned by a tree walk (node type and relation or index name), with cost, rows and time deltas on matched nodes and unmatched subtrees shown as added or removed blocks. Started from "Compare with another plan…" in the plan viewer or a palette command that asks for both files; independent of the Compare tab.
 - Everything virtualized; no widget per off-screen row (AGENTS.md). Keyboard: every action has a shortcut and a palette entry.
 
 ## Dependencies
@@ -164,7 +164,7 @@ S1 and PR 0 first. Lanes: **S** (schema), **D** (data), **R** (real-time), **J**
 | 10 | A | Data diff UI: pairs, key and mapping editor, progress, row view with aligned panes, script preview, apply | a 1,000,000-row diff scrolls at 60 fps on a fake; keyboard paths; goldens |
 | 11a | A | Gate 1: drift job entry points ("Schedule this compare…"), "Compare with…" everywhere | widget tests; entry points prefill |
 | 11b | A | Gate 2: sync job editor, preflight checklist, live status panel, "Drop slot" | widget tests; preflight checklist and status panel on fakes |
-| 12 | A | Plan compare view for two saved plans (droppable) | goldens; opens from two `*.plan.json` files |
+| 12 | A | Plan compare view for two saved plans of the same engine (droppable; app only, Dart alignment, no proto change; first check the node fields in the ADR 0026 format exist for every engine) | alignment unit tests (reordered join, added and removed subtrees, different engines refused); goldens; opens from two `*.plan.json` files; palette entry |
 | 13 | — | Exit e2e (Gate 1, then Gate 2), perf runs, docs (`docs/compare.md`, `docs/sync.md`), ROADMAP status and known gaps (the iteration closes on Gate 1; the ROADMAP wording says Gate 2 follows), ADR status, plan status | Gate 1 criteria recorded and green; Gate 2 recorded when shipped |
 
 Order: S1 runs while PR 0 is drafted. After PR 0: lanes S (1 → 2), D (3 → 4 → 5), A (9 on fakes) start together. PR 6 and 7 follow S1 and PR 0 and may run in parallel with Gate 1 work once the `tasks` registry stub lands; PR 7 needs PR 6. PR 8 needs PR 1 and PR 4. PR 10 needs PR 9's shell; PR 11a needs PR 8 and PR 9; PR 11b needs PR 7. PR 5 and PR 2 share `sqldialect`; they touch different files (`ddl*` against a new `dml.go`) but must not merge the same day.
@@ -212,4 +212,4 @@ S1 numbers (spill, decoder throughput); data diff at 1M and 10M keys (time, core
 - Q2. Answered: no view definition compare or DDL in v1. Views are reported by name, and a change that would break a target view needs an acknowledgement (ADR 0034 §8).
 - Q3. Answered: no database-side checksum fast path in iteration 16; it becomes its own roadmap item with its own ADR once real timings on 10M-row tables exist. The diff is shaped around matching key ranges now (ADR 0035 §3, PR 3, PR 4). The later ADR starts from: cryptographic hashes only (`md5`, `SHA2`, `HASHBYTES`), skipping a range only when both sides are the same engine and use the same hash, opt-in per run or per saved `COMPARE` job, and a result labelled "fast, N ranges skipped by hash"; the exact-count promise is claimed for exact mode only.
 - Q4. Answered: no new real-time sources in iteration 16. Follow-up roadmap items, in this order: (1) a MySQL-family binlog source (row-based binlog with GTID; the library and its reason go in that PR); (2) a "scheduled diff-and-apply" option on `COMPARE` jobs for engines without log-based capture (SQL Server, Oracle, SQLite, ClickHouse), built from the existing data diff and `ApplySync`, with the replay setting and production confirmation at save. SQL Server CDC and Oracle LogMiner are not planned. Real-time sync stays within one engine family; cross-engine movement stays with transfer and the data diff. ADR 0036 §11 keeps the door open.
-- Q5. Is plan compare (PR 12) wanted now, or should it wait for a later polish pass?
+- Q5. Answered: plan compare stays as PR 12, last and droppable; if cut, PR 13 records it in the ROADMAP known gaps as "next polish pass" and removes it from the docs. Inputs are two saved `*.plan.json` files of the same engine (different engines are refused with the reason); "Compare with another plan…" on an open plan saves it first. Alignment runs in the app only, in Dart, with no proto change: a tree walk by node type and relation or index name, children matched in order, unmatched subtrees shown as whole added or removed blocks, cost, rows and time deltas on matched nodes only. Entry is a button in the plan viewer plus a palette command, not the Compare tab.
