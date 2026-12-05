@@ -182,13 +182,22 @@ func TestConvertScalarAllocs(t *testing.T) {
 
 func TestReturnsRows(t *testing.T) {
 	for sql, rows := range map[string]bool{
-		"SELECT 1":                              true,
-		"  insert into t values (1)":            false,
-		"/* c */ UPDATE t SET a=1":              false,
-		"-- x\nDELETE FROM t":                   false,
-		"INSERT INTO t VALUES (1) RETURNING id": true,
-		"SHOW TABLES":                           true,
-		"(SELECT 1) UNION (SELECT 2)":           true,
+		"SELECT 1":                                 true,
+		"  insert into t values (1)":               false,
+		"/* c */ UPDATE t SET a=1":                 false,
+		"-- x\nDELETE FROM t":                      false,
+		"INSERT INTO logs VALUES ('returning')":    false,
+		"INSERT INTO t VALUES (1) -- returning":    false,
+		"INSERT INTO t VALUES (1) /* returning */": false,
+		"INSERT INTO t (`returning`) VALUES (1)":   false,
+		"INSERT INTO t (returning) VALUES (1)":     false,
+		"INSERT INTO t VALUES (1) RETURNING id":    true,
+		"INSERT INTO t VALUES (1) returning id":    true,
+		"UPDATE t SET a = 1 RETURNING id":          true,
+		"DELETE FROM t WHERE id = 1 RETURNING id":  true,
+		"REPLACE INTO t VALUES (1) RETURNING id":   true,
+		"SHOW TABLES":                              true,
+		"(SELECT 1) UNION (SELECT 2)":              true,
 	} {
 		if got := returnsRows(sql); got != rows {
 			t.Errorf("returnsRows(%q) = %v, want %v", sql, got, rows)
