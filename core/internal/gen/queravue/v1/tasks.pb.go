@@ -34,8 +34,10 @@ const (
 	JobKind_JOB_KIND_EXPORT JobKind = 2
 	// Import a file into a table or collection.
 	JobKind_JOB_KIND_IMPORT JobKind = 3
-	// Reserved for iteration 16 (plan compare).
+	// Compare schemas, data or both on a schedule (ADR 0034, 0035).
 	JobKind_JOB_KIND_COMPARE JobKind = 4
+	// Continuous real-time sync (ADR 0036).
+	JobKind_JOB_KIND_SYNC JobKind = 5
 )
 
 // Enum value maps for JobKind.
@@ -46,6 +48,7 @@ var (
 		2: "JOB_KIND_EXPORT",
 		3: "JOB_KIND_IMPORT",
 		4: "JOB_KIND_COMPARE",
+		5: "JOB_KIND_SYNC",
 	}
 	JobKind_value = map[string]int32{
 		"JOB_KIND_UNSPECIFIED": 0,
@@ -53,6 +56,7 @@ var (
 		"JOB_KIND_EXPORT":      2,
 		"JOB_KIND_IMPORT":      3,
 		"JOB_KIND_COMPARE":     4,
+		"JOB_KIND_SYNC":        5,
 	}
 )
 
@@ -268,6 +272,8 @@ const (
 	RunStatus_RUN_STATUS_INTERRUPTED RunStatus = 9
 	// Did not return 30 s after cancel or timeout.
 	RunStatus_RUN_STATUS_ABANDONED RunStatus = 10
+	// A continuous run stopped until the user acts (ADR 0036).
+	RunStatus_RUN_STATUS_NEEDS_ATTENTION RunStatus = 11
 )
 
 // Enum value maps for RunStatus.
@@ -284,19 +290,21 @@ var (
 		8:  "RUN_STATUS_MISSED",
 		9:  "RUN_STATUS_INTERRUPTED",
 		10: "RUN_STATUS_ABANDONED",
+		11: "RUN_STATUS_NEEDS_ATTENTION",
 	}
 	RunStatus_value = map[string]int32{
-		"RUN_STATUS_UNSPECIFIED": 0,
-		"RUN_STATUS_QUEUED":      1,
-		"RUN_STATUS_RUNNING":     2,
-		"RUN_STATUS_SUCCEEDED":   3,
-		"RUN_STATUS_FAILED":      4,
-		"RUN_STATUS_CANCELED":    5,
-		"RUN_STATUS_TIMED_OUT":   6,
-		"RUN_STATUS_SKIPPED":     7,
-		"RUN_STATUS_MISSED":      8,
-		"RUN_STATUS_INTERRUPTED": 9,
-		"RUN_STATUS_ABANDONED":   10,
+		"RUN_STATUS_UNSPECIFIED":     0,
+		"RUN_STATUS_QUEUED":          1,
+		"RUN_STATUS_RUNNING":         2,
+		"RUN_STATUS_SUCCEEDED":       3,
+		"RUN_STATUS_FAILED":          4,
+		"RUN_STATUS_CANCELED":        5,
+		"RUN_STATUS_TIMED_OUT":       6,
+		"RUN_STATUS_SKIPPED":         7,
+		"RUN_STATUS_MISSED":          8,
+		"RUN_STATUS_INTERRUPTED":     9,
+		"RUN_STATUS_ABANDONED":       10,
+		"RUN_STATUS_NEEDS_ATTENTION": 11,
 	}
 )
 
@@ -764,6 +772,63 @@ func (x TaskErrorKind) Number() protoreflect.EnumNumber {
 // Deprecated: Use TaskErrorKind.Descriptor instead.
 func (TaskErrorKind) EnumDescriptor() ([]byte, []int) {
 	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{10}
+}
+
+// InitialCopyMode says how a sync fills a target that may hold data.
+type InitialCopyMode int32
+
+const (
+	// Not set; means COPY.
+	InitialCopyMode_INITIAL_COPY_MODE_UNSPECIFIED InitialCopyMode = 0
+	// Copy every row from the slot snapshot.
+	InitialCopyMode_INITIAL_COPY_MODE_COPY InitialCopyMode = 1
+	// Reconcile an existing target with a data diff first.
+	InitialCopyMode_INITIAL_COPY_MODE_RECONCILE InitialCopyMode = 2
+	// Skip the copy; the target already matches.
+	InitialCopyMode_INITIAL_COPY_MODE_SKIP InitialCopyMode = 3
+)
+
+// Enum value maps for InitialCopyMode.
+var (
+	InitialCopyMode_name = map[int32]string{
+		0: "INITIAL_COPY_MODE_UNSPECIFIED",
+		1: "INITIAL_COPY_MODE_COPY",
+		2: "INITIAL_COPY_MODE_RECONCILE",
+		3: "INITIAL_COPY_MODE_SKIP",
+	}
+	InitialCopyMode_value = map[string]int32{
+		"INITIAL_COPY_MODE_UNSPECIFIED": 0,
+		"INITIAL_COPY_MODE_COPY":        1,
+		"INITIAL_COPY_MODE_RECONCILE":   2,
+		"INITIAL_COPY_MODE_SKIP":        3,
+	}
+)
+
+func (x InitialCopyMode) Enum() *InitialCopyMode {
+	p := new(InitialCopyMode)
+	*p = x
+	return p
+}
+
+func (x InitialCopyMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (InitialCopyMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_queravue_v1_tasks_proto_enumTypes[11].Descriptor()
+}
+
+func (InitialCopyMode) Type() protoreflect.EnumType {
+	return &file_queravue_v1_tasks_proto_enumTypes[11]
+}
+
+func (x InitialCopyMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use InitialCopyMode.Descriptor instead.
+func (InitialCopyMode) EnumDescriptor() ([]byte, []int) {
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{11}
 }
 
 // TaskError is a typed failure. The message never contains secrets, row data,
@@ -2136,6 +2201,8 @@ type Job struct {
 	//	*Job_Script
 	//	*Job_Export
 	//	*Job_Import
+	//	*Job_Compare
+	//	*Job_Sync
 	Spec          isJob_Spec `protobuf_oneof:"spec"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2296,6 +2363,24 @@ func (x *Job) GetImport() *ImportSpec {
 	return nil
 }
 
+func (x *Job) GetCompare() *CompareSpec {
+	if x != nil {
+		if x, ok := x.Spec.(*Job_Compare); ok {
+			return x.Compare
+		}
+	}
+	return nil
+}
+
+func (x *Job) GetSync() *SyncSpec {
+	if x != nil {
+		if x, ok := x.Spec.(*Job_Sync); ok {
+			return x.Sync
+		}
+	}
+	return nil
+}
+
 type isJob_Spec interface {
 	isJob_Spec()
 }
@@ -2315,11 +2400,244 @@ type Job_Import struct {
 	Import *ImportSpec `protobuf:"bytes,12,opt,name=import,proto3,oneof"`
 }
 
+type Job_Compare struct {
+	// COMPARE. Field 13 stays reserved (buf breaking); 19 is used instead.
+	Compare *CompareSpec `protobuf:"bytes,19,opt,name=compare,proto3,oneof"`
+}
+
+type Job_Sync struct {
+	// SYNC.
+	Sync *SyncSpec `protobuf:"bytes,18,opt,name=sync,proto3,oneof"`
+}
+
 func (*Job_Script) isJob_Spec() {}
 
 func (*Job_Export) isJob_Spec() {}
 
 func (*Job_Import) isJob_Spec() {}
+
+func (*Job_Compare) isJob_Spec() {}
+
+func (*Job_Sync) isJob_Spec() {}
+
+// CompareSpec is a scheduled schema and/or data comparison. It never stores
+// diff results; each run writes counts to its log and summary.
+type CompareSpec struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Source connection id.
+	SourceConnectionId string `protobuf:"bytes,1,opt,name=source_connection_id,json=sourceConnectionId,proto3" json:"source_connection_id,omitempty"`
+	// Target connection id.
+	TargetConnectionId string `protobuf:"bytes,2,opt,name=target_connection_id,json=targetConnectionId,proto3" json:"target_connection_id,omitempty"`
+	// Source database; empty for the default.
+	SourceDatabase string `protobuf:"bytes,3,opt,name=source_database,json=sourceDatabase,proto3" json:"source_database,omitempty"`
+	// Target database; empty for the default.
+	TargetDatabase string `protobuf:"bytes,4,opt,name=target_database,json=targetDatabase,proto3" json:"target_database,omitempty"`
+	// Compare schemas.
+	Schema bool `protobuf:"varint,5,opt,name=schema,proto3" json:"schema,omitempty"`
+	// Compare data of the pairs.
+	Data bool `protobuf:"varint,6,opt,name=data,proto3" json:"data,omitempty"`
+	// Pairs for the data comparison, including ignored columns.
+	Pairs []*TablePair `protobuf:"bytes,7,rep,name=pairs,proto3" json:"pairs,omitempty"`
+	// Run counts above which the run notifies; 0 means any difference.
+	DriftThreshold uint64 `protobuf:"varint,8,opt,name=drift_threshold,json=driftThreshold,proto3" json:"drift_threshold,omitempty"`
+	// Notify when the comparison finds a difference.
+	NotifyOnDrift bool `protobuf:"varint,9,opt,name=notify_on_drift,json=notifyOnDrift,proto3" json:"notify_on_drift,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompareSpec) Reset() {
+	*x = CompareSpec{}
+	mi := &file_queravue_v1_tasks_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareSpec) ProtoMessage() {}
+
+func (x *CompareSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_queravue_v1_tasks_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareSpec.ProtoReflect.Descriptor instead.
+func (*CompareSpec) Descriptor() ([]byte, []int) {
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *CompareSpec) GetSourceConnectionId() string {
+	if x != nil {
+		return x.SourceConnectionId
+	}
+	return ""
+}
+
+func (x *CompareSpec) GetTargetConnectionId() string {
+	if x != nil {
+		return x.TargetConnectionId
+	}
+	return ""
+}
+
+func (x *CompareSpec) GetSourceDatabase() string {
+	if x != nil {
+		return x.SourceDatabase
+	}
+	return ""
+}
+
+func (x *CompareSpec) GetTargetDatabase() string {
+	if x != nil {
+		return x.TargetDatabase
+	}
+	return ""
+}
+
+func (x *CompareSpec) GetSchema() bool {
+	if x != nil {
+		return x.Schema
+	}
+	return false
+}
+
+func (x *CompareSpec) GetData() bool {
+	if x != nil {
+		return x.Data
+	}
+	return false
+}
+
+func (x *CompareSpec) GetPairs() []*TablePair {
+	if x != nil {
+		return x.Pairs
+	}
+	return nil
+}
+
+func (x *CompareSpec) GetDriftThreshold() uint64 {
+	if x != nil {
+		return x.DriftThreshold
+	}
+	return 0
+}
+
+func (x *CompareSpec) GetNotifyOnDrift() bool {
+	if x != nil {
+		return x.NotifyOnDrift
+	}
+	return false
+}
+
+// SyncSpec is a continuous real-time sync (ADR 0036).
+type SyncSpec struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Source connection id.
+	SourceConnectionId string `protobuf:"bytes,1,opt,name=source_connection_id,json=sourceConnectionId,proto3" json:"source_connection_id,omitempty"`
+	// Target connection id.
+	TargetConnectionId string `protobuf:"bytes,2,opt,name=target_connection_id,json=targetConnectionId,proto3" json:"target_connection_id,omitempty"`
+	// Tables to sync, with mapping and ignored columns.
+	Tables []*TablePair `protobuf:"bytes,3,rep,name=tables,proto3" json:"tables,omitempty"`
+	// Initial copy mode.
+	InitialCopy InitialCopyMode `protobuf:"varint,4,opt,name=initial_copy,json=initialCopy,proto3,enum=queravue.v1.InitialCopyMode" json:"initial_copy,omitempty"`
+	// Pause the job and notify when the source retains more than this; 0 uses the default.
+	RetainedBytesLimit uint64 `protobuf:"varint,5,opt,name=retained_bytes_limit,json=retainedBytesLimit,proto3" json:"retained_bytes_limit,omitempty"`
+	// Replay deletes and truncates on the target; off by default.
+	ReplayDeletes bool `protobuf:"varint,6,opt,name=replay_deletes,json=replayDeletes,proto3" json:"replay_deletes,omitempty"`
+	// Opaque source-specific name of the slot or resume point, set by core.
+	SourceHandle  string `protobuf:"bytes,7,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SyncSpec) Reset() {
+	*x = SyncSpec{}
+	mi := &file_queravue_v1_tasks_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SyncSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SyncSpec) ProtoMessage() {}
+
+func (x *SyncSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_queravue_v1_tasks_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SyncSpec.ProtoReflect.Descriptor instead.
+func (*SyncSpec) Descriptor() ([]byte, []int) {
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SyncSpec) GetSourceConnectionId() string {
+	if x != nil {
+		return x.SourceConnectionId
+	}
+	return ""
+}
+
+func (x *SyncSpec) GetTargetConnectionId() string {
+	if x != nil {
+		return x.TargetConnectionId
+	}
+	return ""
+}
+
+func (x *SyncSpec) GetTables() []*TablePair {
+	if x != nil {
+		return x.Tables
+	}
+	return nil
+}
+
+func (x *SyncSpec) GetInitialCopy() InitialCopyMode {
+	if x != nil {
+		return x.InitialCopy
+	}
+	return InitialCopyMode_INITIAL_COPY_MODE_UNSPECIFIED
+}
+
+func (x *SyncSpec) GetRetainedBytesLimit() uint64 {
+	if x != nil {
+		return x.RetainedBytesLimit
+	}
+	return 0
+}
+
+func (x *SyncSpec) GetReplayDeletes() bool {
+	if x != nil {
+		return x.ReplayDeletes
+	}
+	return false
+}
+
+func (x *SyncSpec) GetSourceHandle() string {
+	if x != nil {
+		return x.SourceHandle
+	}
+	return ""
+}
 
 // RunSummary holds counts of a finished or running run. Never row data.
 type RunSummary struct {
@@ -2340,7 +2658,7 @@ type RunSummary struct {
 
 func (x *RunSummary) Reset() {
 	*x = RunSummary{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[18]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2352,7 +2670,7 @@ func (x *RunSummary) String() string {
 func (*RunSummary) ProtoMessage() {}
 
 func (x *RunSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[18]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2365,7 +2683,7 @@ func (x *RunSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunSummary.ProtoReflect.Descriptor instead.
 func (*RunSummary) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{18}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RunSummary) GetRows() uint64 {
@@ -2424,7 +2742,7 @@ type NotificationDelivery struct {
 
 func (x *NotificationDelivery) Reset() {
 	*x = NotificationDelivery{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[19]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2436,7 +2754,7 @@ func (x *NotificationDelivery) String() string {
 func (*NotificationDelivery) ProtoMessage() {}
 
 func (x *NotificationDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[19]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2449,7 +2767,7 @@ func (x *NotificationDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotificationDelivery.ProtoReflect.Descriptor instead.
 func (*NotificationDelivery) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{19}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *NotificationDelivery) GetChannelId() string {
@@ -2531,7 +2849,7 @@ type Run struct {
 
 func (x *Run) Reset() {
 	*x = Run{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[20]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2543,7 +2861,7 @@ func (x *Run) String() string {
 func (*Run) ProtoMessage() {}
 
 func (x *Run) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[20]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2556,7 +2874,7 @@ func (x *Run) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Run.ProtoReflect.Descriptor instead.
 func (*Run) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{20}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Run) GetId() string {
@@ -2674,7 +2992,7 @@ type LogEntry struct {
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[21]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2686,7 +3004,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[21]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2699,7 +3017,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{21}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *LogEntry) GetSeq() uint64 {
@@ -2753,7 +3071,7 @@ type Channel struct {
 
 func (x *Channel) Reset() {
 	*x = Channel{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[22]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2765,7 +3083,7 @@ func (x *Channel) String() string {
 func (*Channel) ProtoMessage() {}
 
 func (x *Channel) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[22]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2778,7 +3096,7 @@ func (x *Channel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Channel.ProtoReflect.Descriptor instead.
 func (*Channel) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{22}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Channel) GetId() string {
@@ -2847,7 +3165,7 @@ type ChannelSecrets struct {
 
 func (x *ChannelSecrets) Reset() {
 	*x = ChannelSecrets{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[23]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2859,7 +3177,7 @@ func (x *ChannelSecrets) String() string {
 func (*ChannelSecrets) ProtoMessage() {}
 
 func (x *ChannelSecrets) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[23]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2872,7 +3190,7 @@ func (x *ChannelSecrets) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChannelSecrets.ProtoReflect.Descriptor instead.
 func (*ChannelSecrets) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{23}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ChannelSecrets) GetUrl() string {
@@ -2918,7 +3236,7 @@ type OutputRoot struct {
 
 func (x *OutputRoot) Reset() {
 	*x = OutputRoot{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[24]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2930,7 +3248,7 @@ func (x *OutputRoot) String() string {
 func (*OutputRoot) ProtoMessage() {}
 
 func (x *OutputRoot) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[24]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2943,7 +3261,7 @@ func (x *OutputRoot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutputRoot.ProtoReflect.Descriptor instead.
 func (*OutputRoot) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{24}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *OutputRoot) GetId() string {
@@ -2988,7 +3306,7 @@ type TaskLimits struct {
 
 func (x *TaskLimits) Reset() {
 	*x = TaskLimits{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[25]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3000,7 +3318,7 @@ func (x *TaskLimits) String() string {
 func (*TaskLimits) ProtoMessage() {}
 
 func (x *TaskLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[25]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3013,7 +3331,7 @@ func (x *TaskLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskLimits.ProtoReflect.Descriptor instead.
 func (*TaskLimits) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{25}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TaskLimits) GetMaxTriggers() uint32 {
@@ -3067,7 +3385,7 @@ type GetTaskCapabilitiesRequest struct {
 
 func (x *GetTaskCapabilitiesRequest) Reset() {
 	*x = GetTaskCapabilitiesRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[26]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3079,7 +3397,7 @@ func (x *GetTaskCapabilitiesRequest) String() string {
 func (*GetTaskCapabilitiesRequest) ProtoMessage() {}
 
 func (x *GetTaskCapabilitiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[26]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3092,7 +3410,7 @@ func (x *GetTaskCapabilitiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskCapabilitiesRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskCapabilitiesRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{26}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{28}
 }
 
 // GetTaskCapabilitiesResponse lists what the core can schedule.
@@ -3114,7 +3432,7 @@ type GetTaskCapabilitiesResponse struct {
 
 func (x *GetTaskCapabilitiesResponse) Reset() {
 	*x = GetTaskCapabilitiesResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[27]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3126,7 +3444,7 @@ func (x *GetTaskCapabilitiesResponse) String() string {
 func (*GetTaskCapabilitiesResponse) ProtoMessage() {}
 
 func (x *GetTaskCapabilitiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[27]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3139,7 +3457,7 @@ func (x *GetTaskCapabilitiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskCapabilitiesResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskCapabilitiesResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{27}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetTaskCapabilitiesResponse) GetJobKinds() []JobKind {
@@ -3186,7 +3504,7 @@ type ListJobsRequest struct {
 
 func (x *ListJobsRequest) Reset() {
 	*x = ListJobsRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[28]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3198,7 +3516,7 @@ func (x *ListJobsRequest) String() string {
 func (*ListJobsRequest) ProtoMessage() {}
 
 func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[28]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3211,7 +3529,7 @@ func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListJobsRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{28}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{30}
 }
 
 // ListJobsResponse lists jobs.
@@ -3225,7 +3543,7 @@ type ListJobsResponse struct {
 
 func (x *ListJobsResponse) Reset() {
 	*x = ListJobsResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[29]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3237,7 +3555,7 @@ func (x *ListJobsResponse) String() string {
 func (*ListJobsResponse) ProtoMessage() {}
 
 func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[29]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3250,7 +3568,7 @@ func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListJobsResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{29}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListJobsResponse) GetJobs() []*Job {
@@ -3271,7 +3589,7 @@ type GetJobRequest struct {
 
 func (x *GetJobRequest) Reset() {
 	*x = GetJobRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[30]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3283,7 +3601,7 @@ func (x *GetJobRequest) String() string {
 func (*GetJobRequest) ProtoMessage() {}
 
 func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[30]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3296,7 +3614,7 @@ func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobRequest.ProtoReflect.Descriptor instead.
 func (*GetJobRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{30}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetJobRequest) GetJobId() string {
@@ -3317,7 +3635,7 @@ type GetJobResponse struct {
 
 func (x *GetJobResponse) Reset() {
 	*x = GetJobResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[31]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3329,7 +3647,7 @@ func (x *GetJobResponse) String() string {
 func (*GetJobResponse) ProtoMessage() {}
 
 func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[31]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3342,7 +3660,7 @@ func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobResponse.ProtoReflect.Descriptor instead.
 func (*GetJobResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{31}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetJobResponse) GetJob() *Job {
@@ -3365,7 +3683,7 @@ type CreateJobRequest struct {
 
 func (x *CreateJobRequest) Reset() {
 	*x = CreateJobRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[32]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3377,7 +3695,7 @@ func (x *CreateJobRequest) String() string {
 func (*CreateJobRequest) ProtoMessage() {}
 
 func (x *CreateJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[32]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3390,7 +3708,7 @@ func (x *CreateJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateJobRequest.ProtoReflect.Descriptor instead.
 func (*CreateJobRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{32}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateJobRequest) GetJob() *Job {
@@ -3420,7 +3738,7 @@ type CreateJobResponse struct {
 
 func (x *CreateJobResponse) Reset() {
 	*x = CreateJobResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[33]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3432,7 +3750,7 @@ func (x *CreateJobResponse) String() string {
 func (*CreateJobResponse) ProtoMessage() {}
 
 func (x *CreateJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[33]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3445,7 +3763,7 @@ func (x *CreateJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateJobResponse.ProtoReflect.Descriptor instead.
 func (*CreateJobResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{33}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CreateJobResponse) GetJob() *Job {
@@ -3477,7 +3795,7 @@ type UpdateJobRequest struct {
 
 func (x *UpdateJobRequest) Reset() {
 	*x = UpdateJobRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[34]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3489,7 +3807,7 @@ func (x *UpdateJobRequest) String() string {
 func (*UpdateJobRequest) ProtoMessage() {}
 
 func (x *UpdateJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[34]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3502,7 +3820,7 @@ func (x *UpdateJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateJobRequest.ProtoReflect.Descriptor instead.
 func (*UpdateJobRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{34}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *UpdateJobRequest) GetJob() *Job {
@@ -3539,7 +3857,7 @@ type UpdateJobResponse struct {
 
 func (x *UpdateJobResponse) Reset() {
 	*x = UpdateJobResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[35]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3551,7 +3869,7 @@ func (x *UpdateJobResponse) String() string {
 func (*UpdateJobResponse) ProtoMessage() {}
 
 func (x *UpdateJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[35]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3564,7 +3882,7 @@ func (x *UpdateJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateJobResponse.ProtoReflect.Descriptor instead.
 func (*UpdateJobResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{35}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateJobResponse) GetJob() *Job {
@@ -3592,7 +3910,7 @@ type DeleteJobRequest struct {
 
 func (x *DeleteJobRequest) Reset() {
 	*x = DeleteJobRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[36]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3604,7 +3922,7 @@ func (x *DeleteJobRequest) String() string {
 func (*DeleteJobRequest) ProtoMessage() {}
 
 func (x *DeleteJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[36]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3617,7 +3935,7 @@ func (x *DeleteJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteJobRequest.ProtoReflect.Descriptor instead.
 func (*DeleteJobRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{36}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DeleteJobRequest) GetJobId() string {
@@ -3636,7 +3954,7 @@ type DeleteJobResponse struct {
 
 func (x *DeleteJobResponse) Reset() {
 	*x = DeleteJobResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[37]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3648,7 +3966,7 @@ func (x *DeleteJobResponse) String() string {
 func (*DeleteJobResponse) ProtoMessage() {}
 
 func (x *DeleteJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[37]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3661,7 +3979,7 @@ func (x *DeleteJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteJobResponse.ProtoReflect.Descriptor instead.
 func (*DeleteJobResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{37}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{39}
 }
 
 // SetJobEnabledRequest turns a job on or off.
@@ -3679,7 +3997,7 @@ type SetJobEnabledRequest struct {
 
 func (x *SetJobEnabledRequest) Reset() {
 	*x = SetJobEnabledRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[38]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3691,7 +4009,7 @@ func (x *SetJobEnabledRequest) String() string {
 func (*SetJobEnabledRequest) ProtoMessage() {}
 
 func (x *SetJobEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[38]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3704,7 +4022,7 @@ func (x *SetJobEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetJobEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetJobEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{38}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *SetJobEnabledRequest) GetJobId() string {
@@ -3741,7 +4059,7 @@ type SetJobEnabledResponse struct {
 
 func (x *SetJobEnabledResponse) Reset() {
 	*x = SetJobEnabledResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[39]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3753,7 +4071,7 @@ func (x *SetJobEnabledResponse) String() string {
 func (*SetJobEnabledResponse) ProtoMessage() {}
 
 func (x *SetJobEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[39]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3766,7 +4084,7 @@ func (x *SetJobEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetJobEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetJobEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{39}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SetJobEnabledResponse) GetJob() *Job {
@@ -3794,7 +4112,7 @@ type ValidateJobRequest struct {
 
 func (x *ValidateJobRequest) Reset() {
 	*x = ValidateJobRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[40]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3806,7 +4124,7 @@ func (x *ValidateJobRequest) String() string {
 func (*ValidateJobRequest) ProtoMessage() {}
 
 func (x *ValidateJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[40]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3819,7 +4137,7 @@ func (x *ValidateJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateJobRequest.ProtoReflect.Descriptor instead.
 func (*ValidateJobRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{40}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ValidateJobRequest) GetJob() *Job {
@@ -3847,7 +4165,7 @@ type ValidateJobResponse struct {
 
 func (x *ValidateJobResponse) Reset() {
 	*x = ValidateJobResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[41]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3859,7 +4177,7 @@ func (x *ValidateJobResponse) String() string {
 func (*ValidateJobResponse) ProtoMessage() {}
 
 func (x *ValidateJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[41]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3872,7 +4190,7 @@ func (x *ValidateJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateJobResponse.ProtoReflect.Descriptor instead.
 func (*ValidateJobResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{41}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ValidateJobResponse) GetErrors() []*TaskError {
@@ -3918,7 +4236,7 @@ type PreviewScheduleRequest struct {
 
 func (x *PreviewScheduleRequest) Reset() {
 	*x = PreviewScheduleRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[42]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3930,7 +4248,7 @@ func (x *PreviewScheduleRequest) String() string {
 func (*PreviewScheduleRequest) ProtoMessage() {}
 
 func (x *PreviewScheduleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[42]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3943,7 +4261,7 @@ func (x *PreviewScheduleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewScheduleRequest.ProtoReflect.Descriptor instead.
 func (*PreviewScheduleRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{42}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *PreviewScheduleRequest) GetTriggers() []*Trigger {
@@ -3984,7 +4302,7 @@ type ScheduleFire struct {
 
 func (x *ScheduleFire) Reset() {
 	*x = ScheduleFire{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[43]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3996,7 +4314,7 @@ func (x *ScheduleFire) String() string {
 func (*ScheduleFire) ProtoMessage() {}
 
 func (x *ScheduleFire) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[43]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4009,7 +4327,7 @@ func (x *ScheduleFire) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleFire.ProtoReflect.Descriptor instead.
 func (*ScheduleFire) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{43}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ScheduleFire) GetTriggerId() string {
@@ -4055,7 +4373,7 @@ type PreviewScheduleResponse struct {
 
 func (x *PreviewScheduleResponse) Reset() {
 	*x = PreviewScheduleResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[44]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4067,7 +4385,7 @@ func (x *PreviewScheduleResponse) String() string {
 func (*PreviewScheduleResponse) ProtoMessage() {}
 
 func (x *PreviewScheduleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[44]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4080,7 +4398,7 @@ func (x *PreviewScheduleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewScheduleResponse.ProtoReflect.Descriptor instead.
 func (*PreviewScheduleResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{44}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *PreviewScheduleResponse) GetFires() []*ScheduleFire {
@@ -4117,7 +4435,7 @@ type RunJobNowRequest struct {
 
 func (x *RunJobNowRequest) Reset() {
 	*x = RunJobNowRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[45]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4129,7 +4447,7 @@ func (x *RunJobNowRequest) String() string {
 func (*RunJobNowRequest) ProtoMessage() {}
 
 func (x *RunJobNowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[45]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4142,7 +4460,7 @@ func (x *RunJobNowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunJobNowRequest.ProtoReflect.Descriptor instead.
 func (*RunJobNowRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{45}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RunJobNowRequest) GetJobId() string {
@@ -4172,7 +4490,7 @@ type RunJobNowResponse struct {
 
 func (x *RunJobNowResponse) Reset() {
 	*x = RunJobNowResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[46]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4184,7 +4502,7 @@ func (x *RunJobNowResponse) String() string {
 func (*RunJobNowResponse) ProtoMessage() {}
 
 func (x *RunJobNowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[46]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4197,7 +4515,7 @@ func (x *RunJobNowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunJobNowResponse.ProtoReflect.Descriptor instead.
 func (*RunJobNowResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{46}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *RunJobNowResponse) GetRunId() string {
@@ -4225,7 +4543,7 @@ type CancelRunRequest struct {
 
 func (x *CancelRunRequest) Reset() {
 	*x = CancelRunRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[47]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4237,7 +4555,7 @@ func (x *CancelRunRequest) String() string {
 func (*CancelRunRequest) ProtoMessage() {}
 
 func (x *CancelRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[47]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4250,7 +4568,7 @@ func (x *CancelRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRunRequest.ProtoReflect.Descriptor instead.
 func (*CancelRunRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{47}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CancelRunRequest) GetRunId() string {
@@ -4269,7 +4587,7 @@ type CancelRunResponse struct {
 
 func (x *CancelRunResponse) Reset() {
 	*x = CancelRunResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[48]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4281,7 +4599,7 @@ func (x *CancelRunResponse) String() string {
 func (*CancelRunResponse) ProtoMessage() {}
 
 func (x *CancelRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[48]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4294,7 +4612,7 @@ func (x *CancelRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRunResponse.ProtoReflect.Descriptor instead.
 func (*CancelRunResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{48}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{50}
 }
 
 // ListRunsRequest filters and pages runs.
@@ -4314,7 +4632,7 @@ type ListRunsRequest struct {
 
 func (x *ListRunsRequest) Reset() {
 	*x = ListRunsRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[49]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4326,7 +4644,7 @@ func (x *ListRunsRequest) String() string {
 func (*ListRunsRequest) ProtoMessage() {}
 
 func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[49]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4339,7 +4657,7 @@ func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListRunsRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{49}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListRunsRequest) GetJobId() string {
@@ -4383,7 +4701,7 @@ type ListRunsResponse struct {
 
 func (x *ListRunsResponse) Reset() {
 	*x = ListRunsResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[50]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4395,7 +4713,7 @@ func (x *ListRunsResponse) String() string {
 func (*ListRunsResponse) ProtoMessage() {}
 
 func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[50]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4408,7 +4726,7 @@ func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListRunsResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{50}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListRunsResponse) GetRuns() []*Run {
@@ -4436,7 +4754,7 @@ type GetRunRequest struct {
 
 func (x *GetRunRequest) Reset() {
 	*x = GetRunRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[51]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4448,7 +4766,7 @@ func (x *GetRunRequest) String() string {
 func (*GetRunRequest) ProtoMessage() {}
 
 func (x *GetRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[51]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4461,7 +4779,7 @@ func (x *GetRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunRequest.ProtoReflect.Descriptor instead.
 func (*GetRunRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{51}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetRunRequest) GetRunId() string {
@@ -4482,7 +4800,7 @@ type GetRunResponse struct {
 
 func (x *GetRunResponse) Reset() {
 	*x = GetRunResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[52]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4494,7 +4812,7 @@ func (x *GetRunResponse) String() string {
 func (*GetRunResponse) ProtoMessage() {}
 
 func (x *GetRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[52]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4507,7 +4825,7 @@ func (x *GetRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunResponse.ProtoReflect.Descriptor instead.
 func (*GetRunResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{52}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetRunResponse) GetRun() *Run {
@@ -4530,7 +4848,7 @@ type StreamRunLogsRequest struct {
 
 func (x *StreamRunLogsRequest) Reset() {
 	*x = StreamRunLogsRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[53]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4542,7 +4860,7 @@ func (x *StreamRunLogsRequest) String() string {
 func (*StreamRunLogsRequest) ProtoMessage() {}
 
 func (x *StreamRunLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[53]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4555,7 +4873,7 @@ func (x *StreamRunLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamRunLogsRequest.ProtoReflect.Descriptor instead.
 func (*StreamRunLogsRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{53}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *StreamRunLogsRequest) GetRunId() string {
@@ -4583,7 +4901,7 @@ type LogGap struct {
 
 func (x *LogGap) Reset() {
 	*x = LogGap{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[54]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4595,7 +4913,7 @@ func (x *LogGap) String() string {
 func (*LogGap) ProtoMessage() {}
 
 func (x *LogGap) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[54]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4608,7 +4926,7 @@ func (x *LogGap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogGap.ProtoReflect.Descriptor instead.
 func (*LogGap) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{54}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *LogGap) GetOmitted() uint64 {
@@ -4634,7 +4952,7 @@ type StreamRunLogsResponse struct {
 
 func (x *StreamRunLogsResponse) Reset() {
 	*x = StreamRunLogsResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[55]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4646,7 +4964,7 @@ func (x *StreamRunLogsResponse) String() string {
 func (*StreamRunLogsResponse) ProtoMessage() {}
 
 func (x *StreamRunLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[55]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4659,7 +4977,7 @@ func (x *StreamRunLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamRunLogsResponse.ProtoReflect.Descriptor instead.
 func (*StreamRunLogsResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{55}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *StreamRunLogsResponse) GetEvent() isStreamRunLogsResponse_Event {
@@ -4714,7 +5032,7 @@ type WatchTasksRequest struct {
 
 func (x *WatchTasksRequest) Reset() {
 	*x = WatchTasksRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[56]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4726,7 +5044,7 @@ func (x *WatchTasksRequest) String() string {
 func (*WatchTasksRequest) ProtoMessage() {}
 
 func (x *WatchTasksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[56]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4739,7 +5057,7 @@ func (x *WatchTasksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchTasksRequest.ProtoReflect.Descriptor instead.
 func (*WatchTasksRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{56}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{58}
 }
 
 // TaskSnapshot is the first event of WatchTasks.
@@ -4755,7 +5073,7 @@ type TaskSnapshot struct {
 
 func (x *TaskSnapshot) Reset() {
 	*x = TaskSnapshot{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[57]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4767,7 +5085,7 @@ func (x *TaskSnapshot) String() string {
 func (*TaskSnapshot) ProtoMessage() {}
 
 func (x *TaskSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[57]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4780,7 +5098,7 @@ func (x *TaskSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskSnapshot.ProtoReflect.Descriptor instead.
 func (*TaskSnapshot) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{57}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *TaskSnapshot) GetJobs() []*Job {
@@ -4814,7 +5132,7 @@ type TaskEvent struct {
 
 func (x *TaskEvent) Reset() {
 	*x = TaskEvent{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[58]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4826,7 +5144,7 @@ func (x *TaskEvent) String() string {
 func (*TaskEvent) ProtoMessage() {}
 
 func (x *TaskEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[58]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4839,7 +5157,7 @@ func (x *TaskEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskEvent.ProtoReflect.Descriptor instead.
 func (*TaskEvent) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{58}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *TaskEvent) GetChange() isTaskEvent_Change {
@@ -4917,7 +5235,7 @@ type WatchTasksResponse struct {
 
 func (x *WatchTasksResponse) Reset() {
 	*x = WatchTasksResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[59]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4929,7 +5247,7 @@ func (x *WatchTasksResponse) String() string {
 func (*WatchTasksResponse) ProtoMessage() {}
 
 func (x *WatchTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[59]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4942,7 +5260,7 @@ func (x *WatchTasksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchTasksResponse.ProtoReflect.Descriptor instead.
 func (*WatchTasksResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{59}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *WatchTasksResponse) GetEvent() isWatchTasksResponse_Event {
@@ -4999,7 +5317,7 @@ type PruneRunsRequest struct {
 
 func (x *PruneRunsRequest) Reset() {
 	*x = PruneRunsRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[60]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5011,7 +5329,7 @@ func (x *PruneRunsRequest) String() string {
 func (*PruneRunsRequest) ProtoMessage() {}
 
 func (x *PruneRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[60]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5024,7 +5342,7 @@ func (x *PruneRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneRunsRequest.ProtoReflect.Descriptor instead.
 func (*PruneRunsRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{60}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *PruneRunsRequest) GetJobId() string {
@@ -5045,7 +5363,7 @@ type PruneRunsResponse struct {
 
 func (x *PruneRunsResponse) Reset() {
 	*x = PruneRunsResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[61]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5057,7 +5375,7 @@ func (x *PruneRunsResponse) String() string {
 func (*PruneRunsResponse) ProtoMessage() {}
 
 func (x *PruneRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[61]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5070,7 +5388,7 @@ func (x *PruneRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneRunsResponse.ProtoReflect.Descriptor instead.
 func (*PruneRunsResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{61}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *PruneRunsResponse) GetDeleted() uint32 {
@@ -5089,7 +5407,7 @@ type ListChannelsRequest struct {
 
 func (x *ListChannelsRequest) Reset() {
 	*x = ListChannelsRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[62]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5101,7 +5419,7 @@ func (x *ListChannelsRequest) String() string {
 func (*ListChannelsRequest) ProtoMessage() {}
 
 func (x *ListChannelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[62]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5114,7 +5432,7 @@ func (x *ListChannelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChannelsRequest.ProtoReflect.Descriptor instead.
 func (*ListChannelsRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{62}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{64}
 }
 
 // ListChannelsResponse lists channels.
@@ -5128,7 +5446,7 @@ type ListChannelsResponse struct {
 
 func (x *ListChannelsResponse) Reset() {
 	*x = ListChannelsResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[63]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5140,7 +5458,7 @@ func (x *ListChannelsResponse) String() string {
 func (*ListChannelsResponse) ProtoMessage() {}
 
 func (x *ListChannelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[63]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5153,7 +5471,7 @@ func (x *ListChannelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChannelsResponse.ProtoReflect.Descriptor instead.
 func (*ListChannelsResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{63}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ListChannelsResponse) GetChannels() []*Channel {
@@ -5176,7 +5494,7 @@ type SaveChannelRequest struct {
 
 func (x *SaveChannelRequest) Reset() {
 	*x = SaveChannelRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[64]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5188,7 +5506,7 @@ func (x *SaveChannelRequest) String() string {
 func (*SaveChannelRequest) ProtoMessage() {}
 
 func (x *SaveChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[64]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5201,7 +5519,7 @@ func (x *SaveChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveChannelRequest.ProtoReflect.Descriptor instead.
 func (*SaveChannelRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{64}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *SaveChannelRequest) GetChannel() *Channel {
@@ -5231,7 +5549,7 @@ type SaveChannelResponse struct {
 
 func (x *SaveChannelResponse) Reset() {
 	*x = SaveChannelResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[65]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5243,7 +5561,7 @@ func (x *SaveChannelResponse) String() string {
 func (*SaveChannelResponse) ProtoMessage() {}
 
 func (x *SaveChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[65]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5256,7 +5574,7 @@ func (x *SaveChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveChannelResponse.ProtoReflect.Descriptor instead.
 func (*SaveChannelResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{65}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *SaveChannelResponse) GetChannel() *Channel {
@@ -5284,7 +5602,7 @@ type DeleteChannelRequest struct {
 
 func (x *DeleteChannelRequest) Reset() {
 	*x = DeleteChannelRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[66]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5296,7 +5614,7 @@ func (x *DeleteChannelRequest) String() string {
 func (*DeleteChannelRequest) ProtoMessage() {}
 
 func (x *DeleteChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[66]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5309,7 +5627,7 @@ func (x *DeleteChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteChannelRequest.ProtoReflect.Descriptor instead.
 func (*DeleteChannelRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{66}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *DeleteChannelRequest) GetChannelId() string {
@@ -5328,7 +5646,7 @@ type DeleteChannelResponse struct {
 
 func (x *DeleteChannelResponse) Reset() {
 	*x = DeleteChannelResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[67]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5340,7 +5658,7 @@ func (x *DeleteChannelResponse) String() string {
 func (*DeleteChannelResponse) ProtoMessage() {}
 
 func (x *DeleteChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[67]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5353,7 +5671,7 @@ func (x *DeleteChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteChannelResponse.ProtoReflect.Descriptor instead.
 func (*DeleteChannelResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{67}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{69}
 }
 
 // TestChannelRequest selects a channel.
@@ -5367,7 +5685,7 @@ type TestChannelRequest struct {
 
 func (x *TestChannelRequest) Reset() {
 	*x = TestChannelRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[68]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5379,7 +5697,7 @@ func (x *TestChannelRequest) String() string {
 func (*TestChannelRequest) ProtoMessage() {}
 
 func (x *TestChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[68]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5392,7 +5710,7 @@ func (x *TestChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestChannelRequest.ProtoReflect.Descriptor instead.
 func (*TestChannelRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{68}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *TestChannelRequest) GetChannelId() string {
@@ -5417,7 +5735,7 @@ type TestChannelResponse struct {
 
 func (x *TestChannelResponse) Reset() {
 	*x = TestChannelResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[69]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5429,7 +5747,7 @@ func (x *TestChannelResponse) String() string {
 func (*TestChannelResponse) ProtoMessage() {}
 
 func (x *TestChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[69]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5442,7 +5760,7 @@ func (x *TestChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestChannelResponse.ProtoReflect.Descriptor instead.
 func (*TestChannelResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{69}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *TestChannelResponse) GetDelivered() bool {
@@ -5475,7 +5793,7 @@ type GetOutputRootsRequest struct {
 
 func (x *GetOutputRootsRequest) Reset() {
 	*x = GetOutputRootsRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[70]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5487,7 +5805,7 @@ func (x *GetOutputRootsRequest) String() string {
 func (*GetOutputRootsRequest) ProtoMessage() {}
 
 func (x *GetOutputRootsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[70]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5500,7 +5818,7 @@ func (x *GetOutputRootsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOutputRootsRequest.ProtoReflect.Descriptor instead.
 func (*GetOutputRootsRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{70}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{72}
 }
 
 // GetOutputRootsResponse lists approved directories.
@@ -5514,7 +5832,7 @@ type GetOutputRootsResponse struct {
 
 func (x *GetOutputRootsResponse) Reset() {
 	*x = GetOutputRootsResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[71]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5526,7 +5844,7 @@ func (x *GetOutputRootsResponse) String() string {
 func (*GetOutputRootsResponse) ProtoMessage() {}
 
 func (x *GetOutputRootsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[71]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5539,7 +5857,7 @@ func (x *GetOutputRootsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOutputRootsResponse.ProtoReflect.Descriptor instead.
 func (*GetOutputRootsResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{71}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *GetOutputRootsResponse) GetRoots() []*OutputRoot {
@@ -5560,7 +5878,7 @@ type SetOutputRootsRequest struct {
 
 func (x *SetOutputRootsRequest) Reset() {
 	*x = SetOutputRootsRequest{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[72]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5572,7 +5890,7 @@ func (x *SetOutputRootsRequest) String() string {
 func (*SetOutputRootsRequest) ProtoMessage() {}
 
 func (x *SetOutputRootsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[72]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5585,7 +5903,7 @@ func (x *SetOutputRootsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOutputRootsRequest.ProtoReflect.Descriptor instead.
 func (*SetOutputRootsRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{72}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *SetOutputRootsRequest) GetRoots() []*OutputRoot {
@@ -5608,7 +5926,7 @@ type SetOutputRootsResponse struct {
 
 func (x *SetOutputRootsResponse) Reset() {
 	*x = SetOutputRootsResponse{}
-	mi := &file_queravue_v1_tasks_proto_msgTypes[73]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5620,7 +5938,7 @@ func (x *SetOutputRootsResponse) String() string {
 func (*SetOutputRootsResponse) ProtoMessage() {}
 
 func (x *SetOutputRootsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_tasks_proto_msgTypes[73]
+	mi := &file_queravue_v1_tasks_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5633,7 +5951,7 @@ func (x *SetOutputRootsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOutputRootsResponse.ProtoReflect.Descriptor instead.
 func (*SetOutputRootsResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{73}
+	return file_queravue_v1_tasks_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *SetOutputRootsResponse) GetRoots() []*OutputRoot {
@@ -5654,7 +5972,7 @@ var File_queravue_v1_tasks_proto protoreflect.FileDescriptor
 
 const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\n" +
-	"\x17queravue/v1/tasks.proto\x12\vqueravue.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18queravue/v1/schema.proto\x1a\x17queravue/v1/table.proto\x1a\x1aqueravue/v1/transfer.proto\"i\n" +
+	"\x17queravue/v1/tasks.proto\x12\vqueravue.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19queravue/v1/compare.proto\x1a\x18queravue/v1/schema.proto\x1a\x17queravue/v1/table.proto\x1a\x1aqueravue/v1/transfer.proto\"i\n" +
 	"\tTaskError\x12.\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.queravue.v1.TaskErrorKindR\x04kind\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x12\n" +
@@ -5755,7 +6073,7 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x0fConfirmationPin\x12!\n" +
 	"\fcontent_hash\x18\x01 \x01(\tR\vcontentHash\x12=\n" +
 	"\fconfirmed_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vconfirmedAt\x12\x18\n" +
-	"\aclasses\x18\x03 \x03(\tR\aclasses\"\xcf\x05\n" +
+	"\aclasses\x18\x03 \x03(\tR\aclasses\"\xb2\x06\n" +
 	"\x03Job\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -5775,8 +6093,28 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x06script\x18\n" +
 	" \x01(\v2\x17.queravue.v1.ScriptSpecH\x00R\x06script\x121\n" +
 	"\x06export\x18\v \x01(\v2\x17.queravue.v1.ExportSpecH\x00R\x06export\x121\n" +
-	"\x06import\x18\f \x01(\v2\x17.queravue.v1.ImportSpecH\x00R\x06importB\x06\n" +
-	"\x04specJ\x04\b\r\x10\x0e\"\x9a\x01\n" +
+	"\x06import\x18\f \x01(\v2\x17.queravue.v1.ImportSpecH\x00R\x06import\x124\n" +
+	"\acompare\x18\x13 \x01(\v2\x18.queravue.v1.CompareSpecH\x00R\acompare\x12+\n" +
+	"\x04sync\x18\x12 \x01(\v2\x15.queravue.v1.SyncSpecH\x00R\x04syncB\x06\n" +
+	"\x04specJ\x04\b\r\x10\x0e\"\xee\x02\n" +
+	"\vCompareSpec\x120\n" +
+	"\x14source_connection_id\x18\x01 \x01(\tR\x12sourceConnectionId\x120\n" +
+	"\x14target_connection_id\x18\x02 \x01(\tR\x12targetConnectionId\x12'\n" +
+	"\x0fsource_database\x18\x03 \x01(\tR\x0esourceDatabase\x12'\n" +
+	"\x0ftarget_database\x18\x04 \x01(\tR\x0etargetDatabase\x12\x16\n" +
+	"\x06schema\x18\x05 \x01(\bR\x06schema\x12\x12\n" +
+	"\x04data\x18\x06 \x01(\bR\x04data\x12,\n" +
+	"\x05pairs\x18\a \x03(\v2\x16.queravue.v1.TablePairR\x05pairs\x12'\n" +
+	"\x0fdrift_threshold\x18\b \x01(\x04R\x0edriftThreshold\x12&\n" +
+	"\x0fnotify_on_drift\x18\t \x01(\bR\rnotifyOnDrift\"\xdd\x02\n" +
+	"\bSyncSpec\x120\n" +
+	"\x14source_connection_id\x18\x01 \x01(\tR\x12sourceConnectionId\x120\n" +
+	"\x14target_connection_id\x18\x02 \x01(\tR\x12targetConnectionId\x12.\n" +
+	"\x06tables\x18\x03 \x03(\v2\x16.queravue.v1.TablePairR\x06tables\x12?\n" +
+	"\finitial_copy\x18\x04 \x01(\x0e2\x1c.queravue.v1.InitialCopyModeR\vinitialCopy\x120\n" +
+	"\x14retained_bytes_limit\x18\x05 \x01(\x04R\x12retainedBytesLimit\x12%\n" +
+	"\x0ereplay_deletes\x18\x06 \x01(\bR\rreplayDeletes\x12#\n" +
+	"\rsource_handle\x18\a \x01(\tR\fsourceHandle\"\x9a\x01\n" +
 	"\n" +
 	"RunSummary\x12\x12\n" +
 	"\x04rows\x18\x01 \x01(\x04R\x04rows\x12\x14\n" +
@@ -5990,13 +6328,14 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x05roots\x18\x01 \x03(\v2\x17.queravue.v1.OutputRootR\x05roots\"u\n" +
 	"\x16SetOutputRootsResponse\x12-\n" +
 	"\x05roots\x18\x01 \x03(\v2\x17.queravue.v1.OutputRootR\x05roots\x12,\n" +
-	"\x05error\x18\x02 \x01(\v2\x16.queravue.v1.TaskErrorR\x05error*x\n" +
+	"\x05error\x18\x02 \x01(\v2\x16.queravue.v1.TaskErrorR\x05error*\x8b\x01\n" +
 	"\aJobKind\x12\x18\n" +
 	"\x14JOB_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fJOB_KIND_SCRIPT\x10\x01\x12\x13\n" +
 	"\x0fJOB_KIND_EXPORT\x10\x02\x12\x13\n" +
 	"\x0fJOB_KIND_IMPORT\x10\x03\x12\x14\n" +
-	"\x10JOB_KIND_COMPARE\x10\x04*b\n" +
+	"\x10JOB_KIND_COMPARE\x10\x04\x12\x11\n" +
+	"\rJOB_KIND_SYNC\x10\x05*b\n" +
 	"\rOverlapPolicy\x12\x1e\n" +
 	"\x1aOVERLAP_POLICY_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13OVERLAP_POLICY_SKIP\x10\x01\x12\x18\n" +
@@ -6008,7 +6347,7 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x11MissingFilePolicy\x12#\n" +
 	"\x1fMISSING_FILE_POLICY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18MISSING_FILE_POLICY_FAIL\x10\x01\x12\x1c\n" +
-	"\x18MISSING_FILE_POLICY_SKIP\x10\x02*\x9f\x02\n" +
+	"\x18MISSING_FILE_POLICY_SKIP\x10\x02*\xbf\x02\n" +
 	"\tRunStatus\x12\x1a\n" +
 	"\x16RUN_STATUS_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11RUN_STATUS_QUEUED\x10\x01\x12\x16\n" +
@@ -6021,7 +6360,8 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x11RUN_STATUS_MISSED\x10\b\x12\x1a\n" +
 	"\x16RUN_STATUS_INTERRUPTED\x10\t\x12\x18\n" +
 	"\x14RUN_STATUS_ABANDONED\x10\n" +
-	"*\xc3\x01\n" +
+	"\x12\x1e\n" +
+	"\x1aRUN_STATUS_NEEDS_ATTENTION\x10\v*\xc3\x01\n" +
 	"\x0eRunTriggerKind\x12 \n" +
 	"\x1cRUN_TRIGGER_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15RUN_TRIGGER_KIND_CRON\x10\x01\x12\x1d\n" +
@@ -6076,7 +6416,12 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"$TASK_ERROR_KIND_SSH_HOST_KEY_UNKNOWN\x10\x15\x12(\n" +
 	"$TASK_ERROR_KIND_SSH_HOST_KEY_CHANGED\x10\x16\x12 \n" +
 	"\x1cTASK_ERROR_KIND_FILE_MISSING\x10\x17\x12\x1c\n" +
-	"\x18TASK_ERROR_KIND_INTERNAL\x10\x182\x91\x0e\n" +
+	"\x18TASK_ERROR_KIND_INTERNAL\x10\x18*\x8d\x01\n" +
+	"\x0fInitialCopyMode\x12!\n" +
+	"\x1dINITIAL_COPY_MODE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16INITIAL_COPY_MODE_COPY\x10\x01\x12\x1f\n" +
+	"\x1bINITIAL_COPY_MODE_RECONCILE\x10\x02\x12\x1a\n" +
+	"\x16INITIAL_COPY_MODE_SKIP\x10\x032\x91\x0e\n" +
 	"\vTaskService\x12h\n" +
 	"\x13GetTaskCapabilities\x12'.queravue.v1.GetTaskCapabilitiesRequest\x1a(.queravue.v1.GetTaskCapabilitiesResponse\x12G\n" +
 	"\bListJobs\x12\x1c.queravue.v1.ListJobsRequest\x1a\x1d.queravue.v1.ListJobsResponse\x12A\n" +
@@ -6116,8 +6461,8 @@ func file_queravue_v1_tasks_proto_rawDescGZIP() []byte {
 	return file_queravue_v1_tasks_proto_rawDescData
 }
 
-var file_queravue_v1_tasks_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_queravue_v1_tasks_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
+var file_queravue_v1_tasks_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
+var file_queravue_v1_tasks_proto_msgTypes = make([]protoimpl.MessageInfo, 77)
 var file_queravue_v1_tasks_proto_goTypes = []any{
 	(JobKind)(0),                        // 0: queravue.v1.JobKind
 	(OverlapPolicy)(0),                  // 1: queravue.v1.OverlapPolicy
@@ -6130,241 +6475,250 @@ var file_queravue_v1_tasks_proto_goTypes = []any{
 	(DeliveryStatus)(0),                 // 8: queravue.v1.DeliveryStatus
 	(LogLevel)(0),                       // 9: queravue.v1.LogLevel
 	(TaskErrorKind)(0),                  // 10: queravue.v1.TaskErrorKind
-	(*TaskError)(nil),                   // 11: queravue.v1.TaskError
-	(*Trigger)(nil),                     // 12: queravue.v1.Trigger
-	(*CronSchedule)(nil),                // 13: queravue.v1.CronSchedule
-	(*IntervalSchedule)(nil),            // 14: queravue.v1.IntervalSchedule
-	(*OnceSchedule)(nil),                // 15: queravue.v1.OnceSchedule
-	(*RetryPolicy)(nil),                 // 16: queravue.v1.RetryPolicy
-	(*JobPolicy)(nil),                   // 17: queravue.v1.JobPolicy
-	(*NotifyRule)(nil),                  // 18: queravue.v1.NotifyRule
-	(*ScriptSpec)(nil),                  // 19: queravue.v1.ScriptSpec
-	(*WorkspaceFileRef)(nil),            // 20: queravue.v1.WorkspaceFileRef
-	(*ExportSource)(nil),                // 21: queravue.v1.ExportSource
-	(*ExportTableSource)(nil),           // 22: queravue.v1.ExportTableSource
-	(*ExportCollectionSource)(nil),      // 23: queravue.v1.ExportCollectionSource
-	(*ExportSpec)(nil),                  // 24: queravue.v1.ExportSpec
-	(*ImportTarget)(nil),                // 25: queravue.v1.ImportTarget
-	(*ImportSpec)(nil),                  // 26: queravue.v1.ImportSpec
-	(*ConfirmationPin)(nil),             // 27: queravue.v1.ConfirmationPin
-	(*Job)(nil),                         // 28: queravue.v1.Job
-	(*RunSummary)(nil),                  // 29: queravue.v1.RunSummary
-	(*NotificationDelivery)(nil),        // 30: queravue.v1.NotificationDelivery
-	(*Run)(nil),                         // 31: queravue.v1.Run
-	(*LogEntry)(nil),                    // 32: queravue.v1.LogEntry
-	(*Channel)(nil),                     // 33: queravue.v1.Channel
-	(*ChannelSecrets)(nil),              // 34: queravue.v1.ChannelSecrets
-	(*OutputRoot)(nil),                  // 35: queravue.v1.OutputRoot
-	(*TaskLimits)(nil),                  // 36: queravue.v1.TaskLimits
-	(*GetTaskCapabilitiesRequest)(nil),  // 37: queravue.v1.GetTaskCapabilitiesRequest
-	(*GetTaskCapabilitiesResponse)(nil), // 38: queravue.v1.GetTaskCapabilitiesResponse
-	(*ListJobsRequest)(nil),             // 39: queravue.v1.ListJobsRequest
-	(*ListJobsResponse)(nil),            // 40: queravue.v1.ListJobsResponse
-	(*GetJobRequest)(nil),               // 41: queravue.v1.GetJobRequest
-	(*GetJobResponse)(nil),              // 42: queravue.v1.GetJobResponse
-	(*CreateJobRequest)(nil),            // 43: queravue.v1.CreateJobRequest
-	(*CreateJobResponse)(nil),           // 44: queravue.v1.CreateJobResponse
-	(*UpdateJobRequest)(nil),            // 45: queravue.v1.UpdateJobRequest
-	(*UpdateJobResponse)(nil),           // 46: queravue.v1.UpdateJobResponse
-	(*DeleteJobRequest)(nil),            // 47: queravue.v1.DeleteJobRequest
-	(*DeleteJobResponse)(nil),           // 48: queravue.v1.DeleteJobResponse
-	(*SetJobEnabledRequest)(nil),        // 49: queravue.v1.SetJobEnabledRequest
-	(*SetJobEnabledResponse)(nil),       // 50: queravue.v1.SetJobEnabledResponse
-	(*ValidateJobRequest)(nil),          // 51: queravue.v1.ValidateJobRequest
-	(*ValidateJobResponse)(nil),         // 52: queravue.v1.ValidateJobResponse
-	(*PreviewScheduleRequest)(nil),      // 53: queravue.v1.PreviewScheduleRequest
-	(*ScheduleFire)(nil),                // 54: queravue.v1.ScheduleFire
-	(*PreviewScheduleResponse)(nil),     // 55: queravue.v1.PreviewScheduleResponse
-	(*RunJobNowRequest)(nil),            // 56: queravue.v1.RunJobNowRequest
-	(*RunJobNowResponse)(nil),           // 57: queravue.v1.RunJobNowResponse
-	(*CancelRunRequest)(nil),            // 58: queravue.v1.CancelRunRequest
-	(*CancelRunResponse)(nil),           // 59: queravue.v1.CancelRunResponse
-	(*ListRunsRequest)(nil),             // 60: queravue.v1.ListRunsRequest
-	(*ListRunsResponse)(nil),            // 61: queravue.v1.ListRunsResponse
-	(*GetRunRequest)(nil),               // 62: queravue.v1.GetRunRequest
-	(*GetRunResponse)(nil),              // 63: queravue.v1.GetRunResponse
-	(*StreamRunLogsRequest)(nil),        // 64: queravue.v1.StreamRunLogsRequest
-	(*LogGap)(nil),                      // 65: queravue.v1.LogGap
-	(*StreamRunLogsResponse)(nil),       // 66: queravue.v1.StreamRunLogsResponse
-	(*WatchTasksRequest)(nil),           // 67: queravue.v1.WatchTasksRequest
-	(*TaskSnapshot)(nil),                // 68: queravue.v1.TaskSnapshot
-	(*TaskEvent)(nil),                   // 69: queravue.v1.TaskEvent
-	(*WatchTasksResponse)(nil),          // 70: queravue.v1.WatchTasksResponse
-	(*PruneRunsRequest)(nil),            // 71: queravue.v1.PruneRunsRequest
-	(*PruneRunsResponse)(nil),           // 72: queravue.v1.PruneRunsResponse
-	(*ListChannelsRequest)(nil),         // 73: queravue.v1.ListChannelsRequest
-	(*ListChannelsResponse)(nil),        // 74: queravue.v1.ListChannelsResponse
-	(*SaveChannelRequest)(nil),          // 75: queravue.v1.SaveChannelRequest
-	(*SaveChannelResponse)(nil),         // 76: queravue.v1.SaveChannelResponse
-	(*DeleteChannelRequest)(nil),        // 77: queravue.v1.DeleteChannelRequest
-	(*DeleteChannelResponse)(nil),       // 78: queravue.v1.DeleteChannelResponse
-	(*TestChannelRequest)(nil),          // 79: queravue.v1.TestChannelRequest
-	(*TestChannelResponse)(nil),         // 80: queravue.v1.TestChannelResponse
-	(*GetOutputRootsRequest)(nil),       // 81: queravue.v1.GetOutputRootsRequest
-	(*GetOutputRootsResponse)(nil),      // 82: queravue.v1.GetOutputRootsResponse
-	(*SetOutputRootsRequest)(nil),       // 83: queravue.v1.SetOutputRootsRequest
-	(*SetOutputRootsResponse)(nil),      // 84: queravue.v1.SetOutputRootsResponse
-	nil,                                 // 85: queravue.v1.ChannelSecrets.HeadersEntry
-	(*timestamppb.Timestamp)(nil),       // 86: google.protobuf.Timestamp
-	(*TableRef)(nil),                    // 87: queravue.v1.TableRef
-	(*TableFilter)(nil),                 // 88: queravue.v1.TableFilter
-	(*SortClause)(nil),                  // 89: queravue.v1.SortClause
-	(*CollectionRef)(nil),               // 90: queravue.v1.CollectionRef
-	(*ExportOptions)(nil),               // 91: queravue.v1.ExportOptions
-	(*NewTable)(nil),                    // 92: queravue.v1.NewTable
-	(TransferFormat)(0),                 // 93: queravue.v1.TransferFormat
-	(*TransferFormatOptions)(nil),       // 94: queravue.v1.TransferFormatOptions
-	(*ColumnMapping)(nil),               // 95: queravue.v1.ColumnMapping
-	(ImportErrorPolicy)(0),              // 96: queravue.v1.ImportErrorPolicy
+	(InitialCopyMode)(0),                // 11: queravue.v1.InitialCopyMode
+	(*TaskError)(nil),                   // 12: queravue.v1.TaskError
+	(*Trigger)(nil),                     // 13: queravue.v1.Trigger
+	(*CronSchedule)(nil),                // 14: queravue.v1.CronSchedule
+	(*IntervalSchedule)(nil),            // 15: queravue.v1.IntervalSchedule
+	(*OnceSchedule)(nil),                // 16: queravue.v1.OnceSchedule
+	(*RetryPolicy)(nil),                 // 17: queravue.v1.RetryPolicy
+	(*JobPolicy)(nil),                   // 18: queravue.v1.JobPolicy
+	(*NotifyRule)(nil),                  // 19: queravue.v1.NotifyRule
+	(*ScriptSpec)(nil),                  // 20: queravue.v1.ScriptSpec
+	(*WorkspaceFileRef)(nil),            // 21: queravue.v1.WorkspaceFileRef
+	(*ExportSource)(nil),                // 22: queravue.v1.ExportSource
+	(*ExportTableSource)(nil),           // 23: queravue.v1.ExportTableSource
+	(*ExportCollectionSource)(nil),      // 24: queravue.v1.ExportCollectionSource
+	(*ExportSpec)(nil),                  // 25: queravue.v1.ExportSpec
+	(*ImportTarget)(nil),                // 26: queravue.v1.ImportTarget
+	(*ImportSpec)(nil),                  // 27: queravue.v1.ImportSpec
+	(*ConfirmationPin)(nil),             // 28: queravue.v1.ConfirmationPin
+	(*Job)(nil),                         // 29: queravue.v1.Job
+	(*CompareSpec)(nil),                 // 30: queravue.v1.CompareSpec
+	(*SyncSpec)(nil),                    // 31: queravue.v1.SyncSpec
+	(*RunSummary)(nil),                  // 32: queravue.v1.RunSummary
+	(*NotificationDelivery)(nil),        // 33: queravue.v1.NotificationDelivery
+	(*Run)(nil),                         // 34: queravue.v1.Run
+	(*LogEntry)(nil),                    // 35: queravue.v1.LogEntry
+	(*Channel)(nil),                     // 36: queravue.v1.Channel
+	(*ChannelSecrets)(nil),              // 37: queravue.v1.ChannelSecrets
+	(*OutputRoot)(nil),                  // 38: queravue.v1.OutputRoot
+	(*TaskLimits)(nil),                  // 39: queravue.v1.TaskLimits
+	(*GetTaskCapabilitiesRequest)(nil),  // 40: queravue.v1.GetTaskCapabilitiesRequest
+	(*GetTaskCapabilitiesResponse)(nil), // 41: queravue.v1.GetTaskCapabilitiesResponse
+	(*ListJobsRequest)(nil),             // 42: queravue.v1.ListJobsRequest
+	(*ListJobsResponse)(nil),            // 43: queravue.v1.ListJobsResponse
+	(*GetJobRequest)(nil),               // 44: queravue.v1.GetJobRequest
+	(*GetJobResponse)(nil),              // 45: queravue.v1.GetJobResponse
+	(*CreateJobRequest)(nil),            // 46: queravue.v1.CreateJobRequest
+	(*CreateJobResponse)(nil),           // 47: queravue.v1.CreateJobResponse
+	(*UpdateJobRequest)(nil),            // 48: queravue.v1.UpdateJobRequest
+	(*UpdateJobResponse)(nil),           // 49: queravue.v1.UpdateJobResponse
+	(*DeleteJobRequest)(nil),            // 50: queravue.v1.DeleteJobRequest
+	(*DeleteJobResponse)(nil),           // 51: queravue.v1.DeleteJobResponse
+	(*SetJobEnabledRequest)(nil),        // 52: queravue.v1.SetJobEnabledRequest
+	(*SetJobEnabledResponse)(nil),       // 53: queravue.v1.SetJobEnabledResponse
+	(*ValidateJobRequest)(nil),          // 54: queravue.v1.ValidateJobRequest
+	(*ValidateJobResponse)(nil),         // 55: queravue.v1.ValidateJobResponse
+	(*PreviewScheduleRequest)(nil),      // 56: queravue.v1.PreviewScheduleRequest
+	(*ScheduleFire)(nil),                // 57: queravue.v1.ScheduleFire
+	(*PreviewScheduleResponse)(nil),     // 58: queravue.v1.PreviewScheduleResponse
+	(*RunJobNowRequest)(nil),            // 59: queravue.v1.RunJobNowRequest
+	(*RunJobNowResponse)(nil),           // 60: queravue.v1.RunJobNowResponse
+	(*CancelRunRequest)(nil),            // 61: queravue.v1.CancelRunRequest
+	(*CancelRunResponse)(nil),           // 62: queravue.v1.CancelRunResponse
+	(*ListRunsRequest)(nil),             // 63: queravue.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),            // 64: queravue.v1.ListRunsResponse
+	(*GetRunRequest)(nil),               // 65: queravue.v1.GetRunRequest
+	(*GetRunResponse)(nil),              // 66: queravue.v1.GetRunResponse
+	(*StreamRunLogsRequest)(nil),        // 67: queravue.v1.StreamRunLogsRequest
+	(*LogGap)(nil),                      // 68: queravue.v1.LogGap
+	(*StreamRunLogsResponse)(nil),       // 69: queravue.v1.StreamRunLogsResponse
+	(*WatchTasksRequest)(nil),           // 70: queravue.v1.WatchTasksRequest
+	(*TaskSnapshot)(nil),                // 71: queravue.v1.TaskSnapshot
+	(*TaskEvent)(nil),                   // 72: queravue.v1.TaskEvent
+	(*WatchTasksResponse)(nil),          // 73: queravue.v1.WatchTasksResponse
+	(*PruneRunsRequest)(nil),            // 74: queravue.v1.PruneRunsRequest
+	(*PruneRunsResponse)(nil),           // 75: queravue.v1.PruneRunsResponse
+	(*ListChannelsRequest)(nil),         // 76: queravue.v1.ListChannelsRequest
+	(*ListChannelsResponse)(nil),        // 77: queravue.v1.ListChannelsResponse
+	(*SaveChannelRequest)(nil),          // 78: queravue.v1.SaveChannelRequest
+	(*SaveChannelResponse)(nil),         // 79: queravue.v1.SaveChannelResponse
+	(*DeleteChannelRequest)(nil),        // 80: queravue.v1.DeleteChannelRequest
+	(*DeleteChannelResponse)(nil),       // 81: queravue.v1.DeleteChannelResponse
+	(*TestChannelRequest)(nil),          // 82: queravue.v1.TestChannelRequest
+	(*TestChannelResponse)(nil),         // 83: queravue.v1.TestChannelResponse
+	(*GetOutputRootsRequest)(nil),       // 84: queravue.v1.GetOutputRootsRequest
+	(*GetOutputRootsResponse)(nil),      // 85: queravue.v1.GetOutputRootsResponse
+	(*SetOutputRootsRequest)(nil),       // 86: queravue.v1.SetOutputRootsRequest
+	(*SetOutputRootsResponse)(nil),      // 87: queravue.v1.SetOutputRootsResponse
+	nil,                                 // 88: queravue.v1.ChannelSecrets.HeadersEntry
+	(*timestamppb.Timestamp)(nil),       // 89: google.protobuf.Timestamp
+	(*TableRef)(nil),                    // 90: queravue.v1.TableRef
+	(*TableFilter)(nil),                 // 91: queravue.v1.TableFilter
+	(*SortClause)(nil),                  // 92: queravue.v1.SortClause
+	(*CollectionRef)(nil),               // 93: queravue.v1.CollectionRef
+	(*ExportOptions)(nil),               // 94: queravue.v1.ExportOptions
+	(*NewTable)(nil),                    // 95: queravue.v1.NewTable
+	(TransferFormat)(0),                 // 96: queravue.v1.TransferFormat
+	(*TransferFormatOptions)(nil),       // 97: queravue.v1.TransferFormatOptions
+	(*ColumnMapping)(nil),               // 98: queravue.v1.ColumnMapping
+	(ImportErrorPolicy)(0),              // 99: queravue.v1.ImportErrorPolicy
+	(*TablePair)(nil),                   // 100: queravue.v1.TablePair
 }
 var file_queravue_v1_tasks_proto_depIdxs = []int32{
 	10,  // 0: queravue.v1.TaskError.kind:type_name -> queravue.v1.TaskErrorKind
-	13,  // 1: queravue.v1.Trigger.cron:type_name -> queravue.v1.CronSchedule
-	14,  // 2: queravue.v1.Trigger.interval:type_name -> queravue.v1.IntervalSchedule
-	15,  // 3: queravue.v1.Trigger.once:type_name -> queravue.v1.OnceSchedule
-	86,  // 4: queravue.v1.IntervalSchedule.anchor:type_name -> google.protobuf.Timestamp
-	86,  // 5: queravue.v1.OnceSchedule.at:type_name -> google.protobuf.Timestamp
+	14,  // 1: queravue.v1.Trigger.cron:type_name -> queravue.v1.CronSchedule
+	15,  // 2: queravue.v1.Trigger.interval:type_name -> queravue.v1.IntervalSchedule
+	16,  // 3: queravue.v1.Trigger.once:type_name -> queravue.v1.OnceSchedule
+	89,  // 4: queravue.v1.IntervalSchedule.anchor:type_name -> google.protobuf.Timestamp
+	89,  // 5: queravue.v1.OnceSchedule.at:type_name -> google.protobuf.Timestamp
 	1,   // 6: queravue.v1.JobPolicy.overlap:type_name -> queravue.v1.OverlapPolicy
-	16,  // 7: queravue.v1.JobPolicy.retry:type_name -> queravue.v1.RetryPolicy
+	17,  // 7: queravue.v1.JobPolicy.retry:type_name -> queravue.v1.RetryPolicy
 	2,   // 8: queravue.v1.JobPolicy.catch_up:type_name -> queravue.v1.CatchUpPolicy
 	6,   // 9: queravue.v1.NotifyRule.events:type_name -> queravue.v1.NotifyEvent
-	20,  // 10: queravue.v1.ScriptSpec.file:type_name -> queravue.v1.WorkspaceFileRef
-	22,  // 11: queravue.v1.ExportSource.table:type_name -> queravue.v1.ExportTableSource
-	23,  // 12: queravue.v1.ExportSource.collection:type_name -> queravue.v1.ExportCollectionSource
-	20,  // 13: queravue.v1.ExportSource.saved_query:type_name -> queravue.v1.WorkspaceFileRef
-	87,  // 14: queravue.v1.ExportTableSource.table:type_name -> queravue.v1.TableRef
-	88,  // 15: queravue.v1.ExportTableSource.filter:type_name -> queravue.v1.TableFilter
-	89,  // 16: queravue.v1.ExportTableSource.sort:type_name -> queravue.v1.SortClause
-	90,  // 17: queravue.v1.ExportCollectionSource.collection:type_name -> queravue.v1.CollectionRef
-	21,  // 18: queravue.v1.ExportSpec.source:type_name -> queravue.v1.ExportSource
-	91,  // 19: queravue.v1.ExportSpec.options:type_name -> queravue.v1.ExportOptions
-	87,  // 20: queravue.v1.ImportTarget.existing_table:type_name -> queravue.v1.TableRef
-	92,  // 21: queravue.v1.ImportTarget.new_table:type_name -> queravue.v1.NewTable
-	90,  // 22: queravue.v1.ImportTarget.collection:type_name -> queravue.v1.CollectionRef
-	93,  // 23: queravue.v1.ImportSpec.format:type_name -> queravue.v1.TransferFormat
-	94,  // 24: queravue.v1.ImportSpec.format_options:type_name -> queravue.v1.TransferFormatOptions
-	25,  // 25: queravue.v1.ImportSpec.target:type_name -> queravue.v1.ImportTarget
-	95,  // 26: queravue.v1.ImportSpec.mappings:type_name -> queravue.v1.ColumnMapping
-	96,  // 27: queravue.v1.ImportSpec.error_policy:type_name -> queravue.v1.ImportErrorPolicy
+	21,  // 10: queravue.v1.ScriptSpec.file:type_name -> queravue.v1.WorkspaceFileRef
+	23,  // 11: queravue.v1.ExportSource.table:type_name -> queravue.v1.ExportTableSource
+	24,  // 12: queravue.v1.ExportSource.collection:type_name -> queravue.v1.ExportCollectionSource
+	21,  // 13: queravue.v1.ExportSource.saved_query:type_name -> queravue.v1.WorkspaceFileRef
+	90,  // 14: queravue.v1.ExportTableSource.table:type_name -> queravue.v1.TableRef
+	91,  // 15: queravue.v1.ExportTableSource.filter:type_name -> queravue.v1.TableFilter
+	92,  // 16: queravue.v1.ExportTableSource.sort:type_name -> queravue.v1.SortClause
+	93,  // 17: queravue.v1.ExportCollectionSource.collection:type_name -> queravue.v1.CollectionRef
+	22,  // 18: queravue.v1.ExportSpec.source:type_name -> queravue.v1.ExportSource
+	94,  // 19: queravue.v1.ExportSpec.options:type_name -> queravue.v1.ExportOptions
+	90,  // 20: queravue.v1.ImportTarget.existing_table:type_name -> queravue.v1.TableRef
+	95,  // 21: queravue.v1.ImportTarget.new_table:type_name -> queravue.v1.NewTable
+	93,  // 22: queravue.v1.ImportTarget.collection:type_name -> queravue.v1.CollectionRef
+	96,  // 23: queravue.v1.ImportSpec.format:type_name -> queravue.v1.TransferFormat
+	97,  // 24: queravue.v1.ImportSpec.format_options:type_name -> queravue.v1.TransferFormatOptions
+	26,  // 25: queravue.v1.ImportSpec.target:type_name -> queravue.v1.ImportTarget
+	98,  // 26: queravue.v1.ImportSpec.mappings:type_name -> queravue.v1.ColumnMapping
+	99,  // 27: queravue.v1.ImportSpec.error_policy:type_name -> queravue.v1.ImportErrorPolicy
 	3,   // 28: queravue.v1.ImportSpec.missing_file:type_name -> queravue.v1.MissingFilePolicy
-	86,  // 29: queravue.v1.ConfirmationPin.confirmed_at:type_name -> google.protobuf.Timestamp
+	89,  // 29: queravue.v1.ConfirmationPin.confirmed_at:type_name -> google.protobuf.Timestamp
 	0,   // 30: queravue.v1.Job.kind:type_name -> queravue.v1.JobKind
-	12,  // 31: queravue.v1.Job.triggers:type_name -> queravue.v1.Trigger
-	17,  // 32: queravue.v1.Job.policy:type_name -> queravue.v1.JobPolicy
-	18,  // 33: queravue.v1.Job.notify:type_name -> queravue.v1.NotifyRule
-	86,  // 34: queravue.v1.Job.created_at:type_name -> google.protobuf.Timestamp
-	86,  // 35: queravue.v1.Job.updated_at:type_name -> google.protobuf.Timestamp
-	27,  // 36: queravue.v1.Job.pin:type_name -> queravue.v1.ConfirmationPin
-	11,  // 37: queravue.v1.Job.definition_error:type_name -> queravue.v1.TaskError
-	19,  // 38: queravue.v1.Job.script:type_name -> queravue.v1.ScriptSpec
-	24,  // 39: queravue.v1.Job.export:type_name -> queravue.v1.ExportSpec
-	26,  // 40: queravue.v1.Job.import:type_name -> queravue.v1.ImportSpec
-	8,   // 41: queravue.v1.NotificationDelivery.status:type_name -> queravue.v1.DeliveryStatus
-	86,  // 42: queravue.v1.NotificationDelivery.last_attempt_at:type_name -> google.protobuf.Timestamp
-	0,   // 43: queravue.v1.Run.kind:type_name -> queravue.v1.JobKind
-	4,   // 44: queravue.v1.Run.status:type_name -> queravue.v1.RunStatus
-	5,   // 45: queravue.v1.Run.trigger_kind:type_name -> queravue.v1.RunTriggerKind
-	86,  // 46: queravue.v1.Run.scheduled_at:type_name -> google.protobuf.Timestamp
-	86,  // 47: queravue.v1.Run.started_at:type_name -> google.protobuf.Timestamp
-	86,  // 48: queravue.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
-	29,  // 49: queravue.v1.Run.summary:type_name -> queravue.v1.RunSummary
-	11,  // 50: queravue.v1.Run.error:type_name -> queravue.v1.TaskError
-	30,  // 51: queravue.v1.Run.deliveries:type_name -> queravue.v1.NotificationDelivery
-	86,  // 52: queravue.v1.LogEntry.time:type_name -> google.protobuf.Timestamp
-	9,   // 53: queravue.v1.LogEntry.level:type_name -> queravue.v1.LogLevel
-	7,   // 54: queravue.v1.Channel.kind:type_name -> queravue.v1.ChannelKind
-	85,  // 55: queravue.v1.ChannelSecrets.headers:type_name -> queravue.v1.ChannelSecrets.HeadersEntry
-	0,   // 56: queravue.v1.GetTaskCapabilitiesResponse.job_kinds:type_name -> queravue.v1.JobKind
-	7,   // 57: queravue.v1.GetTaskCapabilitiesResponse.channel_kinds:type_name -> queravue.v1.ChannelKind
-	36,  // 58: queravue.v1.GetTaskCapabilitiesResponse.limits:type_name -> queravue.v1.TaskLimits
-	28,  // 59: queravue.v1.ListJobsResponse.jobs:type_name -> queravue.v1.Job
-	28,  // 60: queravue.v1.GetJobResponse.job:type_name -> queravue.v1.Job
-	28,  // 61: queravue.v1.CreateJobRequest.job:type_name -> queravue.v1.Job
-	28,  // 62: queravue.v1.CreateJobResponse.job:type_name -> queravue.v1.Job
-	11,  // 63: queravue.v1.CreateJobResponse.error:type_name -> queravue.v1.TaskError
-	28,  // 64: queravue.v1.UpdateJobRequest.job:type_name -> queravue.v1.Job
-	28,  // 65: queravue.v1.UpdateJobResponse.job:type_name -> queravue.v1.Job
-	11,  // 66: queravue.v1.UpdateJobResponse.error:type_name -> queravue.v1.TaskError
-	28,  // 67: queravue.v1.SetJobEnabledResponse.job:type_name -> queravue.v1.Job
-	11,  // 68: queravue.v1.SetJobEnabledResponse.error:type_name -> queravue.v1.TaskError
-	28,  // 69: queravue.v1.ValidateJobRequest.job:type_name -> queravue.v1.Job
-	11,  // 70: queravue.v1.ValidateJobResponse.errors:type_name -> queravue.v1.TaskError
-	12,  // 71: queravue.v1.PreviewScheduleRequest.triggers:type_name -> queravue.v1.Trigger
-	86,  // 72: queravue.v1.PreviewScheduleRequest.from:type_name -> google.protobuf.Timestamp
-	86,  // 73: queravue.v1.ScheduleFire.at:type_name -> google.protobuf.Timestamp
-	54,  // 74: queravue.v1.PreviewScheduleResponse.fires:type_name -> queravue.v1.ScheduleFire
-	11,  // 75: queravue.v1.PreviewScheduleResponse.error:type_name -> queravue.v1.TaskError
-	11,  // 76: queravue.v1.RunJobNowResponse.error:type_name -> queravue.v1.TaskError
-	4,   // 77: queravue.v1.ListRunsRequest.statuses:type_name -> queravue.v1.RunStatus
-	31,  // 78: queravue.v1.ListRunsResponse.runs:type_name -> queravue.v1.Run
-	31,  // 79: queravue.v1.GetRunResponse.run:type_name -> queravue.v1.Run
-	32,  // 80: queravue.v1.StreamRunLogsResponse.entry:type_name -> queravue.v1.LogEntry
-	65,  // 81: queravue.v1.StreamRunLogsResponse.gap:type_name -> queravue.v1.LogGap
-	28,  // 82: queravue.v1.TaskSnapshot.jobs:type_name -> queravue.v1.Job
-	31,  // 83: queravue.v1.TaskSnapshot.active_runs:type_name -> queravue.v1.Run
-	28,  // 84: queravue.v1.TaskEvent.job_changed:type_name -> queravue.v1.Job
-	31,  // 85: queravue.v1.TaskEvent.run_changed:type_name -> queravue.v1.Run
-	68,  // 86: queravue.v1.WatchTasksResponse.snapshot:type_name -> queravue.v1.TaskSnapshot
-	69,  // 87: queravue.v1.WatchTasksResponse.change:type_name -> queravue.v1.TaskEvent
-	33,  // 88: queravue.v1.ListChannelsResponse.channels:type_name -> queravue.v1.Channel
-	33,  // 89: queravue.v1.SaveChannelRequest.channel:type_name -> queravue.v1.Channel
-	34,  // 90: queravue.v1.SaveChannelRequest.secrets:type_name -> queravue.v1.ChannelSecrets
-	33,  // 91: queravue.v1.SaveChannelResponse.channel:type_name -> queravue.v1.Channel
-	11,  // 92: queravue.v1.SaveChannelResponse.error:type_name -> queravue.v1.TaskError
-	11,  // 93: queravue.v1.TestChannelResponse.error:type_name -> queravue.v1.TaskError
-	35,  // 94: queravue.v1.GetOutputRootsResponse.roots:type_name -> queravue.v1.OutputRoot
-	35,  // 95: queravue.v1.SetOutputRootsRequest.roots:type_name -> queravue.v1.OutputRoot
-	35,  // 96: queravue.v1.SetOutputRootsResponse.roots:type_name -> queravue.v1.OutputRoot
-	11,  // 97: queravue.v1.SetOutputRootsResponse.error:type_name -> queravue.v1.TaskError
-	37,  // 98: queravue.v1.TaskService.GetTaskCapabilities:input_type -> queravue.v1.GetTaskCapabilitiesRequest
-	39,  // 99: queravue.v1.TaskService.ListJobs:input_type -> queravue.v1.ListJobsRequest
-	41,  // 100: queravue.v1.TaskService.GetJob:input_type -> queravue.v1.GetJobRequest
-	43,  // 101: queravue.v1.TaskService.CreateJob:input_type -> queravue.v1.CreateJobRequest
-	45,  // 102: queravue.v1.TaskService.UpdateJob:input_type -> queravue.v1.UpdateJobRequest
-	47,  // 103: queravue.v1.TaskService.DeleteJob:input_type -> queravue.v1.DeleteJobRequest
-	49,  // 104: queravue.v1.TaskService.SetJobEnabled:input_type -> queravue.v1.SetJobEnabledRequest
-	51,  // 105: queravue.v1.TaskService.ValidateJob:input_type -> queravue.v1.ValidateJobRequest
-	53,  // 106: queravue.v1.TaskService.PreviewSchedule:input_type -> queravue.v1.PreviewScheduleRequest
-	56,  // 107: queravue.v1.TaskService.RunJobNow:input_type -> queravue.v1.RunJobNowRequest
-	58,  // 108: queravue.v1.TaskService.CancelRun:input_type -> queravue.v1.CancelRunRequest
-	60,  // 109: queravue.v1.TaskService.ListRuns:input_type -> queravue.v1.ListRunsRequest
-	62,  // 110: queravue.v1.TaskService.GetRun:input_type -> queravue.v1.GetRunRequest
-	64,  // 111: queravue.v1.TaskService.StreamRunLogs:input_type -> queravue.v1.StreamRunLogsRequest
-	67,  // 112: queravue.v1.TaskService.WatchTasks:input_type -> queravue.v1.WatchTasksRequest
-	71,  // 113: queravue.v1.TaskService.PruneRuns:input_type -> queravue.v1.PruneRunsRequest
-	73,  // 114: queravue.v1.TaskService.ListChannels:input_type -> queravue.v1.ListChannelsRequest
-	75,  // 115: queravue.v1.TaskService.SaveChannel:input_type -> queravue.v1.SaveChannelRequest
-	77,  // 116: queravue.v1.TaskService.DeleteChannel:input_type -> queravue.v1.DeleteChannelRequest
-	79,  // 117: queravue.v1.TaskService.TestChannel:input_type -> queravue.v1.TestChannelRequest
-	81,  // 118: queravue.v1.TaskService.GetOutputRoots:input_type -> queravue.v1.GetOutputRootsRequest
-	83,  // 119: queravue.v1.TaskService.SetOutputRoots:input_type -> queravue.v1.SetOutputRootsRequest
-	38,  // 120: queravue.v1.TaskService.GetTaskCapabilities:output_type -> queravue.v1.GetTaskCapabilitiesResponse
-	40,  // 121: queravue.v1.TaskService.ListJobs:output_type -> queravue.v1.ListJobsResponse
-	42,  // 122: queravue.v1.TaskService.GetJob:output_type -> queravue.v1.GetJobResponse
-	44,  // 123: queravue.v1.TaskService.CreateJob:output_type -> queravue.v1.CreateJobResponse
-	46,  // 124: queravue.v1.TaskService.UpdateJob:output_type -> queravue.v1.UpdateJobResponse
-	48,  // 125: queravue.v1.TaskService.DeleteJob:output_type -> queravue.v1.DeleteJobResponse
-	50,  // 126: queravue.v1.TaskService.SetJobEnabled:output_type -> queravue.v1.SetJobEnabledResponse
-	52,  // 127: queravue.v1.TaskService.ValidateJob:output_type -> queravue.v1.ValidateJobResponse
-	55,  // 128: queravue.v1.TaskService.PreviewSchedule:output_type -> queravue.v1.PreviewScheduleResponse
-	57,  // 129: queravue.v1.TaskService.RunJobNow:output_type -> queravue.v1.RunJobNowResponse
-	59,  // 130: queravue.v1.TaskService.CancelRun:output_type -> queravue.v1.CancelRunResponse
-	61,  // 131: queravue.v1.TaskService.ListRuns:output_type -> queravue.v1.ListRunsResponse
-	63,  // 132: queravue.v1.TaskService.GetRun:output_type -> queravue.v1.GetRunResponse
-	66,  // 133: queravue.v1.TaskService.StreamRunLogs:output_type -> queravue.v1.StreamRunLogsResponse
-	70,  // 134: queravue.v1.TaskService.WatchTasks:output_type -> queravue.v1.WatchTasksResponse
-	72,  // 135: queravue.v1.TaskService.PruneRuns:output_type -> queravue.v1.PruneRunsResponse
-	74,  // 136: queravue.v1.TaskService.ListChannels:output_type -> queravue.v1.ListChannelsResponse
-	76,  // 137: queravue.v1.TaskService.SaveChannel:output_type -> queravue.v1.SaveChannelResponse
-	78,  // 138: queravue.v1.TaskService.DeleteChannel:output_type -> queravue.v1.DeleteChannelResponse
-	80,  // 139: queravue.v1.TaskService.TestChannel:output_type -> queravue.v1.TestChannelResponse
-	82,  // 140: queravue.v1.TaskService.GetOutputRoots:output_type -> queravue.v1.GetOutputRootsResponse
-	84,  // 141: queravue.v1.TaskService.SetOutputRoots:output_type -> queravue.v1.SetOutputRootsResponse
-	120, // [120:142] is the sub-list for method output_type
-	98,  // [98:120] is the sub-list for method input_type
-	98,  // [98:98] is the sub-list for extension type_name
-	98,  // [98:98] is the sub-list for extension extendee
-	0,   // [0:98] is the sub-list for field type_name
+	13,  // 31: queravue.v1.Job.triggers:type_name -> queravue.v1.Trigger
+	18,  // 32: queravue.v1.Job.policy:type_name -> queravue.v1.JobPolicy
+	19,  // 33: queravue.v1.Job.notify:type_name -> queravue.v1.NotifyRule
+	89,  // 34: queravue.v1.Job.created_at:type_name -> google.protobuf.Timestamp
+	89,  // 35: queravue.v1.Job.updated_at:type_name -> google.protobuf.Timestamp
+	28,  // 36: queravue.v1.Job.pin:type_name -> queravue.v1.ConfirmationPin
+	12,  // 37: queravue.v1.Job.definition_error:type_name -> queravue.v1.TaskError
+	20,  // 38: queravue.v1.Job.script:type_name -> queravue.v1.ScriptSpec
+	25,  // 39: queravue.v1.Job.export:type_name -> queravue.v1.ExportSpec
+	27,  // 40: queravue.v1.Job.import:type_name -> queravue.v1.ImportSpec
+	30,  // 41: queravue.v1.Job.compare:type_name -> queravue.v1.CompareSpec
+	31,  // 42: queravue.v1.Job.sync:type_name -> queravue.v1.SyncSpec
+	100, // 43: queravue.v1.CompareSpec.pairs:type_name -> queravue.v1.TablePair
+	100, // 44: queravue.v1.SyncSpec.tables:type_name -> queravue.v1.TablePair
+	11,  // 45: queravue.v1.SyncSpec.initial_copy:type_name -> queravue.v1.InitialCopyMode
+	8,   // 46: queravue.v1.NotificationDelivery.status:type_name -> queravue.v1.DeliveryStatus
+	89,  // 47: queravue.v1.NotificationDelivery.last_attempt_at:type_name -> google.protobuf.Timestamp
+	0,   // 48: queravue.v1.Run.kind:type_name -> queravue.v1.JobKind
+	4,   // 49: queravue.v1.Run.status:type_name -> queravue.v1.RunStatus
+	5,   // 50: queravue.v1.Run.trigger_kind:type_name -> queravue.v1.RunTriggerKind
+	89,  // 51: queravue.v1.Run.scheduled_at:type_name -> google.protobuf.Timestamp
+	89,  // 52: queravue.v1.Run.started_at:type_name -> google.protobuf.Timestamp
+	89,  // 53: queravue.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
+	32,  // 54: queravue.v1.Run.summary:type_name -> queravue.v1.RunSummary
+	12,  // 55: queravue.v1.Run.error:type_name -> queravue.v1.TaskError
+	33,  // 56: queravue.v1.Run.deliveries:type_name -> queravue.v1.NotificationDelivery
+	89,  // 57: queravue.v1.LogEntry.time:type_name -> google.protobuf.Timestamp
+	9,   // 58: queravue.v1.LogEntry.level:type_name -> queravue.v1.LogLevel
+	7,   // 59: queravue.v1.Channel.kind:type_name -> queravue.v1.ChannelKind
+	88,  // 60: queravue.v1.ChannelSecrets.headers:type_name -> queravue.v1.ChannelSecrets.HeadersEntry
+	0,   // 61: queravue.v1.GetTaskCapabilitiesResponse.job_kinds:type_name -> queravue.v1.JobKind
+	7,   // 62: queravue.v1.GetTaskCapabilitiesResponse.channel_kinds:type_name -> queravue.v1.ChannelKind
+	39,  // 63: queravue.v1.GetTaskCapabilitiesResponse.limits:type_name -> queravue.v1.TaskLimits
+	29,  // 64: queravue.v1.ListJobsResponse.jobs:type_name -> queravue.v1.Job
+	29,  // 65: queravue.v1.GetJobResponse.job:type_name -> queravue.v1.Job
+	29,  // 66: queravue.v1.CreateJobRequest.job:type_name -> queravue.v1.Job
+	29,  // 67: queravue.v1.CreateJobResponse.job:type_name -> queravue.v1.Job
+	12,  // 68: queravue.v1.CreateJobResponse.error:type_name -> queravue.v1.TaskError
+	29,  // 69: queravue.v1.UpdateJobRequest.job:type_name -> queravue.v1.Job
+	29,  // 70: queravue.v1.UpdateJobResponse.job:type_name -> queravue.v1.Job
+	12,  // 71: queravue.v1.UpdateJobResponse.error:type_name -> queravue.v1.TaskError
+	29,  // 72: queravue.v1.SetJobEnabledResponse.job:type_name -> queravue.v1.Job
+	12,  // 73: queravue.v1.SetJobEnabledResponse.error:type_name -> queravue.v1.TaskError
+	29,  // 74: queravue.v1.ValidateJobRequest.job:type_name -> queravue.v1.Job
+	12,  // 75: queravue.v1.ValidateJobResponse.errors:type_name -> queravue.v1.TaskError
+	13,  // 76: queravue.v1.PreviewScheduleRequest.triggers:type_name -> queravue.v1.Trigger
+	89,  // 77: queravue.v1.PreviewScheduleRequest.from:type_name -> google.protobuf.Timestamp
+	89,  // 78: queravue.v1.ScheduleFire.at:type_name -> google.protobuf.Timestamp
+	57,  // 79: queravue.v1.PreviewScheduleResponse.fires:type_name -> queravue.v1.ScheduleFire
+	12,  // 80: queravue.v1.PreviewScheduleResponse.error:type_name -> queravue.v1.TaskError
+	12,  // 81: queravue.v1.RunJobNowResponse.error:type_name -> queravue.v1.TaskError
+	4,   // 82: queravue.v1.ListRunsRequest.statuses:type_name -> queravue.v1.RunStatus
+	34,  // 83: queravue.v1.ListRunsResponse.runs:type_name -> queravue.v1.Run
+	34,  // 84: queravue.v1.GetRunResponse.run:type_name -> queravue.v1.Run
+	35,  // 85: queravue.v1.StreamRunLogsResponse.entry:type_name -> queravue.v1.LogEntry
+	68,  // 86: queravue.v1.StreamRunLogsResponse.gap:type_name -> queravue.v1.LogGap
+	29,  // 87: queravue.v1.TaskSnapshot.jobs:type_name -> queravue.v1.Job
+	34,  // 88: queravue.v1.TaskSnapshot.active_runs:type_name -> queravue.v1.Run
+	29,  // 89: queravue.v1.TaskEvent.job_changed:type_name -> queravue.v1.Job
+	34,  // 90: queravue.v1.TaskEvent.run_changed:type_name -> queravue.v1.Run
+	71,  // 91: queravue.v1.WatchTasksResponse.snapshot:type_name -> queravue.v1.TaskSnapshot
+	72,  // 92: queravue.v1.WatchTasksResponse.change:type_name -> queravue.v1.TaskEvent
+	36,  // 93: queravue.v1.ListChannelsResponse.channels:type_name -> queravue.v1.Channel
+	36,  // 94: queravue.v1.SaveChannelRequest.channel:type_name -> queravue.v1.Channel
+	37,  // 95: queravue.v1.SaveChannelRequest.secrets:type_name -> queravue.v1.ChannelSecrets
+	36,  // 96: queravue.v1.SaveChannelResponse.channel:type_name -> queravue.v1.Channel
+	12,  // 97: queravue.v1.SaveChannelResponse.error:type_name -> queravue.v1.TaskError
+	12,  // 98: queravue.v1.TestChannelResponse.error:type_name -> queravue.v1.TaskError
+	38,  // 99: queravue.v1.GetOutputRootsResponse.roots:type_name -> queravue.v1.OutputRoot
+	38,  // 100: queravue.v1.SetOutputRootsRequest.roots:type_name -> queravue.v1.OutputRoot
+	38,  // 101: queravue.v1.SetOutputRootsResponse.roots:type_name -> queravue.v1.OutputRoot
+	12,  // 102: queravue.v1.SetOutputRootsResponse.error:type_name -> queravue.v1.TaskError
+	40,  // 103: queravue.v1.TaskService.GetTaskCapabilities:input_type -> queravue.v1.GetTaskCapabilitiesRequest
+	42,  // 104: queravue.v1.TaskService.ListJobs:input_type -> queravue.v1.ListJobsRequest
+	44,  // 105: queravue.v1.TaskService.GetJob:input_type -> queravue.v1.GetJobRequest
+	46,  // 106: queravue.v1.TaskService.CreateJob:input_type -> queravue.v1.CreateJobRequest
+	48,  // 107: queravue.v1.TaskService.UpdateJob:input_type -> queravue.v1.UpdateJobRequest
+	50,  // 108: queravue.v1.TaskService.DeleteJob:input_type -> queravue.v1.DeleteJobRequest
+	52,  // 109: queravue.v1.TaskService.SetJobEnabled:input_type -> queravue.v1.SetJobEnabledRequest
+	54,  // 110: queravue.v1.TaskService.ValidateJob:input_type -> queravue.v1.ValidateJobRequest
+	56,  // 111: queravue.v1.TaskService.PreviewSchedule:input_type -> queravue.v1.PreviewScheduleRequest
+	59,  // 112: queravue.v1.TaskService.RunJobNow:input_type -> queravue.v1.RunJobNowRequest
+	61,  // 113: queravue.v1.TaskService.CancelRun:input_type -> queravue.v1.CancelRunRequest
+	63,  // 114: queravue.v1.TaskService.ListRuns:input_type -> queravue.v1.ListRunsRequest
+	65,  // 115: queravue.v1.TaskService.GetRun:input_type -> queravue.v1.GetRunRequest
+	67,  // 116: queravue.v1.TaskService.StreamRunLogs:input_type -> queravue.v1.StreamRunLogsRequest
+	70,  // 117: queravue.v1.TaskService.WatchTasks:input_type -> queravue.v1.WatchTasksRequest
+	74,  // 118: queravue.v1.TaskService.PruneRuns:input_type -> queravue.v1.PruneRunsRequest
+	76,  // 119: queravue.v1.TaskService.ListChannels:input_type -> queravue.v1.ListChannelsRequest
+	78,  // 120: queravue.v1.TaskService.SaveChannel:input_type -> queravue.v1.SaveChannelRequest
+	80,  // 121: queravue.v1.TaskService.DeleteChannel:input_type -> queravue.v1.DeleteChannelRequest
+	82,  // 122: queravue.v1.TaskService.TestChannel:input_type -> queravue.v1.TestChannelRequest
+	84,  // 123: queravue.v1.TaskService.GetOutputRoots:input_type -> queravue.v1.GetOutputRootsRequest
+	86,  // 124: queravue.v1.TaskService.SetOutputRoots:input_type -> queravue.v1.SetOutputRootsRequest
+	41,  // 125: queravue.v1.TaskService.GetTaskCapabilities:output_type -> queravue.v1.GetTaskCapabilitiesResponse
+	43,  // 126: queravue.v1.TaskService.ListJobs:output_type -> queravue.v1.ListJobsResponse
+	45,  // 127: queravue.v1.TaskService.GetJob:output_type -> queravue.v1.GetJobResponse
+	47,  // 128: queravue.v1.TaskService.CreateJob:output_type -> queravue.v1.CreateJobResponse
+	49,  // 129: queravue.v1.TaskService.UpdateJob:output_type -> queravue.v1.UpdateJobResponse
+	51,  // 130: queravue.v1.TaskService.DeleteJob:output_type -> queravue.v1.DeleteJobResponse
+	53,  // 131: queravue.v1.TaskService.SetJobEnabled:output_type -> queravue.v1.SetJobEnabledResponse
+	55,  // 132: queravue.v1.TaskService.ValidateJob:output_type -> queravue.v1.ValidateJobResponse
+	58,  // 133: queravue.v1.TaskService.PreviewSchedule:output_type -> queravue.v1.PreviewScheduleResponse
+	60,  // 134: queravue.v1.TaskService.RunJobNow:output_type -> queravue.v1.RunJobNowResponse
+	62,  // 135: queravue.v1.TaskService.CancelRun:output_type -> queravue.v1.CancelRunResponse
+	64,  // 136: queravue.v1.TaskService.ListRuns:output_type -> queravue.v1.ListRunsResponse
+	66,  // 137: queravue.v1.TaskService.GetRun:output_type -> queravue.v1.GetRunResponse
+	69,  // 138: queravue.v1.TaskService.StreamRunLogs:output_type -> queravue.v1.StreamRunLogsResponse
+	73,  // 139: queravue.v1.TaskService.WatchTasks:output_type -> queravue.v1.WatchTasksResponse
+	75,  // 140: queravue.v1.TaskService.PruneRuns:output_type -> queravue.v1.PruneRunsResponse
+	77,  // 141: queravue.v1.TaskService.ListChannels:output_type -> queravue.v1.ListChannelsResponse
+	79,  // 142: queravue.v1.TaskService.SaveChannel:output_type -> queravue.v1.SaveChannelResponse
+	81,  // 143: queravue.v1.TaskService.DeleteChannel:output_type -> queravue.v1.DeleteChannelResponse
+	83,  // 144: queravue.v1.TaskService.TestChannel:output_type -> queravue.v1.TestChannelResponse
+	85,  // 145: queravue.v1.TaskService.GetOutputRoots:output_type -> queravue.v1.GetOutputRootsResponse
+	87,  // 146: queravue.v1.TaskService.SetOutputRoots:output_type -> queravue.v1.SetOutputRootsResponse
+	125, // [125:147] is the sub-list for method output_type
+	103, // [103:125] is the sub-list for method input_type
+	103, // [103:103] is the sub-list for extension type_name
+	103, // [103:103] is the sub-list for extension extendee
+	0,   // [0:103] is the sub-list for field type_name
 }
 
 func init() { file_queravue_v1_tasks_proto_init() }
@@ -6372,6 +6726,7 @@ func file_queravue_v1_tasks_proto_init() {
 	if File_queravue_v1_tasks_proto != nil {
 		return
 	}
+	file_queravue_v1_compare_proto_init()
 	file_queravue_v1_schema_proto_init()
 	file_queravue_v1_table_proto_init()
 	file_queravue_v1_transfer_proto_init()
@@ -6398,17 +6753,19 @@ func file_queravue_v1_tasks_proto_init() {
 		(*Job_Script)(nil),
 		(*Job_Export)(nil),
 		(*Job_Import)(nil),
+		(*Job_Compare)(nil),
+		(*Job_Sync)(nil),
 	}
-	file_queravue_v1_tasks_proto_msgTypes[55].OneofWrappers = []any{
+	file_queravue_v1_tasks_proto_msgTypes[57].OneofWrappers = []any{
 		(*StreamRunLogsResponse_Entry)(nil),
 		(*StreamRunLogsResponse_Gap)(nil),
 	}
-	file_queravue_v1_tasks_proto_msgTypes[58].OneofWrappers = []any{
+	file_queravue_v1_tasks_proto_msgTypes[60].OneofWrappers = []any{
 		(*TaskEvent_JobChanged)(nil),
 		(*TaskEvent_JobRemoved)(nil),
 		(*TaskEvent_RunChanged)(nil),
 	}
-	file_queravue_v1_tasks_proto_msgTypes[59].OneofWrappers = []any{
+	file_queravue_v1_tasks_proto_msgTypes[61].OneofWrappers = []any{
 		(*WatchTasksResponse_Snapshot)(nil),
 		(*WatchTasksResponse_Change)(nil),
 	}
@@ -6417,8 +6774,8 @@ func file_queravue_v1_tasks_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_queravue_v1_tasks_proto_rawDesc), len(file_queravue_v1_tasks_proto_rawDesc)),
-			NumEnums:      11,
-			NumMessages:   75,
+			NumEnums:      12,
+			NumMessages:   77,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

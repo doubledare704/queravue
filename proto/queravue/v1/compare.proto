@@ -1,0 +1,694 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "google/protobuf/timestamp.proto";
+import "queravue/v1/design.proto";
+import "queravue/v1/schema.proto";
+
+// CompareService diffs schemas and data of two connections and applies the
+// result (ADR 0034, 0035). Offered when Hello lists compare_schema or
+// compare_data. Failures the user can act on are returned in-band as
+// CompareError.
+service CompareService {
+  // StartSchemaDiff reads both catalogs and streams progress, then a summary.
+  rpc StartSchemaDiff(StartSchemaDiffRequest) returns (stream StartSchemaDiffResponse);
+
+  // GetSchemaDiff pages the changes of a finished diff.
+  rpc GetSchemaDiff(GetSchemaDiffRequest) returns (GetSchemaDiffResponse);
+
+  // BuildMigration turns the selected changes into statements without running them.
+  rpc BuildMigration(BuildMigrationRequest) returns (BuildMigrationResponse);
+
+  // ApplyMigration runs the migration on the target.
+  rpc ApplyMigration(ApplyMigrationRequest) returns (ApplyMigrationResponse);
+
+  // ProposeTablePairs matches tables and columns of two sides by name and schema diff.
+  rpc ProposeTablePairs(ProposeTablePairsRequest) returns (ProposeTablePairsResponse);
+
+  // StartDataDiff compares the pairs and streams progress with per-pair counts.
+  rpc StartDataDiff(StartDataDiffRequest) returns (stream StartDataDiffResponse);
+
+  // ListDiffRows pages the differing keys of one pair.
+  rpc ListDiffRows(ListDiffRowsRequest) returns (ListDiffRowsResponse);
+
+  // GetRowPairs reads the full source and target rows for keys, on demand.
+  rpc GetRowPairs(GetRowPairsRequest) returns (GetRowPairsResponse);
+
+  // BuildSyncScript renders the sync plan as SQL or shell text for review.
+  rpc BuildSyncScript(BuildSyncScriptRequest) returns (BuildSyncScriptResponse);
+
+  // ApplySync applies the sync plan to the target and streams progress.
+  rpc ApplySync(ApplySyncRequest) returns (stream ApplySyncResponse);
+
+  // CloseDiff releases a diff and deletes its on-disk file.
+  rpc CloseDiff(CloseDiffRequest) returns (CloseDiffResponse);
+}
+
+// SyncService manages the checks and slot of a real-time sync job (ADR 0036).
+// Offered when Hello lists sync_pg or sync_mongo.
+service SyncService {
+  // Preflight checks a sync spec and returns each check with its fix.
+  rpc Preflight(PreflightRequest) returns (PreflightResponse);
+
+  // GetSyncStatus streams rate, lag, retained WAL and the last checkpoint.
+  rpc GetSyncStatus(GetSyncStatusRequest) returns (stream GetSyncStatusResponse);
+
+  // DropSlot drops the job's slot and publication on the source.
+  rpc DropSlot(DropSlotRequest) returns (DropSlotResponse);
+}
+
+// CompareErrorKind classifies a failure of a compare or sync call.
+enum CompareErrorKind {
+  // Unclassified failure.
+  COMPARE_ERROR_KIND_UNSPECIFIED = 0;
+  // The request is invalid.
+  COMPARE_ERROR_KIND_INVALID = 1;
+  // The engine pair or object is not supported.
+  COMPARE_ERROR_KIND_UNSUPPORTED = 2;
+  // A pair has no usable key.
+  COMPARE_ERROR_KIND_KEY_MISSING = 3;
+  // Column kinds cannot meet in the canonical form.
+  COMPARE_ERROR_KIND_TYPES_NOT_COMPARABLE = 4;
+  // A column exists on one side only and is neither mapped nor ignored.
+  COMPARE_ERROR_KIND_UNMAPPED_COLUMNS = 5;
+  // The diff file would exceed its disk cap.
+  COMPARE_ERROR_KIND_TOO_LARGE = 6;
+  // The target needs confirmation (production, deletes, view breaks).
+  COMPARE_ERROR_KIND_CONFIRMATION_REQUIRED = 7;
+  // A row changed since the diff; it was skipped.
+  COMPARE_ERROR_KIND_CONFLICT = 8;
+  // A sync preflight check failed.
+  COMPARE_ERROR_KIND_PREFLIGHT_FAILED = 9;
+}
+
+// CompareError is a typed failure. The message never contains row values.
+message CompareError {
+  // Failure class.
+  CompareErrorKind kind = 1;
+  // Human-readable detail.
+  string message = 2;
+  // What the user can do about it.
+  string hint = 3;
+}
+
+// CompareSide names one side of a comparison.
+message CompareSide {
+  // Saved connection id.
+  string connection_id = 1;
+  // Database; empty for the connection default.
+  string database = 2;
+  // Schema; empty for all or the default.
+  string schema = 3;
+}
+
+// ChangeRisk grades a schema change.
+enum ChangeRisk {
+  // Not set.
+  CHANGE_RISK_UNSPECIFIED = 0;
+  // No data loss.
+  CHANGE_RISK_SAFE = 1;
+  // Drops data or structure.
+  CHANGE_RISK_DESTRUCTIVE = 2;
+  // Narrows a type and may lose values.
+  CHANGE_RISK_LOSSY = 3;
+  // Cannot be compared or migrated; see reason.
+  CHANGE_RISK_UNSUPPORTED = 4;
+}
+
+// SchemaDiffOptions narrows a schema diff.
+message SchemaDiffOptions {
+  // Table names to include; empty means all.
+  repeated string tables = 1;
+  // Compare indexes.
+  bool indexes = 2;
+  // Compare constraints (foreign, unique, check).
+  bool constraints = 3;
+}
+
+// StartSchemaDiffRequest starts a schema diff.
+message StartSchemaDiffRequest {
+  // Side that holds the wanted state.
+  CompareSide source = 1;
+  // Side that will be changed.
+  CompareSide target = 2;
+  // Narrowing options.
+  SchemaDiffOptions options = 3;
+}
+
+// StartSchemaDiffResponse is one event of the schema diff stream.
+message StartSchemaDiffResponse {
+  // The event.
+  oneof event {
+    // Progress while reading catalogs.
+    CompareProgress progress = 1;
+    // Final summary; the diff id is valid from here.
+    SchemaDiffSummary summary = 2;
+    // The diff failed.
+    CompareError error = 3;
+  }
+}
+
+// CompareProgress reports a running compare step.
+message CompareProgress {
+  // Short step name, for example "reading target catalog".
+  string step = 1;
+  // Items done.
+  uint64 done = 2;
+  // Items total; 0 when unknown.
+  uint64 total = 3;
+}
+
+// SchemaDiffSummary counts a finished schema diff.
+message SchemaDiffSummary {
+  // Id for later calls.
+  string diff_id = 1;
+  // Number of changes.
+  uint64 change_count = 2;
+  // Changes per risk.
+  map<string, uint64> by_risk = 3;
+  // Objects present on one side only and not migrated (views).
+  repeated string not_migrated = 4;
+  // Objects that could not be compared, with counts per kind.
+  map<string, uint64> unsupported_objects = 5;
+}
+
+// SchemaChangeItem is one difference.
+message SchemaChangeItem {
+  // Stable id within the diff.
+  string id = 1;
+  // The structured step.
+  SchemaChange change = 2;
+  // Risk grade.
+  ChangeRisk risk = 3;
+  // Why the change is unsupported or lossy.
+  string reason = 4;
+  // Table the change belongs to.
+  TableRef table = 5;
+  // Target views this change would break.
+  repeated string breaks_views = 6;
+  // Ids of changes this one depends on.
+  repeated string depends_on = 7;
+}
+
+// GetSchemaDiffRequest pages a schema diff.
+message GetSchemaDiffRequest {
+  // Diff id.
+  string diff_id = 1;
+  // Token from the previous page; empty for the first.
+  string page_token = 2;
+}
+
+// GetSchemaDiffResponse is one page of changes.
+message GetSchemaDiffResponse {
+  // Changes.
+  repeated SchemaChangeItem changes = 1;
+  // Token for the next page; empty at the end.
+  string next_page_token = 2;
+  // Set on failure.
+  CompareError error = 3;
+}
+
+// MigrationDirection says which side is changed.
+enum MigrationDirection {
+  // Not set; means source to target.
+  MIGRATION_DIRECTION_UNSPECIFIED = 0;
+  // Source to target.
+  MIGRATION_DIRECTION_SOURCE_TO_TARGET = 1;
+  // Target to source.
+  MIGRATION_DIRECTION_TARGET_TO_SOURCE = 2;
+}
+
+// BuildMigrationRequest selects changes.
+message BuildMigrationRequest {
+  // Diff id.
+  string diff_id = 1;
+  // Chosen change ids; dependencies are added and reported.
+  repeated string selected_change_ids = 2;
+  // Direction.
+  MigrationDirection direction = 3;
+}
+
+// BuildMigrationResponse is the preview.
+message BuildMigrationResponse {
+  // Statements in run order.
+  repeated DdlStatement statements = 1;
+  // Warnings, including dependencies that were added.
+  repeated string warnings = 2;
+  // Change ids that were added to satisfy dependencies.
+  repeated string added_change_ids = 3;
+  // True when the engine runs the DDL in one transaction.
+  bool transactional = 4;
+  // Set on failure.
+  CompareError error = 5;
+}
+
+// ApplyMigrationRequest runs a migration.
+message ApplyMigrationRequest {
+  // Diff id.
+  string diff_id = 1;
+  // Chosen change ids.
+  repeated string selected_change_ids = 2;
+  // Direction.
+  MigrationDirection direction = 3;
+  // Confirms production and destructive statements.
+  bool confirmed = 4;
+  // Changes that break target views and are acknowledged.
+  repeated string acknowledged_change_ids = 5;
+}
+
+// ApplyMigrationResponse reports the run.
+message ApplyMigrationResponse {
+  // Statements that ran.
+  uint64 executed = 1;
+  // Statements in the migration.
+  uint64 total = 2;
+  // Set on failure; partial runs report executed below total.
+  CompareError error = 3;
+}
+
+// TablePair is one source table matched with one target table. It is also
+// the stored form inside COMPARE and SYNC specs.
+message TablePair {
+  // Source table.
+  TableRef source = 1;
+  // Target table.
+  TableRef target = 2;
+  // Key columns on the source.
+  repeated string key_columns = 3;
+  // Source to target column names; a column absent here keeps its name.
+  map<string, string> column_map = 4;
+  // Source columns left out of the comparison.
+  repeated string ignored_columns = 5;
+  // Absolute tolerance per source column for numeric comparison; absent means exact.
+  map<string, double> tolerances = 6;
+}
+
+// ProposeTablePairsRequest asks for default pairs.
+message ProposeTablePairsRequest {
+  // Source side.
+  CompareSide source = 1;
+  // Target side.
+  CompareSide target = 2;
+}
+
+// ProposeTablePairsResponse lists pairs and refusals.
+message ProposeTablePairsResponse {
+  // Proposed pairs.
+  repeated TablePair pairs = 1;
+  // Pairs refused, one error each (for example UNMAPPED_COLUMNS).
+  repeated CompareError refused = 2;
+  // Set on failure.
+  CompareError error = 3;
+}
+
+// DataDiffOptions tunes a data diff.
+message DataDiffOptions {
+  // Maximum size of the on-disk diff file; 0 uses the default.
+  uint64 disk_cap_bytes = 1;
+  // Rows per second per side on production; 0 uses the default.
+  uint32 throttle_rows_per_second = 2;
+}
+
+// StartDataDiffRequest starts a data diff.
+message StartDataDiffRequest {
+  // Source side.
+  CompareSide source = 1;
+  // Target side.
+  CompareSide target = 2;
+  // Pairs to compare.
+  repeated TablePair pairs = 3;
+  // Options.
+  DataDiffOptions options = 4;
+}
+
+// PairCounts are the counts of one pair.
+message PairCounts {
+  // Pair index in the request.
+  uint32 pair = 1;
+  // Rows only on the source.
+  uint64 only_source = 2;
+  // Rows only on the target.
+  uint64 only_target = 3;
+  // Rows on both sides with different hashes.
+  uint64 changed = 4;
+  // Rows equal on both sides.
+  uint64 same = 5;
+  // Columns compared and columns total, for "equal on N of M columns".
+  uint32 columns_compared = 6;
+  // Columns in the pair.
+  uint32 columns_total = 7;
+  // Warnings such as NaN with no counterpart.
+  repeated string warnings = 8;
+}
+
+// StartDataDiffResponse is one event of the data diff stream.
+message StartDataDiffResponse {
+  // The event.
+  oneof event {
+    // Progress per pair.
+    DataDiffProgress progress = 1;
+    // A pair finished.
+    PairCounts pair_done = 2;
+    // All pairs finished; the diff id is valid from here.
+    DataDiffDone done = 3;
+    // The diff failed.
+    CompareError error = 4;
+  }
+}
+
+// DataDiffProgress reports rows read.
+message DataDiffProgress {
+  // Pair index.
+  uint32 pair = 1;
+  // Rows read from the source.
+  uint64 source_rows = 2;
+  // Rows read from the target.
+  uint64 target_rows = 3;
+}
+
+// DataDiffDone ends a data diff.
+message DataDiffDone {
+  // Id for later calls.
+  string diff_id = 1;
+  // When the diff was read.
+  google.protobuf.Timestamp read_at = 2;
+}
+
+// DiffRowKind filters diff rows.
+enum DiffRowKind {
+  // Any kind.
+  DIFF_ROW_KIND_UNSPECIFIED = 0;
+  // Only on the source.
+  DIFF_ROW_KIND_ONLY_SOURCE = 1;
+  // Only on the target.
+  DIFF_ROW_KIND_ONLY_TARGET = 2;
+  // Different hashes.
+  DIFF_ROW_KIND_CHANGED = 3;
+}
+
+// KeyValues are the key columns of one row in pair key order, as canonical text.
+message KeyValues {
+  // One value per key column; the canonical text form.
+  repeated string values = 1;
+}
+
+// ListDiffRowsRequest pages differing keys.
+message ListDiffRowsRequest {
+  // Diff id.
+  string diff_id = 1;
+  // Pair index.
+  uint32 pair = 2;
+  // Kind filter.
+  DiffRowKind kind = 3;
+  // Exact key to look up; empty for no filter.
+  KeyValues key_filter = 4;
+  // Token from the previous page.
+  string page_token = 5;
+  // Page size; 0 uses the default.
+  uint32 page_size = 6;
+}
+
+// DiffRowRef is one differing key.
+message DiffRowRef {
+  // The key.
+  KeyValues key = 1;
+  // Kind.
+  DiffRowKind kind = 2;
+}
+
+// ListDiffRowsResponse is one page.
+message ListDiffRowsResponse {
+  // Rows.
+  repeated DiffRowRef rows = 1;
+  // Token for the next page; empty at the end.
+  string next_page_token = 2;
+  // Set on failure.
+  CompareError error = 3;
+}
+
+// GetRowPairsRequest asks for full rows.
+message GetRowPairsRequest {
+  // Diff id.
+  string diff_id = 1;
+  // Pair index.
+  uint32 pair = 2;
+  // Keys to fetch.
+  repeated KeyValues keys = 3;
+}
+
+// RowSide is one row as column names and display text.
+message RowSide {
+  // False when the row is absent on this side.
+  bool present = 1;
+  // Column names in order.
+  repeated string columns = 2;
+  // Display values, parallel to columns.
+  repeated string values = 3;
+  // Columns that differ from the other side.
+  repeated string differing_columns = 4;
+}
+
+// RowPair is both sides of one key.
+message RowPair {
+  // Key.
+  KeyValues key = 1;
+  // Source row.
+  RowSide source = 2;
+  // Target row.
+  RowSide target = 3;
+}
+
+// GetRowPairsResponse holds the rows.
+message GetRowPairsResponse {
+  // Pairs in the order of the request.
+  repeated RowPair pairs = 1;
+  // Set on failure.
+  CompareError error = 2;
+}
+
+// SyncSelection says which diff rows go into the plan.
+message SyncSelection {
+  // Pair index.
+  uint32 pair = 1;
+  // Kinds to include; empty with no keys means none.
+  repeated DiffRowKind kinds = 2;
+  // Explicit keys; when set, only these rows are included.
+  repeated KeyValues keys = 3;
+}
+
+// SyncDirection says which side is changed.
+enum SyncDirection {
+  // Not set; means source to target.
+  SYNC_DIRECTION_UNSPECIFIED = 0;
+  // Source to target.
+  SYNC_DIRECTION_SOURCE_TO_TARGET = 1;
+  // Target to source.
+  SYNC_DIRECTION_TARGET_TO_SOURCE = 2;
+}
+
+// BuildSyncScriptRequest asks for a script.
+message BuildSyncScriptRequest {
+  // Diff id.
+  string diff_id = 1;
+  // Selections.
+  repeated SyncSelection selections = 2;
+  // Direction.
+  SyncDirection direction = 3;
+  // Include DELETE statements.
+  bool include_deletes = 4;
+}
+
+// BuildSyncScriptResponse is the script.
+message BuildSyncScriptResponse {
+  // Script text; a user export, not stored by core.
+  string script = 1;
+  // "values as read at" time.
+  google.protobuf.Timestamp read_at = 2;
+  // Statement counts per kind.
+  PairCounts counts = 3;
+  // Set on failure.
+  CompareError error = 4;
+}
+
+// ApplySyncRequest applies a plan.
+message ApplySyncRequest {
+  // Diff id.
+  string diff_id = 1;
+  // Selections.
+  repeated SyncSelection selections = 2;
+  // Direction.
+  SyncDirection direction = 3;
+  // Count only, change nothing.
+  bool dry_run = 4;
+  // Allow DELETE.
+  bool include_deletes = 5;
+  // Confirms production and deletes.
+  bool confirmed = 6;
+  // Rows per transaction; 0 uses 1,000.
+  uint32 batch_size = 7;
+}
+
+// ApplySyncResponse is one event of the apply stream.
+message ApplySyncResponse {
+  // The event.
+  oneof event {
+    // Progress.
+    ApplySyncProgress progress = 1;
+    // Final result.
+    ApplySyncResult result = 2;
+    // The apply failed.
+    CompareError error = 3;
+  }
+}
+
+// ApplySyncProgress reports committed rows.
+message ApplySyncProgress {
+  // Rows committed so far.
+  uint64 committed = 1;
+  // Rows in the plan.
+  uint64 total = 2;
+}
+
+// ApplySyncResult ends an apply.
+message ApplySyncResult {
+  // Rows inserted.
+  uint64 inserted = 1;
+  // Rows updated.
+  uint64 updated = 2;
+  // Rows deleted.
+  uint64 deleted = 3;
+  // Rows skipped as CONFLICT.
+  uint64 conflicts = 4;
+  // Keys of the first conflicts, capped.
+  repeated KeyValues conflict_keys = 5;
+}
+
+// CloseDiffRequest names a diff.
+message CloseDiffRequest {
+  // Diff id.
+  string diff_id = 1;
+}
+
+// CloseDiffResponse has no fields.
+message CloseDiffResponse {}
+
+// PreflightRequest carries the parts of a SYNC spec that the checks need.
+message PreflightRequest {
+  // Source connection id.
+  string source_connection_id = 1;
+  // Target connection id.
+  string target_connection_id = 2;
+  // Tables to sync, as source references.
+  repeated TableRef tables = 3;
+  // Column mappings and ignored columns per table.
+  repeated TablePair mapping = 4;
+  // Job id when checking an existing job; empty for a new one.
+  string job_id = 5;
+}
+
+// PreflightSeverity grades a check.
+enum PreflightSeverity {
+  // Not set.
+  PREFLIGHT_SEVERITY_UNSPECIFIED = 0;
+  // Passed.
+  PREFLIGHT_SEVERITY_OK = 1;
+  // Passed with a warning.
+  PREFLIGHT_SEVERITY_WARNING = 2;
+  // Failed; the sync cannot start.
+  PREFLIGHT_SEVERITY_FAILED = 3;
+}
+
+// PreflightCheck is one check.
+message PreflightCheck {
+  // Stable name, for example "wal_level" or "replica_identity".
+  string name = 1;
+  // Result.
+  PreflightSeverity severity = 2;
+  // What was found.
+  string message = 3;
+  // The fix, with provider-specific text where known.
+  string fix = 4;
+}
+
+// OrphanSlot is a queravue slot or publication no job owns.
+message OrphanSlot {
+  // Slot name.
+  string name = 1;
+  // Retained WAL in bytes.
+  uint64 retained_bytes = 2;
+}
+
+// PreflightResponse lists the checks.
+message PreflightResponse {
+  // Checks in order.
+  repeated PreflightCheck checks = 1;
+  // Slots no job owns.
+  repeated OrphanSlot orphans = 2;
+  // Exactly what will be created on the source.
+  repeated string will_create = 3;
+  // Set on failure.
+  CompareError error = 4;
+}
+
+// GetSyncStatusRequest names a job.
+message GetSyncStatusRequest {
+  // Job id.
+  string job_id = 1;
+}
+
+// SyncPhase is where a sync job is.
+enum SyncPhase {
+  // Not set.
+  SYNC_PHASE_UNSPECIFIED = 0;
+  // Checking the source and target.
+  SYNC_PHASE_PREFLIGHT = 1;
+  // Copying existing rows.
+  SYNC_PHASE_COPYING = 2;
+  // Following changes.
+  SYNC_PHASE_STREAMING = 3;
+  // Paused, for example by the lag guard.
+  SYNC_PHASE_PAUSED = 4;
+  // Stopped until the user acts.
+  SYNC_PHASE_NEEDS_ATTENTION = 5;
+}
+
+// GetSyncStatusResponse is a live status line.
+message GetSyncStatusResponse {
+  // Phase.
+  SyncPhase phase = 1;
+  // Changes applied per second.
+  double changes_per_second = 2;
+  // Source commit time to target commit time.
+  double lag_seconds = 3;
+  // WAL the source retains for this job; 0 for engines without it.
+  uint64 retained_bytes = 4;
+  // Opaque checkpoint of the last committed source transaction.
+  string checkpoint = 5;
+  // When the checkpoint was stored.
+  google.protobuf.Timestamp checkpoint_at = 6;
+  // Deletes and truncates skipped because replay is off.
+  uint64 skipped_deletes = 7;
+  // Rows copied and rows to copy during the initial copy.
+  uint64 copied_rows = 8;
+  // Rows to copy; 0 when unknown.
+  uint64 copy_total_rows = 9;
+  // Why the job needs attention or failed.
+  CompareError error = 10;
+}
+
+// DropSlotRequest names a job.
+message DropSlotRequest {
+  // Job id.
+  string job_id = 1;
+  // Confirms the drop.
+  bool confirmed = 2;
+}
+
+// DropSlotResponse reports the drop.
+message DropSlotResponse {
+  // True when the slot and publication are gone.
+  bool dropped = 1;
+  // Set on failure.
+  CompareError error = 2;
+}

@@ -32,9 +32,13 @@ class JobKind extends $pb.ProtobufEnum {
   static const JobKind JOB_KIND_IMPORT =
       JobKind._(3, _omitEnumNames ? '' : 'JOB_KIND_IMPORT');
 
-  /// Reserved for iteration 16 (plan compare).
+  /// Compare schemas, data or both on a schedule (ADR 0034, 0035).
   static const JobKind JOB_KIND_COMPARE =
       JobKind._(4, _omitEnumNames ? '' : 'JOB_KIND_COMPARE');
+
+  /// Continuous real-time sync (ADR 0036).
+  static const JobKind JOB_KIND_SYNC =
+      JobKind._(5, _omitEnumNames ? '' : 'JOB_KIND_SYNC');
 
   static const $core.List<JobKind> values = <JobKind>[
     JOB_KIND_UNSPECIFIED,
@@ -42,10 +46,11 @@ class JobKind extends $pb.ProtobufEnum {
     JOB_KIND_EXPORT,
     JOB_KIND_IMPORT,
     JOB_KIND_COMPARE,
+    JOB_KIND_SYNC,
   ];
 
   static final $core.List<JobKind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static JobKind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -183,6 +188,10 @@ class RunStatus extends $pb.ProtobufEnum {
   static const RunStatus RUN_STATUS_ABANDONED =
       RunStatus._(10, _omitEnumNames ? '' : 'RUN_STATUS_ABANDONED');
 
+  /// A continuous run stopped until the user acts (ADR 0036).
+  static const RunStatus RUN_STATUS_NEEDS_ATTENTION =
+      RunStatus._(11, _omitEnumNames ? '' : 'RUN_STATUS_NEEDS_ATTENTION');
+
   static const $core.List<RunStatus> values = <RunStatus>[
     RUN_STATUS_UNSPECIFIED,
     RUN_STATUS_QUEUED,
@@ -195,10 +204,11 @@ class RunStatus extends $pb.ProtobufEnum {
     RUN_STATUS_MISSED,
     RUN_STATUS_INTERRUPTED,
     RUN_STATUS_ABANDONED,
+    RUN_STATUS_NEEDS_ATTENTION,
   ];
 
   static final $core.List<RunStatus?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 10);
+      $pb.ProtobufEnum.$_initByValueList(values, 11);
   static RunStatus? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -529,6 +539,40 @@ class TaskErrorKind extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const TaskErrorKind._(super.value, super.name);
+}
+
+/// InitialCopyMode says how a sync fills a target that may hold data.
+class InitialCopyMode extends $pb.ProtobufEnum {
+  /// Not set; means COPY.
+  static const InitialCopyMode INITIAL_COPY_MODE_UNSPECIFIED =
+      InitialCopyMode._(
+          0, _omitEnumNames ? '' : 'INITIAL_COPY_MODE_UNSPECIFIED');
+
+  /// Copy every row from the slot snapshot.
+  static const InitialCopyMode INITIAL_COPY_MODE_COPY =
+      InitialCopyMode._(1, _omitEnumNames ? '' : 'INITIAL_COPY_MODE_COPY');
+
+  /// Reconcile an existing target with a data diff first.
+  static const InitialCopyMode INITIAL_COPY_MODE_RECONCILE =
+      InitialCopyMode._(2, _omitEnumNames ? '' : 'INITIAL_COPY_MODE_RECONCILE');
+
+  /// Skip the copy; the target already matches.
+  static const InitialCopyMode INITIAL_COPY_MODE_SKIP =
+      InitialCopyMode._(3, _omitEnumNames ? '' : 'INITIAL_COPY_MODE_SKIP');
+
+  static const $core.List<InitialCopyMode> values = <InitialCopyMode>[
+    INITIAL_COPY_MODE_UNSPECIFIED,
+    INITIAL_COPY_MODE_COPY,
+    INITIAL_COPY_MODE_RECONCILE,
+    INITIAL_COPY_MODE_SKIP,
+  ];
+
+  static final $core.List<InitialCopyMode?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static InitialCopyMode? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const InitialCopyMode._(super.value, super.name);
 }
 
 const $core.bool _omitEnumNames =
