@@ -20,10 +20,12 @@ app/                    Flutter desktop app
 core/                   Go module: github.com/<owner>/queravue/core
   cmd/queravued/        sidecar entrypoint
   internal/api/         gRPC service implementations (thin)
+  internal/atomicfile/  atomic config/state file writes
   internal/engine/      Engine interface, capabilities, registry
+  internal/engine/sqlutil/  shared SQL batcher, args, tx, keyword helpers
   internal/engine/<name>/  one package per engine (postgres, mysql, mssql, oracle, sqlite, clickhouse, duckdb, mongo, redis)
   internal/secrets/     OS keychain access
-  internal/tunnel/      SSH tunnels
+  internal/netpath/     SSH tunnels and TLS dialers
   internal/tasks/       scheduler
   internal/mcp/         MCP server
 proto/queravue/v1/      .proto files (buf)
@@ -41,6 +43,7 @@ cd proto && buf lint && buf generate
 
 # core
 cd core && go build ./... && go test ./... && golangci-lint run
+cd core && go test -race ./internal/<pkg>/...  # run with -race on touched packages
 cd core && go test -tags=integration ./...      # needs docker DBs
 cd core && CGO_ENABLED=1 go build -tags duckdb ./... && CGO_ENABLED=1 go test -tags duckdb ./...   # with the cgo DuckDB engine (make core-duckdb)
 
@@ -66,11 +69,28 @@ Code explains itself through naming. Files stay small; comments do not pad them.
 - Anything longer than two lines is documentation, not a comment: put it in `docs/` (engine notes in `docs/engines/`, decisions in `docs/adr/`) and, if needed, point to it with a one-line comment.
 - When you touch a file, remove comments in the lines you change that break these rules. Do not mass-strip comments in code you are not changing.
 
+## Shared primitives (reuse before writing new helpers)
+- **SQL engines (`internal/engine/sqlutil` & `internal/engine`):** use `sqlutil.RowBatcher` (slab-backed), `sqlutil.ToArgs`/`AppendArgs`, `sqlutil.RollbackWithTimeout`, `sqlutil.RunTransaction`, `sqlutil.LeadingWord`, `engine.CheckLoadWidths`, and `(*engine.TableDetails).ComputeEditability`.
+- **SQL lexing, quoting & DDL (`internal/sqlsplit`, `internal/sqldialect`):** use `sqlsplit.Tokenize` and `sqlsplit.UnquoteIdent`; quote/paginate/build DDL through `sqldialect.For` and `ddlProfile`. Never hand-roll SQL scanners, string-replace pagination, or `strings.Contains(strings.ToUpper(sql), ...)` keyword checks.
+- **gRPC API layer (`internal/api`):** keep handlers thin (proto ↔ domain translation only; move orchestration, graph resolution, and multi-step workflows into their domain package). Reuse `api/helpers.go` (`isProduction`, `recordHistory`, `historyErrorText`, `getSession`, `getCapability`, `beginSession`, `spoolStreamSink`, `discardSink`).
+- **Persistence & formats:** use `internal/atomicfile.Write` for config/state files, `internal/dataformat` (`WriteJSONString`, `UniqueColumnNames`) for JSON/column helpers, and `internal/tasks/runner_common.go` for task-runner lifecycle.
+
 ## Go conventions
 - Go ≥ 1.23. `gofmt`/`goimports`; `golangci-lint` clean.
 - Wrap errors with context: `fmt.Errorf("postgres: list tables: %w", err)`. No `panic` for control flow.
 - `context.Context` is the first param of anything doing I/O.
 - Logging: `log/slog`, structured. **Never log credentials, connection strings with passwords, or row data.**
+- **Goroutines:** every spawned goroutine must have `defer recover()` + `slog.Error` and a bounded shutdown path (`sync.WaitGroup` or cancellation channel).
+- **Locks:** never hold a mutex across blocking I/O (DB/network RPCs, disk reads/fsync, OS keychain calls, or `Close()` that waits on goroutines). Snapshot under lock, unlock, then perform I/O. Return deep clones (`Clone()`) of mutable structs/maps/pointers from concurrent stores.
+- **Cleanup contexts:** run `ROLLBACK;`, cursor kills (`closeCursor`), and teardown with a short-timeout `context.WithoutCancel(ctx)` / `context.Background()` — never with an already-cancelled request `ctx`.
+- **SQL & drivers:** always check `rows.Err()`, close intermediate rowsets before issuing another query on the same connection, and cancel child query contexts on `engine.ErrStop`. Guard closed connections with a mutex-backed `live(op)` helper.
+- **Hot paths & memory bounds:**
+  - Precompute per-column metadata before `rows.Next()`; avoid per-cell `strings.ToUpper`/regex/slice allocations in scan and serialization loops.
+  - Never use `time.After` inside loops (use `time.NewTimer` + `defer Stop()` or `time.NewTicker`).
+  - Bound every in-memory map, pool, queue, and recursive parser (cap + eviction/reservoir sampling, ring buffers with `clear()` on reslice, explicit recursion depth limit).
+  - Batch metadata/pragma queries and push filters (`$match`, SQL joins, indexed cutoffs) to the DB instead of N+1 loops or `NOT IN (SELECT ... LIMIT N)`.
+- **Secret updates:** back up/write new secrets before mutating or deleting old ones, and delete stale secrets only after persistence succeeds.
+- **File size:** keep `.go` files focused (target ≤ 450 LOC); split by responsibility rather than growing multi-responsibility files.
 - Tests: table-driven unit tests; integration tests behind `//go:build integration` using docker-compose DBs or testcontainers-go.
 - Prefer pure-Go drivers (avoid cgo) except DuckDB.
 
@@ -94,7 +114,7 @@ Code explains itself through naming. Files stay small; comments do not pad them.
 ## Working agreement for agents
 - Work iteration by iteration from `ROADMAP.md`. Keep PRs small and focused on one roadmap item.
 - Before coding: read the relevant PRD section and ADRs. If a decision isn't covered, propose an ADR instead of guessing.
-- Definition of done: builds + lint + unit tests green; integration tests added for new engine behaviour; budgets not regressed; docs/ADR updated.
+- Definition of done: builds + `golangci-lint` + unit tests (`-race` on touched packages, `-tags duckdb` when touching `duckdb`/`transfer`) green; integration tests added for new engine behaviour; budgets not regressed; docs/ADR updated.
 - Don't add dependencies without a reason in the PR description; prefer well-maintained, permissively licensed packages (MIT/BSD/Apache).
 - Don't copy code, UI assets, text or branding from VisuaLeaf or other proprietary tools. Re-implement features from their descriptions only.
 - Ask before: changing the proto contract in a breaking way, adding cgo deps, changing the security model.
