@@ -32,9 +32,6 @@ func duckdbReferentialAction(a engine.ReferentialAction) bool {
 // DuckDB refuses most ALTERs on a table that an index, or a foreign key of
 // another table, depends on. It says so only when the statement runs.
 func (b *ddlBuilder) warnAboutDuckDBDependencies(changes []Change) {
-	if !b.is("duckdb") {
-		return
-	}
 	for _, ch := range changes {
 		switch ch.(type) {
 		case AlterColumn, DropColumn, RenameColumn, RenameTable, AddUnique:

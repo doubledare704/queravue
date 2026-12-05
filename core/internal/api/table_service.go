@@ -14,6 +14,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
 	"github.com/doubledare704/queravue/core/internal/results"
@@ -254,8 +255,31 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 
 	var totalAffected int64
 	startTime := time.Now()
-
-	recordFailure := func(failErr error) {
+	err = sqlutil.RunTransaction(sctx, ex, dialect.Begin(), func(txCtx context.Context) error {
+		for i, p := range plans {
+			sum, execErr := ex.Execute(txCtx, p.Statement, discardSink{})
+			if execErr != nil {
+				return fmt.Errorf("statement %d (%s): %w", i+1, p.PreviewSQL, execErr)
+			}
+			totalAffected += sum.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		failErr := err
+		rolledBack := false
+		var txErr *sqlutil.TxError
+		if errors.As(err, &txErr) {
+			rolledBack = txErr.RolledBack
+			switch txErr.Phase {
+			case sqlutil.TxBegin:
+				failErr = fmt.Errorf("begin transaction: %w", txErr.Err)
+			case sqlutil.TxCommit:
+				failErr = fmt.Errorf("commit transaction: %w", txErr.Err)
+			default:
+				failErr = txErr.Err
+			}
+		}
 		if t.history != nil {
 			_, _ = t.history.Append(context.Background(), history.Entry{
 				ConnectionID: sess.ConnectionID,
@@ -266,42 +290,15 @@ func (t *TableService) ApplyChanges(ctx context.Context, req *queravuev1.ApplyCh
 				Error:        historyErrorText(failErr),
 			})
 		}
-	}
-
-	rollback := func(failErr error) (*queravuev1.ApplyChangesResponse, error) {
-		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(sctx), 5*time.Second)
-		defer cancel()
-		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, discardSink{})
-		recordFailure(failErr)
-		return &queravuev1.ApplyChangesResponse{
-			GeneratedSql: previewSQL,
-			Success:      false,
-			ErrorMessage: fmt.Sprintf("%v (transaction rolled back)", failErr),
-		}, nil
-	}
-
-	if _, err := ex.Execute(sctx, engine.Statement{SQL: dialect.Begin()}, discardSink{}); err != nil {
-		failErr := fmt.Errorf("begin transaction: %w", err)
-		recordFailure(failErr)
-		return &queravuev1.ApplyChangesResponse{
-			GeneratedSql: previewSQL,
-			Success:      false,
-			ErrorMessage: failErr.Error(),
-		}, nil
-	}
-
-	// Execute each statement
-	for i, p := range plans {
-		sum, err := ex.Execute(sctx, p.Statement, discardSink{})
-		if err != nil {
-			return rollback(fmt.Errorf("statement %d (%s): %w", i+1, p.PreviewSQL, err))
+		msg := failErr.Error()
+		if rolledBack {
+			msg = fmt.Sprintf("%v (transaction rolled back)", failErr)
 		}
-		totalAffected += sum.RowsAffected
-	}
-
-	// Commit transaction
-	if _, err := ex.Execute(sctx, engine.Statement{SQL: "COMMIT;"}, discardSink{}); err != nil {
-		return rollback(fmt.Errorf("commit transaction: %w", err))
+		return &queravuev1.ApplyChangesResponse{
+			GeneratedSql: previewSQL,
+			Success:      false,
+			ErrorMessage: msg,
+		}, nil
 	}
 
 	affected := uint64(max(totalAffected, 0))

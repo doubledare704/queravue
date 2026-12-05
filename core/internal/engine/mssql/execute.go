@@ -14,6 +14,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 var _ engine.Executor = (*Conn)(nil)
@@ -142,9 +143,31 @@ func (c *Conn) execError(ctx context.Context, err error) error {
 func returnsRows(sql string) bool {
 	switch sqlutil.LeadingWord(sql) {
 	case "INSERT", "UPDATE", "DELETE", "MERGE":
-		return strings.Contains(strings.ToUpper(sql), "OUTPUT")
+		return hasTopLevelKeyword(sql, "OUTPUT")
 	}
 	return true
+}
+
+func hasTopLevelKeyword(sql, keyword string) bool {
+	depth := 0
+	for _, tok := range sqlsplit.Tokenize(sqlsplit.MSSQL, sql) {
+		switch tok.Kind {
+		case sqlsplit.TokenPunct:
+			switch tok.Text(sql) {
+			case "(":
+				depth++
+			case ")":
+				if depth > 0 {
+					depth--
+				}
+			}
+		case sqlsplit.TokenWord:
+			if depth == 0 && strings.EqualFold(tok.Text(sql), keyword) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type timeFormat uint8

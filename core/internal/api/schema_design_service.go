@@ -11,6 +11,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
 	"github.com/doubledare704/queravue/core/internal/schema"
@@ -250,25 +251,18 @@ func (s *SchemaDesignService) ApplyDiagramDDL(ctx context.Context, req *queravue
 }
 
 func (s *SchemaDesignService) runInTransaction(ctx context.Context, ex engine.Executor, p *designPlan) (uint32, *queravuev1.AdminError) {
-	if _, err := ex.Execute(ctx, engine.Statement{SQL: p.sess.Dialect.Begin()}, discardSink{}); err != nil {
-		return 0, toAdminError(err)
-	}
-	rollback := func() {
-		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_, _ = ex.Execute(rbCtx, engine.Statement{SQL: "ROLLBACK;"}, discardSink{})
-	}
-	for _, st := range p.script.Statements {
-		started := time.Now()
-		_, err := ex.Execute(ctx, engine.Statement{SQL: st.SQL}, discardSink{})
-		recordHistory(s.history, p.sess.ConnectionID, st.SQL, started, 0, err)
-		if err != nil {
-			rollback()
-			return 0, toAdminError(err)
+	err := sqlutil.RunTransaction(ctx, ex, p.sess.Dialect.Begin(), func(txCtx context.Context) error {
+		for _, st := range p.script.Statements {
+			started := time.Now()
+			_, execErr := ex.Execute(txCtx, engine.Statement{SQL: st.SQL}, discardSink{})
+			recordHistory(s.history, p.sess.ConnectionID, st.SQL, started, 0, execErr)
+			if execErr != nil {
+				return execErr
+			}
 		}
-	}
-	if _, err := ex.Execute(ctx, engine.Statement{SQL: "COMMIT;"}, discardSink{}); err != nil {
-		rollback()
+		return nil
+	})
+	if err != nil {
 		return 0, toAdminError(err)
 	}
 	return uint32(len(p.script.Statements)), nil //nolint:gosec // statement count is small

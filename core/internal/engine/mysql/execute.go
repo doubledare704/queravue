@@ -18,6 +18,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 var _ engine.Executor = (*Conn)(nil)
@@ -212,9 +213,31 @@ func (c *Conn) execError(ctx context.Context, err error) error {
 func returnsRows(sql string) bool {
 	switch sqlutil.LeadingWordHash(sql) {
 	case "INSERT", "UPDATE", "DELETE", "REPLACE":
-		return strings.Contains(strings.ToUpper(sql), "RETURNING")
+		return hasTopLevelKeyword(sql, "RETURNING")
 	}
 	return true
+}
+
+func hasTopLevelKeyword(sql, keyword string) bool {
+	depth := 0
+	for _, tok := range sqlsplit.Tokenize(sqlsplit.MySQL, sql) {
+		switch tok.Kind {
+		case sqlsplit.TokenPunct:
+			switch tok.Text(sql) {
+			case "(":
+				depth++
+			case ")":
+				if depth > 0 {
+					depth--
+				}
+			}
+		case sqlsplit.TokenWord:
+			if depth == 0 && strings.EqualFold(tok.Text(sql), keyword) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type columnMeta struct {
