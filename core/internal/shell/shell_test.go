@@ -534,3 +534,74 @@ func TestHandleCapEvictsOldest(t *testing.T) {
 		t.Fatalf("oldest handle %s was not evicted", firstID)
 	}
 }
+
+func TestBulkWriteBatchesContiguousOpsAndOrdered(t *testing.T) {
+	b := &fakeBackend{reply: func(_, cmd string) (string, error) {
+		switch {
+		case strings.Contains(cmd, `"insert"`):
+			return `{"n":{"$numberInt":"2"},"ok":{"$numberInt":"1"}}`, nil
+		case strings.Contains(cmd, `"update"`):
+			return `{"n":{"$numberInt":"3"},"nModified":{"$numberInt":"2"},"upserted":[{"index":{"$numberInt":"2"},"_id":{"$numberInt":"99"}}],"ok":{"$numberInt":"1"}}`, nil
+		case strings.Contains(cmd, `"delete"`):
+			return `{"n":{"$numberInt":"4"},"ok":{"$numberInt":"1"}}`, nil
+		default:
+			return `{"ok":{"$numberInt":"1"}}`, nil
+		}
+	}}
+	s := newShell(t, b, Options{})
+	code := `db.c.bulkWrite([
+		{insertOne: {document: {_id: 1, a: 1}}},
+		{insertOne: {document: {_id: 2, a: 2}}},
+		{updateOne: {filter: {_id: 1}, update: {$set: {a: 10}}}},
+		{updateMany: {filter: {a: 2}, update: {$set: {a: 20}}}},
+		{replaceOne: {filter: {_id: 99}, replacement: {a: 99}, upsert: true}},
+		{deleteOne: {filter: {_id: 1}}},
+		{deleteMany: {filter: {a: 20}}},
+		{insertOne: {document: {_id: 3, a: 3}}}
+	], {ordered: false})`
+	got, err := eval(t, s, code)
+	if err != nil {
+		t.Fatalf("bulkWrite failed: %v", err)
+	}
+	if len(b.commands) != 4 {
+		t.Fatalf("got %d commands, want 4 batched commands: %v", len(b.commands), b.commands)
+	}
+	wantOrders := []struct {
+		key     string
+		listKey string
+		count   int
+	}{
+		{"insert", "documents", 2},
+		{"update", "updates", 3},
+		{"delete", "deletes", 2},
+		{"insert", "documents", 1},
+	}
+	for i, want := range wantOrders {
+		var cmd map[string]json.RawMessage
+		if uerr := json.Unmarshal([]byte(strings.TrimPrefix(b.commands[i], "test ")), &cmd); uerr != nil {
+			t.Fatalf("command %d unmarshal: %v", i, uerr)
+		}
+		if string(cmd[want.key]) != `"c"` {
+			t.Errorf("command %d: got %s, want %s on c", i, b.commands[i], want.key)
+		}
+		if string(cmd["ordered"]) != "false" {
+			t.Errorf("command %d: ordered = %s, want false", i, cmd["ordered"])
+		}
+		var list []json.RawMessage
+		if uerr := json.Unmarshal(cmd[want.listKey], &list); uerr != nil || len(list) != want.count {
+			t.Errorf("command %d %s len = %d (err %v), want %d", i, want.listKey, len(list), uerr, want.count)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `"upsertedIds":{"4":{"$numberInt":"99"}}`) ||
+		!strings.Contains(got[0], `"insertedIds":{"0":{"$numberInt":"1"},"1":{"$numberInt":"2"},"7":{"$numberInt":"3"}}`) {
+		t.Fatalf("unexpected bulkWrite result: %v", got)
+	}
+
+	b.commands = nil
+	if _, err := eval(t, s, `db.c.bulkWrite([{insertOne: {document: {_id: 10}}}])`); err != nil {
+		t.Fatalf("default ordered bulkWrite failed: %v", err)
+	}
+	if len(b.commands) != 1 || !strings.Contains(b.commands[0], `"ordered":true`) {
+		t.Fatalf("default ordered command = %v, want ordered:true", b.commands)
+	}
+}

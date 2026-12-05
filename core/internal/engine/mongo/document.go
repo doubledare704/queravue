@@ -202,11 +202,7 @@ func (c *Conn) Insert(ctx context.Context, db, collection string, docs []engine.
 }
 
 func anyToEJSON(v any) (string, error) {
-	doc, err := bson.Marshal(bson.D{{Key: "v", Value: v}})
-	if err != nil {
-		return "", fmt.Errorf("mongo: encode value: %w", err)
-	}
-	return valueToEJSON(bson.Raw(doc).Lookup("v"))
+	return encodeValueEJSON(v)
 }
 
 // guard builds the filter for a guarded write: _id plus equality on every

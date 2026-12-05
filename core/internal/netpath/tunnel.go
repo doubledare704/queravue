@@ -277,10 +277,12 @@ func (t *Tunnel) probe(timeout time.Duration) error {
 		_, _, err := t.client.SendRequest("keepalive@openssh.com", true, nil)
 		errc <- err
 	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case err := <-errc:
 		return err
-	case <-time.After(timeout):
+	case <-timer.C:
 		return errors.New("keep-alive timed out")
 	case <-t.done:
 		return nil

@@ -143,4 +143,8 @@ func TestValueRoundTrip(t *testing.T) {
 	if !errors.As(err, &e) || e.Position != 9 {
 		t.Errorf("err = %+v", err)
 	}
+	oid := bson.NewObjectID()
+	if got, err := anyToEJSON(oid); err != nil || got != `{"$oid":"`+oid.Hex()+`"}` {
+		t.Errorf("anyToEJSON(oid) = %q, %v", got, err)
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
 )
@@ -36,6 +37,20 @@ func (c *Conn) ListDatabases(ctx context.Context) ([]string, error) {
 // (ADR 0009), so it returns none.
 func (c *Conn) ListSchemas(context.Context, string) ([]string, error) { return nil, nil }
 
+func schemaObjectFromSpec(s mongo.CollectionSpecification) engine.SchemaObject {
+	o := engine.SchemaObject{Name: s.Name, Type: engine.ObjectTypeCollection, EstimatedRows: -1}
+	switch s.Type {
+	case "view":
+		o.Type = engine.ObjectTypeView
+	case "timeseries":
+		o.Type = engine.ObjectTypeTimeSeries
+	}
+	if v, err := s.Options.LookupErr("capped"); err == nil {
+		o.Capped, _ = v.BooleanOK()
+	}
+	return o
+}
+
 // ListObjects implements engine.SchemaInspector: collections, views and time
 // series of a database, including system.* collections (the API layer hides
 // them unless asked). Estimated document counts are fetched concurrently with
@@ -55,17 +70,7 @@ func (c *Conn) ListObjects(ctx context.Context, database, _ string) ([]engine.Sc
 	}
 	out := make([]engine.SchemaObject, len(specs))
 	for i, s := range specs {
-		o := engine.SchemaObject{Name: s.Name, Type: engine.ObjectTypeCollection, EstimatedRows: -1}
-		switch s.Type {
-		case "view":
-			o.Type = engine.ObjectTypeView
-		case "timeseries":
-			o.Type = engine.ObjectTypeTimeSeries
-		}
-		if v, err := s.Options.LookupErr("capped"); err == nil {
-			o.Capped, _ = v.BooleanOK()
-		}
-		out[i] = o
+		out[i] = schemaObjectFromSpec(s)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 
@@ -95,15 +100,38 @@ func (c *Conn) ListObjects(ctx context.Context, database, _ string) ([]engine.Sc
 // DescribeTable implements engine.SchemaInspector. Collections have no fixed
 // columns; fields come from DocumentStore.SampleFields.
 func (c *Conn) DescribeTable(ctx context.Context, database, _, name string) (engine.TableDetails, error) {
-	objs, err := c.ListObjects(ctx, database, "")
+	cl, err := c.live("describe")
 	if err != nil {
 		return engine.TableDetails{}, err
 	}
-	for _, o := range objs {
-		if o.Name == name {
-			return engine.TableDetails{Database: database, Table: name, Type: o.Type, EstimatedRows: o.EstimatedRows,
-				CanEdit: o.Type != engine.ObjectTypeView && !strings.HasPrefix(name, "system.")}, nil
+	dbName := database
+	if dbName == "" {
+		dbName = c.defaultDB
+	}
+	db := cl.Database(dbName)
+	specs, err := db.ListCollectionSpecifications(ctx, bson.D{{Key: "name", Value: name}})
+	if err != nil {
+		return engine.TableDetails{}, c.fail("describe", err)
+	}
+	for _, s := range specs {
+		if s.Name != name {
+			continue
 		}
+		o := schemaObjectFromSpec(s)
+		if o.Type != engine.ObjectTypeView {
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if n, err := db.Collection(name).EstimatedDocumentCount(cctx); err == nil {
+				o.EstimatedRows = n
+			}
+		}
+		return engine.TableDetails{
+			Database:      database,
+			Table:         name,
+			Type:          o.Type,
+			EstimatedRows: o.EstimatedRows,
+			CanEdit:       o.Type != engine.ObjectTypeView && !strings.HasPrefix(name, "system."),
+		}, nil
 	}
 	return engine.TableDetails{}, engine.Errorf(engine.KindNotFound, c.id, "describe", "collection %q not found", name)
 }

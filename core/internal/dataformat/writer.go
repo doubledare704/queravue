@@ -20,14 +20,31 @@ type Writer interface {
 	Close(ctx context.Context) error
 }
 
+const flushThreshold = 32 * 1024
+
 type rowWriter struct {
 	dst                      io.Writer
 	opts                     Options
 	clipboard                bool
+	quoteStr                 string
+	doubleQuoteStr           string
+	needsQuoteChars          string
 	names                    [][]byte
 	started, closed, hasRows bool
 	buf                      bytes.Buffer
 	err                      error
+}
+
+func newRowWriter(dst io.Writer, opts Options, clipboard bool) *rowWriter {
+	q := string(opts.Quote)
+	return &rowWriter{
+		dst:             dst,
+		opts:            opts,
+		clipboard:       clipboard,
+		quoteStr:        q,
+		doubleQuoteStr:  q + q,
+		needsQuoteChars: q + string(opts.Delimiter) + "\r\n",
+	}
 }
 
 // NewWriter emits delimited or JSON records without retaining caller rows.
@@ -38,14 +55,14 @@ func NewWriter(dst io.Writer, opts Options) (Writer, error) {
 	if opts.Format == SQL {
 		return nil, errors.New("dataformat: SQL requires NewSQLWriter")
 	}
-	return &rowWriter{dst: dst, opts: opts}, nil
+	return newRowWriter(dst, opts, false), nil
 }
 
 // NewClipboardWriter preserves the wire layout used by CopyRange.
 func NewClipboardWriter(dst io.Writer, format Format, header bool) Writer {
 	opts := Options{Format: format, Header: header}
 	_ = opts.normalize()
-	return &rowWriter{dst: dst, opts: opts, clipboard: true}
+	return newRowWriter(dst, opts, true)
 }
 
 func (w *rowWriter) Columns(ctx context.Context, columns []engine.Column) error {
@@ -174,6 +191,7 @@ func (w *rowWriter) Batch(ctx context.Context, rows [][]engine.Value) error {
 				}
 			}
 		}
+		rowStart := w.buf.Len()
 		if w.opts.Format == JSON || w.opts.Format == NDJSON {
 			w.object(row)
 		} else {
@@ -187,18 +205,27 @@ func (w *rowWriter) Batch(ctx context.Context, rows [][]engine.Value) error {
 			}
 			w.endLine()
 		}
-		size := w.buf.Len() + len(row)*valueBudget
+		if w.err != nil {
+			w.buf.Truncate(rowStart)
+			return w.err
+		}
+		size := (w.buf.Len() - rowStart) + len(row)*valueBudget
 		if w.opts.Format == JSON && !w.hasRows {
 			size++
 		}
-		if !w.clipboard && size > w.opts.MaxRecordBytes && w.err == nil {
-			w.buf.Reset()
+		if !w.clipboard && size > w.opts.MaxRecordBytes {
+			w.buf.Truncate(rowStart)
 			return errRecordSize
 		}
-		if err := w.flush(); err != nil {
-			return err
-		}
 		w.hasRows = true
+		if w.buf.Len() >= flushThreshold {
+			if err := w.flush(); err != nil {
+				return err
+			}
+		}
+	}
+	if w.buf.Len() > 0 {
+		return w.flush()
 	}
 	return nil
 }
@@ -248,18 +275,17 @@ func (w *rowWriter) delimit(i int) {
 }
 
 func (w *rowWriter) field(s string, first bool) {
-	q := string(w.opts.Quote)
 	if !w.clipboard {
 		if !utf8.ValidString(s) || strings.ContainsRune(s, 0) {
 			w.err = errors.New("dataformat: delimited output requires UTF-8 text without NUL")
 			return
 		}
 	}
-	if strings.ContainsAny(s, q+string(w.opts.Delimiter)+"\r\n") ||
+	if strings.ContainsAny(s, w.needsQuoteChars) ||
 		(!w.clipboard && (s == w.opts.NullText || first && strings.HasPrefix(s, "\ufeff"))) {
-		w.buf.WriteString(q)
-		w.buf.WriteString(strings.ReplaceAll(s, q, q+q))
-		w.buf.WriteString(q)
+		w.buf.WriteString(w.quoteStr)
+		w.buf.WriteString(strings.ReplaceAll(s, w.quoteStr, w.doubleQuoteStr))
+		w.buf.WriteString(w.quoteStr)
 		return
 	}
 	w.buf.WriteString(s)

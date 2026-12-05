@@ -63,34 +63,71 @@ func (e *SyntaxError) Error() string {
 // SELECT, INSERT, UPDATE, DELETE, VALUES or WITH queries, and statements whose
 // formatting would break an invariant, are returned as they were.
 func Format(d sqlsplit.Dialect, text string, opts Options) (string, error) {
-	if err := checkTerminated(d, text); err != nil {
+	tokens := sqlsplit.Tokenize(d, text)
+	if err := checkTerminated(d, text, tokens); err != nil {
 		return "", err
 	}
 	opts = opts.normalized()
 	var b strings.Builder
-	prev := 0
+	prev, tokCursor := 0, 0
 	for _, r := range sqlsplit.Split(d, text) {
 		b.WriteString(text[prev:r.Start])
-		b.WriteString(formatStatement(d, text[r.Start:r.End], opts))
+		stmt := text[r.Start:r.End]
+		if sub, ok := sliceTokens(tokens, r.Start, r.End, &tokCursor); ok {
+			b.WriteString(formatStatementTokens(d, text, sub, stmt, opts))
+		} else {
+			b.WriteString(formatStatement(d, stmt, opts))
+		}
 		prev = r.End
 	}
 	b.WriteString(text[prev:])
 	return b.String(), nil
 }
 
+func sliceTokens(tokens []sqlsplit.Token, start, end int, cursor *int) ([]sqlsplit.Token, bool) {
+	i := *cursor
+	for i < len(tokens) && tokens[i].End <= start {
+		i++
+	}
+	if i < len(tokens) && tokens[i].Start < start {
+		return nil, false
+	}
+	lo := i
+	for i < len(tokens) && tokens[i].End <= end {
+		i++
+	}
+	if i < len(tokens) && tokens[i].Start < end {
+		return nil, false
+	}
+	*cursor = i
+	return tokens[lo:i], true
+}
+
 func formatStatement(d sqlsplit.Dialect, stmt string, opts Options) string {
-	out, ok := render(d, stmt, opts)
-	if !ok || out == stmt || !equivalent(d, stmt, out) {
+	return formatStatementTokens(d, stmt, sqlsplit.Tokenize(d, stmt), stmt, opts)
+}
+
+func formatStatementTokens(d sqlsplit.Dialect, text string, stmtTokens []sqlsplit.Token, stmt string, opts Options) string {
+	out, ok := renderTokens(d, text, stmtTokens, opts)
+	if !ok || out == stmt {
 		return stmt
 	}
-	if again, ok := render(d, out, opts); !ok || again != out {
+	outTokens := sqlsplit.Tokenize(d, out)
+	if !equivalentTokens(text, stmtTokens, out, outTokens) {
+		return stmt
+	}
+	if again, ok := renderTokens(d, out, outTokens, opts); !ok || again != out {
 		return stmt
 	}
 	return out
 }
 
 func render(d sqlsplit.Dialect, stmt string, opts Options) (string, bool) {
-	nodes, ok := parse(d, stmt)
+	return renderTokens(d, stmt, sqlsplit.Tokenize(d, stmt), opts)
+}
+
+func renderTokens(d sqlsplit.Dialect, text string, tokens []sqlsplit.Token, opts Options) (string, bool) {
+	nodes, ok := parseTokens(d, text, tokens)
 	if !ok || !supported(nodes, d) {
 		return "", false
 	}
@@ -99,8 +136,8 @@ func render(d sqlsplit.Dialect, stmt string, opts Options) (string, bool) {
 	return r.w.b.String(), true
 }
 
-func checkTerminated(d sqlsplit.Dialect, text string) error {
-	for _, t := range sqlsplit.Tokenize(d, text) {
+func checkTerminated(d sqlsplit.Dialect, text string, tokens []sqlsplit.Token) error {
+	for _, t := range tokens {
 		s := t.Text(text)
 		switch t.Kind {
 		case sqlsplit.TokenString:
@@ -268,42 +305,40 @@ func isSpace(c byte) bool {
 }
 
 func equivalent(d sqlsplit.Dialect, a, b string) bool {
-	x, y := significant(d, a), significant(d, b)
-	if len(x) != len(y) {
-		return false
-	}
-	for i := range x {
-		if x[i].kind != y[i].kind {
+	return equivalentTokens(a, sqlsplit.Tokenize(d, a), b, sqlsplit.Tokenize(d, b))
+}
+
+func equivalentTokens(a string, aTokens []sqlsplit.Token, b string, bTokens []sqlsplit.Token) bool {
+	ia, ib := 0, 0
+	for {
+		for ia < len(aTokens) && aTokens[ia].Kind == sqlsplit.TokenSpace {
+			ia++
+		}
+		for ib < len(bTokens) && bTokens[ib].Kind == sqlsplit.TokenSpace {
+			ib++
+		}
+		if ia == len(aTokens) || ib == len(bTokens) {
+			return ia == len(aTokens) && ib == len(bTokens)
+		}
+		ta, tb := aTokens[ia], bTokens[ib]
+		ia++
+		ib++
+		if ta.Kind != tb.Kind {
 			return false
 		}
-		if x[i].kind == sqlsplit.TokenComment {
-			if strings.TrimRight(x[i].text, "\r\n") != strings.TrimRight(y[i].text, "\r\n") {
+		sa, sb := ta.Text(a), tb.Text(b)
+		if ta.Kind == sqlsplit.TokenComment {
+			if strings.TrimRight(sa, "\r\n") != strings.TrimRight(sb, "\r\n") {
 				return false
 			}
 			continue
 		}
-		if x[i].text != y[i].text && !onlyKeywordCaseDiffers(x[i], y[i]) {
+		if sa != sb && !onlyKeywordCaseDiffers(ta.Kind, sa, sb) {
 			return false
 		}
 	}
-	return true
 }
 
-type plainToken struct {
-	kind sqlsplit.TokenKind
-	text string
-}
-
-func significant(d sqlsplit.Dialect, text string) []plainToken {
-	var out []plainToken
-	for _, t := range sqlsplit.Tokenize(d, text) {
-		if t.Kind != sqlsplit.TokenSpace {
-			out = append(out, plainToken{kind: t.Kind, text: t.Text(text)})
-		}
-	}
-	return out
-}
-
-func onlyKeywordCaseDiffers(a, b plainToken) bool {
-	return a.kind == sqlsplit.TokenWord && strings.EqualFold(a.text, b.text) && caseChangeable(a.text)
+func onlyKeywordCaseDiffers(kind sqlsplit.TokenKind, a, b string) bool {
+	return kind == sqlsplit.TokenWord && strings.EqualFold(a, b) && caseChangeable(a)
 }
