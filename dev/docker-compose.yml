@@ -68,6 +68,36 @@ services:
       retries: 30
       start_period: 3s
 
+  postgres-logical:
+    # wal_level=logical for real-time sync tests (ADR 0036). Not started by a plain `up`; use
+    # `--profile postgres-logical` or `make db-postgres-logical-up`.
+    profiles: ["postgres-logical"]
+    image: ${PG_IMAGE:-postgres:17.11}
+    environment:
+      POSTGRES_USER: ${PG_USER:-queravue}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-queravue}
+      POSTGRES_DB: ${PG_DB:-queravue}
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    ports: ["127.0.0.1:${PG_LOGICAL_PORT:-5434}:5432"]
+    volumes:
+      - postgres-logical:/var/lib/postgresql/data
+      - ./seed/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./seed/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   postgres-large-seed:
     # One-shot: loads dev/seed/postgres/large (schema "large": 500 tables, about
     # 7,500 columns) into the running postgres service.
@@ -635,6 +665,7 @@ services:
 volumes:
   postgres:
   postgres-replica:
+  postgres-logical:
   mysql:
   mariadb:
   mongo:

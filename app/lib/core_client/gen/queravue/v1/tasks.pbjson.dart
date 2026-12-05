@@ -24,6 +24,7 @@ const JobKind$json = {
     {'1': 'JOB_KIND_EXPORT', '2': 2},
     {'1': 'JOB_KIND_IMPORT', '2': 3},
     {'1': 'JOB_KIND_COMPARE', '2': 4},
+    {'1': 'JOB_KIND_SYNC', '2': 5},
   ],
 };
 
@@ -31,7 +32,7 @@ const JobKind$json = {
 final $typed_data.Uint8List jobKindDescriptor = $convert.base64Decode(
     'CgdKb2JLaW5kEhgKFEpPQl9LSU5EX1VOU1BFQ0lGSUVEEAASEwoPSk9CX0tJTkRfU0NSSVBUEA'
     'ESEwoPSk9CX0tJTkRfRVhQT1JUEAISEwoPSk9CX0tJTkRfSU1QT1JUEAMSFAoQSk9CX0tJTkRf'
-    'Q09NUEFSRRAE');
+    'Q09NUEFSRRAEEhEKDUpPQl9LSU5EX1NZTkMQBQ==');
 
 @$core.Deprecated('Use overlapPolicyDescriptor instead')
 const OverlapPolicy$json = {
@@ -94,6 +95,7 @@ const RunStatus$json = {
     {'1': 'RUN_STATUS_MISSED', '2': 8},
     {'1': 'RUN_STATUS_INTERRUPTED', '2': 9},
     {'1': 'RUN_STATUS_ABANDONED', '2': 10},
+    {'1': 'RUN_STATUS_NEEDS_ATTENTION', '2': 11},
   ],
 };
 
@@ -104,7 +106,7 @@ final $typed_data.Uint8List runStatusDescriptor = $convert.base64Decode(
     'AxIVChFSVU5fU1RBVFVTX0ZBSUxFRBAEEhcKE1JVTl9TVEFUVVNfQ0FOQ0VMRUQQBRIYChRSVU'
     '5fU1RBVFVTX1RJTUVEX09VVBAGEhYKElJVTl9TVEFUVVNfU0tJUFBFRBAHEhUKEVJVTl9TVEFU'
     'VVNfTUlTU0VEEAgSGgoWUlVOX1NUQVRVU19JTlRFUlJVUFRFRBAJEhgKFFJVTl9TVEFUVVNfQU'
-    'JBTkRPTkVEEAo=');
+    'JBTkRPTkVEEAoSHgoaUlVOX1NUQVRVU19ORUVEU19BVFRFTlRJT04QCw==');
 
 @$core.Deprecated('Use runTriggerKindDescriptor instead')
 const RunTriggerKind$json = {
@@ -244,6 +246,23 @@ final $typed_data.Uint8List taskErrorKindDescriptor = $convert.base64Decode(
     'FTS19FUlJPUl9LSU5EX1NTSF9IT1NUX0tFWV9VTktOT1dOEBUSKAokVEFTS19FUlJPUl9LSU5E'
     'X1NTSF9IT1NUX0tFWV9DSEFOR0VEEBYSIAocVEFTS19FUlJPUl9LSU5EX0ZJTEVfTUlTU0lORx'
     'AXEhwKGFRBU0tfRVJST1JfS0lORF9JTlRFUk5BTBAY');
+
+@$core.Deprecated('Use initialCopyModeDescriptor instead')
+const InitialCopyMode$json = {
+  '1': 'InitialCopyMode',
+  '2': [
+    {'1': 'INITIAL_COPY_MODE_UNSPECIFIED', '2': 0},
+    {'1': 'INITIAL_COPY_MODE_COPY', '2': 1},
+    {'1': 'INITIAL_COPY_MODE_RECONCILE', '2': 2},
+    {'1': 'INITIAL_COPY_MODE_SKIP', '2': 3},
+  ],
+};
+
+/// Descriptor for `InitialCopyMode`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List initialCopyModeDescriptor = $convert.base64Decode(
+    'Cg9Jbml0aWFsQ29weU1vZGUSIQodSU5JVElBTF9DT1BZX01PREVfVU5TUEVDSUZJRUQQABIaCh'
+    'ZJTklUSUFMX0NPUFlfTU9ERV9DT1BZEAESHwobSU5JVElBTF9DT1BZX01PREVfUkVDT05DSUxF'
+    'EAISGgoWSU5JVElBTF9DT1BZX01PREVfU0tJUBAD');
 
 @$core.Deprecated('Use taskErrorDescriptor instead')
 const TaskError$json = {
@@ -888,6 +907,24 @@ const Job$json = {
       '9': 0,
       '10': 'import'
     },
+    {
+      '1': 'compare',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.queravue.v1.CompareSpec',
+      '9': 0,
+      '10': 'compare'
+    },
+    {
+      '1': 'sync',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.queravue.v1.SyncSpec',
+      '9': 0,
+      '10': 'sync'
+    },
   ],
   '8': [
     {'1': 'spec'},
@@ -911,7 +948,110 @@ final $typed_data.Uint8List jobDescriptor = $convert.base64Decode(
     '9lcnJvchgRIAEoCzIWLnF1ZXJhdnVlLnYxLlRhc2tFcnJvclIPZGVmaW5pdGlvbkVycm9yEjEK'
     'BnNjcmlwdBgKIAEoCzIXLnF1ZXJhdnVlLnYxLlNjcmlwdFNwZWNIAFIGc2NyaXB0EjEKBmV4cG'
     '9ydBgLIAEoCzIXLnF1ZXJhdnVlLnYxLkV4cG9ydFNwZWNIAFIGZXhwb3J0EjEKBmltcG9ydBgM'
-    'IAEoCzIXLnF1ZXJhdnVlLnYxLkltcG9ydFNwZWNIAFIGaW1wb3J0QgYKBHNwZWNKBAgNEA4=');
+    'IAEoCzIXLnF1ZXJhdnVlLnYxLkltcG9ydFNwZWNIAFIGaW1wb3J0EjQKB2NvbXBhcmUYEyABKA'
+    'syGC5xdWVyYXZ1ZS52MS5Db21wYXJlU3BlY0gAUgdjb21wYXJlEisKBHN5bmMYEiABKAsyFS5x'
+    'dWVyYXZ1ZS52MS5TeW5jU3BlY0gAUgRzeW5jQgYKBHNwZWNKBAgNEA4=');
+
+@$core.Deprecated('Use compareSpecDescriptor instead')
+const CompareSpec$json = {
+  '1': 'CompareSpec',
+  '2': [
+    {
+      '1': 'source_connection_id',
+      '3': 1,
+      '4': 1,
+      '5': 9,
+      '10': 'sourceConnectionId'
+    },
+    {
+      '1': 'target_connection_id',
+      '3': 2,
+      '4': 1,
+      '5': 9,
+      '10': 'targetConnectionId'
+    },
+    {'1': 'source_database', '3': 3, '4': 1, '5': 9, '10': 'sourceDatabase'},
+    {'1': 'target_database', '3': 4, '4': 1, '5': 9, '10': 'targetDatabase'},
+    {'1': 'schema', '3': 5, '4': 1, '5': 8, '10': 'schema'},
+    {'1': 'data', '3': 6, '4': 1, '5': 8, '10': 'data'},
+    {
+      '1': 'pairs',
+      '3': 7,
+      '4': 3,
+      '5': 11,
+      '6': '.queravue.v1.TablePair',
+      '10': 'pairs'
+    },
+    {'1': 'drift_threshold', '3': 8, '4': 1, '5': 4, '10': 'driftThreshold'},
+    {'1': 'notify_on_drift', '3': 9, '4': 1, '5': 8, '10': 'notifyOnDrift'},
+  ],
+};
+
+/// Descriptor for `CompareSpec`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List compareSpecDescriptor = $convert.base64Decode(
+    'CgtDb21wYXJlU3BlYxIwChRzb3VyY2VfY29ubmVjdGlvbl9pZBgBIAEoCVISc291cmNlQ29ubm'
+    'VjdGlvbklkEjAKFHRhcmdldF9jb25uZWN0aW9uX2lkGAIgASgJUhJ0YXJnZXRDb25uZWN0aW9u'
+    'SWQSJwoPc291cmNlX2RhdGFiYXNlGAMgASgJUg5zb3VyY2VEYXRhYmFzZRInCg90YXJnZXRfZG'
+    'F0YWJhc2UYBCABKAlSDnRhcmdldERhdGFiYXNlEhYKBnNjaGVtYRgFIAEoCFIGc2NoZW1hEhIK'
+    'BGRhdGEYBiABKAhSBGRhdGESLAoFcGFpcnMYByADKAsyFi5xdWVyYXZ1ZS52MS5UYWJsZVBhaX'
+    'JSBXBhaXJzEicKD2RyaWZ0X3RocmVzaG9sZBgIIAEoBFIOZHJpZnRUaHJlc2hvbGQSJgoPbm90'
+    'aWZ5X29uX2RyaWZ0GAkgASgIUg1ub3RpZnlPbkRyaWZ0');
+
+@$core.Deprecated('Use syncSpecDescriptor instead')
+const SyncSpec$json = {
+  '1': 'SyncSpec',
+  '2': [
+    {
+      '1': 'source_connection_id',
+      '3': 1,
+      '4': 1,
+      '5': 9,
+      '10': 'sourceConnectionId'
+    },
+    {
+      '1': 'target_connection_id',
+      '3': 2,
+      '4': 1,
+      '5': 9,
+      '10': 'targetConnectionId'
+    },
+    {
+      '1': 'tables',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.queravue.v1.TablePair',
+      '10': 'tables'
+    },
+    {
+      '1': 'initial_copy',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.queravue.v1.InitialCopyMode',
+      '10': 'initialCopy'
+    },
+    {
+      '1': 'retained_bytes_limit',
+      '3': 5,
+      '4': 1,
+      '5': 4,
+      '10': 'retainedBytesLimit'
+    },
+    {'1': 'replay_deletes', '3': 6, '4': 1, '5': 8, '10': 'replayDeletes'},
+    {'1': 'source_handle', '3': 7, '4': 1, '5': 9, '10': 'sourceHandle'},
+  ],
+};
+
+/// Descriptor for `SyncSpec`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List syncSpecDescriptor = $convert.base64Decode(
+    'CghTeW5jU3BlYxIwChRzb3VyY2VfY29ubmVjdGlvbl9pZBgBIAEoCVISc291cmNlQ29ubmVjdG'
+    'lvbklkEjAKFHRhcmdldF9jb25uZWN0aW9uX2lkGAIgASgJUhJ0YXJnZXRDb25uZWN0aW9uSWQS'
+    'LgoGdGFibGVzGAMgAygLMhYucXVlcmF2dWUudjEuVGFibGVQYWlyUgZ0YWJsZXMSPwoMaW5pdG'
+    'lhbF9jb3B5GAQgASgOMhwucXVlcmF2dWUudjEuSW5pdGlhbENvcHlNb2RlUgtpbml0aWFsQ29w'
+    'eRIwChRyZXRhaW5lZF9ieXRlc19saW1pdBgFIAEoBFIScmV0YWluZWRCeXRlc0xpbWl0EiUKDn'
+    'JlcGxheV9kZWxldGVzGAYgASgIUg1yZXBsYXlEZWxldGVzEiMKDXNvdXJjZV9oYW5kbGUYByAB'
+    'KAlSDHNvdXJjZUhhbmRsZQ==');
 
 @$core.Deprecated('Use runSummaryDescriptor instead')
 const RunSummary$json = {

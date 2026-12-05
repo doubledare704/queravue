@@ -17,6 +17,7 @@ import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
     as $1;
 
+import 'compare.pb.dart' as $5;
 import 'schema.pb.dart' as $2;
 import 'table.pb.dart' as $3;
 import 'tasks.pbenum.dart';
@@ -1668,7 +1669,7 @@ class ConfirmationPin extends $pb.GeneratedMessage {
   $pb.PbList<$core.String> get classes => $_getList(2);
 }
 
-enum Job_Spec { script, export, import, notSet }
+enum Job_Spec { script, export, import, sync, compare, notSet }
 
 /// Job is a scheduled unit of work. It stores the connection id, never
 /// credentials.
@@ -1690,6 +1691,8 @@ class Job extends $pb.GeneratedMessage {
     $1.Timestamp? updatedAt,
     ConfirmationPin? pin,
     TaskError? definitionError,
+    SyncSpec? sync,
+    CompareSpec? compare,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -1708,6 +1711,8 @@ class Job extends $pb.GeneratedMessage {
     if (updatedAt != null) result.updatedAt = updatedAt;
     if (pin != null) result.pin = pin;
     if (definitionError != null) result.definitionError = definitionError;
+    if (sync != null) result.sync = sync;
+    if (compare != null) result.compare = compare;
     return result;
   }
 
@@ -1724,13 +1729,15 @@ class Job extends $pb.GeneratedMessage {
     10: Job_Spec.script,
     11: Job_Spec.export,
     12: Job_Spec.import,
+    18: Job_Spec.sync,
+    19: Job_Spec.compare,
     0: Job_Spec.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Job',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
       createEmptyInstance: create)
-    ..oo(0, [10, 11, 12])
+    ..oo(0, [10, 11, 12, 18, 19])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aOB(3, _omitFieldNames ? '' : 'enabled')
@@ -1758,6 +1765,10 @@ class Job extends $pb.GeneratedMessage {
         subBuilder: ConfirmationPin.create)
     ..aOM<TaskError>(17, _omitFieldNames ? '' : 'definitionError',
         subBuilder: TaskError.create)
+    ..aOM<SyncSpec>(18, _omitFieldNames ? '' : 'sync',
+        subBuilder: SyncSpec.create)
+    ..aOM<CompareSpec>(19, _omitFieldNames ? '' : 'compare',
+        subBuilder: CompareSpec.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1781,10 +1792,14 @@ class Job extends $pb.GeneratedMessage {
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   Job_Spec whichSpec() => _Job_SpecByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   void clearSpec() => $_clearField($_whichOneof(0));
 
   /// Job id; assigned by core on create.
@@ -1950,6 +1965,324 @@ class Job extends $pb.GeneratedMessage {
   void clearDefinitionError() => $_clearField(17);
   @$pb.TagNumber(17)
   TaskError ensureDefinitionError() => $_ensure(15);
+
+  /// SYNC.
+  @$pb.TagNumber(18)
+  SyncSpec get sync => $_getN(16);
+  @$pb.TagNumber(18)
+  set sync(SyncSpec value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasSync() => $_has(16);
+  @$pb.TagNumber(18)
+  void clearSync() => $_clearField(18);
+  @$pb.TagNumber(18)
+  SyncSpec ensureSync() => $_ensure(16);
+
+  /// COMPARE. Field 13 stays reserved (buf breaking); 19 is used instead.
+  @$pb.TagNumber(19)
+  CompareSpec get compare => $_getN(17);
+  @$pb.TagNumber(19)
+  set compare(CompareSpec value) => $_setField(19, value);
+  @$pb.TagNumber(19)
+  $core.bool hasCompare() => $_has(17);
+  @$pb.TagNumber(19)
+  void clearCompare() => $_clearField(19);
+  @$pb.TagNumber(19)
+  CompareSpec ensureCompare() => $_ensure(17);
+}
+
+/// CompareSpec is a scheduled schema and/or data comparison. It never stores
+/// diff results; each run writes counts to its log and summary.
+class CompareSpec extends $pb.GeneratedMessage {
+  factory CompareSpec({
+    $core.String? sourceConnectionId,
+    $core.String? targetConnectionId,
+    $core.String? sourceDatabase,
+    $core.String? targetDatabase,
+    $core.bool? schema,
+    $core.bool? data,
+    $core.Iterable<$5.TablePair>? pairs,
+    $fixnum.Int64? driftThreshold,
+    $core.bool? notifyOnDrift,
+  }) {
+    final result = create();
+    if (sourceConnectionId != null)
+      result.sourceConnectionId = sourceConnectionId;
+    if (targetConnectionId != null)
+      result.targetConnectionId = targetConnectionId;
+    if (sourceDatabase != null) result.sourceDatabase = sourceDatabase;
+    if (targetDatabase != null) result.targetDatabase = targetDatabase;
+    if (schema != null) result.schema = schema;
+    if (data != null) result.data = data;
+    if (pairs != null) result.pairs.addAll(pairs);
+    if (driftThreshold != null) result.driftThreshold = driftThreshold;
+    if (notifyOnDrift != null) result.notifyOnDrift = notifyOnDrift;
+    return result;
+  }
+
+  CompareSpec._();
+
+  factory CompareSpec.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory CompareSpec.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CompareSpec',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'sourceConnectionId')
+    ..aOS(2, _omitFieldNames ? '' : 'targetConnectionId')
+    ..aOS(3, _omitFieldNames ? '' : 'sourceDatabase')
+    ..aOS(4, _omitFieldNames ? '' : 'targetDatabase')
+    ..aOB(5, _omitFieldNames ? '' : 'schema')
+    ..aOB(6, _omitFieldNames ? '' : 'data')
+    ..pPM<$5.TablePair>(7, _omitFieldNames ? '' : 'pairs',
+        subBuilder: $5.TablePair.create)
+    ..a<$fixnum.Int64>(
+        8, _omitFieldNames ? '' : 'driftThreshold', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOB(9, _omitFieldNames ? '' : 'notifyOnDrift')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CompareSpec clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CompareSpec copyWith(void Function(CompareSpec) updates) =>
+      super.copyWith((message) => updates(message as CompareSpec))
+          as CompareSpec;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static CompareSpec create() => CompareSpec._();
+  @$core.override
+  CompareSpec createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static CompareSpec getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CompareSpec>(create);
+  static CompareSpec? _defaultInstance;
+
+  /// Source connection id.
+  @$pb.TagNumber(1)
+  $core.String get sourceConnectionId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set sourceConnectionId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSourceConnectionId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSourceConnectionId() => $_clearField(1);
+
+  /// Target connection id.
+  @$pb.TagNumber(2)
+  $core.String get targetConnectionId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set targetConnectionId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTargetConnectionId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTargetConnectionId() => $_clearField(2);
+
+  /// Source database; empty for the default.
+  @$pb.TagNumber(3)
+  $core.String get sourceDatabase => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set sourceDatabase($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSourceDatabase() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSourceDatabase() => $_clearField(3);
+
+  /// Target database; empty for the default.
+  @$pb.TagNumber(4)
+  $core.String get targetDatabase => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set targetDatabase($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTargetDatabase() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTargetDatabase() => $_clearField(4);
+
+  /// Compare schemas.
+  @$pb.TagNumber(5)
+  $core.bool get schema => $_getBF(4);
+  @$pb.TagNumber(5)
+  set schema($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSchema() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSchema() => $_clearField(5);
+
+  /// Compare data of the pairs.
+  @$pb.TagNumber(6)
+  $core.bool get data => $_getBF(5);
+  @$pb.TagNumber(6)
+  set data($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasData() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearData() => $_clearField(6);
+
+  /// Pairs for the data comparison, including ignored columns.
+  @$pb.TagNumber(7)
+  $pb.PbList<$5.TablePair> get pairs => $_getList(6);
+
+  /// Run counts above which the run notifies; 0 means any difference.
+  @$pb.TagNumber(8)
+  $fixnum.Int64 get driftThreshold => $_getI64(7);
+  @$pb.TagNumber(8)
+  set driftThreshold($fixnum.Int64 value) => $_setInt64(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasDriftThreshold() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearDriftThreshold() => $_clearField(8);
+
+  /// Notify when the comparison finds a difference.
+  @$pb.TagNumber(9)
+  $core.bool get notifyOnDrift => $_getBF(8);
+  @$pb.TagNumber(9)
+  set notifyOnDrift($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasNotifyOnDrift() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearNotifyOnDrift() => $_clearField(9);
+}
+
+/// SyncSpec is a continuous real-time sync (ADR 0036).
+class SyncSpec extends $pb.GeneratedMessage {
+  factory SyncSpec({
+    $core.String? sourceConnectionId,
+    $core.String? targetConnectionId,
+    $core.Iterable<$5.TablePair>? tables,
+    InitialCopyMode? initialCopy,
+    $fixnum.Int64? retainedBytesLimit,
+    $core.bool? replayDeletes,
+    $core.String? sourceHandle,
+  }) {
+    final result = create();
+    if (sourceConnectionId != null)
+      result.sourceConnectionId = sourceConnectionId;
+    if (targetConnectionId != null)
+      result.targetConnectionId = targetConnectionId;
+    if (tables != null) result.tables.addAll(tables);
+    if (initialCopy != null) result.initialCopy = initialCopy;
+    if (retainedBytesLimit != null)
+      result.retainedBytesLimit = retainedBytesLimit;
+    if (replayDeletes != null) result.replayDeletes = replayDeletes;
+    if (sourceHandle != null) result.sourceHandle = sourceHandle;
+    return result;
+  }
+
+  SyncSpec._();
+
+  factory SyncSpec.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SyncSpec.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SyncSpec',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'sourceConnectionId')
+    ..aOS(2, _omitFieldNames ? '' : 'targetConnectionId')
+    ..pPM<$5.TablePair>(3, _omitFieldNames ? '' : 'tables',
+        subBuilder: $5.TablePair.create)
+    ..aE<InitialCopyMode>(4, _omitFieldNames ? '' : 'initialCopy',
+        enumValues: InitialCopyMode.values)
+    ..a<$fixnum.Int64>(
+        5, _omitFieldNames ? '' : 'retainedBytesLimit', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOB(6, _omitFieldNames ? '' : 'replayDeletes')
+    ..aOS(7, _omitFieldNames ? '' : 'sourceHandle')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSpec clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncSpec copyWith(void Function(SyncSpec) updates) =>
+      super.copyWith((message) => updates(message as SyncSpec)) as SyncSpec;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SyncSpec create() => SyncSpec._();
+  @$core.override
+  SyncSpec createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SyncSpec getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SyncSpec>(create);
+  static SyncSpec? _defaultInstance;
+
+  /// Source connection id.
+  @$pb.TagNumber(1)
+  $core.String get sourceConnectionId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set sourceConnectionId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSourceConnectionId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSourceConnectionId() => $_clearField(1);
+
+  /// Target connection id.
+  @$pb.TagNumber(2)
+  $core.String get targetConnectionId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set targetConnectionId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTargetConnectionId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTargetConnectionId() => $_clearField(2);
+
+  /// Tables to sync, with mapping and ignored columns.
+  @$pb.TagNumber(3)
+  $pb.PbList<$5.TablePair> get tables => $_getList(2);
+
+  /// Initial copy mode.
+  @$pb.TagNumber(4)
+  InitialCopyMode get initialCopy => $_getN(3);
+  @$pb.TagNumber(4)
+  set initialCopy(InitialCopyMode value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasInitialCopy() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearInitialCopy() => $_clearField(4);
+
+  /// Pause the job and notify when the source retains more than this; 0 uses the default.
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get retainedBytesLimit => $_getI64(4);
+  @$pb.TagNumber(5)
+  set retainedBytesLimit($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRetainedBytesLimit() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRetainedBytesLimit() => $_clearField(5);
+
+  /// Replay deletes and truncates on the target; off by default.
+  @$pb.TagNumber(6)
+  $core.bool get replayDeletes => $_getBF(5);
+  @$pb.TagNumber(6)
+  set replayDeletes($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasReplayDeletes() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearReplayDeletes() => $_clearField(6);
+
+  /// Opaque source-specific name of the slot or resume point, set by core.
+  @$pb.TagNumber(7)
+  $core.String get sourceHandle => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set sourceHandle($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasSourceHandle() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearSourceHandle() => $_clearField(7);
 }
 
 /// RunSummary holds counts of a finished or running run. Never row data.

@@ -10,7 +10,7 @@ import 'core_connection.dart';
 import 'core_launcher.dart';
 import 'gen/queravue/v1/agent.pb.dart' as pb;
 
-const appProtocolVersion = 15;
+const appProtocolVersion = 16;
 
 const agentAlreadyRunningExitCode = 75;
 

@@ -3,6 +3,7 @@ syntax = "proto3";
 package queravue.v1;
 
 import "google/protobuf/timestamp.proto";
+import "queravue/v1/compare.proto";
 import "queravue/v1/schema.proto";
 import "queravue/v1/table.proto";
 import "queravue/v1/transfer.proto";
@@ -96,8 +97,10 @@ enum JobKind {
   JOB_KIND_EXPORT = 2;
   // Import a file into a table or collection.
   JOB_KIND_IMPORT = 3;
-  // Reserved for iteration 16 (plan compare).
+  // Compare schemas, data or both on a schedule (ADR 0034, 0035).
   JOB_KIND_COMPARE = 4;
+  // Continuous real-time sync (ADR 0036).
+  JOB_KIND_SYNC = 5;
 }
 
 // OverlapPolicy says what a fire does while the job still runs.
@@ -154,6 +157,8 @@ enum RunStatus {
   RUN_STATUS_INTERRUPTED = 9;
   // Did not return 30 s after cancel or timeout.
   RUN_STATUS_ABANDONED = 10;
+  // A continuous run stopped until the user acts (ADR 0036).
+  RUN_STATUS_NEEDS_ATTENTION = 11;
 }
 
 // RunTriggerKind says why a run exists.
@@ -519,9 +524,66 @@ message Job {
     ExportSpec export = 11;
     // IMPORT.
     ImportSpec import = 12;
+    // COMPARE. Field 13 stays reserved (buf breaking); 19 is used instead.
+    CompareSpec compare = 19;
+    // SYNC.
+    SyncSpec sync = 18;
   }
-  // Field 13 is reserved for the COMPARE spec (iteration 16).
+  // Field 13 was reserved for the COMPARE spec and stays retired.
   reserved 13;
+}
+
+// CompareSpec is a scheduled schema and/or data comparison. It never stores
+// diff results; each run writes counts to its log and summary.
+message CompareSpec {
+  // Source connection id.
+  string source_connection_id = 1;
+  // Target connection id.
+  string target_connection_id = 2;
+  // Source database; empty for the default.
+  string source_database = 3;
+  // Target database; empty for the default.
+  string target_database = 4;
+  // Compare schemas.
+  bool schema = 5;
+  // Compare data of the pairs.
+  bool data = 6;
+  // Pairs for the data comparison, including ignored columns.
+  repeated TablePair pairs = 7;
+  // Run counts above which the run notifies; 0 means any difference.
+  uint64 drift_threshold = 8;
+  // Notify when the comparison finds a difference.
+  bool notify_on_drift = 9;
+}
+
+// InitialCopyMode says how a sync fills a target that may hold data.
+enum InitialCopyMode {
+  // Not set; means COPY.
+  INITIAL_COPY_MODE_UNSPECIFIED = 0;
+  // Copy every row from the slot snapshot.
+  INITIAL_COPY_MODE_COPY = 1;
+  // Reconcile an existing target with a data diff first.
+  INITIAL_COPY_MODE_RECONCILE = 2;
+  // Skip the copy; the target already matches.
+  INITIAL_COPY_MODE_SKIP = 3;
+}
+
+// SyncSpec is a continuous real-time sync (ADR 0036).
+message SyncSpec {
+  // Source connection id.
+  string source_connection_id = 1;
+  // Target connection id.
+  string target_connection_id = 2;
+  // Tables to sync, with mapping and ignored columns.
+  repeated TablePair tables = 3;
+  // Initial copy mode.
+  InitialCopyMode initial_copy = 4;
+  // Pause the job and notify when the source retains more than this; 0 uses the default.
+  uint64 retained_bytes_limit = 5;
+  // Replay deletes and truncates on the target; off by default.
+  bool replay_deletes = 6;
+  // Opaque source-specific name of the slot or resume point, set by core.
+  string source_handle = 7;
 }
 
 // RunSummary holds counts of a finished or running run. Never row data.
