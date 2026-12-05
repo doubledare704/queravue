@@ -1,6 +1,6 @@
 # Iteration 16 plan — Data compare + real-time sync
 
-**Status:** Proposed · 2026-12-05 · Protocol version 16 · ADRs 0034 to 0036. Needs owner sign-off on D1 to D6 before PR 0. ADR 0036 changes the security model (replication privileges, slots on source servers) and adds a dependency, so AGENTS.md "Ask before" applies.
+**Status:** Approved · 2026-12-05 · Protocol version 16 · ADRs 0034 to 0036. Owner signed off D1 to D6 on 2026-12-05 (D5 as amended in ADR 0036 §8; D6 `pglogrepl` stops at PR 6 if the S1 spike finds a blocker). ADR 0036 changes the security model (replication privileges, slots on source servers) and adds a dependency, which AGENTS.md "Ask before" covered by that sign-off.
 
 ## Goal (from ROADMAP)
 - Schema diff (SQL, plus Mongo validators and indexes) → migration script.
@@ -42,6 +42,8 @@ Carry-forward gaps this iteration meets:
 | Metric history (ADR 0027 §4) | Sync lag and rate are reported live and kept in the run log only; no history store. |
 
 ## Decisions that need the owner
+All six approved on 2026-12-05; the Recommendation column is the approved text.
+
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Scope and gates. The roadmap bundles three large features | One iteration, two gates. **Gate 1** (schema diff, data diff, sync script and apply, COMPARE job) is the "Done when" and closes the iteration. **Gate 2** (real-time sync) has its own exit test and ships in the same release if ready, otherwise right after. Nothing in Gate 1 depends on Gate 2. |
@@ -151,7 +153,7 @@ S1 and PR 0 first. Lanes: **S** (schema), **D** (data), **R** (real-time), **J**
 | PR | Lane | Scope | Done when |
 |---|---|---|---|
 | S1 | R | Spike, findings only (`dev/spikes/sync/`): `pglogrepl` with `pgoutput` against docker PostgreSQL 16 at `wal_level=logical`, exported snapshot plus consistent point, replica identity cases, slot lag; Mongo change stream with resume token on a replica set; replication connection through an SSH tunnel; SQLite spill speed and size for 10M keys; the canonical value matrix across PostgreSQL, MySQL, SQL Server, SQLite | `docs/compare-spike.md` with a result per question; ADR 0035 §2 and ADR 0036 amended where an assumption failed; compose changes listed |
-| 0 | — | ADRs 0034 to 0036, `compare.proto`, `tasks.proto` additions, Go interfaces and stubs, protocol version 16; `dev/docker-compose.yml` gets a logical-WAL PostgreSQL profile | owner signed off D1 to D6; `buf lint` and `buf breaking` clean; generated code committed; Hello reports 16 |
+| 0 | — | ADRs 0034 to 0036, `compare.proto`, `tasks.proto` additions, Go interfaces and stubs, protocol version 16; `dev/docker-compose.yml` gets a logical-WAL PostgreSQL profile | owner signed off D1 to D6 (done 2026-12-05); `buf lint` and `buf breaking` clean; generated code committed; Hello reports 16 |
 | 1 | S | Snapshot builders from bulk catalog reads (PostgreSQL, MySQL family, SQL Server, SQLite first; others behind the same interface), model growth for check and unique constraints if missing, the differ with risks and unsupported-object counts, views by name and the view-dependency warning (check first whether the SQLite rebuild path of ADR 0014 already drops views) | table tests per dialect; the 500-table seed under budget; `-race`; fuzz on name matching; views by name and the view-break warning |
 | 2 | S | Migration builder through `BuildDDL` (ordering, selection closure, transactionality), Mongo diff and migration, schema RPCs including apply with confirmation, history, cache invalidation | apply-then-re-diff is empty on every dialect in the matrix; MySQL partial-run reporting; production and destructive confirmation matrix |
 | 3 | D | Canonical value encoder and row hash, key resolution, mapping validation, on-disk diff store with per-range counts (create, sweep, caps) | encoder table tests across all `ValueKind`s and engine pairs; NULL vs empty; JSON order; decimal and time zone cases; store cap and sweep tests |
