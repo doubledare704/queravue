@@ -608,6 +608,13 @@ const TablePair$json = {
       '6': '.queravue.v1.TablePair.TolerancesEntry',
       '10': 'tolerances'
     },
+    {
+      '1': 'ignored_target_columns',
+      '3': 7,
+      '4': 3,
+      '5': 9,
+      '10': 'ignoredTargetColumns'
+    },
   ],
   '3': [TablePair_ColumnMapEntry$json, TablePair_TolerancesEntry$json],
 };
@@ -639,10 +646,11 @@ final $typed_data.Uint8List tablePairDescriptor = $convert.base64Decode(
     'eV9jb2x1bW5zGAMgAygJUgprZXlDb2x1bW5zEkQKCmNvbHVtbl9tYXAYBCADKAsyJS5xdWVyYX'
     'Z1ZS52MS5UYWJsZVBhaXIuQ29sdW1uTWFwRW50cnlSCWNvbHVtbk1hcBInCg9pZ25vcmVkX2Nv'
     'bHVtbnMYBSADKAlSDmlnbm9yZWRDb2x1bW5zEkYKCnRvbGVyYW5jZXMYBiADKAsyJi5xdWVyYX'
-    'Z1ZS52MS5UYWJsZVBhaXIuVG9sZXJhbmNlc0VudHJ5Ugp0b2xlcmFuY2VzGjwKDkNvbHVtbk1h'
-    'cEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgJUgV2YWx1ZToCOAEaPQoPVG'
-    '9sZXJhbmNlc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgBUgV2YWx1ZToC'
-    'OAE=');
+    'Z1ZS52MS5UYWJsZVBhaXIuVG9sZXJhbmNlc0VudHJ5Ugp0b2xlcmFuY2VzEjQKFmlnbm9yZWRf'
+    'dGFyZ2V0X2NvbHVtbnMYByADKAlSFGlnbm9yZWRUYXJnZXRDb2x1bW5zGjwKDkNvbHVtbk1hcE'
+    'VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgJUgV2YWx1ZToCOAEaPQoPVG9s'
+    'ZXJhbmNlc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgBUgV2YWx1ZToCOA'
+    'E=');
 
 @$core.Deprecated('Use proposeTablePairsRequestDescriptor instead')
 const ProposeTablePairsRequest$json = {
