@@ -22,6 +22,14 @@ func appendDecimal(dst []byte, value engine.Value) ([]byte, error) {
 	default:
 		return nil, errValue
 	}
+	switch number {
+	case "NaN":
+		return append(dst, "NaN"...), nil
+	case "Infinity", "+Infinity", "Inf", "+Inf":
+		return append(dst, "+Inf"...), nil
+	case "-Infinity", "-Inf":
+		return append(dst, "-Inf"...), nil
+	}
 	canonical, err := normalizeNumber(number)
 	if err != nil {
 		return nil, err

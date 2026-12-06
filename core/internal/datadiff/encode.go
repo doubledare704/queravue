@@ -33,6 +33,7 @@ const (
 
 // Encoding defines one side’s input rules for the pair’s canonical kind.
 type Encoding struct {
+	Element           *Encoding
 	Kind              engine.ValueKind
 	TrimChar          bool
 	TimeUnit          time.Duration
@@ -167,9 +168,15 @@ func appendValue(dst []byte, value engine.Value, enc Encoding, depth int) ([]byt
 			var element []byte
 			for _, item := range value.Array {
 				var err error
-				element, err = appendValue(element[:0], item, Encoding{
-					Kind: item.Kind, TimeUnit: enc.TimeUnit, FoldNaN: enc.FoldNaN,
-				}, depth+1)
+				elementEncoding := enc
+				if item.Kind != engine.VArray {
+					if enc.Element != nil {
+						elementEncoding = *enc.Element
+					} else {
+						elementEncoding.Kind = item.Kind
+					}
+				}
+				element, err = appendValue(element[:0], item, elementEncoding, depth+1)
 				if err != nil {
 					return nil, err
 				}

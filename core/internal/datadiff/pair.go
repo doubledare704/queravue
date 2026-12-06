@@ -78,6 +78,11 @@ func ResolvePair(spec *pb.TablePair, sourceID, targetID string, source, target T
 		if _, exists := explicitTargets[dst]; exists {
 			return Pair{}, fmt.Errorf("%w: target column %q is mapped more than once", ErrInvalid, dst)
 		}
+		_, sourceIgnored := slices.BinarySearch(ignoredSource, src)
+		_, targetIgnored := slices.BinarySearch(ignoredTarget, dst)
+		if sourceIgnored || targetIgnored {
+			return Pair{}, fmt.Errorf("%w: explicit mapping includes an ignored column", ErrInvalid)
+		}
 		explicitTargets[dst] = src
 	}
 	mapped := make(map[string]string, len(source.Columns))
@@ -101,6 +106,10 @@ func ResolvePair(spec *pb.TablePair, sourceID, targetID string, source, target T
 				continue
 			}
 			return Pair{}, fmt.Errorf("%w: source column %q", ErrUnmappedColumns, src.Name)
+		}
+		if sourceIgnored != targetIgnored {
+			return Pair{}, fmt.Errorf("%w: matched columns %q and %q must both be ignored to exclude the match",
+				ErrUnmappedColumns, src.Name, dstName)
 		}
 		used[dstName] = true
 		result.ColumnsTotal--
@@ -221,11 +230,24 @@ func resolveColumn(sourceID, targetID string, src, dst engine.ColumnDef) (Column
 	pair := ColumnPair{Source: src.Name, Target: dst.Name, Encodings: [2]Encoding{encoding, encoding}}
 	pair.Encodings[Source].SQLServerWireUUID = sourceID == "mssql"
 	pair.Encodings[Target].SQLServerWireUUID = targetID == "mssql"
+	if kind == engine.VArray {
+		elementSource := arrayElement(src)
+		elementTarget := arrayElement(dst)
+		element, err := resolveColumn(sourceID, targetID, elementSource, elementTarget)
+		if err != nil {
+			return ColumnPair{}, err
+		}
+		for side := range pair.Encodings {
+			pair.Encodings[side].Element = &element.Encodings[side]
+			pair.Encodings[side].FoldNaN = element.Encodings[side].FoldNaN
+		}
+	}
+
 	return pair, nil
 }
 
 func comparisonKind(col engine.ColumnDef) engine.ValueKind {
-	if col.Kind == engine.VBytes {
+	if col.Kind == engine.VBytes || col.Kind == engine.VArray {
 		return col.Kind
 	}
 	switch baseType(col.TypeName) {
@@ -256,8 +278,14 @@ func isChar(name string) bool {
 func timestampUnit(id, typeName string) time.Duration {
 	digits := 9
 	switch id {
-	case "postgres", "cockroach", "mysql", "mariadb":
+	case "postgres", "cockroach":
 		digits = 6
+	case "mysql", "mariadb":
+		digits = 6
+		if native := baseType(typeName); (native == "datetime" || native == "timestamp") &&
+			!strings.Contains(typeName, "(") {
+			digits = 0
+		}
 	case "mssql":
 		digits = 7
 	}
@@ -282,4 +310,29 @@ func canStoreNaN(id string) bool {
 	default:
 		return true
 	}
+}
+
+func arrayElement(column engine.ColumnDef) engine.ColumnDef {
+	name := strings.TrimSpace(column.TypeName)
+	if !strings.HasSuffix(name, "[]") {
+		return engine.ColumnDef{Name: column.Name}
+	}
+	name = strings.TrimSpace(strings.TrimSuffix(name, "[]"))
+	for strings.HasSuffix(name, "[]") {
+		name = strings.TrimSpace(strings.TrimSuffix(name, "[]"))
+	}
+	kind := engine.VText
+	switch baseType(name) {
+	case "smallint", "integer", "bigint", "int2", "int4", "int8", "oid":
+		kind = engine.VInt
+	case "decimal", "numeric":
+		kind = engine.VDecimal
+	case "real", "double precision", "float4", "float8":
+		kind = engine.VFloat
+	case "bool", "boolean":
+		kind = engine.VBool
+	case "bytea":
+		kind = engine.VBytes
+	}
+	return engine.ColumnDef{Name: column.Name, TypeName: name, Kind: kind}
 }

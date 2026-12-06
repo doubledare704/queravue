@@ -30,6 +30,9 @@ func (column ColumnPair) Equal(source, target engine.Value) (bool, error) {
 	case engine.VFloat:
 		return math.Abs(source.Float-target.Float) <= column.Tolerance, nil
 	case engine.VDecimal, engine.VInt:
+		if nonFiniteDecimal(a[1:]) || nonFiniteDecimal(b[1:]) {
+			return false, nil
+		}
 		left, ok := toleranceNumber(string(a[1:]))
 		right, okRight := toleranceNumber(string(b[1:]))
 		limit, okLimit := toleranceNumber(strconv.FormatFloat(column.Tolerance, 'g', -1, 64))
@@ -52,4 +55,13 @@ func toleranceNumber(number string) (*big.Rat, bool) {
 		}
 	}
 	return new(big.Rat).SetString(number)
+}
+
+func nonFiniteDecimal(value []byte) bool {
+	switch string(value) {
+	case "NaN", "+Inf", "-Inf":
+		return true
+	default:
+		return false
+	}
 }

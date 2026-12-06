@@ -34,6 +34,11 @@ type Store struct {
 	stopCancel func() bool
 	closeOnce  sync.Once
 	closeErr   error
+	operations sync.WaitGroup
+	mu         sync.Mutex
+	lifetime   context.Context
+	cancel     context.CancelFunc
+	closing    bool
 }
 
 const spillSchema = `
@@ -86,18 +91,19 @@ func CreateStore(ctx context.Context, stateDir string, capBytes uint64) (*Store,
 	if err = file.Close(); err != nil {
 		return nil, errors.Join(err, os.Remove(path))
 	}
-	uri := url.URL{Scheme: "file", Path: path}
+	uri := spillURI(path)
 	params := url.Values{"_pragma": {
 		fmt.Sprintf("page_size(%d)", pageSize),
 		fmt.Sprintf("max_page_count(%d)", pages),
-		"journal_mode(MEMORY)", "synchronous(OFF)", "temp_store(MEMORY)", "cache_size(-8192)",
+		"journal_mode(MEMORY)", "synchronous(OFF)", "temp_store(FILE)", "cache_size(-8192)",
 	}}
 	uri.RawQuery = params.Encode()
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return nil, errors.Join(spillError(ctx, err), os.Remove(path))
 	}
-	store := &Store{db: db, path: path}
+	lifetime, cancel := context.WithCancel(context.Background())
+	store := &Store{db: db, path: path, lifetime: lifetime, cancel: cancel}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	if _, err = db.ExecContext(ctx, spillSchema); err != nil {
@@ -111,6 +117,31 @@ func CreateStore(ctx context.Context, stateDir string, capBytes uint64) (*Store,
 		return nil, errors.Join(err, store.Close())
 	}
 	return store, nil
+}
+
+func spillURI(path string) url.URL {
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return url.URL{Scheme: "file", Path: path}
+}
+
+func (store *Store) beginOperation(ctx context.Context) (context.Context, func(), error) {
+	store.mu.Lock()
+	if store.closing {
+		store.mu.Unlock()
+		return nil, nil, fmt.Errorf("data diff: spill is closed: %w", context.Canceled)
+	}
+	store.operations.Add(1)
+	store.mu.Unlock()
+	opCtx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(store.lifetime, cancel)
+	return opCtx, func() {
+		stop()
+		cancel()
+		store.operations.Done()
+	}, nil
 }
 
 // Retain transfers cleanup ownership from the run context to the caller.
@@ -128,6 +159,11 @@ func (store *Store) Close() error {
 
 func (store *Store) remove() error {
 	store.closeOnce.Do(func() {
+		store.mu.Lock()
+		store.closing = true
+		store.mu.Unlock()
+		store.cancel()
+		store.operations.Wait()
 		store.closeErr = errors.Join(store.db.Close(), removeSpill(store.path))
 	})
 	return store.closeErr

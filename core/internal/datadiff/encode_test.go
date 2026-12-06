@@ -56,7 +56,7 @@ func TestCanonicalValueMatrix(t *testing.T) {
 			sq("uuid", engine.Text("12345678-9ABC-DEF0-0123-456789ABCDEF")),
 		}},
 		{"array", engine.VArray, []input{
-			pg("numeric[]", engine.Array([]engine.Value{engine.Null(), engine.Array([]engine.Value{engine.Decimal("100.00")})})),
+			pg("integer[]", engine.Array([]engine.Value{engine.Null(), engine.Array([]engine.Value{engine.Int(100)})})),
 			pg("numeric[]", engine.Array([]engine.Value{engine.Null(), engine.Array([]engine.Value{engine.Decimal("1e2")})})),
 		}},
 	}
@@ -175,4 +175,76 @@ func FuzzEncodeValue(f *testing.F) {
 			t.Fatal("encoding is not deterministic")
 		}
 	})
+}
+
+func TestNonFiniteDecimalRowsHaveCanonicalHashes(t *testing.T) {
+	enc := []Encoding{{Kind: engine.VDecimal}}
+	for _, tc := range []struct {
+		decimal string
+		float   float64
+	}{
+		{"NaN", math.NaN()},
+		{"Infinity", math.Inf(1)},
+		{"-Infinity", math.Inf(-1)},
+	} {
+		a, errA := HashRow([]engine.Value{engine.Decimal(tc.decimal)}, enc)
+		b, errB := HashRow([]engine.Value{engine.Float(tc.float)}, enc)
+		if errA != nil || errB != nil || a != b {
+			t.Fatalf("%s: hashes should match: %v, %v", tc.decimal, errA, errB)
+		}
+	}
+	column := ColumnPair{Tolerance: 1, Encodings: [2]Encoding{enc[0], enc[0]}}
+	equal, err := column.Equal(engine.Decimal("NaN"), engine.Decimal("1"))
+	if equal || err != nil {
+		t.Fatalf("NaN vs finite under tolerance: equal=%t, err=%v", equal, err)
+	}
+}
+
+func TestArrayElementEncodingFromColumnPair(t *testing.T) {
+	instant := time.Date(2026, 12, 5, 9, 0, 0, 123456000, time.UTC)
+	for _, tc := range []struct {
+		sourceType, targetType string
+		source, target         engine.Value
+	}{
+		{"character(5)[]", "character(2)[]", engine.Text("ab   "), engine.Text("ab")},
+		{"timestamp(6) with time zone[]", "timestamp(3) without time zone[]",
+			engine.Timestamptz(instant), engine.Text("2026-12-05 09:00:00.123")},
+		{"uniqueidentifier[]", "uuid[]",
+			engine.Bytes([]byte{0x78, 0x56, 0x34, 0x12, 0xbc, 0x9a, 0xf0, 0xde, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef}),
+			engine.UUID("12345678-9abc-def0-0123-456789abcdef")},
+	} {
+		a := engine.ColumnDef{Kind: engine.VArray, TypeName: tc.sourceType}
+		b := engine.ColumnDef{Kind: engine.VArray, TypeName: tc.targetType}
+		pair, err := resolveColumn("mssql", "postgres", a, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal, err := pair.Equal(engine.Array([]engine.Value{tc.source}), engine.Array([]engine.Value{tc.target}))
+		if !equal || err != nil {
+			t.Fatalf("%s vs %s: equal=%t, err=%v", tc.sourceType, tc.targetType, equal, err)
+		}
+	}
+	a := engine.ColumnDef{Kind: engine.VArray, TypeName: "integer[]"}
+	b := engine.ColumnDef{Kind: engine.VArray, TypeName: "text[]"}
+	if _, err := resolveColumn("postgres", "postgres", a, b); !errors.Is(err, ErrTypesNotComparable) {
+		t.Fatalf("incompatible element kinds: %v", err)
+	}
+}
+
+func TestMySQLAndMariaDBBareTimestampsUseWholeSeconds(t *testing.T) {
+	col := engine.ColumnDef{Kind: engine.VTimestamptz}
+	for _, id := range []string{"mysql", "mariadb"} {
+		for _, native := range []string{"timestamp", "datetime"} {
+			a, b := col, col
+			a.TypeName, b.TypeName = "timestamp(6)", native
+			pair, err := resolveColumn("postgres", id, a, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			equal, err := pair.Equal(engine.Text("2026-12-05 10:30:59.123456"), engine.Text("2026-12-05 10:30:59"))
+			if err != nil || !equal {
+				t.Fatalf("%s %s: equal=%t, err=%v", id, native, equal, err)
+			}
+		}
+	}
 }

@@ -103,3 +103,20 @@ func keyColumn(name string, kind engine.ValueKind, order int) engine.ColumnDef {
 func uniqueIndex(column, predicate string) engine.IndexInfo {
 	return engine.IndexInfo{Spec: engine.IndexSpec{Unique: true, Keys: []engine.IndexKey{{Name: column}}, PartialPredicate: predicate}}
 }
+
+func TestMatchedColumnIgnoresCannotSilentlyDropCounterpart(t *testing.T) {
+	table := Table{Columns: []engine.ColumnDef{keyColumn("id", engine.VInt, 1), {Name: "extra", Kind: engine.VText}}}
+	spec := &pb.TablePair{IgnoredColumns: []string{"extra"}}
+	if _, err := ResolvePair(spec, "postgres", "postgres", table, table); !errors.Is(err, ErrUnmappedColumns) {
+		t.Fatalf("one-sided ignore: %v", err)
+	}
+	spec.IgnoredTargetColumns = []string{"extra"}
+	pair, err := ResolvePair(spec, "postgres", "postgres", table, table)
+	if err != nil || pair.Coverage() != "equal on 1 of 2 columns" {
+		t.Fatalf("paired ignores: %+v, %v", pair, err)
+	}
+	spec.ColumnMap = map[string]string{"extra": "extra"}
+	if _, err := ResolvePair(spec, "postgres", "postgres", table, table); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("explicit map of ignored columns: %v", err)
+	}
+}

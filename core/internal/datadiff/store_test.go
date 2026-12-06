@@ -195,3 +195,76 @@ func testStore(ctx context.Context, t *testing.T, capBytes uint64) *Store {
 	})
 	return store
 }
+
+func TestReclassifyChangedUpdatesPersistedCountsAtomically(t *testing.T) {
+	ctx := t.Context()
+	store := testStore(ctx, t, 0)
+	span := Range{Pair: 1}
+	for _, input := range []struct {
+		side    Side
+		entries []Entry
+	}{
+		{Source, []Entry{{Key: []byte("near")}, {Key: []byte("far")}, {Key: []byte("only-source")}}},
+		{Target, []Entry{{Key: []byte("near"), Hash: RowHash{1}}, {Key: []byte("far"), Hash: RowHash{2}}}},
+	} {
+		if err := store.Insert(ctx, span, input.side, input.entries); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.ReclassifyChanged(ctx, span, nil); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unfinished range: %v", err)
+	}
+	if _, err := store.FinalizeRange(ctx, span); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReclassifyChanged(ctx, span, [][]byte{[]byte("far"), nil}); !errors.Is(err, ErrKeyMissing) {
+		t.Fatalf("invalid key: %v", err)
+	}
+	want := Counts{OnlySource: 1, Changed: 1, Same: 1}
+	for range 2 {
+		got, err := store.ReclassifyChanged(ctx, span, [][]byte{[]byte("near"), []byte("only-source"), []byte("near")})
+		if err != nil || got != want {
+			t.Fatalf("reclassify: %+v, %v", got, err)
+		}
+	}
+	got, err := store.PairCounts(ctx, span.Pair)
+	if err != nil || got != want {
+		t.Fatalf("persisted counts: %+v, %v", got, err)
+	}
+	var changedKey string
+	if err := store.db.QueryRowContext(ctx, "SELECT key FROM diff_rows WHERE kind=3").Scan(&changedKey); err != nil || changedKey != "far" {
+		t.Fatalf("persisted mismatch after reclassification: %v", err)
+	}
+}
+
+func TestCancelWaitsForInFlightConnectionBeforeRemovingSpill(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	store := testStore(ctx, t, 0)
+	opCtx, done, err := store.beginOperation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	conn, err := store.db.Conn(opCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	cancel()
+	select {
+	case <-opCtx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("store cancellation did not reach the operation")
+	}
+	if _, err := os.Stat(store.path); err != nil {
+		t.Fatalf("spill removed before connection release: %v", err)
+	}
+}
+
+func TestSpillURIUsesAbsolutePathAndEscapesReservedCharacters(t *testing.T) {
+	uri := spillURI(filepath.FromSlash("C:/Data #1/diff?.sqlite"))
+	if got := uri.String(); got != "file:///C:/Data%20%231/diff%3F.sqlite" {
+		t.Fatalf("unexpected URI %q", got)
+	}
+}

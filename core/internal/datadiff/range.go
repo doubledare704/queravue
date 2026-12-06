@@ -46,6 +46,11 @@ func (store *Store) Insert(ctx context.Context, span Range, side Side, entries [
 	if len(entries) > engine.MaxBatchRows {
 		return fmt.Errorf("%w: spill batch exceeds %d rows", ErrInvalid, engine.MaxBatchRows)
 	}
+	ctx, done, err := store.beginOperation(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return spillError(ctx, err)
@@ -103,8 +108,13 @@ FROM (
 const selectCounts = `
 SELECT only_source, only_target, changed, same FROM range_counts WHERE pair=? AND span=?`
 
-// FinalizeRange atomically classifies a complete range and returns the same counts on retry.
+// FinalizeRange atomically classifies a complete range and returns its persisted counts on retry.
 func (store *Store) FinalizeRange(ctx context.Context, span Range) (Counts, error) {
+	ctx, done, err := store.beginOperation(ctx)
+	if err != nil {
+		return Counts{}, err
+	}
+	defer done()
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Counts{}, spillError(ctx, err)
@@ -146,13 +156,23 @@ func readCounts(ctx context.Context, db countsReader, span Range) (Counts, error
 
 // RangeCounts returns sql.ErrNoRows until the range has been finalized.
 func (store *Store) RangeCounts(ctx context.Context, span Range) (Counts, error) {
+	ctx, done, err := store.beginOperation(ctx)
+	if err != nil {
+		return Counts{}, err
+	}
+	defer done()
 	return readCounts(ctx, store.db, span)
 }
 
 // PairCounts totals the ranges finalized so far for a pair.
 func (store *Store) PairCounts(ctx context.Context, pair uint32) (Counts, error) {
+	ctx, done, err := store.beginOperation(ctx)
+	if err != nil {
+		return Counts{}, err
+	}
+	defer done()
 	var counts Counts
-	err := store.db.QueryRowContext(ctx, `
+	err = store.db.QueryRowContext(ctx, `
 SELECT COALESCE(SUM(only_source), 0), COALESCE(SUM(only_target), 0),
        COALESCE(SUM(changed), 0), COALESCE(SUM(same), 0)
 FROM range_counts WHERE pair=?`, pair).
