@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-enum JobKind { unspecified, script, export, import, compare }
+enum JobKind { unspecified, script, export, import, compare, sync }
 
 enum RunStatus {
   unspecified,
@@ -13,7 +13,8 @@ enum RunStatus {
   skipped,
   missed,
   interrupted,
-  abandoned;
+  abandoned,
+  needsAttention;
 
   bool get isActive => this == queued || this == running;
 }

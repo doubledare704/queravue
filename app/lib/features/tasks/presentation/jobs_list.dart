@@ -18,6 +18,7 @@ IconData jobKindIcon(JobKind kind) => switch (kind) {
   JobKind.export => Icons.file_download_outlined,
   JobKind.import => Icons.file_upload_outlined,
   JobKind.compare => Icons.compare_arrows,
+  JobKind.sync => Icons.sync,
   JobKind.unspecified => Icons.schedule,
 };
 
