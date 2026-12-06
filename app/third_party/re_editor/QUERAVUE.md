@@ -14,5 +14,9 @@ Patches, all in `lib/src/_code_editable.dart`:
   change while the editor is torn down restarted the blink timer on a disposed
   controller and threw from the timer.
 
+- `_SmartTextEditingDelta` in `_code_input.dart` steps over a closing quote that
+  the editor auto-inserted, as it already did for brackets. Typing `'abc'` left
+  a stray `'` because the closing quote opened a new pair.
+
 To update: copy the new upstream `lib/`, re-apply the patch, bump the version
 here and in `pubspec.yaml`.
