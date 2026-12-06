@@ -327,6 +327,48 @@ func (s *Service) OpenWithCompanion(ctx context.Context, id string) (engine.Conn
 	return conn, eng.Descriptor(), release, companionOpener(eng, cfg, creds.db), nil
 }
 
+// OpenConfig resolves a saved connection's engine configuration, secret, and
+// optional SSH tunnel without opening a database connection. The caller must
+// call release (when non-nil) to close the tunnel.
+func (s *Service) OpenConfig(ctx context.Context, id string) (engine.Config, engine.Secret, func(), error) {
+	c, err := s.Get(ctx, id)
+	if err != nil {
+		return engine.Config{}, engine.Secret{}, nil, err
+	}
+	eng, ok := s.registry.Get(c.EngineID)
+	if !ok {
+		return engine.Config{}, engine.Secret{}, nil, engine.Errorf(engine.KindInvalidConfig, c.EngineID, "open config", "unknown engine %q", c.EngineID)
+	}
+	creds, err := s.loadCredentials(c, &c, nil, Secrets{})
+	if err != nil {
+		return engine.Config{}, engine.Secret{}, nil, engine.Errorf(engine.KindUnknown, c.EngineID, "open config", "%s", err.Error())
+	}
+	var tunnel *netpath.Tunnel
+	if c.SSH != nil {
+		cctx, cancel := context.WithTimeout(ctx, DefaultTestTimeout)
+		defer cancel()
+		t, err := netpath.OpenTunnel(cctx, c.SSH.netpathConfig(creds, false), s.hostKeys)
+		if err != nil {
+			if ctx.Err() != nil {
+				return engine.Config{}, engine.Secret{}, nil, fmt.Errorf("connections: open config: %w", ctx.Err())
+			}
+			e := asEngineError(c.EngineID, err, creds.redactable()...)
+			if errors.Is(cctx.Err(), context.DeadlineExceeded) {
+				e = &engine.Error{Kind: engine.KindTimeout, Engine: e.Engine, Op: e.Op,
+					Msg: fmt.Sprintf("timed out after %s", DefaultTestTimeout), Err: e}
+			}
+			return engine.Config{}, engine.Secret{}, nil, e
+		}
+		tunnel = t
+	}
+	var release func()
+	if tunnel != nil {
+		release = func() { _ = tunnel.Close() }
+	}
+	cfg := eng.Descriptor().WithDefaults(connectionConfig(c, creds.tlsPassphrase, tunnel))
+	return cfg, creds.db, release, nil
+}
+
 func connectionConfig(c Connection, tlsPassphrase string, tunnel *netpath.Tunnel) engine.Config {
 	cfg := engine.Config{EngineID: c.EngineID, Params: c.Params}
 	cfg.Net.TLS = c.TLS.netpathSettings(tlsPassphrase)
