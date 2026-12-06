@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pglogrepl"
@@ -67,25 +68,33 @@ func (s *Source) Snapshot(ctx context.Context, spec changesource.Spec) (changeso
 		return changesource.Snapshot{}, classifyPG(engineID, "drop publication", err, s.cfg.Secret)
 	}
 	createPub := fmt.Sprintf("CREATE PUBLICATION %s FOR TABLE %s", pubIdent, strings.Join(tableList, ", "))
+	if serverVersionNum(ctx, conn) >= 130000 {
+		createPub += " WITH (publish_via_partition_root = true)"
+	}
 	if _, err := conn.Exec(ctx, createPub); err != nil {
 		return changesource.Snapshot{}, classifyPG(engineID, "create publication", err, s.cfg.Secret)
 	}
 
-	repl, err := s.openReplConn(ctx)
-	if err != nil {
-		return changesource.Snapshot{}, err
+	// If a stale slot with this name exists, drop it before creating a fresh snapshot.
+	if _, err := conn.Exec(ctx, "SELECT pg_drop_replication_slot($1) WHERE EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = $1)", handle); err != nil {
+		dropPubOnFailure(ctx, conn, pubIdent)
+		return changesource.Snapshot{}, classifyPG(engineID, "drop stale replication slot", err, s.cfg.Secret)
 	}
 
-	// If a stale slot with this name exists, drop it before creating a fresh snapshot.
-	_, _ = conn.Exec(ctx, "SELECT pg_drop_replication_slot($1) WHERE EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = $1)", handle)
+	repl, err := s.openReplConn(ctx)
+	if err != nil {
+		dropPubOnFailure(ctx, conn, pubIdent)
+		return changesource.Snapshot{}, err
+	}
 
 	res, err := pglogrepl.CreateReplicationSlot(ctx, repl, handle, "pgoutput", pglogrepl.CreateReplicationSlotOptions{
 		SnapshotAction: "EXPORT_SNAPSHOT",
 	})
 	if err != nil {
-		closeCtx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 		defer cancel()
 		_ = repl.Close(closeCtx)
+		dropPubOnFailure(ctx, conn, pubIdent)
 		return changesource.Snapshot{}, classifyPG(engineID, "create replication slot", err, s.cfg.Secret)
 	}
 
@@ -106,6 +115,21 @@ func (s *Source) Snapshot(ctx context.Context, spec changesource.Spec) (changeso
 		ReadHandle: res.SnapshotName,
 		Start:      changesource.Checkpoint(res.ConsistentPoint),
 	}, nil
+}
+
+func serverVersionNum(ctx context.Context, conn *pgx.Conn) int {
+	var raw string
+	if err := conn.QueryRow(ctx, "SHOW server_version_num").Scan(&raw); err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(raw))
+	return n
+}
+
+func dropPubOnFailure(ctx context.Context, conn *pgx.Conn, pubIdent string) {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
+	defer cancel()
+	_, _ = conn.Exec(cctx, "DROP PUBLICATION IF EXISTS "+pubIdent)
 }
 
 func (s *Source) recordExpectedColumns(ctx context.Context, conn *pgx.Conn, tables []changesource.Table) error {

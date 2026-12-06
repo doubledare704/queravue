@@ -133,3 +133,37 @@ func TestManagedServiceFixes(t *testing.T) {
 		t.Fatalf("expected pooler error detection")
 	}
 }
+
+func TestExtractKeyMissingColumnReturnsError(t *testing.T) {
+	dec := newDecoder()
+	rel := &relationInfo{
+		ID:    1,
+		Table: changesource.Table{Schema: "public", Name: "items"},
+		Columns: []relationColumn{
+			{Name: "id", DataType: 23, Flags: 1},
+			{Name: "email", DataType: 25, Flags: 0},
+		},
+	}
+	del := &pglogrepl.DeleteMessage{
+		RelationID:   1,
+		OldTupleType: 'K',
+		OldTuple: &pglogrepl.TupleData{
+			Columns: []*pglogrepl.TupleDataColumn{
+				{DataType: pglogrepl.TupleDataTypeText, Data: []byte("1")},
+				{DataType: pglogrepl.TupleDataTypeNull},
+			},
+		},
+	}
+	// When configured key_columns includes a column not in OldTuple (or missing from row):
+	if _, err := extractKey(rel, map[string]any{"id": int32(1)}, []string{"email"}); err == nil {
+		t.Fatalf("expected error when configured key column is missing from tuple")
+	}
+	// When no key columns are present at all:
+	if _, err := dec.decodeDelete(&relationInfo{
+		ID:      1,
+		Table:   changesource.Table{Schema: "public", Name: "items"},
+		Columns: []relationColumn{{Name: "a", DataType: 23, Flags: 0}},
+	}, del, nil); err == nil {
+		t.Fatalf("expected error when tuple has no replica identity key columns")
+	}
+}

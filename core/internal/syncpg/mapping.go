@@ -83,6 +83,16 @@ func ResolveMappings(ctx context.Context, srcConn, dstConn *pgx.Conn, pairs []Ta
 		if err != nil {
 			return nil, err
 		}
+		replIdent, covered, err := loadSourceReplicaIdentity(ctx, srcConn, srcTbl, srcCols)
+		if err != nil {
+			return nil, &PreflightFailure{
+				Kind:    ErrKindPreflightFailed,
+				Message: fmt.Sprintf("source table %s replica identity: %v", sqldialect.Postgres.QualifyTable(srcTbl.Schema, srcTbl.Name), err),
+			}
+		}
+		if err := validateKeyReplicaIdentity(srcTbl, rt.SourceKeyColumns, replIdent, covered); err != nil {
+			return nil, err
+		}
 		resolved = append(resolved, rt)
 	}
 	return resolved, nil
@@ -276,6 +286,72 @@ func loadTableColumns(ctx context.Context, conn *pgx.Conn, tbl changesource.Tabl
 		return nil, fmt.Errorf("iterate columns: %w", err)
 	}
 	return cols, nil
+}
+
+func loadSourceReplicaIdentity(ctx context.Context, conn *pgx.Conn, tbl changesource.Table, cols []ColumnMeta) (string, map[string]bool, error) {
+	var replIdent string
+	if err := conn.QueryRow(ctx, `
+		SELECT c.relreplident::text
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p')`,
+		tbl.Schema, tbl.Name,
+	).Scan(&replIdent); err != nil {
+		return "", nil, fmt.Errorf("read replica identity: %w", err)
+	}
+
+	covered := make(map[string]bool, len(cols))
+	switch replIdent {
+	case "f":
+		for _, c := range cols {
+			covered[c.Name] = true
+		}
+	case "d":
+		for _, c := range cols {
+			if c.IsPK {
+				covered[c.Name] = true
+			}
+		}
+	case "i":
+		rows, err := conn.Query(ctx, `
+			SELECT a.attname
+			FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indrelid
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(i.indkey)
+			WHERE n.nspname = $1 AND c.relname = $2 AND i.indisreplident`,
+			tbl.Schema, tbl.Name,
+		)
+		if err != nil {
+			return "", nil, fmt.Errorf("query replica identity index: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return "", nil, fmt.Errorf("scan replica identity column: %w", err)
+			}
+			covered[name] = true
+		}
+		if err := rows.Err(); err != nil {
+			return "", nil, fmt.Errorf("iterate replica identity columns: %w", err)
+		}
+	}
+	return replIdent, covered, nil
+}
+
+func validateKeyReplicaIdentity(srcTbl changesource.Table, keyCols []string, replIdent string, covered map[string]bool) error {
+	for _, k := range keyCols {
+		if !covered[k] {
+			qName := sqldialect.Postgres.QualifyTable(srcTbl.Schema, srcTbl.Name)
+			return &PreflightFailure{
+				Kind:    ErrKindKeyMissing,
+				Message: fmt.Sprintf("key column %s.%s is not carried by source replica identity (%s)", srcTbl.Name, k, replIdent),
+				Hint:    fmt.Sprintf("Use the table's primary key or run ALTER TABLE %s REPLICA IDENTITY FULL;", qName),
+			}
+		}
+	}
+	return nil
 }
 
 func normTable(t changesource.Table) changesource.Table {

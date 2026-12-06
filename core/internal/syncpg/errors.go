@@ -10,6 +10,7 @@ const (
 	CodeUniqueViolationReplayOff = "unique_violation_replay_off"
 	CodeSchemaDrift              = "schema_drift"
 	CodeRecopyRequired           = "recopy_required"
+	CodeTransactionTooLarge      = "transaction_too_large"
 )
 
 // NeedsAttentionError stops the sync until the user resolves the condition.

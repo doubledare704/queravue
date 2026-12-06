@@ -68,9 +68,15 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 	rels := make(map[uint32]*relationInfo)
 	dec := newDecoder()
 	expected, keys := s.snapshotMetadata()
+	maxTxChanges := s.cfg.MaxTxChanges
+	if maxTxChanges <= 0 {
+		maxTxChanges = defaultMaxTxChanges
+	}
 
 	var txChanges []changesource.Change
 	var txCommitTime time.Time
+	lastEmittedLSN := startLSN
+	inTx := false
 
 	for {
 		if err := ctx.Err(); err != nil {
@@ -120,6 +126,11 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 				if ack < lastSentAck {
 					ack = lastSentAck
 				}
+				// Advance past filtered/other-table WAL when no emitted work is pending.
+				if !inTx && ack >= lastEmittedLSN && ka.ServerWALEnd > ack {
+					ack = ka.ServerWALEnd
+					s.advanceAckLSN(ack)
+				}
 				if err := sendStatus(ctx, repl, ack); err != nil {
 					return classifyPG(engineID, "standby keepalive reply", err, s.cfg.Secret)
 				}
@@ -139,6 +150,7 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 			case *pglogrepl.BeginMessage:
 				txChanges = txChanges[:0]
 				txCommitTime = m.CommitTime
+				inTx = true
 
 			case *pglogrepl.RelationMessage:
 				rel := relationFromMsg(m)
@@ -148,6 +160,9 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 				rels[m.RelationID] = rel
 
 			case *pglogrepl.InsertMessage:
+				if len(txChanges) >= maxTxChanges {
+					return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
+				}
 				rel, ok := rels[m.RelationID]
 				if !ok {
 					return fmt.Errorf("postgres: insert for unknown relation %d", m.RelationID)
@@ -159,6 +174,9 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 				txChanges = append(txChanges, ch)
 
 			case *pglogrepl.UpdateMessage:
+				if len(txChanges) >= maxTxChanges {
+					return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
+				}
 				rel, ok := rels[m.RelationID]
 				if !ok {
 					return fmt.Errorf("postgres: update for unknown relation %d", m.RelationID)
@@ -170,6 +188,9 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 				txChanges = append(txChanges, ch)
 
 			case *pglogrepl.DeleteMessage:
+				if len(txChanges) >= maxTxChanges {
+					return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
+				}
 				rel, ok := rels[m.RelationID]
 				if !ok {
 					return fmt.Errorf("postgres: delete for unknown relation %d", m.RelationID)
@@ -182,6 +203,9 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 
 			case *pglogrepl.TruncateMessage:
 				for _, rid := range m.RelationIDs {
+					if len(txChanges) >= maxTxChanges {
+						return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
+					}
 					rel, ok := rels[rid]
 					if !ok {
 						return fmt.Errorf("postgres: truncate for unknown relation %d", rid)
@@ -193,6 +217,7 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 				}
 
 			case *pglogrepl.CommitMessage:
+				inTx = false
 				if len(txChanges) > 0 {
 					batch := make([]changesource.Change, len(txChanges))
 					copy(batch, txChanges)
@@ -200,6 +225,7 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 					if commitTime.IsZero() {
 						commitTime = txCommitTime
 					}
+					lastEmittedLSN = m.TransactionEndLSN
 					if err := emit(changesource.Transaction{
 						Changes:    batch,
 						End:        changesource.Checkpoint(m.TransactionEndLSN.String()),
@@ -247,6 +273,18 @@ func (s *Source) snapshotMetadata() (map[changesource.Table][]string, map[change
 		keys[k] = append([]string(nil), v...)
 	}
 	return exp, keys
+}
+
+func (s *Source) advanceAckLSN(lsn pglogrepl.LSN) {
+	for {
+		cur := s.ackLSN.Load()
+		if uint64(lsn) <= cur {
+			return
+		}
+		if s.ackLSN.CompareAndSwap(cur, uint64(lsn)) {
+			return
+		}
+	}
 }
 
 func sendStatus(ctx context.Context, repl *pgconn.PgConn, lsn pglogrepl.LSN) error {

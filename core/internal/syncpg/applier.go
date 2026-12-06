@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/doubledare704/queravue/core/internal/changesource"
+	"github.com/doubledare704/queravue/core/internal/engine/postgres/logical"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
 
@@ -162,7 +163,9 @@ func (a *Applier) Run(ctx context.Context, src changesource.Source, spec changes
 	if applyErr != nil {
 		return applyErr
 	}
-	if err := a.Flush(ctx); err != nil {
+	flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	if err := a.Flush(flushCtx); err != nil {
 		return err
 	}
 	return mapStreamError(streamErr)
@@ -185,6 +188,14 @@ func mapStreamError(err error) error {
 			Code:    CodeRecopyRequired,
 			Message: "replication slot is missing or invalidated; re-copy is required",
 			Hint:    "Re-create the slot and run an initial copy.",
+			Cause:   err,
+		}
+	}
+	if errors.Is(err, logical.ErrTransactionTooLarge) {
+		return &NeedsAttentionError{
+			Code:    CodeTransactionTooLarge,
+			Message: "source transaction exceeded the in-memory buffer limit",
+			Hint:    "Break large bulk writes into smaller transactions on the source or re-copy after completion.",
 			Cause:   err,
 		}
 	}
@@ -247,7 +258,12 @@ func (a *Applier) applySlice(ctx context.Context, changes []changesource.Change,
 	}
 	defer rollbackPGX(tx)
 
+	type batchItem struct {
+		isDelete bool
+		table    string
+	}
 	batch := &pgx.Batch{}
+	var batchMeta []batchItem
 	var appliedInTx, skippedInTx uint64
 
 	flushBatch := func() error {
@@ -255,16 +271,25 @@ func (a *Applier) applySlice(ctx context.Context, changes []changesource.Change,
 			return nil
 		}
 		br := tx.SendBatch(ctx, batch)
-		for range batch.Len() {
-			if _, err := br.Exec(); err != nil {
+		for _, item := range batchMeta {
+			tag, err := br.Exec()
+			if err != nil {
 				_ = br.Close()
 				return a.classifyWriteError(err)
+			}
+			if item.isDelete {
+				if tag.RowsAffected() > 0 {
+					appliedInTx++
+				} else {
+					a.log.Debug("syncpg delete affected 0 target rows", "table", item.table)
+				}
 			}
 		}
 		if err := br.Close(); err != nil {
 			return a.classifyWriteError(err)
 		}
 		batch = &pgx.Batch{}
+		batchMeta = batchMeta[:0]
 		return nil
 	}
 
@@ -272,17 +297,24 @@ func (a *Applier) applySlice(ctx context.Context, changes []changesource.Change,
 		srcTbl := normTable(ch.Table)
 		rt, ok := a.bySrc[srcTbl]
 		if !ok {
-			continue
+			return &NeedsAttentionError{
+				Code:    CodeSchemaDrift,
+				Message: fmt.Sprintf("received change for unmapped source table %s.%s", srcTbl.Schema, srcTbl.Name),
+				Hint:    "Run a schema diff or check publication settings before resuming.",
+				Cause:   changesource.ErrSchemaDrift,
+			}
 		}
 
 		switch ch.Op {
 		case changesource.OpInsert:
 			batch.Queue(a.upsert[srcTbl], upsertArgs(rt, ch.Row)...)
+			batchMeta = append(batchMeta, batchItem{})
 			appliedInTx++
 
 		case changesource.OpUpdate:
 			if len(ch.UnchangedColumns) == 0 && !keyChanged(rt, ch.Key, ch.Row) {
 				batch.Queue(a.upsert[srcTbl], upsertArgs(rt, ch.Row)...)
+				batchMeta = append(batchMeta, batchItem{})
 				appliedInTx++
 				continue
 			}
@@ -301,7 +333,7 @@ func (a *Applier) applySlice(ctx context.Context, changes []changesource.Change,
 				continue
 			}
 			batch.Queue(a.delSQL[srcTbl], keyArgs(rt, ch.Key)...)
-			appliedInTx++
+			batchMeta = append(batchMeta, batchItem{isDelete: true, table: rt.Target.Schema + "." + rt.Target.Name})
 
 		case changesource.OpTruncate:
 			if !a.cfg.ReplayDeletes {

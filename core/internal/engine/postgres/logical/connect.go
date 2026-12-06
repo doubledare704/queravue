@@ -26,9 +26,14 @@ import (
 )
 
 const (
-	engineID     = "postgres"
-	closeTimeout = 2 * time.Second
+	engineID            = "postgres"
+	closeTimeout        = 2 * time.Second
+	defaultMaxTxChanges = 250_000
 )
+
+// ErrTransactionTooLarge is returned when a single source transaction exceeds
+// the configured buffered change limit.
+var ErrTransactionTooLarge = errors.New("postgres: source transaction exceeds buffered change limit")
 
 var allowedKeys = []string{"host", "port", "dbname", "user", "sslmode", "application_name", "connect_timeout"}
 
@@ -40,6 +45,7 @@ type Config struct {
 	OwnedHandles    []string
 	ExpectedColumns map[changesource.Table][]string
 	TableKeys       map[changesource.Table][]string
+	MaxTxChanges    int
 	Logger          *slog.Logger
 }
 

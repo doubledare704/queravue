@@ -109,15 +109,17 @@ func (d *decoder) decodeText(oid uint32, data []byte) (any, error) {
 	return string(data), nil
 }
 
-func extractKey(rel *relationInfo, row map[string]any, configuredKeys []string) map[string]any {
+func extractKey(rel *relationInfo, row map[string]any, configuredKeys []string) (map[string]any, error) {
 	if len(configuredKeys) > 0 {
 		key := make(map[string]any, len(configuredKeys))
 		for _, k := range configuredKeys {
-			if v, ok := row[k]; ok {
-				key[k] = v
+			v, ok := row[k]
+			if !ok {
+				return nil, fmt.Errorf("postgres: missing key column %q in tuple for %s.%s", k, rel.Table.Schema, rel.Table.Name)
 			}
+			key[k] = v
 		}
-		return key
+		return key, nil
 	}
 	key := make(map[string]any)
 	for _, col := range rel.Columns {
@@ -127,7 +129,10 @@ func extractKey(rel *relationInfo, row map[string]any, configuredKeys []string) 
 			}
 		}
 	}
-	return key
+	if len(key) == 0 {
+		return nil, fmt.Errorf("postgres: no key columns in tuple for %s.%s", rel.Table.Schema, rel.Table.Name)
+	}
+	return key, nil
 }
 
 func (d *decoder) decodeInsert(rel *relationInfo, m *pglogrepl.InsertMessage, configuredKeys []string) (changesource.Change, error) {
@@ -135,10 +140,14 @@ func (d *decoder) decodeInsert(rel *relationInfo, m *pglogrepl.InsertMessage, co
 	if err != nil {
 		return changesource.Change{}, err
 	}
+	key, err := extractKey(rel, row, configuredKeys)
+	if err != nil {
+		return changesource.Change{}, err
+	}
 	return changesource.Change{
 		Op:               changesource.OpInsert,
 		Table:            rel.Table,
-		Key:              extractKey(rel, row, configuredKeys),
+		Key:              key,
 		Row:              row,
 		UnchangedColumns: unchanged,
 	}, nil
@@ -155,10 +164,16 @@ func (d *decoder) decodeUpdate(rel *relationInfo, m *pglogrepl.UpdateMessage, co
 		if err != nil {
 			return changesource.Change{}, err
 		}
-		key = extractKey(rel, oldRow, configuredKeys)
+		key, err = extractKey(rel, oldRow, configuredKeys)
+		if err != nil {
+			return changesource.Change{}, err
+		}
 	}
 	if len(key) == 0 {
-		key = extractKey(rel, newRow, configuredKeys)
+		key, err = extractKey(rel, newRow, configuredKeys)
+		if err != nil {
+			return changesource.Change{}, err
+		}
 	}
 	return changesource.Change{
 		Op:               changesource.OpUpdate,
@@ -174,9 +189,13 @@ func (d *decoder) decodeDelete(rel *relationInfo, m *pglogrepl.DeleteMessage, co
 	if err != nil {
 		return changesource.Change{}, err
 	}
+	key, err := extractKey(rel, oldRow, configuredKeys)
+	if err != nil {
+		return changesource.Change{}, err
+	}
 	return changesource.Change{
 		Op:    changesource.OpDelete,
 		Table: rel.Table,
-		Key:   extractKey(rel, oldRow, configuredKeys),
+		Key:   key,
 	}, nil
 }

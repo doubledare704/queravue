@@ -91,3 +91,16 @@ func TestResolveTableValidAndErrors(t *testing.T) {
 		t.Fatalf("expected ErrKindKeyMissing, got %v", err)
 	}
 }
+
+func TestValidateKeyReplicaIdentity(t *testing.T) {
+	tbl := changesource.Table{Schema: "public", Name: "users"}
+	if err := validateKeyReplicaIdentity(tbl, []string{"email"}, "d", map[string]bool{"id": true}); err == nil {
+		t.Fatalf("expected ErrKindKeyMissing when custom key is not in replica identity")
+	}
+	if err := validateKeyReplicaIdentity(tbl, []string{"email"}, "f", map[string]bool{"id": true, "email": true}); err != nil {
+		t.Fatalf("unexpected error when replica identity is FULL: %v", err)
+	}
+	if err := validateKeyReplicaIdentity(tbl, []string{"email"}, "i", map[string]bool{"email": true}); err != nil {
+		t.Fatalf("unexpected error when replica identity index covers key: %v", err)
+	}
+}
