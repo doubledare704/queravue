@@ -16,6 +16,7 @@ import '../../connections/application/connection_session.dart';
 import '../../admin/presentation/admin_host.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../designer/presentation/designer_tab_view.dart';
+import '../../compare/presentation/compare_tab_view.dart';
 import '../../diagram/presentation/diagram_tab_view.dart';
 import '../../documents/presentation/document_tab_view.dart';
 import '../../shell/presentation/shell_tab_view.dart';
@@ -568,6 +569,8 @@ class _TabView extends StatelessWidget {
       ? MonitorTabView(tab: tab)
       : tab.isTaskManager
       ? const TaskManagerTabView()
+      : tab.isCompare
+      ? CompareTabView(tabId: tab.id)
       : tab.isCollection
       ? AdminHost(
           tab: tab,
@@ -655,6 +658,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.monitor_heart_outlined
                   : tab.isTaskManager
                   ? Icons.schedule_outlined
+                  : tab.isCompare
+                  ? Icons.compare_arrows
                   : tab.isCollection
                   ? Icons.data_object
                   : tab.isTable

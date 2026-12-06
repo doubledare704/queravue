@@ -23,6 +23,7 @@ enum TabKind {
   monitor,
   plan,
   taskManager,
+  compare,
 }
 
 /// One workspace tab (SQL editor or Table browser/editor).
@@ -69,6 +70,7 @@ class EditorTab {
   bool get isMockData => kind == TabKind.mockData;
   bool get isMonitor => kind == TabKind.monitor;
   bool get isTaskManager => kind == TabKind.taskManager;
+  bool get isCompare => kind == TabKind.compare;
 
   /// The same tab, with its editor kept, under a new title.
   EditorTab withTitle(String newTitle) =>
@@ -423,6 +425,27 @@ class EditorTabs extends Notifier<EditorTabsState> {
       connectionId: connectionId,
       title: title,
       kind: TabKind.taskManager,
+    );
+    _live.add(tab);
+    state = EditorTabsState(
+      tabs: [...state.tabs, tab],
+      activeByConnection: {...state.activeByConnection, connectionId: tab.id},
+    );
+    return tab;
+  }
+
+  /// Opens the one compare tab, or returns the existing one.
+  EditorTab openCompare(String connectionId, {String title = 'Compare'}) {
+    final existing = state.tabs.where((t) => t.isCompare).firstOrNull;
+    if (existing != null) {
+      select(existing.id);
+      return existing;
+    }
+    final tab = EditorTab(
+      id: 'tab-${++_seq}',
+      connectionId: connectionId,
+      title: title,
+      kind: TabKind.compare,
     );
     _live.add(tab);
     state = EditorTabsState(
