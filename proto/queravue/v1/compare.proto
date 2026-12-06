@@ -282,6 +282,8 @@ message TablePair {
   repeated string ignored_columns = 5;
   // Absolute tolerance per source column for numeric comparison; absent means exact.
   map<string, double> tolerances = 6;
+  // Target columns left out of the comparison.
+  repeated string ignored_target_columns = 7;
 }
 
 // ProposeTablePairsRequest asks for default pairs.

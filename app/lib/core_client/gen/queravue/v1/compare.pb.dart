@@ -1309,6 +1309,7 @@ class TablePair extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.String, $core.String>>? columnMap,
     $core.Iterable<$core.String>? ignoredColumns,
     $core.Iterable<$core.MapEntry<$core.String, $core.double>>? tolerances,
+    $core.Iterable<$core.String>? ignoredTargetColumns,
   }) {
     final result = create();
     if (source != null) result.source = source;
@@ -1317,6 +1318,8 @@ class TablePair extends $pb.GeneratedMessage {
     if (columnMap != null) result.columnMap.addEntries(columnMap);
     if (ignoredColumns != null) result.ignoredColumns.addAll(ignoredColumns);
     if (tolerances != null) result.tolerances.addEntries(tolerances);
+    if (ignoredTargetColumns != null)
+      result.ignoredTargetColumns.addAll(ignoredTargetColumns);
     return result;
   }
 
@@ -1349,6 +1352,7 @@ class TablePair extends $pb.GeneratedMessage {
         keyFieldType: $pb.PbFieldType.OS,
         valueFieldType: $pb.PbFieldType.OD,
         packageName: const $pb.PackageName('queravue.v1'))
+    ..pPS(7, _omitFieldNames ? '' : 'ignoredTargetColumns')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1408,6 +1412,10 @@ class TablePair extends $pb.GeneratedMessage {
   /// Absolute tolerance per source column for numeric comparison; absent means exact.
   @$pb.TagNumber(6)
   $pb.PbMap<$core.String, $core.double> get tolerances => $_getMap(5);
+
+  /// Target columns left out of the comparison.
+  @$pb.TagNumber(7)
+  $pb.PbList<$core.String> get ignoredTargetColumns => $_getList(6);
 }
 
 /// ProposeTablePairsRequest asks for default pairs.

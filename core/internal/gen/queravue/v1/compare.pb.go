@@ -1481,9 +1481,11 @@ type TablePair struct {
 	// Source columns left out of the comparison.
 	IgnoredColumns []string `protobuf:"bytes,5,rep,name=ignored_columns,json=ignoredColumns,proto3" json:"ignored_columns,omitempty"`
 	// Absolute tolerance per source column for numeric comparison; absent means exact.
-	Tolerances    map[string]float64 `protobuf:"bytes,6,rep,name=tolerances,proto3" json:"tolerances,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Tolerances map[string]float64 `protobuf:"bytes,6,rep,name=tolerances,proto3" json:"tolerances,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
+	// Target columns left out of the comparison.
+	IgnoredTargetColumns []string `protobuf:"bytes,7,rep,name=ignored_target_columns,json=ignoredTargetColumns,proto3" json:"ignored_target_columns,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *TablePair) Reset() {
@@ -1554,6 +1556,13 @@ func (x *TablePair) GetIgnoredColumns() []string {
 func (x *TablePair) GetTolerances() map[string]float64 {
 	if x != nil {
 		return x.Tolerances
+	}
+	return nil
+}
+
+func (x *TablePair) GetIgnoredTargetColumns() []string {
+	if x != nil {
+		return x.IgnoredTargetColumns
 	}
 	return nil
 }
@@ -3946,7 +3955,7 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"\x16ApplyMigrationResponse\x12\x1a\n" +
 	"\bexecuted\x18\x01 \x01(\x04R\bexecuted\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x04R\x05total\x12/\n" +
-	"\x05error\x18\x03 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\"\xbe\x03\n" +
+	"\x05error\x18\x03 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\"\xf4\x03\n" +
 	"\tTablePair\x12-\n" +
 	"\x06source\x18\x01 \x01(\v2\x15.queravue.v1.TableRefR\x06source\x12-\n" +
 	"\x06target\x18\x02 \x01(\v2\x15.queravue.v1.TableRefR\x06target\x12\x1f\n" +
@@ -3957,7 +3966,8 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"\x0fignored_columns\x18\x05 \x03(\tR\x0eignoredColumns\x12F\n" +
 	"\n" +
 	"tolerances\x18\x06 \x03(\v2&.queravue.v1.TablePair.TolerancesEntryR\n" +
-	"tolerances\x1a<\n" +
+	"tolerances\x124\n" +
+	"\x16ignored_target_columns\x18\a \x03(\tR\x14ignoredTargetColumns\x1a<\n" +
 	"\x0eColumnMapEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a=\n" +
