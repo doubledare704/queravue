@@ -34,10 +34,18 @@ func (c *Conn) ListDatabases(ctx context.Context) ([]string, error) {
 }
 
 // ListSchemas implements engine.SchemaInspector. It returns the database
-// itself as the only schema.
-func (c *Conn) ListSchemas(_ context.Context, database string) ([]string, error) {
-	if _, err := c.live("list schemas"); err != nil {
+// itself as the only schema, or the connection's current database when none is named.
+func (c *Conn) ListSchemas(ctx context.Context, database string) ([]string, error) {
+	conn, err := c.live("list schemas")
+	if err != nil {
 		return nil, err
+	}
+	if database == "" {
+		var current sql.NullString
+		if err := conn.QueryRowContext(ctx, "SELECT DATABASE()").Scan(&current); err != nil {
+			return nil, c.execError(ctx, err)
+		}
+		database = current.String
 	}
 	if database == "" {
 		return nil, nil
@@ -80,7 +88,7 @@ func (c *Conn) ListObjects(ctx context.Context, database, schema string) ([]engi
 	rows, err := conn.QueryContext(ctx,
 		`SELECT table_name, table_type, CAST(COALESCE(table_rows, -1) AS SIGNED)
 FROM information_schema.tables
-WHERE table_schema = ? AND table_type IN ('BASE TABLE','VIEW')
+WHERE table_schema = COALESCE(NULLIF(?, ''), DATABASE()) AND table_type IN ('BASE TABLE','VIEW')
 ORDER BY table_name`, dbOf(database, schema))
 	if err != nil {
 		return nil, c.execError(ctx, err)

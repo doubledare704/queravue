@@ -17,7 +17,7 @@ func (c *Conn) ListColumns(ctx context.Context, database, schema string) ([]engi
 	rows, err := conn.QueryContext(ctx,
 		`SELECT table_name, column_name, column_type
 FROM information_schema.columns
-WHERE table_schema = ?
+WHERE table_schema = COALESCE(NULLIF(?, ''), DATABASE())
 ORDER BY table_name, ordinal_position`, dbOf(database, schema))
 	if err != nil {
 		return nil, c.execError(ctx, err)

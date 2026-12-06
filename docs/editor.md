@@ -107,6 +107,7 @@ The menu bar items have no key equivalent on purpose: a native one is handled be
 - Core warms a catalog in the background when a session opens: one `ListObjects` and one bulk column query per schema (`engine.ColumnLister`, capability `completion`).
 - `Complete` never waits for it. `catalog_state` is `COLD`, `WARMING` or `READY`; tables appear before columns.
 - `WarmCatalog` streams progress for the "loading columns…" hint.
+- The SQL editor sends no database, so MySQL-family engines resolve an empty database to the connection's current one.
 - The catalog is dropped when the schema cache is invalidated (refresh, designer, index changes, session close) and after `CREATE`/`ALTER`/`DROP`/`RENAME` run from the editor.
 
 ### Seeds and benchmarks
