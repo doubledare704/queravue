@@ -18,3 +18,4 @@ The UI needs to compare two schemas and produce a migration. Related: ADR 0007 (
 
 ## Deviations from the proposal
 - None yet; S1 findings are already folded into the decisions above.
+- MySQL family has no `VIEW_COLUMN_USAGE`; view dependencies are matched best-effort from `VIEWS.VIEW_DEFINITION` with `sqlsplit.Tokenize`, like SQLite, and the warning says "may break". SQL Server regular views may list only table-level dependencies; a table-level-only dependency flags every column change as "may break".
