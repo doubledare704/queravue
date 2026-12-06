@@ -88,6 +88,22 @@ void main() {
     expect(tabs.where((t) => t.isTaskManager), hasLength(1));
   });
 
+  testWidgets('clicking the status item without a connection shows a hint', (
+    tester,
+  ) async {
+    await h.pump(
+      tester,
+      size: const Size(600, 100),
+      home: Scaffold(body: statusItem()),
+    );
+    await h.emitSnapshot(tester);
+
+    await tester.tap(find.byKey(const Key('task-status-item')));
+    await tester.pump();
+
+    expect(find.text('Select a connection to open tasks'), findsOneWidget);
+  });
+
   test('the task manager tab is unique across connections', () {
     final container = makeContainer(fakeConnections());
     final tabs = container.read(editorTabsProvider.notifier);
