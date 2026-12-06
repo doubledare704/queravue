@@ -150,10 +150,15 @@ class MigrationPreview {
 
 @immutable
 class MigrationOutcome {
-  const MigrationOutcome({required this.executed, required this.total});
+  const MigrationOutcome({
+    required this.executed,
+    required this.total,
+    this.error,
+  });
 
   final int executed;
   final int total;
+  final String? error;
 
-  bool get complete => executed == total;
+  bool get complete => executed == total && error == null;
 }

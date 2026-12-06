@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../../compare/application/compare_controller.dart';
 import '../domain/query_models.dart';
 import '../domain/text_offsets.dart';
 import '../../schema/domain/schema_models.dart';
@@ -537,6 +538,7 @@ class EditorTabs extends Notifier<EditorTabsState> {
     }
     state = EditorTabsState(tabs: remaining, activeByConnection: active);
     ref.invalidate(queryRunProvider(tabId));
+    if (tab.isCompare) ref.invalidate(compareControllerProvider(tabId));
     // The editor widget may still be in the tree for this frame.
     _live.remove(tab);
     WidgetsBinding.instance.addPostFrameCallback(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/compare_repository.dart';
@@ -72,7 +73,11 @@ class CompareState {
   List<String> get unacknowledgedBreaks =>
       closure.unacknowledgedBreaks(byId, selected, acknowledged);
 
-  bool get canPreview => selected.isNotEmpty && phase == DiffPhase.ready;
+  bool get canPreview =>
+      selected.isNotEmpty &&
+      phase == DiffPhase.ready &&
+      !previewing &&
+      !applying;
 
   bool get canApply =>
       preview != null &&
@@ -141,6 +146,7 @@ class CompareController extends Notifier<CompareState> {
   CompareState build() {
     final repo = ref.read(compareRepositoryProvider);
     ref.onDispose(() {
+      _generation++;
       unawaited(_running?.cancel());
       final id = _openDiffId;
       if (id != null) unawaited(_closeQuietly(repo, id));
@@ -155,6 +161,7 @@ class CompareController extends Notifier<CompareState> {
   void setTarget(CompareSideRef side) => _setSide(target: side);
 
   void _setSide({CompareSideRef? source, CompareSideRef? target}) {
+    if (state.applying) return;
     _discardResults();
     state = CompareState(
       source: source ?? state.source,
@@ -205,7 +212,13 @@ class CompareController extends Notifier<CompareState> {
           cancelOnError: true,
         );
     await done.future;
-    if (generation != _generation || summary == null) return;
+    if (generation != _generation) return;
+    if (summary == null) {
+      if (state.phase == DiffPhase.running) {
+        _fail('the comparison ended without a result');
+      }
+      return;
+    }
     try {
       _openDiffId = summary!.diffId;
       final changes = await _repo.loadChanges(summary!.diffId);
@@ -214,7 +227,8 @@ class CompareController extends Notifier<CompareState> {
         phase: DiffPhase.ready,
         summary: summary,
         changes: changes,
-        zeroDifferenceProof: afterApply && changes.isEmpty,
+        zeroDifferenceProof:
+            afterApply && changes.isEmpty && summary!.notMigrated.isEmpty,
       );
     } on Object catch (e) {
       if (generation == _generation) _fail(e);
@@ -313,11 +327,19 @@ class CompareController extends Notifier<CompareState> {
   Future<void> buildPreview() async {
     if (!state.canPreview) return;
     state = state.copyWith(previewing: true, clearError: true);
+    final generation = _generation;
+    final requested = state.selected;
     try {
       final preview = await _repo.buildMigration(
         state.summary!.diffId,
-        state.selected,
+        requested,
       );
+      if (generation != _generation || !setEquals(requested, state.selected)) {
+        if (generation == _generation) {
+          state = state.copyWith(previewing: false);
+        }
+        return;
+      }
       final added = preview.addedChangeIds.toSet();
       state = state.copyWith(
         preview: preview,
@@ -329,6 +351,7 @@ class CompareController extends Notifier<CompareState> {
                   '${added.length == 1 ? '' : 's'} for the migration',
       );
     } on Object catch (e) {
+      if (generation != _generation) return;
       state = state.copyWith(
         previewing: false,
         error: e is CompareFailure ? e.toString() : 'Preview failed: $e',

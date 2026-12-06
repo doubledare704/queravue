@@ -53,6 +53,10 @@ class FakeCompareRepository implements CompareRepository {
   Completer<void>? hold;
   Object? startError;
   Object? applyError;
+  Completer<void>? holdPreview;
+  Completer<void>? holdApply;
+  List<String> notMigrated = const [];
+  bool omitSummary = false;
   MigrationOutcome? applyOutcome;
   bool transactional = true;
   final startCalls = <(CompareSideRef, CompareSideRef)>[];
@@ -71,9 +75,11 @@ class FakeCompareRepository implements CompareRepository {
     yield const SchemaDiffProgress('reading target catalog', 1, 2);
     if (hold != null) await hold!.future;
     if (startError != null) throw startError!;
+    if (omitSummary) return;
     yield SchemaDiffFinished(
       SchemaDiffSummary(
         diffId: 'd$index',
+        notMigrated: notMigrated,
         changeCount: index < runs.length ? runs[index].length : 0,
       ),
     );
@@ -91,6 +97,7 @@ class FakeCompareRepository implements CompareRepository {
     Set<String> changeIds,
   ) async {
     previewCalls.add(changeIds);
+    if (holdPreview != null) await holdPreview!.future;
     return MigrationPreview(
       statements: [
         for (final id in changeIds.toList()..sort())
@@ -112,6 +119,7 @@ class FakeCompareRepository implements CompareRepository {
     required Set<String> acknowledged,
   }) async {
     applyCalls.add(ApplyCall(changeIds, confirmed, acknowledged));
+    if (holdApply != null) await holdApply!.future;
     if (applyError != null) throw applyError!;
     return applyOutcome ??
         MigrationOutcome(executed: changeIds.length, total: changeIds.length);

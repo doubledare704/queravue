@@ -147,10 +147,13 @@ class GrpcCompareRepository implements CompareRepository {
         options: CallOptions(timeout: const Duration(minutes: 10)),
       ),
     );
-    if (response.hasError()) throw _failure(response.error);
+    if (response.hasError() && response.executed.toInt() == 0) {
+      throw _failure(response.error);
+    }
     return MigrationOutcome(
       executed: response.executed.toInt(),
       total: response.total.toInt(),
+      error: response.hasError() ? _failure(response.error).toString() : null,
     );
   }
 
@@ -220,7 +223,9 @@ SchemaDiffSummary _summary(pb.SchemaDiffSummary s) => SchemaDiffSummary(
 
 SchemaChangeRow _row(pb.SchemaChangeItem item) => SchemaChangeRow(
   id: item.id,
-  table: item.table.table,
+  table: item.table.schema.isEmpty
+      ? item.table.table
+      : '${item.table.schema}.${item.table.table}',
   summary: describeChange(item.change),
   risk: switch (item.risk) {
     pbenum.ChangeRisk.CHANGE_RISK_DESTRUCTIVE => ChangeRisk.destructive,

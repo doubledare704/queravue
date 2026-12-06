@@ -63,7 +63,12 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final visible = ref.read(compareControllerProvider(widget.tabId)).visible;
+    final visible = [
+      for (final item in _grouped(
+        ref.read(compareControllerProvider(widget.tabId)).visible,
+      ))
+        if (item case _ChangeItem(:final row)) row,
+    ];
     if (visible.isEmpty) return KeyEventResult.ignored;
     final index = visible.indexOfId(_focusedId);
     final key = event.logicalKey;
@@ -75,7 +80,9 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
       setState(
         () => _focusedId = visible[(index - 1).clamp(0, visible.length - 1)].id,
       );
-    } else if (key == LogicalKeyboardKey.space && index >= 0) {
+    } else if (key == LogicalKeyboardKey.space &&
+        index >= 0 &&
+        visible[index].isSelectable) {
       _controller.toggle(visible[index].id);
     } else {
       return KeyEventResult.ignored;
@@ -108,6 +115,7 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
             text: 'Re-diff found zero differences: the target now matches the source.',
             icon: Icons.verified_outlined,
           ),
+        if (state.phase == DiffPhase.ready) _NotCompared(state.summary),
         Expanded(child: _body(state)),
       ],
     );
@@ -136,9 +144,14 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
         return const SizedBox.shrink();
       case DiffPhase.ready:
         if (state.changes.isEmpty) {
-          return const Center(
-            key: Key('compare-no-differences'),
-            child: Text('No differences. The schemas match.'),
+          final knownGaps = state.summary?.notMigrated.isNotEmpty ?? false;
+          return Center(
+            key: const Key('compare-no-differences'),
+            child: Text(
+              knownGaps
+                  ? 'No table changes to migrate.'
+                  : 'No differences. The schemas match.',
+            ),
           );
         }
         final focused = state.changes
@@ -197,6 +210,30 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
 
 extension on List<SchemaChangeRow> {
   int indexOfId(String? id) => indexWhere((c) => c.id == id);
+}
+
+class _NotCompared extends StatelessWidget {
+  const _NotCompared(this.summary);
+
+  final SchemaDiffSummary? summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = summary;
+    if (s == null) return const SizedBox.shrink();
+    final parts = [
+      if (s.notMigrated.isNotEmpty)
+        'Not migrated (differ or exist on one side only): ${s.notMigrated.join(', ')}',
+      if (s.unsupportedObjects.isNotEmpty)
+        'Not compared: ${s.unsupportedObjects.entries.map((e) => '${e.value} ${e.key}').join(', ')}',
+    ];
+    if (parts.isEmpty) return const SizedBox.shrink();
+    return _Banner(
+      key: const Key('not-compared'),
+      text: parts.join('. '),
+      icon: Icons.info_outline,
+    );
+  }
 }
 
 class _HeaderRow extends StatelessWidget {

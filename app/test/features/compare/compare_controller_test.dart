@@ -199,4 +199,89 @@ void main() {
     await running;
     expect(m.c.read(compareControllerProvider('t')).phase, DiffPhase.idle);
   });
+
+  test('a preview answered after the selection changed is discarded', () async {
+    final m = _make(FakeCompareRepository(runs: [changes]));
+    await m.ctl.run();
+    m.ctl.toggle('t');
+    m.repo.holdPreview = Completer<void>();
+    final pending = m.ctl.buildPreview();
+    m.ctl
+      ..clearSelection()
+      ..toggle('drop-x');
+    m.repo.holdPreview!.complete();
+    await pending;
+    final s = m.c.read(compareControllerProvider('t'));
+    expect(s.preview, isNull);
+    expect(s.previewing, isFalse);
+    expect(s.selected, {'drop-x'});
+  });
+
+  test('a second preview is refused while one is pending', () async {
+    final m = _make(FakeCompareRepository(runs: [changes]));
+    await m.ctl.run();
+    m.ctl.toggle('t');
+    m.repo.holdPreview = Completer<void>();
+    final pending = m.ctl.buildPreview();
+    await m.ctl.buildPreview();
+    m.repo.holdPreview!.complete();
+    await pending;
+    expect(m.repo.previewCalls, hasLength(1));
+  });
+
+  test('sides cannot change while a migration applies', () async {
+    final m = _make(FakeCompareRepository(runs: [changes, []]));
+    await m.ctl.run();
+    m.ctl.toggle('t');
+    await m.ctl.buildPreview();
+    m.repo.holdApply = Completer<void>();
+    final pending = m.ctl.apply(confirmed: true);
+    m.ctl.setTarget(const CompareSideRef(connectionId: 'c9'));
+    m.repo.holdApply!.complete();
+    await pending;
+    expect(m.repo.startCalls.last, (_src, _dst));
+  });
+
+  test('a diff stream without a summary fails the run', () async {
+    final m = _make(FakeCompareRepository()..omitSummary = true);
+    await m.ctl.run();
+    expect(m.c.read(compareControllerProvider('t')).phase, DiffPhase.failed);
+  });
+
+  test('a partial run keeps its counts and re-diffs', () async {
+    final m = _make(
+      FakeCompareRepository(runs: [changes, changes])
+        ..applyOutcome = const MigrationOutcome(
+          executed: 1,
+          total: 2,
+          error: 'boom',
+        ),
+    );
+    await m.ctl.run();
+    m.ctl.toggle('t');
+    await m.ctl.buildPreview();
+    await m.ctl.apply(confirmed: true);
+    final s = m.c.read(compareControllerProvider('t'));
+    expect(s.outcome!.executed, 1);
+    expect(m.repo.startCalls, hasLength(2));
+  });
+
+  test('known one-sided views withhold the zero-difference proof', () async {
+    final m = _make(
+      FakeCompareRepository(runs: [changes, []])..notMigrated = ['public.v'],
+    );
+    await m.ctl.run();
+    m.ctl.toggle('t');
+    await m.ctl.buildPreview();
+    await m.ctl.apply(confirmed: true);
+    expect(m.c.read(compareControllerProvider('t')).zeroDifferenceProof, false);
+  });
+
+  test('disposing the controller closes the open diff', () async {
+    final m = _make(FakeCompareRepository(runs: [changes]));
+    await m.ctl.run();
+    m.c.invalidate(compareControllerProvider('t'));
+    await Future<void>.delayed(Duration.zero);
+    expect(m.repo.closed, ['d0']);
+  });
 }

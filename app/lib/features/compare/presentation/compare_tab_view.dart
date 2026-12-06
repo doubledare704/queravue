@@ -83,6 +83,7 @@ class CompareHeader extends ConsumerWidget {
               side: state.source,
               profiles: profiles,
               onChanged: controller.setSource,
+              enabled: !state.applying,
             ),
           ),
           Padding(
@@ -103,6 +104,7 @@ class CompareHeader extends ConsumerWidget {
               side: state.target,
               profiles: profiles,
               onChanged: controller.setTarget,
+              enabled: !state.applying,
             ),
           ),
         ],
@@ -119,8 +121,10 @@ class SidePicker extends StatelessWidget {
     required this.side,
     required this.profiles,
     required this.onChanged,
+    this.enabled = true,
   });
 
+  final bool enabled;
   final String keyPrefix;
   final String label;
   final CompareSideRef? side;
@@ -135,24 +139,31 @@ class SidePicker extends StatelessWidget {
       children: [
         Expanded(
           flex: 3,
-          child: DropdownButtonFormField<String>(
+          child: KeyedSubtree(
             key: Key('$keyPrefix-connection'),
-            initialValue: known ? current.connectionId : null,
-            isExpanded: true,
-            decoration: InputDecoration(labelText: label, isDense: true),
-            items: [
-              for (final p in profiles)
-                DropdownMenuItem(
-                  value: p.id,
-                  child: Text(
-                    p.production ? '${p.name} (production)' : p.name,
-                    overflow: TextOverflow.ellipsis,
+            child: DropdownButtonFormField<String>(
+              key: ValueKey(known ? current.connectionId : null),
+              initialValue: known ? current.connectionId : null,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: label, isDense: true),
+              items: [
+                for (final p in profiles)
+                  DropdownMenuItem(
+                    value: p.id,
+                    child: Text(
+                      p.production ? '${p.name} (production)' : p.name,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-            ],
-            onChanged: (id) {
-              if (id != null) onChanged(current.copyWith(connectionId: id));
-            },
+              ],
+              onChanged: !enabled
+                  ? null
+                  : (id) {
+                      if (id != null) {
+                        onChanged(current.copyWith(connectionId: id));
+                      }
+                    },
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -162,6 +173,7 @@ class SidePicker extends StatelessWidget {
             key: Key('$keyPrefix-database'),
             label: 'Database',
             value: current.database,
+            enabled: enabled,
             onChanged: (v) => onChanged(current.copyWith(database: v)),
           ),
         ),
@@ -172,6 +184,7 @@ class SidePicker extends StatelessWidget {
             key: Key('$keyPrefix-schema'),
             label: 'Schema',
             value: current.schema,
+            enabled: enabled,
             onChanged: (v) => onChanged(current.copyWith(schema: v)),
           ),
         ),
@@ -187,8 +200,10 @@ class SyncedTextField extends StatefulWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
   });
 
+  final bool enabled;
   final String label;
   final String value;
   final ValueChanged<String> onChanged;
@@ -215,6 +230,7 @@ class _SyncedTextFieldState extends State<SyncedTextField> {
   @override
   Widget build(BuildContext context) => TextField(
     controller: _controller,
+    enabled: widget.enabled,
     decoration: InputDecoration(labelText: widget.label, isDense: true),
     onChanged: widget.onChanged,
   );

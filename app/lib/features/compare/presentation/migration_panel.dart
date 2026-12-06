@@ -77,7 +77,7 @@ class MigrationPanel extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
-              'Partial run: ${state.outcome!.executed} of ${state.outcome!.total} statements ran. The list below is the re-diff.',
+              'Partial run: ${state.outcome!.executed} of ${state.outcome!.total} statements ran${state.outcome!.error == null ? '' : ' (${state.outcome!.error})'}. The list below is the re-diff.',
               key: const Key('partial-run'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
@@ -118,20 +118,27 @@ class _BreaksSection extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     key: const Key('breaks-section'),
     color: Theme.of(context).colorScheme.errorContainer.withValues(alpha: 0.4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final r in rows)
-          CheckboxListTile(
-            key: Key('ack-${r.id}'),
-            dense: true,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: acknowledged.contains(r.id),
-            onChanged: (v) => onChanged(r.id, v ?? false),
-            title: Text('${r.summary} breaks view ${r.breaksViews.join(', ')}'),
-            subtitle: const Text('Acknowledge to allow applying'),
-          ),
-      ],
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 180),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final r in rows)
+              CheckboxListTile(
+                key: Key('ack-${r.id}'),
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: acknowledged.contains(r.id),
+                onChanged: (v) => onChanged(r.id, v ?? false),
+                title: Text(
+                  '${r.summary} breaks view ${r.breaksViews.join(', ')}',
+                ),
+                subtitle: const Text('Acknowledge to allow applying'),
+              ),
+          ],
+        ),
+      ),
     ),
   );
 }
