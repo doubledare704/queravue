@@ -22,6 +22,7 @@ import 'gen/queravue/v1/transfer.pbgrpc.dart';
 import 'gen/queravue/v1/history.pbgrpc.dart';
 import 'gen/queravue/v1/index.pbgrpc.dart';
 import 'gen/queravue/v1/keyvalue.pbgrpc.dart';
+import 'gen/queravue/v1/compare.pbgrpc.dart';
 import 'gen/queravue/v1/query.pbgrpc.dart';
 import 'gen/queravue/v1/querybuilder.pbgrpc.dart';
 import 'gen/queravue/v1/schema.pbgrpc.dart';
@@ -123,6 +124,9 @@ abstract interface class CoreConnection {
 
   AgentServiceClient get agentService;
 
+  /// Client for schema and data comparison.
+  CompareServiceClient get compareService;
+
   Future<UploadResponse> uploadGridFsFile(
     Stream<UploadRequest> requests,
     CancellationToken cancel,
@@ -173,6 +177,7 @@ class GrpcCoreConnection implements CoreConnection {
     monitorService = MonitorServiceClient(_channel, options: _auth);
     taskService = TaskServiceClient(_channel, options: _auth);
     agentService = AgentServiceClient(_channel, options: _auth);
+    compareService = CompareServiceClient(_channel, options: _auth);
   }
 
   /// Connects to [handle]'s socket. The connection is lazy; the first RPC
@@ -321,6 +326,9 @@ class GrpcCoreConnection implements CoreConnection {
 
   @override
   late final AgentServiceClient agentService;
+
+  @override
+  late final CompareServiceClient compareService;
 
   @override
   Future<UploadResponse> uploadGridFsFile(

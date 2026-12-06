@@ -8,6 +8,7 @@ import '../../../shared/actions/app_action.dart';
 import '../../../shared/actions/key_chord.dart';
 import '../../../shared/panes/pane_sizes.dart';
 import '../../completion/application/format_action.dart';
+import '../../compare/application/compare_actions.dart';
 import '../../connections/application/connection_session.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../connections/presentation/connection_actions.dart';
@@ -122,6 +123,7 @@ final builtinActionsProvider = Provider<List<AppAction>>(
     ...mongoSqlActions(),
     ...monitorActions(),
     ...taskManagerActions(),
+    ...compareActions(),
     ...transferActions(),
     AppAction(
       id: 'connection.new',
