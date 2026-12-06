@@ -2,6 +2,14 @@ package schemadiff
 
 const mysqlSchema = `COALESCE(NULLIF(?, ''), DATABASE())`
 
+const mysqlIsMariaDB = `SELECT @@version LIKE '%MariaDB%'`
+
+// MariaDB names checks per table, so CHECK_CONSTRAINTS must join on TABLE_NAME; MySQL's has no such column.
+const mariadbChecks = `SELECT cc.TABLE_NAME, cc.CONSTRAINT_NAME, cc.CHECK_CLAUSE
+FROM information_schema.CHECK_CONSTRAINTS cc
+WHERE cc.CONSTRAINT_SCHEMA = ` + mysqlSchema + `
+ORDER BY cc.TABLE_NAME, cc.CONSTRAINT_NAME`
+
 var mysqlQueries = queries{
 	takesSchema: true,
 	columns: `SELECT c.TABLE_NAME, c.COLUMN_NAME, c.ORDINAL_POSITION, c.COLUMN_TYPE, c.IS_NULLABLE = 'YES',
