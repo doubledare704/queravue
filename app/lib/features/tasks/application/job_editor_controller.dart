@@ -148,7 +148,7 @@ List<String> jobProblems(
         problems.add('Choose the input file.');
       }
       if (d.import.target == null) problems.add('Choose the import target.');
-    case JobKind.compare || JobKind.unspecified:
+    case JobKind.compare || JobKind.sync || JobKind.unspecified:
       problems.add('This job kind cannot be edited here.');
   }
   if (d.triggers.length > maxTriggerCount) {

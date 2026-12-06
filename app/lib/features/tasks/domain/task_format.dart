@@ -5,6 +5,7 @@ String jobKindLabel(JobKind kind) => switch (kind) {
   JobKind.export => 'Export',
   JobKind.import => 'Import',
   JobKind.compare => 'Compare',
+  JobKind.sync => 'Sync',
   JobKind.unspecified => 'Job',
 };
 
@@ -19,6 +20,7 @@ String runStatusLabel(RunStatus status) => switch (status) {
   RunStatus.missed => 'Missed',
   RunStatus.interrupted => 'Interrupted',
   RunStatus.abandoned => 'Abandoned',
+  RunStatus.needsAttention => 'Needs attention',
   RunStatus.unspecified => 'Unknown',
 };
 

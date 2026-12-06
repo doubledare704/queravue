@@ -30,6 +30,7 @@ pb.Job draftToProto(JobDraft d) {
       JobKind.export => pbenum.JobKind.JOB_KIND_EXPORT,
       JobKind.import => pbenum.JobKind.JOB_KIND_IMPORT,
       JobKind.compare => pbenum.JobKind.JOB_KIND_COMPARE,
+      JobKind.sync => pbenum.JobKind.JOB_KIND_SYNC,
       JobKind.unspecified => pbenum.JobKind.JOB_KIND_UNSPECIFIED,
     },
     triggers: [for (final t in d.triggers) triggerToProto(t)],
@@ -49,7 +50,7 @@ pb.Job draftToProto(JobDraft d) {
       job.export = _exportToProto(d.export);
     case JobKind.import:
       job.import = _importToProto(d.import);
-    case JobKind.compare || JobKind.unspecified:
+    case JobKind.compare || JobKind.sync || JobKind.unspecified:
       break;
   }
   return job;
@@ -61,6 +62,7 @@ JobDraft draftFromProto(pb.Job j) {
     pbenum.JobKind.JOB_KIND_EXPORT => JobKind.export,
     pbenum.JobKind.JOB_KIND_IMPORT => JobKind.import,
     pbenum.JobKind.JOB_KIND_COMPARE => JobKind.compare,
+    pbenum.JobKind.JOB_KIND_SYNC => JobKind.sync,
     _ => JobKind.unspecified,
   };
   return JobDraft(
