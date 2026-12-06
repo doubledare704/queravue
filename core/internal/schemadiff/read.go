@@ -55,6 +55,15 @@ func Read(ctx context.Context, q Querier, family Family, schema string) (*Snapsh
 	if family == SQLite && schema != "" && schema != "main" {
 		return nil, fmt.Errorf("schemadiff: sqlite: only the main schema is read, not %q", schema)
 	}
+	if family == MySQL {
+		isMariaDB, err := probeMariaDB(ctx, q)
+		if err != nil {
+			return nil, fmt.Errorf("schemadiff: mysql: detect flavor: %w", err)
+		}
+		if isMariaDB {
+			qs.checks = mariadbChecks
+		}
+	}
 	b := &builder{snap: &Snapshot{Family: family, Schema: schema, Unsupported: map[string]uint64{}}, byName: map[string]int{}}
 	steps := []struct {
 		query string
@@ -87,6 +96,12 @@ func Read(ctx context.Context, q Querier, family Family, schema string) (*Snapsh
 	sort.Strings(b.snap.Views)
 	Normalize(b.snap)
 	return b.snap, nil
+}
+
+func probeMariaDB(ctx context.Context, q Querier) (bool, error) {
+	var isMariaDB bool
+	err := each(ctx, q, mysqlIsMariaDB, nil, func(r Rows) error { return r.Scan(&isMariaDB) })
+	return isMariaDB, err
 }
 
 func each(ctx context.Context, q Querier, query string, args []any, scan func(Rows) error) error {

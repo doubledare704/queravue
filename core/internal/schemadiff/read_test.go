@@ -195,3 +195,21 @@ CREATE INDEX ix_asc ON t (v);`
 		t.Error("descending partial index must differ from a plain one")
 	}
 }
+
+func TestReadMySQLPicksChecksQueryByFlavor(t *testing.T) {
+	for _, isMariaDB := range []bool{false, true} {
+		qs, _ := queriesFor(MySQL)
+		f := fakeCatalog(qs, 1)
+		f.results[mysqlIsMariaDB] = [][]any{{isMariaDB}}
+		if _, err := Read(context.Background(), f, MySQL, "app"); err != nil {
+			t.Fatal(err)
+		}
+		ranMariaDBChecks := false
+		for _, q := range f.queries {
+			ranMariaDBChecks = ranMariaDBChecks || q == mariadbChecks
+		}
+		if ranMariaDBChecks != isMariaDB {
+			t.Errorf("mariadb=%v: ran mariadb checks query = %v", isMariaDB, ranMariaDBChecks)
+		}
+	}
+}
