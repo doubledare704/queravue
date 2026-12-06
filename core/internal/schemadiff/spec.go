@@ -15,7 +15,11 @@ func columnSpec(c engine.ColumnDef) *pb.ColumnSpec {
 func indexSpec(ix Index) *pb.IndexSpec {
 	keys := make([]*pb.IndexKey, len(ix.Columns))
 	for i, c := range ix.Columns {
-		keys[i] = &pb.IndexKey{Name: c, Kind: pb.IndexKeyKind_INDEX_KEY_KIND_ASCENDING}
+		kind := pb.IndexKeyKind_INDEX_KEY_KIND_ASCENDING
+		if i < len(ix.Descending) && ix.Descending[i] {
+			kind = pb.IndexKeyKind_INDEX_KEY_KIND_DESCENDING
+		}
+		keys[i] = &pb.IndexKey{Name: c, Kind: kind}
 	}
 	return &pb.IndexSpec{Name: ix.Name, Keys: keys, Unique: ix.IsUnique, Method: ix.Method, PartialPredicate: ix.Predicate}
 }

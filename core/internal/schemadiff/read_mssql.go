@@ -23,7 +23,7 @@ LEFT JOIN sys.indexes pk ON pk.object_id = t.object_id AND pk.is_primary_key = 1
 LEFT JOIN sys.index_columns ic ON ic.object_id = pk.object_id AND ic.index_id = pk.index_id AND ic.column_id = c.column_id
 WHERE s.name = ` + mssqlSchema + ` AND t.is_ms_shipped = 0
 ORDER BY t.name, c.column_id`,
-	indexes: `SELECT t.name, i.name, i.is_unique, i.type_desc, i.filter_definition, ic.key_ordinal, c.name
+	indexes: `SELECT t.name, i.name, i.is_unique, i.type_desc, i.filter_definition, ic.key_ordinal, ic.is_descending_key, c.name
 FROM sys.tables t
 JOIN sys.schemas s ON s.schema_id = t.schema_id
 JOIN sys.indexes i ON i.object_id = t.object_id AND i.type > 0 AND i.is_primary_key = 0 AND i.is_unique_constraint = 0

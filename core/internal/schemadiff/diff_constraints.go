@@ -87,6 +87,9 @@ func (d *differ) dropConstraints(s, t Table) {
 		id := "drop_foreign_key:" + t.Name + "." + fk.Name
 		d.droppedFKs[d.f.matchKey(t.Name)+"/"+d.f.matchKey(fk.Name)] = id
 		d.recordDrop(id, t.Name, fk.Columns)
+		if fk.ReferencedSchema == "" {
+			d.recordDrop(id, fk.ReferencedTable, fk.ReferencedColumns)
+		}
 		risk, reason := d.constraintRisk(pb.ChangeRisk_CHANGE_RISK_DESTRUCTIVE)
 		d.add(phaseDropForeignKey, id, t.Name, dropConstraint(fk.Name), risk, reason)
 	}
@@ -94,6 +97,10 @@ func (d *differ) dropConstraints(s, t Table) {
 
 func dropConstraint(name string) *pb.SchemaChange {
 	return &pb.SchemaChange{Change: &pb.SchemaChange_DropConstraint{DropConstraint: &pb.DropConstraint{Name: name}}}
+}
+
+func (d *differ) keyOf(table string, columns []string) string {
+	return d.f.matchKey(table) + "/" + d.f.matchKeys(columns)
 }
 
 func (d *differ) columnAdds(table string, columns []string) []string {
@@ -117,36 +124,48 @@ func (d *differ) addConstraints(s, t Table) {
 		if have, ok := tgtIdx[d.f.matchKey(ix.Name)]; ok {
 			deps = append(deps, "drop_index:"+t.Name+"."+have.Name)
 		}
-		d.add(phaseAddConstraint, "add_index:"+s.Name+"."+ix.Name, s.Name,
+		id := "add_index:" + s.Name + "." + ix.Name
+		if ix.IsUnique {
+			d.addedKeys[d.keyOf(s.Name, ix.Columns)] = id
+		}
+		d.add(phaseAddConstraint, id, s.Name,
 			&pb.SchemaChange{Change: &pb.SchemaChange_AddIndex{AddIndex: &pb.AddIndex{Index: indexSpec(ix)}}},
 			pb.ChangeRisk_CHANGE_RISK_SAFE, "", deps...)
 	}
 	tgtUnique := map[string]bool{}
+	tgtUniqueName := map[string]Unique{}
 	for _, u := range t.Uniques {
 		tgtUnique[d.f.matchKeys(u.Columns)] = true
+		tgtUniqueName[d.f.matchKey(u.Name)] = u
 	}
 	for _, u := range s.Uniques {
 		if tgtUnique[d.f.matchKeys(u.Columns)] {
 			continue
 		}
 		risk, reason := d.constraintRisk(pb.ChangeRisk_CHANGE_RISK_SAFE)
-		d.add(phaseAddConstraint, "add_unique:"+s.Name+"."+u.Name, s.Name,
+		deps := d.columnAdds(s.Name, u.Columns)
+		if old, ok := tgtUniqueName[d.f.matchKey(u.Name)]; ok {
+			deps = append(deps, "drop_unique:"+t.Name+"."+old.Name)
+		}
+		id := "add_unique:" + s.Name + "." + u.Name
+		d.addedKeys[d.keyOf(s.Name, u.Columns)] = id
+		d.add(phaseAddConstraint, id, s.Name,
 			&pb.SchemaChange{Change: &pb.SchemaChange_AddUnique{AddUnique: &pb.AddUnique{Unique: &pb.UniqueSpec{Name: u.Name, Columns: u.Columns}}}},
-			risk, reason, d.columnAdds(s.Name, u.Columns)...)
+			risk, reason, deps...)
 	}
-	tgtCheck := map[string]string{}
+	tgtCheck := map[string]Check{}
 	for _, c := range t.Checks {
-		tgtCheck[d.f.matchKey(c.Name)] = c.Expression
+		tgtCheck[d.f.matchKey(c.Name)] = c
 	}
 	for _, c := range s.Checks {
-		expr, ok := tgtCheck[d.f.matchKey(c.Name)]
-		if ok && expr == c.Expression {
+		old, ok := tgtCheck[d.f.matchKey(c.Name)]
+		if ok && old.Expression == c.Expression {
 			continue
 		}
 		risk, reason := d.constraintRisk(pb.ChangeRisk_CHANGE_RISK_SAFE)
 		var deps []string
 		if ok {
-			deps = append(deps, "drop_check:"+t.Name+"."+c.Name)
+			deps = append(deps, "drop_check:"+t.Name+"."+old.Name)
 		}
 		d.add(phaseAddConstraint, "add_check:"+s.Name+"."+c.Name, s.Name,
 			&pb.SchemaChange{Change: &pb.SchemaChange_AddCheck{AddCheck: &pb.AddCheck{Check: &pb.CheckSpec{Name: c.Name, Expression: c.Expression}}}},
@@ -170,6 +189,7 @@ func (d *differ) addForeignKeys(s Table, t *Table) {
 		if fk.ReferencedSchema == "" {
 			deps = append(deps, d.created[d.f.matchKey(fk.ReferencedTable)])
 			deps = append(deps, d.columnAdds(fk.ReferencedTable, fk.ReferencedColumns)...)
+			deps = append(deps, d.addedKeys[d.keyOf(fk.ReferencedTable, fk.ReferencedColumns)])
 		}
 		deps = append(deps, d.droppedFKs[d.f.matchKey(s.Name)+"/"+d.f.matchKey(fk.Name)])
 		risk, reason := pb.ChangeRisk_CHANGE_RISK_SAFE, ""

@@ -63,7 +63,7 @@ func (d *differ) alterColumn(table string, before, after engine.ColumnDef) {
 	changed := false
 	if before.TypeName != after.TypeName {
 		changed = true
-		raise(typeChange(before.TypeName, after.TypeName))
+		raise(typeChange(d.f, before.TypeName, after.TypeName))
 	}
 	if before.Nullable != after.Nullable {
 		changed = true

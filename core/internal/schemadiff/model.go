@@ -45,6 +45,8 @@ type Index struct {
 	engine.IndexDef
 	Method    string
 	Predicate string
+	// Descending has one flag per key column.
+	Descending []bool
 }
 
 // Unique is a unique constraint.

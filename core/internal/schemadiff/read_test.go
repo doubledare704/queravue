@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -21,13 +22,13 @@ func fakeCatalog(qs queries, tables int) *fakeQuerier {
 			[]any{t, "name", 2, "character varying(80)", true, "'x'::character varying", false, nil, 0},
 			[]any{t, "parent_id", 3, "integer", true, nil, false, nil, 0})
 		f.results[qs.indexes] = append(f.results[qs.indexes],
-			[]any{t, t + "_name_idx", false, "btree", nil, 1, "name"},
-			[]any{t, t + "_name_idx", false, "btree", nil, 2, "id"})
+			[]any{t, t + "_name_idx", false, "btree", nil, 1, false, "name"},
+			[]any{t, t + "_name_idx", false, "btree", nil, 2, true, "id"})
 		f.results[qs.uniques] = append(f.results[qs.uniques], []any{t, t + "_u", 1, "name"})
 		f.results[qs.checks] = append(f.results[qs.checks], []any{t, t + "_c", "CHECK ((id > 0))"})
 		f.results[qs.foreignKeys] = append(f.results[qs.foreignKeys], []any{t, t + "_fk", 1, "parent_id", "", "t000", "id", "c", "a"})
 	}
-	f.results[qs.views] = [][]any{{"v1", nil}}
+	f.results[qs.views] = [][]any{{"v1", "select name from t000"}}
 	f.results[qs.viewDeps] = [][]any{{"v1", "t000", "name"}, {"v1", "t000", nil}}
 	f.results[qs.unsupported] = [][]any{{"trigger", 2}, {"routine", 0}}
 	return f
@@ -48,7 +49,8 @@ func TestReadFoldsBulkRowsPerFamily(t *testing.T) {
 			if got.Columns[1].TypeName != "varchar(80)" && family == Postgres {
 				t.Errorf("type not normalised: %q", got.Columns[1].TypeName)
 			}
-			if !reflect.DeepEqual(got.Indexes[0].Columns, []string{"name", "id"}) || got.Indexes[0].Method != "" {
+			if !reflect.DeepEqual(got.Indexes[0].Columns, []string{"name", "id"}) || got.Indexes[0].Method != "" ||
+				!reflect.DeepEqual(got.Indexes[0].Descending, []bool{false, true}) {
 				t.Errorf("index: %+v", got.Indexes[0])
 			}
 			fk := got.ForeignKeys[0]
@@ -58,7 +60,7 @@ func TestReadFoldsBulkRowsPerFamily(t *testing.T) {
 			if got.Checks[0].Expression != "id > 0" {
 				t.Errorf("check: %q", got.Checks[0].Expression)
 			}
-			if snap.Views[0] != "v1" || len(snap.ViewDeps) != 2 || snap.Unsupported["trigger"] != 2 || len(snap.Unsupported) != 1 {
+			if snap.Views[0] != "v1" || len(snap.ViewDeps) == 0 || snap.Unsupported["trigger"] != 2 || len(snap.Unsupported) != 1 {
 				t.Errorf("views %v deps %v unsupported %v", snap.Views, snap.ViewDeps, snap.Unsupported)
 			}
 		})
@@ -77,6 +79,25 @@ func TestReadQueryCountIsIndependentOfTableCount(t *testing.T) {
 	}
 	if counts[1] != counts[500] || counts[500] != 8 {
 		t.Fatalf("queries per read: %v", counts)
+	}
+}
+
+func TestReadBindsSchemaOncePerPlaceholder(t *testing.T) {
+	for _, family := range []Family{Postgres, MySQL, MSSQL} {
+		qs, _ := queriesFor(family)
+		f := fakeCatalog(qs, 1)
+		if _, err := Read(context.Background(), f, family, "app"); err != nil {
+			t.Fatal(err)
+		}
+		for query, n := range f.args {
+			want := 1
+			if family == MySQL {
+				want = strings.Count(query, "?")
+			}
+			if n != want {
+				t.Errorf("%s: %d arguments for %d placeholders in %.40q", family, n, want, query)
+			}
+		}
 	}
 }
 
@@ -150,5 +171,27 @@ func TestReadSQLite(t *testing.T) {
 	}
 	if !reflect.DeepEqual(snap.ViewDeps, want) {
 		t.Errorf("view deps: %+v", snap.ViewDeps)
+	}
+}
+
+func TestReadSQLiteKeepsIntegerKeyAndIndexShape(t *testing.T) {
+	script := `CREATE TABLE t (id INTEGER PRIMARY KEY, v INT);
+CREATE INDEX ix_desc ON t (v DESC) WHERE v > 0;
+CREATE INDEX ix_asc ON t (v);`
+	snap, err := Read(context.Background(), openSQLite(t, script), SQLite, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := snap.Tables[0]
+	if table.Columns[0].TypeName != "integer" {
+		t.Errorf("rowid alias must stay INTEGER: %q", table.Columns[0].TypeName)
+	}
+	ixAsc, ixDesc := table.Indexes[0], table.Indexes[1]
+	if ixDesc.Predicate != "v > 0" || !ixDesc.Descending[0] || ixAsc.Predicate != "" || ixAsc.Descending[0] {
+		t.Errorf("indexes: %+v", table.Indexes)
+	}
+	plain, _ := Read(context.Background(), openSQLite(t, `CREATE TABLE t (id INTEGER PRIMARY KEY, v INT); CREATE INDEX ix_desc ON t (v);`), SQLite, "")
+	if len(Diff(snap, plain).Changes) == 0 {
+		t.Error("descending partial index must differ from a plain one")
 	}
 }

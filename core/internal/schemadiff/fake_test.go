@@ -9,10 +9,15 @@ import (
 type fakeQuerier struct {
 	results map[string][][]any
 	queries []string
+	args    map[string]int
 }
 
-func (f *fakeQuerier) Query(_ context.Context, query string, _ ...any) (Rows, error) {
+func (f *fakeQuerier) Query(_ context.Context, query string, args ...any) (Rows, error) {
 	f.queries = append(f.queries, query)
+	if f.args == nil {
+		f.args = map[string]int{}
+	}
+	f.args[query] = len(args)
 	return &fakeRows{rows: f.results[query], at: -1}, nil
 }
 

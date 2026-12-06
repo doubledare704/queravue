@@ -13,8 +13,11 @@ var sqliteQueries = queries{
 FROM sqlite_master m JOIN pragma_table_xinfo(m.name) p
 WHERE ` + sqliteUserTables + ` AND p.hidden = 0
 ORDER BY m.name, p.cid`,
-	indexes: `SELECT m.name, il.name, il."unique", 'btree', NULL, ii.seqno + 1, COALESCE(ii.name, '(expression)')
+	indexes: `SELECT m.name, il.name, il."unique", 'btree',
+       CASE WHEN il.partial THEN substr(sm.sql, instr(upper(sm.sql), ' WHERE ') + 7) END,
+       ii.seqno + 1, ii."desc", COALESCE(ii.name, '(expression)')
 FROM sqlite_master m JOIN pragma_index_list(m.name) il JOIN pragma_index_xinfo(il.name) ii
+JOIN sqlite_master sm ON sm.type = 'index' AND sm.name = il.name
 WHERE ` + sqliteUserTables + ` AND il.origin = 'c' AND ii."key" = 1
 ORDER BY m.name, il.name, ii.seqno`,
 	uniques: `SELECT m.name, il.name, ii.seqno + 1, ii.name
@@ -34,8 +37,7 @@ UNION ALL SELECT 'check_constraint', COUNT(*) FROM sqlite_master m
 }
 
 // finishSQLite adds what pragmas cannot give: foreign keys that name no
-// columns point at the primary key, and view dependencies are guessed from
-// the words in the view text.
+// columns point at the primary key, and view dependencies.
 func finishSQLite(b *builder) {
 	byName := make(map[string]*Table, len(b.snap.Tables))
 	for i := range b.snap.Tables {
@@ -52,18 +54,24 @@ func finishSQLite(b *builder) {
 			}
 		}
 	}
+	guessViewDependencies(b, sqlsplit.SQLite)
+}
+
+// guessViewDependencies matches table and column names against the words of
+// each view's text, for catalogs that do not list what a view reads.
+func guessViewDependencies(b *builder, lexer sqlsplit.Dialect) {
 	for view, text := range b.viewSource {
-		b.snap.ViewDeps = append(b.snap.ViewDeps, sqliteViewDependencies(view, text, b.snap.Tables)...)
+		b.snap.ViewDeps = append(b.snap.ViewDeps, textViewDependencies(lexer, view, text, b.snap.Tables)...)
 	}
 }
 
-func sqliteViewDependencies(view, text string, tables []Table) []ViewDependency {
+func textViewDependencies(lexer sqlsplit.Dialect, view, text string, tables []Table) []ViewDependency {
 	words := map[string]bool{}
 	star := false
-	for _, tok := range sqlsplit.Tokenize(sqlsplit.SQLite, text) {
+	for _, tok := range sqlsplit.Tokenize(lexer, text) {
 		switch tok.Kind {
 		case sqlsplit.TokenWord, sqlsplit.TokenQuotedIdent:
-			words[strings.ToLower(sqlsplit.UnquoteIdent(sqlsplit.SQLite, tok.Text(text)))] = true
+			words[strings.ToLower(sqlsplit.UnquoteIdent(lexer, tok.Text(text)))] = true
 		case sqlsplit.TokenPunct:
 			star = star || tok.Text(text) == "*"
 		}

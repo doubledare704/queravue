@@ -1,6 +1,9 @@
 package schemadiff
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNormalizeMakesSpellingsEqual(t *testing.T) {
 	ptr := func(s string) *string { return &s }
@@ -14,10 +17,10 @@ func TestNormalizeMakesSpellingsEqual(t *testing.T) {
 		{Postgres, "timestamp without time zone", "timestamp", ptr("(now())"), ptr("now()"), "pg timestamp and parens"},
 		{Postgres, "int4", "integer", nil, nil, "pg int alias"},
 		{MySQL, "int(11)", "INT", ptr("NULL"), nil, "mysql display width and NULL"},
-		{MySQL, "VARCHAR(255)", "varchar(255)", ptr("'a'"), ptr("a"), "mysql case and quoting"},
 		{MySQL, "integer", "int", ptr("CURRENT_TIMESTAMP()"), ptr("current_timestamp"), "mysql integer and function"},
 		{MSSQL, "[nvarchar](50)", "nvarchar(50)", ptr("((0))"), ptr("0"), "mssql brackets and parens"},
-		{SQLite, "INTEGER", "int", ptr("(1)"), ptr("1"), "sqlite affinity"},
+		{SQLite, "INTEGER", "integer", ptr("(1)"), ptr("1"), "sqlite affinity"},
+		{Postgres, "timestamp(6) with time zone", "timestamptz(6)", ptr("(('x'::character varying))"), ptr("'x'"), "pg precision and nested cast"},
 	}
 	for _, c := range cases {
 		t.Run(c.description, func(t *testing.T) {
@@ -60,29 +63,56 @@ func TestTrimParensKeepsSeparateGroups(t *testing.T) {
 
 func TestTypeChangeRisk(t *testing.T) {
 	cases := []struct {
+		family   Family
 		from, to string
 		risk     string
 	}{
-		{"varchar(10)", "varchar(20)", "SAFE"},
-		{"varchar(20)", "varchar(10)", "LOSSY"},
-		{"varchar(10)", "text", "SAFE"},
-		{"text", "varchar(10)", "LOSSY"},
-		{"varchar(10)", "integer", "LOSSY"},
-		{"numeric(10,2)", "numeric(12,2)", "SAFE"},
-		{"numeric(10,2)", "numeric(10,4)", "LOSSY"},
-		{"numeric(10,2)", "numeric(8,2)", "LOSSY"},
-		{"smallint", "integer", "SAFE"},
-		{"bigint", "smallint", "LOSSY"},
-		{"int unsigned", "int", "LOSSY"},
-		{"nvarchar(50)", "nvarchar(max)", "SAFE"},
-		{"real", "double precision", "SAFE"},
-		{"double precision", "real", "LOSSY"},
-		{"timestamp", "date", "LOSSY"},
+		{Postgres, "varchar(10)", "varchar(20)", "SAFE"},
+		{Postgres, "varchar(20)", "varchar(10)", "LOSSY"},
+		{Postgres, "varchar(10)", "text", "SAFE"},
+		{Postgres, "text", "varchar(10)", "LOSSY"},
+		{Postgres, "varchar(10)", "integer", "LOSSY"},
+		{Postgres, "numeric(10,2)", "numeric(12,2)", "SAFE"},
+		{Postgres, "numeric(10,2)", "numeric(10,4)", "LOSSY"},
+		{Postgres, "numeric(10,2)", "numeric(8,2)", "LOSSY"},
+		{Postgres, "smallint", "integer", "SAFE"},
+		{Postgres, "bigint", "smallint", "LOSSY"},
+		{Postgres, "int unsigned", "int", "LOSSY"},
+		{MSSQL, "nvarchar(50)", "nvarchar(max)", "SAFE"},
+		{MSSQL, "nvarchar(10)", "varchar(10)", "LOSSY"},
+		{MySQL, "varchar(1000)", "tinytext", "LOSSY"},
+		{MySQL, "varchar(1000)", "text", "SAFE"},
+		{Postgres, "real", "double precision", "SAFE"},
+		{Postgres, "double precision", "real", "LOSSY"},
+		{Postgres, "timestamp", "date", "LOSSY"},
 	}
 	for _, c := range cases {
-		risk, _ := typeChange(c.from, c.to)
+		risk, _ := typeChange(c.family, c.from, c.to)
 		if got := riskName(risk); got != c.risk {
 			t.Errorf("%s -> %s: %s, want %s", c.from, c.to, got, c.risk)
 		}
+	}
+}
+
+func TestNormalizeKeepsLiteralsAndEnumValues(t *testing.T) {
+	if got := normalizeType(MySQL, "ENUM('boolean','Bool_Flag')"); got != "enum('boolean','Bool_Flag')" {
+		t.Errorf("enum: %q", got)
+	}
+	if got := normalizeType(Postgres, "integer[]"); got == normalizeType(Postgres, "integer") || got != "integer[]" {
+		t.Errorf("array: %q", got)
+	}
+	for _, c := range []struct {
+		family Family
+		in     string
+	}{{MySQL, "'Active'"}, {MSSQL, "('[Mixed] Case')"}} {
+		in := c.in
+		got := normalizeDefault(c.family, &in)
+		want := strings.Trim(in, "()")
+		if *got != want {
+			t.Errorf("%s default %q became %q", c.family, in, *got)
+		}
+	}
+	if a, b := "'Active'", "'active'"; equalOptional(normalizeDefault(MySQL, &a), normalizeDefault(MySQL, &b), false) {
+		t.Error("literals that differ in case must differ")
 	}
 }

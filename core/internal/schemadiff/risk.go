@@ -48,7 +48,7 @@ func splitSuffix(base string) (string, string) {
 
 // typeChange grades turning column type from into to. Widening is safe;
 // anything that may cut or convert values is lossy.
-func typeChange(from, to string) (pb.ChangeRisk, string) {
+func typeChange(f Family, from, to string) (pb.ChangeRisk, string) {
 	if from == to {
 		return pb.ChangeRisk_CHANGE_RISK_SAFE, ""
 	}
@@ -67,7 +67,7 @@ func typeChange(from, to string) (pb.ChangeRisk, string) {
 		return lossy()
 	}
 	if ra, ok := textRank[a.base]; ok {
-		if rb, ok := textRank[b.base]; ok && textWidens(a, b, ra, rb) {
+		if rb, ok := textRank[b.base]; ok && rb >= ra && textCapacity(f, a) <= textCapacity(f, b) && unicodeKept(a, b) {
 			return safe, ""
 		}
 		return lossy()
@@ -87,12 +87,22 @@ func typeChange(from, to string) (pb.ChangeRisk, string) {
 	return lossy()
 }
 
-func textWidens(a, b parsedType, ra, rb int) bool {
-	if rb < ra {
-		return false
+var mysqlTextCapacity = map[string]int{"tinytext": 255, "text": 65535, "mediumtext": 1 << 24, "longtext": maxLength}
+
+// textCapacity is the number of characters (bytes for MySQL text types) a column holds.
+func textCapacity(f Family, t parsedType) int {
+	if len(t.args) == 1 {
+		return t.args[0]
 	}
-	if len(a.args) == 1 && len(b.args) == 1 {
-		return b.args[0] >= a.args[0]
+	if c, ok := mysqlTextCapacity[t.base]; ok && f == MySQL {
+		return c
 	}
-	return len(b.args) == 0
+	if t.base == "char" || t.base == "nchar" {
+		return 1
+	}
+	return maxLength
+}
+
+func unicodeKept(from, to parsedType) bool {
+	return !strings.HasPrefix(from.base, "n") || strings.HasPrefix(to.base, "n")
 }

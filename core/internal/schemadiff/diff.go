@@ -2,7 +2,9 @@ package schemadiff
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	pb "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
@@ -26,7 +28,7 @@ func (r *Result) CountByRisk() map[string]uint64 {
 }
 
 func riskName(r pb.ChangeRisk) string {
-	return r.String()[len("CHANGE_RISK_"):]
+	return strings.TrimPrefix(r.String(), "CHANGE_RISK_")
 }
 
 type phase int
@@ -61,6 +63,8 @@ type differ struct {
 	created      map[string]string
 	droppedFKs   map[string]string
 	droppedTable map[string]string
+	// addedKeys maps "table/columns" to the id of an added unique constraint or unique index.
+	addedKeys map[string]string
 }
 
 // Diff lists the changes that make target equal to source. Both must come from
@@ -75,7 +79,7 @@ func Diff(source, target *Snapshot) *Result {
 	d := &differ{
 		f: source.Family, source: source, target: target, byID: map[string]*pb.SchemaChangeItem{},
 		dropIDs: map[string][]string{}, addedColumns: map[string]string{}, created: map[string]string{},
-		droppedFKs: map[string]string{}, droppedTable: map[string]string{},
+		droppedFKs: map[string]string{}, droppedTable: map[string]string{}, addedKeys: map[string]string{},
 	}
 	d.diffTables()
 	d.linkTableDrops()
@@ -89,13 +93,18 @@ func (d *differ) add(p phase, id string, table string, change *pb.SchemaChange, 
 		Table: &pb.TableRef{Schema: d.target.Schema, Table: table},
 	}
 	for _, dep := range deps {
-		if dep != "" {
-			item.DependsOn = append(item.DependsOn, dep)
-		}
+		item.DependsOn = appendDependency(item.DependsOn, dep)
 	}
 	d.out = append(d.out, entry{item, p})
 	d.byID[id] = item
 	return item
+}
+
+func appendDependency(deps []string, id string) []string {
+	if id == "" || slices.Contains(deps, id) {
+		return deps
+	}
+	return append(deps, id)
 }
 
 func (d *differ) ordered() []*pb.SchemaChangeItem {
@@ -134,14 +143,27 @@ func (d *differ) diffTables() {
 	}
 	for _, s := range d.source.Tables {
 		if t, ok := tgt[d.f.matchKey(s.Name)]; ok {
-			d.diffTable(s, *t)
+			d.dropConstraints(withName(s, t.Name), *t)
 		}
 	}
 	for _, s := range d.source.Tables {
-		if _, ok := tgt[d.f.matchKey(s.Name)]; !ok {
+		if t, ok := tgt[d.f.matchKey(s.Name)]; ok {
+			d.diffTable(withName(s, t.Name), *t)
+		}
+	}
+	for _, s := range d.source.Tables {
+		if t, ok := tgt[d.f.matchKey(s.Name)]; ok {
+			d.addForeignKeys(withName(s, t.Name), t)
+		} else if d.f != SQLite {
 			d.addForeignKeys(s, nil)
 		}
 	}
+}
+
+// withName names s as the target does: changes edit the target's table.
+func withName(s Table, name string) Table {
+	s.Name = name
+	return s
 }
 
 func indexTables(f Family, tables []Table) map[string]*Table {
@@ -155,17 +177,21 @@ func indexTables(f Family, tables []Table) map[string]*Table {
 func (d *differ) createTable(t Table) {
 	id := "create_table:" + t.Name
 	d.created[d.f.matchKey(t.Name)] = id
+	design := tableDesign(t)
+	if d.f == SQLite {
+		for _, fk := range t.ForeignKeys {
+			design.ForeignKeys = append(design.ForeignKeys, foreignKeySpec(d.target.Schema, fk))
+		}
+	}
 	d.add(phaseCreateTable, id, t.Name, &pb.SchemaChange{Change: &pb.SchemaChange_CreateTable{
-		CreateTable: &pb.CreateTable{Design: tableDesign(t)},
+		CreateTable: &pb.CreateTable{Design: design},
 	}}, pb.ChangeRisk_CHANGE_RISK_SAFE, "")
 }
 
 func (d *differ) diffTable(s, t Table) {
-	d.dropConstraints(s, t)
 	d.diffColumns(s, t)
 	d.diffPrimaryKey(s, t)
 	d.addConstraints(s, t)
-	d.addForeignKeys(s, &t)
 }
 
 func (d *differ) diffPrimaryKey(s, t Table) {

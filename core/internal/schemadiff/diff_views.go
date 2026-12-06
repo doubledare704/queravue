@@ -9,25 +9,24 @@ import (
 )
 
 // linkTableDrops makes a dropped table wait for the drop of every foreign key
-// (or referencing table) of the target that points at it.
+// that points at it. Keys between two dropped tables get their own drop, so
+// mutually referencing tables never wait for each other.
 func (d *differ) linkTableDrops() {
 	for _, y := range d.target.Tables {
+		_, yDropped := d.droppedTable[d.f.matchKey(y.Name)]
 		for _, fk := range y.ForeignKeys {
-			if fk.ReferencedSchema != "" {
-				continue
-			}
 			refKey := d.f.matchKey(fk.ReferencedTable)
 			dropID, dropped := d.droppedTable[refKey]
-			if !dropped || refKey == d.f.matchKey(y.Name) {
+			if fk.ReferencedSchema != "" || !dropped || refKey == d.f.matchKey(y.Name) {
 				continue
 			}
-			wait := d.droppedFKs[d.f.matchKey(y.Name)+"/"+d.f.matchKey(fk.Name)]
-			if own, ok := d.droppedTable[d.f.matchKey(y.Name)]; ok {
-				wait = own
+			fkKey := d.f.matchKey(y.Name) + "/" + d.f.matchKey(fk.Name)
+			if _, known := d.droppedFKs[fkKey]; !known && yDropped && d.f != SQLite {
+				id := "drop_foreign_key:" + y.Name + "." + fk.Name
+				d.droppedFKs[fkKey] = id
+				d.add(phaseDropForeignKey, id, y.Name, dropConstraint(fk.Name), pb.ChangeRisk_CHANGE_RISK_DESTRUCTIVE, "")
 			}
-			if wait != "" {
-				d.byID[dropID].DependsOn = append(d.byID[dropID].DependsOn, wait)
-			}
+			d.byID[dropID].DependsOn = appendDependency(d.byID[dropID].DependsOn, d.droppedFKs[fkKey])
 		}
 	}
 }
@@ -50,10 +49,17 @@ func (d *differ) markViewBreaks() {
 		}
 		breaks := map[string]bool{}
 		guessed := false
-		for _, dep := range byTable[d.f.matchKey(item.Table.Table)] {
-			if whole || (dep.Column != "" && d.f.matchKey(dep.Column) == d.f.matchKey(column)) {
+		deps := byTable[d.f.matchKey(item.Table.Table)]
+		withColumns := map[string]bool{}
+		for _, dep := range deps {
+			withColumns[dep.View] = withColumns[dep.View] || dep.Column != ""
+		}
+		for _, dep := range deps {
+			columnMatch := dep.Column != "" && d.f.matchKey(dep.Column) == d.f.matchKey(column)
+			tableOnly := dep.Column == "" && !withColumns[dep.View]
+			if whole || columnMatch || tableOnly {
 				breaks[dep.View] = true
-				guessed = guessed || dep.BestEffort
+				guessed = guessed || dep.BestEffort || tableOnly && !whole
 			}
 		}
 		if len(breaks) == 0 {

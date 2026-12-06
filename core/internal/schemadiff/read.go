@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 // queries holds one catalog query per kind of object; each returns the row
@@ -15,6 +17,18 @@ type queries struct {
 	columns, indexes, uniques, checks, foreignKeys string
 	views, viewDeps, unsupported                   string
 	takesSchema                                    bool
+}
+
+// argsFor binds the schema once per placeholder; $1 and @p1 are numbered, ? is positional.
+func (qs queries) argsFor(query, schema string) []any {
+	if !qs.takesSchema {
+		return nil
+	}
+	args := make([]any, max(strings.Count(query, "?"), 1))
+	for i := range args {
+		args[i] = schema
+	}
+	return args
 }
 
 func queriesFor(f Family) (queries, error) {
@@ -42,10 +56,6 @@ func Read(ctx context.Context, q Querier, family Family, schema string) (*Snapsh
 		return nil, fmt.Errorf("schemadiff: sqlite: only the main schema is read, not %q", schema)
 	}
 	b := &builder{snap: &Snapshot{Family: family, Schema: schema, Unsupported: map[string]uint64{}}, byName: map[string]int{}}
-	var args []any
-	if qs.takesSchema {
-		args = []any{schema}
-	}
 	steps := []struct {
 		query string
 		scan  func(Rows) error
@@ -63,12 +73,15 @@ func Read(ctx context.Context, q Querier, family Family, schema string) (*Snapsh
 		if s.query == "" {
 			continue
 		}
-		if err := each(ctx, q, s.query, args, s.scan); err != nil {
+		if err := each(ctx, q, s.query, qs.argsFor(s.query, schema), s.scan); err != nil {
 			return nil, fmt.Errorf("schemadiff: %s: read catalog: %w", family, err)
 		}
 	}
-	if family == SQLite {
+	switch family {
+	case SQLite:
 		finishSQLite(b)
+	case MySQL:
+		guessViewDependencies(b, sqlsplit.MySQL)
 	}
 	sort.Slice(b.snap.Tables, func(i, j int) bool { return b.snap.Tables[i].Name < b.snap.Tables[j].Name })
 	sort.Strings(b.snap.Views)
@@ -131,13 +144,13 @@ func (b *builder) scanColumn(r Rows) error {
 	return nil
 }
 
-// scanIndex: table, index, unique, method, predicate, position, column.
+// scanIndex: table, index, unique, method, predicate, position, descending, column.
 func (b *builder) scanIndex(r Rows) error {
 	var table, name, column string
 	var method, predicate sql.NullString
-	var unique bool
+	var unique, descending bool
 	var pos int64
-	if err := r.Scan(&table, &name, &unique, &method, &predicate, &pos, &column); err != nil {
+	if err := r.Scan(&table, &name, &unique, &method, &predicate, &pos, &descending, &column); err != nil {
 		return err
 	}
 	t := b.table(table)
@@ -146,11 +159,12 @@ func (b *builder) scanIndex(r Rows) error {
 	}
 	if n := len(t.Indexes); n > 0 && t.Indexes[n-1].Name == name {
 		t.Indexes[n-1].Columns = append(t.Indexes[n-1].Columns, column)
+		t.Indexes[n-1].Descending = append(t.Indexes[n-1].Descending, descending)
 		return nil
 	}
 	t.Indexes = append(t.Indexes, Index{
 		IndexDef: engine.IndexDef{Name: name, Columns: []string{column}, IsUnique: unique},
-		Method:   method.String, Predicate: predicate.String,
+		Method:   method.String, Predicate: predicate.String, Descending: []bool{descending},
 	})
 	return nil
 }

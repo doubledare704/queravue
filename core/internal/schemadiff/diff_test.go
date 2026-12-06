@@ -135,10 +135,6 @@ func TestDiffSQLiteCannotAlterConstraintsOfExistingTables(t *testing.T) {
 	if len(got) != 1 || got[0].Risk != unsupported || !strings.Contains(got[0].Reason, "SQLite") {
 		t.Fatalf("changes: %v", got)
 	}
-	created := Diff(source, snapshot(SQLite, users()))
-	if created.Changes[1].Risk != safe {
-		t.Errorf("foreign key of a new table is created with it: %v", created.Changes[1])
-	}
 }
 
 func TestDiffMatchesNamesCaseInsensitivelyWhereDialectFolds(t *testing.T) {
@@ -177,8 +173,12 @@ func TestDiffOrdersChangesAndLinksDependencies(t *testing.T) {
 	if !reflect.DeepEqual(ids, wantIDs) {
 		t.Fatalf("ids %v", ids)
 	}
-	if r.Changes[0].Id != wantOrder[0] || r.Changes[len(r.Changes)-1].Id[:16] != "add_foreign_key:" {
-		t.Errorf("order: %v", summarize(r))
+	var gotOrder []string
+	for _, c := range r.Changes {
+		gotOrder = append(gotOrder, c.Id)
+	}
+	if !reflect.DeepEqual(gotOrder, wantOrder) {
+		t.Errorf("order\n got %v\nwant %v", gotOrder, wantOrder)
 	}
 	fk := find(t, r, "add_foreign_key:tags.tags_fk")
 	if !slices.Contains(fk.DependsOn, "create_table:tags") {
@@ -228,4 +228,98 @@ func find(t *testing.T, r *Result, id string) *pb.SchemaChangeItem {
 	}
 	t.Fatalf("no change %s in %v", id, summarize(r))
 	return nil
+}
+
+func TestDiffDropsMutuallyReferencingTablesWithoutCycle(t *testing.T) {
+	a := Table{Name: "a", Columns: []engine.ColumnDef{pk(col("id", "integer", false)), col("b_id", "integer", true)},
+		ForeignKeys: []engine.ForeignKeyDef{{Name: "a_b", Columns: []string{"b_id"}, ReferencedTable: "b", ReferencedColumns: []string{"id"}}}}
+	b := Table{Name: "b", Columns: []engine.ColumnDef{pk(col("id", "integer", false)), col("a_id", "integer", true)},
+		ForeignKeys: []engine.ForeignKeyDef{{Name: "b_a", Columns: []string{"a_id"}, ReferencedTable: "a", ReferencedColumns: []string{"id"}}}}
+	r := Diff(snapshot(Postgres), snapshot(Postgres, a, b))
+	for _, id := range []string{"drop_table:a", "drop_table:b"} {
+		for _, dep := range find(t, r, id).DependsOn {
+			if strings.HasPrefix(dep, "drop_table:") {
+				t.Errorf("%s waits for another table drop: %v", id, dep)
+			}
+		}
+	}
+	if find(t, r, "drop_table:a").DependsOn[0] != "drop_foreign_key:b.b_a" {
+		t.Errorf("%v", find(t, r, "drop_table:a").DependsOn)
+	}
+}
+
+func TestDiffForeignKeyWaitsForNewColumnAndItsUniqueKey(t *testing.T) {
+	source := snapshot(Postgres,
+		with(users(), func(u *Table) {
+			u.Columns = append(u.Columns, col("code", "text", false))
+			u.Uniques = []Unique{{Name: "users_code", Columns: []string{"code"}}}
+		}),
+		with(orders(), func(o *Table) {
+			o.ForeignKeys = []engine.ForeignKeyDef{{Name: "orders_code", Columns: []string{"user_id"}, ReferencedTable: "users", ReferencedColumns: []string{"code"}}}
+		}))
+	fk := find(t, Diff(source, snapshot(Postgres, users(), orders())), "add_foreign_key:orders.orders_code")
+	for _, want := range []string{"add_column:users.code", "add_unique:users.users_code"} {
+		if !slices.Contains(fk.DependsOn, want) {
+			t.Errorf("%s missing from %v", want, fk.DependsOn)
+		}
+	}
+}
+
+func TestDiffUniqueWithSameNameAndNewColumnsDropsFirst(t *testing.T) {
+	old := with(users(), func(u *Table) { u.Uniques = []Unique{{Name: "u", Columns: []string{"email"}}} })
+	now := with(users(), func(u *Table) { u.Uniques = []Unique{{Name: "u", Columns: []string{"email", "age"}}} })
+	r := Diff(snapshot(Postgres, now), snapshot(Postgres, old))
+	if got := find(t, r, "add_unique:users.u").DependsOn; !reflect.DeepEqual(got, []string{"drop_unique:users.u"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestDiffColumnDropWaitsForForeignKeyOfAnotherTable(t *testing.T) {
+	source := snapshot(Postgres, with(users(), func(u *Table) { u.Columns = u.Columns[:1] }), with(orders(), func(o *Table) { o.ForeignKeys = nil }))
+	source.Tables[0].Columns = append(source.Tables[0].Columns, col("email", "varchar(80)", false))
+	target := snapshot(Postgres, with(users(), func(u *Table) {
+		u.Uniques = []Unique{{Name: "u", Columns: []string{"email"}}}
+	}), with(orders(), func(o *Table) {
+		o.ForeignKeys = []engine.ForeignKeyDef{{Name: "by_email", Columns: []string{"user_id"}, ReferencedTable: "users", ReferencedColumns: []string{"age"}}}
+	}))
+	r := Diff(source, target)
+	if got := find(t, r, "drop_column:users.age").DependsOn; !slices.Contains(got, "drop_foreign_key:orders.by_email") {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestDiffUsesTargetNamesForExistingTables(t *testing.T) {
+	upper := with(users(), func(u *Table) { u.Name = "USERS"; u.Columns = append(u.Columns, col("nick", "text", true)) })
+	r := Diff(snapshot(MySQL, upper), snapshot(MySQL, users()))
+	if item := find(t, r, "add_column:users.nick"); item.Table.Table != "users" {
+		t.Errorf("table %q", item.Table.Table)
+	}
+}
+
+func TestDiffCheckReplacementDependsOnDropUnderTargetName(t *testing.T) {
+	old := with(users(), func(u *Table) { u.Checks = []Check{{Name: "age_ok", Expression: "age > 0"}} })
+	now := with(users(), func(u *Table) { u.Checks = []Check{{Name: "AGE_OK", Expression: "age > 1"}} })
+	r := Diff(snapshot(MySQL, now), snapshot(MySQL, old))
+	if got := find(t, r, "add_check:users.AGE_OK").DependsOn; !reflect.DeepEqual(got, []string{"drop_check:users.age_ok"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestDiffSQLiteNewTableCarriesItsForeignKeys(t *testing.T) {
+	r := Diff(snapshot(SQLite, users(), orders()), snapshot(SQLite, users()))
+	if len(r.Changes) != 1 {
+		t.Fatalf("%v", summarize(r))
+	}
+	if n := len(r.Changes[0].Change.GetCreateTable().Design.ForeignKeys); n != 1 {
+		t.Errorf("foreign keys in design: %d", n)
+	}
+}
+
+func TestDiffTableOnlyViewDependencyFlagsEveryColumnChange(t *testing.T) {
+	target := withViews(snapshot(MSSQL, users()), []ViewDependency{{View: "v", Table: "users"}}, "v")
+	r := Diff(snapshot(MSSQL, with(users(), func(u *Table) { u.Columns = u.Columns[:2] })), target)
+	item := find(t, r, "drop_column:users.age")
+	if !reflect.DeepEqual(item.BreaksViews, []string{"v"}) || !strings.Contains(item.Reason, "may break view v") {
+		t.Errorf("%v %q", item.BreaksViews, item.Reason)
+	}
 }
