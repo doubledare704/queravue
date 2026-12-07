@@ -398,3 +398,16 @@ func (m *Manager) Shutdown() {
 		m.finish(s)
 	}
 }
+
+// IDsForConnection lists the open sessions of a saved connection.
+func (m *Manager) IDsForConnection(connectionID string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []string
+	for id, s := range m.sessions {
+		if s.ConnectionID == connectionID {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
