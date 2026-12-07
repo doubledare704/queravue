@@ -17,7 +17,12 @@ class TaskStatusItem extends ConsumerWidget {
       padding: const EdgeInsets.only(right: 12),
       child: InkWell(
         key: const Key('task-status-item'),
-        onTap: () => openTaskManagerTab(ref),
+        onTap: () {
+          if (openTaskManagerTab(ref)) return;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(content: Text('Select a connection to open tasks')),
+          );
+        },
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
