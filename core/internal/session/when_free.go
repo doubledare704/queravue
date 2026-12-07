@@ -31,6 +31,28 @@ func (s *Session) RunWhenFree(ctx context.Context, f func(context.Context) error
 	}
 }
 
+// BeginWithin is Begin that waits up to wait for a running statement to end,
+// so a short background read does not fail a statement the user just started.
+func (s *Session) BeginWithin(ctx context.Context, wait time.Duration) (context.Context, func(), error) {
+	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
+	ticker := time.NewTicker(busyRetryDelay)
+	defer ticker.Stop()
+	for {
+		runCtx, finish, err := s.Begin(ctx)
+		if !errors.Is(err, ErrBusy) {
+			return runCtx, finish, err
+		}
+		select {
+		case <-ticker.C:
+		case <-deadline.C:
+			return nil, nil, ErrBusy
+		case <-ctx.Done():
+			return nil, nil, fmt.Errorf("session: wait until free: %w", ctx.Err())
+		}
+	}
+}
+
 func (s *Session) runInSlot(ctx context.Context, f func(context.Context) error) error {
 	runCtx, finish, err := s.Begin(ctx)
 	if err != nil {
