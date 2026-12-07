@@ -2,6 +2,8 @@
 -- Loaded automatically on first start of the mysql and mariadb services
 -- (docker-entrypoint-initdb.d). For tidb run: mysql -h127.0.0.1 -P4000 -uroot < seed/tidb/01_schema.sql
 
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS queravue;
 USE queravue;
 
