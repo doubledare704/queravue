@@ -19,3 +19,4 @@ Rows of two tables, possibly on different engines, must be compared and reconcil
 
 ## Deviations from the proposal
 - None yet; S1 findings are already folded into the decisions above.
+- PR 4 (data diff engine): ranges follow keys in the database's own order, so across two different engines only integer keys are accepted (UUID and binary keys are refused as `TYPES_NOT_COMPARABLE`: SQL Server orders `uniqueidentifier` differently from the others). On one engine, text keys rely on both databases using the same collation. Mongo collections compare by `_id` and need one `_id` type per collection, because `$gt` only matches the same BSON type. Tolerance pairs re-read the changed rows of each range from both sides and move matches to `SAME`. Production sides open `BEGIN READ ONLY` (PostgreSQL) or `START TRANSACTION READ ONLY` (MySQL) for the scan and read at 20,000 rows per second per side unless the request names a rate; other engines rely on `SELECT` being read-only.

@@ -59,6 +59,7 @@ type compareEnv struct {
 	history    *history.Store
 	target     string
 	targetFile string
+	stateDir   string
 }
 
 func compareSetup(t *testing.T, productionTarget bool, sourceSQL, targetSQL []string) compareEnv {
@@ -84,7 +85,7 @@ func compareSetup(t *testing.T, productionTarget bool, sourceSQL, targetSQL []st
 		{ID: "tgt", Name: "T", EngineID: "sqlite", Production: productionTarget},
 	})
 	svc := api.NewCompareService(mgr, connections.NewService(reg, store, secrets.NewMemory()), hist, schema.NewCache(), nil)
-	return compareEnv{svc: svc, history: hist, target: "tgt", targetFile: paths["tgt"]}
+	return compareEnv{svc: svc, history: hist, target: "tgt", targetFile: paths["tgt"], stateDir: t.TempDir()}
 }
 
 func (e compareEnv) diff(t *testing.T) *pb.SchemaDiffSummary {

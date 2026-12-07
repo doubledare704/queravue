@@ -34,6 +34,7 @@ type CompareService struct {
 	cache       *schema.Cache
 	log         *slog.Logger
 	diffs       *diffRegistry
+	stateDir    string
 }
 
 // NewCompareService returns a CompareService handler.
@@ -43,6 +44,9 @@ func NewCompareService(s *session.Manager, c *connections.Service, h *history.St
 	}
 	return &CompareService{sessions: s, connections: c, history: h, cache: cache, log: log, diffs: newDiffRegistry(maxOpenDiffs)}
 }
+
+// SetStateDir sets where data diffs keep their on-disk index.
+func (s *CompareService) SetStateDir(dir string) { s.stateDir = dir }
 
 // CloseDiff implements the RPC for every kind of diff.
 func (s *CompareService) CloseDiff(_ context.Context, req *queravuev1.CloseDiffRequest) (*queravuev1.CloseDiffResponse, error) {
