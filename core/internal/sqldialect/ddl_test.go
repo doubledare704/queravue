@@ -230,3 +230,20 @@ func TestClickHouseAlterColumnErrorDoesNotMentionSQLite(t *testing.T) {
 		t.Errorf("error = %q, want ClickHouse-specific message", err.Error())
 	}
 }
+
+func TestMigrationDropsTableBeforeCreatingOneThatReusesItsIndexName(t *testing.T) {
+	steps := []sqldialect.MigrationStep{
+		{Target: sqldialect.Target{Table: "new_table"}, Change: sqldialect.CreateTable{Design: sqldialect.TableDesign{
+			Columns: []sqldialect.ColumnSpec{{Name: "id", TypeName: "integer"}}, PrimaryKey: []string{"id"},
+			Indexes: []engine.IndexSpec{{Name: "moved", Keys: []engine.IndexKey{{Name: "id"}}}},
+		}}},
+		{Target: sqldialect.Target{Table: "old_table"}, Change: sqldialect.DropTable{}},
+	}
+	script, err := sqldialect.BuildMigrationDDL(sqldialect.SQLite, steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(script.Statements[0].SQL, "DROP TABLE") {
+		t.Fatalf("first statement %q", script.Statements[0].SQL)
+	}
+}

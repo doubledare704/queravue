@@ -178,6 +178,8 @@ func Serve(ctx context.Context, cfg Config) error {
 		queravuev1.RegisterIndexServiceServer(srv, api.NewIndexService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log))
 		design := api.NewSchemaDesignService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log)
 		queravuev1.RegisterSchemaDesignServiceServer(srv, design)
+		queravuev1.RegisterCompareServiceServer(srv, api.NewCompareService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log))
+		coreSvc.AddCapability(api.CapabilityCompareSchema)
 		queravuev1.RegisterValidationServiceServer(srv, api.NewValidationService(cfg.Sessions, cfg.Connections, cfg.History))
 		queravuev1.RegisterStatsServiceServer(srv, api.NewStatsService(cfg.Sessions))
 		queravuev1.RegisterCompletionServiceServer(srv, api.NewCompletionService(cfg.Sessions, catalogs))

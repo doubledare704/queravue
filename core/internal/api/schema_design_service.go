@@ -4,25 +4,18 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine"
-	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
 	"github.com/doubledare704/queravue/core/internal/schema"
 	"github.com/doubledare704/queravue/core/internal/session"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
-
-// DDLTransactionality is implemented by Conns whose DDL transactionality differs from their dialect's.
-type DDLTransactionality interface {
-	TransactionalDDL() bool
-}
 
 // SchemaDesignService implements queravuev1.SchemaDesignServiceServer.
 type SchemaDesignService struct {
@@ -133,11 +126,10 @@ func targetOf(ref *queravuev1.TableRef) sqldialect.Target {
 
 func (s *SchemaDesignService) finishPlan(sess *session.Session, script sqldialect.Script, refs []*queravuev1.TableRef) *designPlan {
 	p := &designPlan{sess: sess, script: script, transactional: script.Transactional, refs: refs}
-	if t, ok := engine.As[DDLTransactionality](sess.Conn); ok && !t.TransactionalDDL() {
-		p.transactional = false
-		if script.Transactional {
-			p.script.Warnings = append(p.script.Warnings, "This server limits schema changes inside a transaction, so statements run one at a time. If one fails, the earlier ones stay applied.")
-		}
+	var warning string
+	p.transactional, warning = transactionalOn(sess, script)
+	if warning != "" {
+		p.script.Warnings = append(p.script.Warnings, warning)
 	}
 	for _, st := range script.Statements {
 		p.destructive = p.destructive || st.Destructive
@@ -210,12 +202,10 @@ func (s *SchemaDesignService) run(ctx context.Context, p *designPlan, confirmed 
 	}
 	defer finish()
 
-	var executed uint32
+	executed, runErr := runStatements(sctx, s.history, p.sess, ex, p.script.Statements, p.transactional)
 	var aerr *queravuev1.AdminError
-	if p.transactional {
-		executed, aerr = s.runInTransaction(sctx, ex, p)
-	} else {
-		executed, aerr = s.runOneByOne(sctx, ex, p)
+	if runErr != nil {
+		aerr = toAdminError(runErr)
 	}
 	if executed > 0 && s.cache != nil {
 		for _, ref := range p.refs {
@@ -248,38 +238,6 @@ func (s *SchemaDesignService) ApplyDiagramDDL(ctx context.Context, req *queravue
 	}
 	executed, transactional, aerr := s.run(ctx, p, req.GetConfirmed())
 	return &queravuev1.ApplyDiagramDDLResponse{Statements: statementsToProto(p.script.Statements), ExecutedStatements: executed, Transactional: transactional, Error: aerr}, nil
-}
-
-func (s *SchemaDesignService) runInTransaction(ctx context.Context, ex engine.Executor, p *designPlan) (uint32, *queravuev1.AdminError) {
-	err := sqlutil.RunTransaction(ctx, ex, p.sess.Dialect.Begin(), func(txCtx context.Context) error {
-		for _, st := range p.script.Statements {
-			started := time.Now()
-			_, execErr := ex.Execute(txCtx, engine.Statement{SQL: st.SQL}, discardSink{})
-			recordHistory(s.history, p.sess.ConnectionID, st.SQL, started, 0, execErr)
-			if execErr != nil {
-				return execErr
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, toAdminError(err)
-	}
-	return uint32(len(p.script.Statements)), nil //nolint:gosec // statement count is small
-}
-
-func (s *SchemaDesignService) runOneByOne(ctx context.Context, ex engine.Executor, p *designPlan) (uint32, *queravuev1.AdminError) {
-	var done uint32
-	for _, st := range p.script.Statements {
-		started := time.Now()
-		_, err := ex.Execute(ctx, engine.Statement{SQL: st.SQL}, discardSink{})
-		recordHistory(s.history, p.sess.ConnectionID, st.SQL, started, 0, err)
-		if err != nil {
-			return done, toAdminError(err)
-		}
-		done++
-	}
-	return done, nil
 }
 
 func statementsToProto(in []sqldialect.Statement) []*queravuev1.DdlStatement {
