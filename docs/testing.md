@@ -42,7 +42,7 @@ A plain `make db-up` (`docker compose -f dev/docker-compose.yml up -d --wait`) s
 | `documentdb` | `make db-only DB=documentdb` / `make test-docdb` | `10260` | DocumentDB Local gateway with self-signed TLS. |
 | `tls` / `ssh` | `dev/tls/gen.sh`, `--profile tls` / `--profile ssh` | `5443`, `3316`, `27018`, `9441`, `2222` | TLS-enabled variants and SSH bastion for `dev/run-connectivity-cell.sh`. |
 
-MySQL and PostgreSQL init scripts (`dev/seed/mysql/`, `dev/seed/postgres/init/`) run only on a fresh volume; drop and recreate `queravue-dev_mysql` or `queravue-dev_postgres` if upgrading an existing local volume to pick up new grants or extensions.
+MySQL and PostgreSQL init scripts (`dev/seed/mysql/`, `dev/seed/postgres/init/`) run only on a fresh volume; drop and recreate `queravue-dev_mysql` or `queravue-dev_postgres` if upgrading an existing local volume to pick up new grants or extensions. The same applies to the non-ASCII table names in the MySQL and MariaDB seeds: volumes created before they were loaded as utf8mb4 keep double-encoded names (`cafÃ©`) until `queravue-dev_mysql` / `queravue-dev_mariadb` are recreated.
 
 ## Release-build memory
 `make perf-idle-release` builds the macOS release app with `app/perf/release_memory_main.dart`, runs a scripted scenario against the real core and the seeded docker Mongo (idle, connection, GridFS preview and transfers, SQL mode tab) and prints app and core RSS and footprint per checkpoint. Read footprint, not RSS: see `docs/perf/iteration-12.md`.
