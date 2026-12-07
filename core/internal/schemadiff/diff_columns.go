@@ -30,7 +30,7 @@ func (d *differ) diffColumns(s, t Table) {
 	}
 	for _, c := range t.Columns {
 		if _, ok := src[d.f.matchKey(c.Name)]; !ok {
-			d.add(phaseDropColumn, "drop_column:"+t.Name+"."+c.Name, t.Name,
+			d.add(phaseDropColumn, changeID("drop_column", t.Name, c.Name), t.Name,
 				&pb.SchemaChange{Change: &pb.SchemaChange_DropColumn{DropColumn: &pb.DropColumn{Name: c.Name}}},
 				pb.ChangeRisk_CHANGE_RISK_DESTRUCTIVE, "drops the column and its values", d.dropIDs[d.columnKey(t.Name, c.Name)]...)
 		}
@@ -42,7 +42,7 @@ func (d *differ) addColumn(table string, c engine.ColumnDef) {
 	if !c.Nullable && c.DefaultValue == nil && !c.Identity {
 		risk, reason = pb.ChangeRisk_CHANGE_RISK_LOSSY, "NOT NULL without a default fails on a table that has rows"
 	}
-	id := "add_column:" + table + "." + c.Name
+	id := changeID("add_column", table, c.Name)
 	d.addedColumns[d.columnKey(table, c.Name)] = id
 	d.add(phaseAddColumn, id, table,
 		&pb.SchemaChange{Change: &pb.SchemaChange_AddColumn{AddColumn: &pb.AddColumn{Column: columnSpec(c)}}}, risk, reason)
@@ -81,7 +81,7 @@ func (d *differ) alterColumn(table string, before, after engine.ColumnDef) {
 	if !changed {
 		return
 	}
-	d.add(phaseAlterColumn, "alter_column:"+table+"."+after.Name, table, &pb.SchemaChange{Change: &pb.SchemaChange_AlterColumn{
+	d.add(phaseAlterColumn, changeID("alter_column", table, after.Name), table, &pb.SchemaChange{Change: &pb.SchemaChange_AlterColumn{
 		AlterColumn: &pb.AlterColumn{Before: columnSpec(before), After: columnSpec(after)},
 	}}, risk, strings.Join(reasons, "; "))
 }

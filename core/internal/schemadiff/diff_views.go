@@ -22,7 +22,7 @@ func (d *differ) linkTableDrops() {
 			}
 			fkKey := d.f.matchKey(y.Name) + "/" + d.f.matchKey(fk.Name)
 			if _, known := d.droppedFKs[fkKey]; !known && yDropped && d.f != SQLite {
-				id := "drop_foreign_key:" + y.Name + "." + fk.Name
+				id := changeID("drop_foreign_key", y.Name, fk.Name)
 				d.droppedFKs[fkKey] = id
 				d.add(phaseDropForeignKey, id, y.Name, dropConstraint(fk.Name), pb.ChangeRisk_CHANGE_RISK_DESTRUCTIVE, "")
 			}

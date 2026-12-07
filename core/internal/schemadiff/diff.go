@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	pb "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
@@ -158,6 +159,24 @@ func (d *differ) diffTables() {
 			d.addForeignKeys(s, nil)
 		}
 	}
+	if d.f == SQLite {
+		d.linkInlineForeignKeys()
+	}
+}
+
+// linkInlineForeignKeys makes a created SQLite table depend on the created tables its inline foreign keys reference.
+func (d *differ) linkInlineForeignKeys() {
+	for _, s := range d.source.Tables {
+		id := d.created[d.f.matchKey(s.Name)]
+		if id == "" {
+			continue
+		}
+		for _, fk := range s.ForeignKeys {
+			if ref := d.created[d.f.matchKey(fk.ReferencedTable)]; ref != id {
+				d.byID[id].DependsOn = appendDependency(d.byID[id].DependsOn, ref)
+			}
+		}
+	}
 }
 
 // withName names s as the target does: changes edit the target's table.
@@ -234,4 +253,16 @@ func (d *differ) unsupported() map[string]uint64 {
 		}
 	}
 	return out
+}
+
+// changeID names a change by its kind and object path; a component with a dot or quote is quoted so two paths never share an id.
+func changeID(kind string, parts ...string) string {
+	quoted := make([]string, len(parts))
+	for i, p := range parts {
+		quoted[i] = p
+		if strings.ContainsAny(p, `."\`) {
+			quoted[i] = strconv.Quote(p)
+		}
+	}
+	return kind + ":" + strings.Join(quoted, ".")
 }

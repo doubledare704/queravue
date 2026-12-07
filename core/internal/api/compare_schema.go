@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/doubledare704/queravue/core/internal/engine"
 	pb "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/schemadiff"
@@ -70,13 +72,47 @@ func (s *CompareService) readSnapshot(ctx context.Context, sess *session.Session
 		return nil, compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, err.Error(), "")
 	}
 	defer finish()
-	snap, err := schemadiff.Read(rctx, schemadiff.FromExecutor(ex), family, name)
+	q := schemadiff.FromExecutor(ex)
+	if cerr := s.checkSide(rctx, q, family, side, name); cerr != nil {
+		return nil, cerr
+	}
+	snap, err := schemadiff.Read(rctx, q, family, name)
 	if err != nil {
 		s.log.Warn("schema diff: read catalog", "family", family, "err", err)
 		return nil, compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, "cannot read the schema", "check the connection and permissions")
 	}
 	narrow(snap, opts)
 	return snap, nil
+}
+
+// checkSide refuses a database the connection is not open on and a schema that does not exist,
+// so a wrong name never reads as an empty schema whose tables would all be dropped.
+func (s *CompareService) checkSide(ctx context.Context, q schemadiff.Querier, family schemadiff.Family, side *pb.CompareSide, schemaName string) *pb.CompareError {
+	invalid := func(msg, hint string) *pb.CompareError {
+		return compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, msg, hint)
+	}
+	if db := side.GetDatabase(); db != "" && family != schemadiff.MySQL {
+		current, err := schemadiff.CurrentDatabase(ctx, q, family)
+		if err != nil {
+			s.log.Warn("schema diff: read current database", "family", family, "err", err)
+			return invalid("cannot read the schema", "check the connection and permissions")
+		}
+		if current == "" {
+			current = "main"
+		}
+		if !strings.EqualFold(db, current) {
+			return invalid(fmt.Sprintf("the connection is open on database %q, not %q", current, db), "use a saved connection for that database")
+		}
+	}
+	exists, err := schemadiff.SchemaExists(ctx, q, family, schemaName)
+	if err != nil {
+		s.log.Warn("schema diff: check schema", "family", family, "err", err)
+		return invalid("cannot read the schema", "check the connection and permissions")
+	}
+	if !exists {
+		return invalid(fmt.Sprintf("schema %q does not exist or is not visible", schemaName), "check the name")
+	}
+	return nil
 }
 
 func narrow(snap *schemadiff.Snapshot, opts *pb.SchemaDiffOptions) {
@@ -312,18 +348,10 @@ func (s *CompareService) targetUnchanged(ctx context.Context, d *schemaDiff, ses
 		return cerr
 	}
 	now := schemadiff.Diff(d.source, current).Changes
-	if !slices.Equal(changeIDs(now), changeIDs(d.result.Changes)) {
+	if !slices.EqualFunc(now, d.result.Changes, func(a, b *pb.SchemaChangeItem) bool { return proto.Equal(a, b) }) {
 		return compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_CONFLICT, "the target changed since the diff", "run the diff again")
 	}
 	return nil
-}
-
-func changeIDs(items []*pb.SchemaChangeItem) []string {
-	ids := make([]string, len(items))
-	for i, it := range items {
-		ids[i] = it.Id
-	}
-	return ids
 }
 
 func (s *CompareService) invalidateTarget(connectionID string) {

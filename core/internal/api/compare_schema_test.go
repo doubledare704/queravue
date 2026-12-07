@@ -233,3 +233,29 @@ func TestCompareSchemaCloseDiffReleasesIt(t *testing.T) {
 		t.Fatal("closed diff is still served")
 	}
 }
+
+func TestCompareSchemaRefusesTargetWhoseViewDependenciesChanged(t *testing.T) {
+	e := compareSetup(t, false, sourceSchema, targetSchema)
+	summary := e.diff(t)
+	seedSQLite(t, e.targetFile, `CREATE VIEW reports AS SELECT id FROM legacy`)
+	stale, _ := e.svc.ApplyMigration(context.Background(), &pb.ApplyMigrationRequest{
+		DiffId: summary.GetDiffId(), SelectedChangeIds: []string{"drop_table:legacy"}, Confirmed: true})
+	if stale.GetError().GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_CONFLICT {
+		t.Fatalf("stale = %+v", stale)
+	}
+}
+
+func TestCompareSchemaRefusesDatabaseTheConnectionIsNotOpenOn(t *testing.T) {
+	e := compareSetup(t, false, sourceSchema, targetSchema)
+	stream := &diffStream{ctx: context.Background()}
+	req := &pb.StartSchemaDiffRequest{
+		Source: &pb.CompareSide{ConnectionId: "src"}, Target: &pb.CompareSide{ConnectionId: "tgt", Database: "staging"},
+	}
+	if err := e.svc.StartSchemaDiff(req, stream); err != nil {
+		t.Fatal(err)
+	}
+	last := stream.events[len(stream.events)-1]
+	if last.GetError().GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID || !strings.Contains(last.GetError().GetMessage(), "staging") {
+		t.Fatalf("last event = %+v", last)
+	}
+}

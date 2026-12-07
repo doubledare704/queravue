@@ -32,6 +32,9 @@ type Selection struct {
 func Close(items []*pb.SchemaChangeItem, selected []string) (*Selection, error) {
 	byID := make(map[string]*pb.SchemaChangeItem, len(items))
 	for _, it := range items {
+		if byID[it.Id] != nil {
+			return nil, invalid("change id %q is not unique", it.Id)
+		}
 		byID[it.Id] = it
 	}
 	if len(selected) == 0 {

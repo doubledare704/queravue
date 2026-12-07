@@ -22,9 +22,67 @@ func BuildMigrationDDL(d Dialect, steps []MigrationStep) (Script, error) {
 	if len(steps) == 0 {
 		return Script{}, errors.New("no changes to apply")
 	}
-	if ddlProfileFor(d).rebuildForAlter || d.ID() == "duckdb" {
-		return BuildDiagramDDL(d, groupByTable(steps))
+	if !ddlProfileFor(d).rebuildForAlter && d.ID() != "duckdb" {
+		return buildRuns(d, steps)
 	}
+	drops, rest := dropsFirst(steps)
+	out := Script{Transactional: true}
+	if len(drops) > 0 {
+		script, err := buildRuns(d, drops)
+		if err != nil {
+			return Script{}, err
+		}
+		out = mergeScripts(out, script)
+	}
+	if len(rest) > 0 {
+		script, err := BuildDiagramDDL(d, groupByTable(rest))
+		if err != nil {
+			return Script{}, err
+		}
+		out = mergeScripts(out, script)
+	}
+	return out, nil
+}
+
+// dropsFirst takes the table and index drops that free names before the grouped creates run,
+// except for tables that are rebuilt, whose indexes the rebuild recreates from their current state.
+func dropsFirst(steps []MigrationStep) (drops, rest []MigrationStep) {
+	rebuilt := map[Target]bool{}
+	for _, s := range steps {
+		switch s.Change.(type) {
+		case AlterColumn, AddForeignKey, referencingColumn:
+			rebuilt[s.Target] = true
+		}
+	}
+	for _, s := range steps {
+		switch s.Change.(type) {
+		case DropTable:
+			drops = append(drops, s)
+		case DropIndex:
+			if !rebuilt[s.Target] {
+				drops = append(drops, s)
+				continue
+			}
+			rest = append(rest, s)
+		default:
+			rest = append(rest, s)
+		}
+	}
+	return drops, rest
+}
+
+func mergeScripts(out, script Script) Script {
+	out.Statements = append(out.Statements, script.Statements...)
+	for _, w := range script.Warnings {
+		if !slices.Contains(out.Warnings, w) {
+			out.Warnings = append(out.Warnings, w)
+		}
+	}
+	out.Transactional = out.Transactional && script.Transactional
+	return out
+}
+
+func buildRuns(d Dialect, steps []MigrationStep) (Script, error) {
 	out := Script{Transactional: true}
 	for i := 0; i < len(steps); {
 		j := i + 1
@@ -43,13 +101,7 @@ func BuildMigrationDDL(d Dialect, steps []MigrationStep) (Script, error) {
 			}
 			return Script{}, fmt.Errorf("%s: %w", steps[i].Target.Table, err)
 		}
-		out.Statements = append(out.Statements, script.Statements...)
-		for _, w := range script.Warnings {
-			if !slices.Contains(out.Warnings, w) {
-				out.Warnings = append(out.Warnings, w)
-			}
-		}
-		out.Transactional = out.Transactional && script.Transactional
+		out = mergeScripts(out, script)
 		i = j
 	}
 	return out, nil

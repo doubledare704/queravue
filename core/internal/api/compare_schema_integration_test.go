@@ -220,3 +220,29 @@ func TestIntegration_CompareSchema_FailureReporting(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegration_CompareSchema_RefusesMissingSchemaAndOtherDatabase(t *testing.T) {
+	for _, c := range compareCells() {
+		t.Run(c.name, func(t *testing.T) {
+			env, src, tgt, _ := setupCompareCell(t, c)
+			run := func(source, target *pb.CompareSide) *pb.CompareError {
+				stream := &diffStream{ctx: context.Background()}
+				if err := env.svc.StartSchemaDiff(&pb.StartSchemaDiffRequest{Source: source, Target: target}, stream); err != nil {
+					t.Fatal(err)
+				}
+				return stream.events[len(stream.events)-1].GetError()
+			}
+			typo := run(&pb.CompareSide{ConnectionId: "src", Schema: src + "_typo"}, &pb.CompareSide{ConnectionId: "tgt", Schema: tgt})
+			if typo.GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID || !strings.Contains(typo.GetMessage(), "does not exist") {
+				t.Fatalf("missing source schema: %+v", typo)
+			}
+			if c.engineID == mysql.IDMySQL || c.engineID == mysql.IDMariaDB {
+				return
+			}
+			other := run(&pb.CompareSide{ConnectionId: "src", Schema: src, Database: "some_other_db"}, &pb.CompareSide{ConnectionId: "tgt", Schema: tgt})
+			if other.GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID || !strings.Contains(other.GetMessage(), "some_other_db") {
+				t.Fatalf("other database: %+v", other)
+			}
+		})
+	}
+}

@@ -177,3 +177,29 @@ func TestReviewMatrix(t *testing.T) {
 		})
 	}
 }
+
+func TestCloseRejectsDuplicateIDs(t *testing.T) {
+	items := []*pb.SchemaChangeItem{{Id: "x"}, {Id: "x"}}
+	var e *schemamigrate.Error
+	if _, err := schemamigrate.Close(items, []string{"x"}); !asError(err, &e) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSQLiteInlineForeignKeyPullsInReferencedCreate(t *testing.T) {
+	parent := schemadiff.Table{Name: "parent", Columns: []engine.ColumnDef{col("id", "integer", 1)}}
+	child := schemadiff.Table{
+		Name: "child", Columns: []engine.ColumnDef{col("id", "integer", 1), col("pid", "integer", 0)},
+		ForeignKeys: []engine.ForeignKeyDef{{Name: "fk", Columns: []string{"pid"}, ReferencedTable: "parent", ReferencedColumns: []string{"id"}}},
+	}
+	source := &schemadiff.Snapshot{Family: schemadiff.SQLite, Schema: "main", Tables: []schemadiff.Table{child, parent}, Unsupported: map[string]uint64{}}
+	target := &schemadiff.Snapshot{Family: schemadiff.SQLite, Schema: "main", Unsupported: map[string]uint64{}}
+	res := schemadiff.Diff(source, target)
+	sel, err := schemamigrate.Close(res.Changes, []string{"create_table:child"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sel.Added) != 1 || sel.Added[0] != "create_table:parent" {
+		t.Fatalf("added %v", sel.Added)
+	}
+}
