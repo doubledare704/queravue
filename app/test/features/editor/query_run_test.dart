@@ -63,6 +63,19 @@ void main() {
     expect(s.repo.fetches, isEmpty, reason: 'the first window needs no fetch');
   });
 
+  test('a lost session is reopened on the next run', () async {
+    final repo = _SessionLostOnceRepo();
+    final c = ProviderContainer(
+      overrides: [queryRepositoryProvider.overrideWithValue(repo)],
+    );
+    addTearDown(c.dispose);
+    final run = c.read(queryRunProvider('t1').notifier)..bind('conn-1');
+    await run.run(text: 'select 1');
+    expect(c.read(queryRunProvider('t1')).phase, RunPhase.failed);
+    await run.run(text: 'select 1');
+    expect(repo.openSessions, 2);
+  });
+
   test('the session opens lazily once and is reused', () async {
     final s = setup();
     s.repo.script = selectScript();
@@ -371,4 +384,17 @@ class _ErroringRepo extends FakeQueryRepository {
   @override
   Stream<ExecuteEvent> execute(ExecuteRequest request) =>
       Stream.error(const QueryException('unavailable', coreUnavailable: true));
+}
+
+class _SessionLostOnceRepo extends FakeQueryRepository {
+  var _failed = false;
+
+  @override
+  Stream<ExecuteEvent> execute(ExecuteRequest request) {
+    if (_failed) return super.execute(request);
+    _failed = true;
+    return Stream.error(
+      const QueryException('session not found', sessionLost: true),
+    );
+  }
 }
