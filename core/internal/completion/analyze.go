@@ -64,7 +64,7 @@ type cte struct {
 
 // Context is what the analyzer learned about the cursor position.
 type Context struct {
-	// Suppress is true inside string literals and comments, where nothing completes.
+	// Suppress is true inside string literals, comments and numbers, where nothing completes.
 	Suppress bool
 	Clause   Clause
 	// Prefix is the identifier typed so far, unquoted.
@@ -143,7 +143,7 @@ func Analyze(d sqlsplit.Dialect, text string, cursor int) Context {
 		if t.Kind == sqlsplit.TokenSpace {
 			continue
 		}
-		if cursorInsideLiteral(text, t, cursor) {
+		if cursorInsideLiteral(text, t, cursor) || cursorInsideNumber(t, cursor) {
 			ctx.Suppress = true
 			return ctx
 		}
@@ -686,6 +686,10 @@ func (p *parser) atTableName(clause Clause, cursorIdx int) bool {
 		return true
 	}
 	return prev.isPunct(",") && (clause == ClauseFrom || clause == ClauseUpdateTarget)
+}
+
+func cursorInsideNumber(t sqlsplit.Token, cursor int) bool {
+	return t.Kind == sqlsplit.TokenNumber && cursor > t.Start && cursor <= t.End
 }
 
 // cursorInsideLiteral reports whether the cursor is inside a string or
