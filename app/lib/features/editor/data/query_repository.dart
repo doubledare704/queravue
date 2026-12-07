@@ -215,6 +215,7 @@ Stream<T> _stream<T>(ResponseStream<T> Function() start) {
 QueryException _toException(GrpcError e) => QueryException(
   e.message?.isNotEmpty == true ? e.message! : e.codeName,
   coreUnavailable: e.code == StatusCode.unavailable,
+  sessionLost: e.code == StatusCode.notFound,
 );
 
 /// Converts an ExecuteResponse protobuf message into an ExecuteEvent.

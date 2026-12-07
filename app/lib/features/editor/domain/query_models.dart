@@ -210,10 +210,15 @@ class CopyChunk {
 
 /// A failure talking to the core about queries or sessions.
 class QueryException implements Exception {
-  const QueryException(this.message, {this.coreUnavailable = false});
+  const QueryException(
+    this.message, {
+    this.coreUnavailable = false,
+    this.sessionLost = false,
+  });
 
   final String message;
   final bool coreUnavailable;
+  final bool sessionLost;
 
   @override
   String toString() => message;

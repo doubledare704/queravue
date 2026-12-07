@@ -383,6 +383,11 @@ class QueryRun extends Notifier<QueryRunState> {
   void _failStream(Object e) {
     if (_disposed) return;
     final lost = e is QueryException && e.coreUnavailable;
+    if (e is QueryException && e.sessionLost) {
+      _session = null;
+      _fail('The database connection was lost. Run again to reconnect.');
+      return;
+    }
     _fail(lost ? 'Lost the connection to the core.' : '$e');
   }
 
