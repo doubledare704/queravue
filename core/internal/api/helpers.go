@@ -70,8 +70,10 @@ func getCapability[T any](sessions *session.Manager, id string, touch bool, unsu
 	return sess, target, nil
 }
 
+const statementSlotWait = 5 * time.Second
+
 func beginSession(ctx context.Context, sess *session.Session) (context.Context, func(), error) {
-	runCtx, finish, err := sess.Begin(ctx)
+	runCtx, finish, err := sess.BeginWithin(ctx, statementSlotWait)
 	switch {
 	case errors.Is(err, session.ErrBusy):
 		return nil, nil, status.Error(codes.FailedPrecondition, "session is busy running another statement")

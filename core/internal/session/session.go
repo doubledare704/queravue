@@ -20,6 +20,9 @@ import (
 // DefaultIdleTimeout closes sessions that run nothing for this long.
 const DefaultIdleTimeout = 30 * time.Minute
 
+// DefaultProbeInterval is how often idle sessions are pinged to find dead connections.
+const DefaultProbeInterval = 15 * time.Second
+
 var (
 	// ErrNotFound means no open session has the id.
 	ErrNotFound = errors.New("session: not found")
@@ -193,6 +196,7 @@ type Manager struct {
 	now     func() time.Time
 	onClose func(sessionID string)
 	onOpen  func(*Session)
+	probe   time.Duration
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -208,6 +212,15 @@ func WithIdleTimeout(d time.Duration) Option {
 	return func(m *Manager) {
 		if d > 0 {
 			m.idle = d
+		}
+	}
+}
+
+// WithProbeInterval sets how often idle sessions are pinged; <= 0 keeps the default.
+func WithProbeInterval(d time.Duration) Option {
+	return func(m *Manager) {
+		if d > 0 {
+			m.probe = d
 		}
 	}
 }
@@ -230,7 +243,7 @@ func WithOnOpen(f func(*Session)) Option { return func(m *Manager) { m.onOpen = 
 // stop it and close all sessions.
 func NewManager(opener Opener, opts ...Option) *Manager {
 	m := &Manager{
-		opener: opener, idle: DefaultIdleTimeout, log: slog.Default(), now: time.Now,
+		opener: opener, idle: DefaultIdleTimeout, probe: DefaultProbeInterval, log: slog.Default(), now: time.Now,
 		sessions: map[string]*Session{}, stop: make(chan struct{}),
 	}
 	for _, o := range opts {
@@ -344,10 +357,14 @@ func (m *Manager) janitor() {
 	every := min(max(m.idle/4, time.Second), time.Minute)
 	t := time.NewTicker(every)
 	defer t.Stop()
+	p := time.NewTicker(m.probe)
+	defer p.Stop()
 	for {
 		select {
 		case <-t.C:
 			m.Sweep()
+		case <-p.C:
+			m.DropDead()
 		case <-m.stop:
 			return
 		}

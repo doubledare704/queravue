@@ -260,3 +260,64 @@ func TestHoldWaitsOnShutdownAndNoopsAfterClose(t *testing.T) {
 	}
 	s.Hold()()
 }
+
+func TestBeginWithinWaitsForBackgroundWork(t *testing.T) {
+	m := newMgr(t, &fakeOpener{})
+	s, _ := m.Open(context.Background(), "pg")
+	_, finish, err := s.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(100*time.Millisecond, finish)
+	_, finish2, err := s.BeginWithin(context.Background(), 2*time.Second)
+	if err != nil {
+		t.Fatalf("BeginWithin: %v", err)
+	}
+	finish2()
+}
+
+func TestBeginWithinGivesUpWhenStillBusy(t *testing.T) {
+	m := newMgr(t, &fakeOpener{})
+	s, _ := m.Open(context.Background(), "pg")
+	_, finish, _ := s.Begin(context.Background())
+	defer finish()
+	if _, _, err := s.BeginWithin(context.Background(), 50*time.Millisecond); !errors.Is(err, ErrBusy) {
+		t.Errorf("err = %v, want ErrBusy", err)
+	}
+}
+
+type deadConn struct{ fakeConn }
+
+func (*deadConn) Ping(context.Context) error { return errors.New("connection lost") }
+
+type deadOpener struct{}
+
+func (*deadOpener) Open(context.Context, string) (engine.Conn, engine.Descriptor, error) {
+	return &deadConn{}, engine.Descriptor{Family: "mysql"}, nil
+}
+
+func TestDropDeadClosesSessionWithBrokenConnection(t *testing.T) {
+	m := newMgr(t, &deadOpener{})
+	s, _ := m.Open(context.Background(), "my")
+	if n := m.DropDead(); n != 1 {
+		t.Fatalf("dropped = %d", n)
+	}
+	if _, err := m.Get(s.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Get after drop: %v", err)
+	}
+}
+
+func TestDropDeadKeepsHealthyAndBusySessions(t *testing.T) {
+	m := newMgr(t, &deadOpener{})
+	busy, _ := m.Open(context.Background(), "my")
+	_, finish, _ := busy.Begin(context.Background())
+	defer finish()
+	healthy := newMgr(t, &fakeOpener{})
+	h, _ := healthy.Open(context.Background(), "pg")
+	if m.DropDead() != 0 || healthy.DropDead() != 0 {
+		t.Error("dropped a busy or healthy session")
+	}
+	if _, err := healthy.Get(h.ID); err != nil {
+		t.Error(err)
+	}
+}
