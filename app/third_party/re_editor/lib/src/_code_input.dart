@@ -563,6 +563,15 @@ class _SmartTextEditingDelta {
       if (delta.textInserted != symbol) {
         continue;
       }
+      if (_shouldSkipClosedQuote(delta.oldText, symbol, delta.insertionOffset)) {
+        return TextEditingDeltaNonTextUpdate(
+          oldText: delta.oldText,
+          selection: TextSelection.collapsed(
+            offset: delta.insertionOffset + 1
+          ),
+          composing: delta.composing
+        );
+      }
       if (!_shouldAutoQuoted(delta.oldText, symbol, delta.insertionOffset)) {
         break;
       }
@@ -635,6 +644,14 @@ class _SmartTextEditingDelta {
       return false;
     }
     return text.substring(offset, offset + 1) == symbol.right;
+  }
+
+  bool _shouldSkipClosedQuote(String text, String symbol, int offset) {
+    if (offset >= text.length || text.substring(offset, offset + 1) != symbol) {
+      return false;
+    }
+    final int quotesBefore = symbol.allMatches(text.substring(0, offset)).length;
+    return quotesBefore.isOdd;
   }
 
   bool _shouldAutoQuoted(String text, String symbol, int offset) {
