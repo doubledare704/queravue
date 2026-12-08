@@ -88,7 +88,11 @@ List<AppAction> compareActions() => [
     hideWhenDisabled: true,
     enabledWhen: (watch) {
       final s = _state(watch);
-      return s != null && !s.applying && s.phase != DiffPhase.running;
+      final d = _dataState(watch);
+      return s != null &&
+          !s.applying &&
+          s.phase != DiffPhase.running &&
+          (d == null || (!d.applying && d.phase != DiffPhase.running));
     },
     run: (_, ref) async {
       final id = activeCompareTabId(ref.read);

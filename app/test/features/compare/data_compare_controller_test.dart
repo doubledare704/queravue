@@ -203,4 +203,159 @@ void main() {
     m.c.invalidate(dataCompareControllerProvider('t'));
     expect(m.repo.closed, contains('dd1'));
   });
+
+  test('editing or removing a pair after a ready diff invalidates canApply', () async {
+    const pair2 = TablePairConfig(
+      source: TableRefModel(table: 'items'),
+      target: TableRefModel(table: 'items'),
+      keyColumns: ['id'],
+    );
+    final m = _mount(
+      repo: FakeCompareRepository(
+        proposedPairs: [_pair, pair2],
+        dataRuns: [
+          [
+            const PairCountsModel(pair: 0, changed: 1),
+            const PairCountsModel(pair: 1, changed: 1),
+          ],
+          [const PairCountsModel(pair: 0, changed: 1)],
+        ],
+      ),
+    );
+    final ctl = m.c.read(dataCompareControllerProvider('t').notifier);
+    await ctl.proposePairs();
+    await ctl.startDataDiff();
+    expect(m.c.read(dataCompareControllerProvider('t')).canApply, isTrue);
+
+    ctl.removePair(0);
+    var s = m.c.read(dataCompareControllerProvider('t'));
+    expect(s.phase, DiffPhase.idle);
+    expect(s.canApply, isFalse);
+    expect(m.repo.closed, contains('dd0'));
+
+    await ctl.startDataDiff();
+    expect(m.c.read(dataCompareControllerProvider('t')).canApply, isTrue);
+    ctl.updatePair(0, pair2.copyWith(keyColumns: ['tenant_id', 'id']));
+    s = m.c.read(dataCompareControllerProvider('t'));
+    expect(s.phase, DiffPhase.idle);
+    expect(s.canApply, isFalse);
+    expect(m.repo.closed, contains('dd1'));
+  });
+
+  test('out-of-order listDiffRows and getRowPairs responses are dropped', () async {
+    const pair2 = TablePairConfig(
+      source: TableRefModel(table: 'items'),
+      target: TableRefModel(table: 'items'),
+      keyColumns: ['id'],
+    );
+    final m = _mount(
+      repo: FakeCompareRepository(proposedPairs: [_pair, pair2]),
+    );
+    final ctl = m.c.read(dataCompareControllerProvider('t').notifier);
+    await ctl.proposePairs();
+    await ctl.startDataDiff();
+
+    final firstCompleter = Completer<DiffRowsPage>();
+    final secondCompleter = Completer<DiffRowsPage>();
+    m.repo.onListDiffRows = (call) {
+      if (call.kind == DiffRowKind.onlySource) return firstCompleter.future;
+      return secondCompleter.future;
+    };
+
+    final f1 = ctl.setKindFilter(DiffRowKind.onlySource);
+    final f2 = ctl.setKindFilter(DiffRowKind.changed);
+    secondCompleter.complete(
+      const DiffRowsPage(
+        rows: [DiffRowRefModel(key: DiffRowKey(['2']), kind: DiffRowKind.changed)],
+      ),
+    );
+    await f2;
+    firstCompleter.complete(
+      const DiffRowsPage(
+        rows: [
+          DiffRowRefModel(key: DiffRowKey(['1']), kind: DiffRowKind.onlySource),
+        ],
+      ),
+    );
+    await f1;
+
+    final s = m.c.read(dataCompareControllerProvider('t'));
+    expect(s.kindFilter, DiffRowKind.changed);
+    expect(s.rows.single.kind, DiffRowKind.changed);
+    expect(s.rows.single.key, const DiffRowKey(['2']));
+
+    // Out-of-order getRowPairs across pair switch is dropped.
+    final pair0RowCompleter = Completer<List<RowPairData>>();
+    m.repo.onListDiffRows = null;
+    m.repo.onGetRowPairs = (pair, keys) {
+      if (pair == 0) return pair0RowCompleter.future;
+      return Future.value(const []);
+    };
+    final focusFuture = ctl.focusRow(0);
+    await ctl.selectPair(1);
+    pair0RowCompleter.complete(const [
+      RowPairData(
+        key: DiffRowKey(['2']),
+        source: RowSideData(present: true, columns: ['id'], values: ['2']),
+        target: RowSideData(present: true, columns: ['id'], values: ['2']),
+      ),
+    ]);
+    await focusFuture;
+    expect(m.c.read(dataCompareControllerProvider('t')).rowPairs, isEmpty);
+  });
+
+  test('cancelling or failing mid non-dry-run apply marks run stale', () async {
+    final m = _mount();
+    m.repo.holdApplySync = Completer<void>();
+    final ctl = m.c.read(dataCompareControllerProvider('t').notifier);
+    await ctl.proposePairs();
+    await ctl.startDataDiff();
+
+    final applyFuture = ctl.applySync(dryRun: false, confirmed: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(m.c.read(dataCompareControllerProvider('t')).applying, isTrue);
+
+    ctl.cancelApply();
+    m.repo.holdApplySync!.complete();
+    m.repo.holdApplySync = null;
+    await applyFuture;
+
+    var s = m.c.read(dataCompareControllerProvider('t'));
+    expect(s.phase, DiffPhase.idle);
+    expect(s.canApply, isFalse);
+    expect(
+      s.error,
+      'Apply was interrupted; re-run the comparison to see what changed',
+    );
+
+    await ctl.startDataDiff();
+    m.repo.applySyncError = const CompareFailure(
+      CompareErrorKind.invalid,
+      'Batch failed',
+    );
+    await ctl.applySync(dryRun: false, confirmed: true);
+    s = m.c.read(dataCompareControllerProvider('t'));
+    expect(s.phase, DiffPhase.idle);
+    expect(s.canApply, isFalse);
+    expect(s.error, contains('Apply was interrupted'));
+  });
+
+  test('sides changed during apply re-sync when apply completes', () async {
+    final m = _mount();
+    m.repo.holdApplySync = Completer<void>();
+    final ctl = m.c.read(dataCompareControllerProvider('t').notifier);
+    await ctl.proposePairs();
+    await ctl.startDataDiff();
+
+    final applyFuture = ctl.applySync(dryRun: false, confirmed: true);
+    await Future<void>.delayed(Duration.zero);
+    await m.c.read(compareControllerProvider('t').notifier).swapSides();
+    expect(m.c.read(dataCompareControllerProvider('t')).source, _src);
+
+    m.repo.holdApplySync!.complete();
+    await applyFuture;
+    final s = m.c.read(dataCompareControllerProvider('t'));
+    expect(s.source, _dst);
+    expect(s.target, _src);
+  });
 }

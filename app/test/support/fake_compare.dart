@@ -131,6 +131,9 @@ class FakeCompareRepository implements CompareRepository {
   List<DiffRowKey> conflictKeys = const [];
   DateTime readAt = DateTime.utc(2026, 12, 8, 14, 35);
   int _dataRunIndex = 0;
+  Future<DiffRowsPage> Function(ListRowsCall call)? onListDiffRows;
+  Future<List<RowPairData>> Function(int pair, List<DiffRowKey> keys)?
+  onGetRowPairs;
 
   final proposeCalls = <(CompareSideRef, CompareSideRef)>[];
   final startDataCalls = <StartDataCall>[];
@@ -259,7 +262,9 @@ class FakeCompareRepository implements CompareRepository {
     String pageToken = '',
     int pageSize = 100,
   }) async {
-    listRowsCalls.add(ListRowsCall(diffId, pair, kind, keyFilter, pageToken));
+    final call = ListRowsCall(diffId, pair, kind, keyFilter, pageToken);
+    listRowsCalls.add(call);
+    if (onListDiffRows != null) return onListDiffRows!(call);
     if (virtualRowCount > 0) {
       final offset = int.tryParse(pageToken) ?? 0;
       if (keyFilter != null) {
@@ -310,6 +315,7 @@ class FakeCompareRepository implements CompareRepository {
     required List<DiffRowKey> keys,
   }) async {
     getRowPairsCalls.add((diffId, pair, keys));
+    if (onGetRowPairs != null) return onGetRowPairs!(pair, keys);
     return [
       for (final k in keys)
         rowPairsByKey[k.canonical] ??

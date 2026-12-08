@@ -236,6 +236,7 @@ class DataCompareController extends Notifier<DataCompareState> {
   DataCompareController(this.tabId);
 
   static const _maxRowPairCache = 100;
+  static const _maxLoadedRows = 10000;
   static const _pageSize = 100;
 
   final String tabId;
@@ -245,7 +246,10 @@ class DataCompareController extends Notifier<DataCompareState> {
   Completer<void>? _applyDone;
   final LinkedHashMap<String, RowPairData> _rowCache = LinkedHashMap();
   String? _openDiffId;
+  bool _activeApplyDryRun = false;
   var _generation = 0;
+  var _pageGeneration = 0;
+  var _pairGeneration = 0;
 
   CompareRepository get _repo => ref.read(compareRepositoryProvider);
 
@@ -301,24 +305,61 @@ class DataCompareController extends Notifier<DataCompareState> {
   }
 
   void updatePair(int index, TablePairConfig pair) {
+    if (state.applying || state.phase == DiffPhase.running) return;
     if (index < 0 || index >= state.pairs.length) return;
     final next = [...state.pairs];
     next[index] = pair;
-    state = state.copyWith(pairs: next, clearError: true);
+    _resetRunForPairEdit(pairs: next);
   }
 
   void addPair(TablePairConfig pair) {
-    state = state.copyWith(pairs: [...state.pairs, pair], clearError: true);
+    if (state.applying || state.phase == DiffPhase.running) return;
+    _resetRunForPairEdit(pairs: [...state.pairs, pair]);
   }
 
   void removePair(int index) {
+    if (state.applying || state.phase == DiffPhase.running) return;
     if (index < 0 || index >= state.pairs.length) return;
     final next = [...state.pairs]..removeAt(index);
     final active = state.activePairIndex.clamp(
       0,
       next.isEmpty ? 0 : next.length - 1,
     );
-    state = state.copyWith(pairs: next, activePairIndex: active);
+    _resetRunForPairEdit(pairs: next, activePairIndex: active);
+  }
+
+  void _resetRunForPairEdit({
+    required List<TablePairConfig> pairs,
+    int? activePairIndex,
+  }) {
+    if (state.diffId != null || state.phase != DiffPhase.idle) {
+      _discardRun();
+      state = state.copyWith(
+        pairs: pairs,
+        activePairIndex: activePairIndex ?? state.activePairIndex,
+        phase: DiffPhase.idle,
+        clearDiffId: true,
+        clearReadAt: true,
+        pairProgress: const {},
+        pairCounts: const {},
+        rows: const [],
+        nextPageToken: '',
+        focusedIndex: -1,
+        rowPairs: const {},
+        checkedKeys: const {},
+        clearScriptPreview: true,
+        clearApplyOutcome: true,
+        clearDryRunOutcome: true,
+        zeroDifferenceProof: false,
+        clearError: true,
+      );
+      return;
+    }
+    state = state.copyWith(
+      pairs: pairs,
+      activePairIndex: activePairIndex ?? state.activePairIndex,
+      clearError: true,
+    );
   }
 
   Future<void> startDataDiff({bool afterApply = false}) async {
@@ -427,6 +468,8 @@ class DataCompareController extends Notifier<DataCompareState> {
   Future<void> selectPair(int index) async {
     if (index < 0 || index >= state.pairs.length) return;
     if (index == state.activePairIndex) return;
+    _pageGeneration++;
+    _pairGeneration++;
     _rowCache.clear();
     state = state.copyWith(
       activePairIndex: index,
@@ -442,12 +485,14 @@ class DataCompareController extends Notifier<DataCompareState> {
 
   Future<void> setKindFilter(DiffRowKind kind) async {
     if (kind == state.kindFilter) return;
+    _pageGeneration++;
     state = state.copyWith(kindFilter: kind);
     if (state.isReady) await _loadPage(reset: true);
   }
 
   Future<void> setKeyFilter(String keyFilter) async {
     if (keyFilter == state.keyFilter) return;
+    _pageGeneration++;
     state = state.copyWith(keyFilter: keyFilter);
     if (state.isReady) await _loadPage(reset: true);
   }
@@ -456,6 +501,7 @@ class DataCompareController extends Notifier<DataCompareState> {
     if (!state.isReady || state.loadingRows || state.nextPageToken.isEmpty) {
       return;
     }
+    if (state.rows.length >= _maxLoadedRows) return;
     await _loadPage(reset: false);
   }
 
@@ -463,6 +509,7 @@ class DataCompareController extends Notifier<DataCompareState> {
     final diffId = state.diffId;
     if (diffId == null) return;
     final generation = _generation;
+    final pageGen = reset ? ++_pageGeneration : _pageGeneration;
     state = state.copyWith(loadingRows: true);
     final keyText = state.keyFilter.trim();
     final keyFilter = keyText.isEmpty
@@ -477,21 +524,27 @@ class DataCompareController extends Notifier<DataCompareState> {
         pageToken: reset ? '' : state.nextPageToken,
         pageSize: _pageSize,
       );
-      if (generation != _generation) return;
-      final nextRows = reset ? page.rows : [...state.rows, ...page.rows];
+      if (generation != _generation || pageGen != _pageGeneration) return;
+      final combined = reset ? page.rows : [...state.rows, ...page.rows];
+      final capped = combined.length > _maxLoadedRows
+          ? combined.sublist(0, _maxLoadedRows)
+          : combined;
+      final nextToken = combined.length >= _maxLoadedRows
+          ? ''
+          : page.nextPageToken;
       state = state.copyWith(
-        rows: nextRows,
-        nextPageToken: page.nextPageToken,
+        rows: capped,
+        nextPageToken: nextToken,
         loadingRows: false,
         focusedIndex: reset
-            ? (nextRows.isEmpty ? -1 : 0)
+            ? (capped.isEmpty ? -1 : 0)
             : state.focusedIndex,
       );
-      if (reset && nextRows.isNotEmpty) {
-        await _ensureRowPair(nextRows.first.key);
+      if (reset && capped.isNotEmpty) {
+        await _ensureRowPair(capped.first.key);
       }
     } on Object catch (e) {
-      if (generation != _generation) return;
+      if (generation != _generation || pageGen != _pageGeneration) return;
       state = state.copyWith(loadingRows: false, error: _errorText(e));
     }
   }
@@ -522,6 +575,7 @@ class DataCompareController extends Notifier<DataCompareState> {
     final diffId = state.diffId;
     if (diffId == null) return;
     final generation = _generation;
+    final pairGen = _pairGeneration;
     state = state.copyWith(loadingRowPair: true);
     try {
       final fetched = await _repo.getRowPairs(
@@ -529,7 +583,7 @@ class DataCompareController extends Notifier<DataCompareState> {
         pair: state.activePairIndex,
         keys: [key],
       );
-      if (generation != _generation) return;
+      if (generation != _generation || pairGen != _pairGeneration) return;
       for (final p in fetched) {
         _rowCache[p.key.canonical] = p;
         while (_rowCache.length > _maxRowPairCache) {
@@ -541,7 +595,7 @@ class DataCompareController extends Notifier<DataCompareState> {
         rowPairs: Map.unmodifiable(_rowCache),
       );
     } on Object catch (e) {
-      if (generation != _generation) return;
+      if (generation != _generation || pairGen != _pairGeneration) return;
       state = state.copyWith(loadingRowPair: false, error: _errorText(e));
     }
   }
@@ -627,6 +681,7 @@ class DataCompareController extends Notifier<DataCompareState> {
     if (!state.canApply) return;
     final generation = _generation;
     unawaited(_applySub?.cancel());
+    _activeApplyDryRun = dryRun;
     state = state.copyWith(
       applying: true,
       applyCommitted: 0,
@@ -637,6 +692,7 @@ class DataCompareController extends Notifier<DataCompareState> {
     );
     final done = _applyDone = Completer<void>();
     ApplySyncOutcome? outcome;
+    var failed = false;
 
     _applySub = _repo
         .applySync(
@@ -661,8 +717,14 @@ class DataCompareController extends Notifier<DataCompareState> {
             }
           },
           onError: (Object e) {
+            failed = true;
             if (generation == _generation) {
-              state = state.copyWith(applying: false, error: _errorText(e));
+              if (dryRun) {
+                state = state.copyWith(applying: false, error: _errorText(e));
+                _syncSidesIfDrifted();
+              } else {
+                _markApplyInterrupted(detail: _errorText(e));
+              }
             }
             if (!done.isCompleted) done.complete();
           },
@@ -673,15 +735,21 @@ class DataCompareController extends Notifier<DataCompareState> {
         );
 
     await done.future;
-    if (generation != _generation) return;
+    if (generation != _generation || failed) return;
     if (outcome != null) {
       state = state.copyWith(
         applying: false,
         applyOutcome: dryRun ? state.applyOutcome : outcome,
         dryRunOutcome: dryRun ? outcome : state.dryRunOutcome,
       );
+      _syncSidesIfDrifted();
     } else if (state.applying) {
-      state = state.copyWith(applying: false);
+      if (dryRun) {
+        state = state.copyWith(applying: false);
+        _syncSidesIfDrifted();
+      } else {
+        _markApplyInterrupted();
+      }
     }
   }
 
@@ -690,13 +758,48 @@ class DataCompareController extends Notifier<DataCompareState> {
     unawaited(_applySub?.cancel());
     _applySub = null;
     if (!(_applyDone?.isCompleted ?? true)) _applyDone!.complete();
-    state = state.copyWith(applying: false);
+    if (_activeApplyDryRun) {
+      state = state.copyWith(applying: false);
+      _syncSidesIfDrifted();
+      return;
+    }
+    _markApplyInterrupted();
+  }
+
+  void _markApplyInterrupted({String? detail}) {
+    _discardRun();
+    final message = detail == null
+        ? 'Apply was interrupted; re-run the comparison to see what changed'
+        : '$detail. Apply was interrupted; re-run the comparison to see what changed';
+    state = state.copyWith(
+      phase: DiffPhase.idle,
+      clearDiffId: true,
+      clearReadAt: true,
+      rows: const [],
+      nextPageToken: '',
+      focusedIndex: -1,
+      rowPairs: const {},
+      checkedKeys: const {},
+      clearScriptPreview: true,
+      applying: false,
+      error: message,
+    );
+    _syncSidesIfDrifted();
+  }
+
+  void _syncSidesIfDrifted() {
+    final current = ref.read(compareControllerProvider(tabId));
+    if (current.source != state.source || current.target != state.target) {
+      _onSidesChanged(current.source, current.target);
+    }
   }
 
   Future<void> reDiffAfterApply() => startDataDiff(afterApply: true);
 
   void _discardRun() {
     _generation++;
+    _pageGeneration++;
+    _pairGeneration++;
     unawaited(_diffSub?.cancel());
     _diffSub = null;
     unawaited(_applySub?.cancel());

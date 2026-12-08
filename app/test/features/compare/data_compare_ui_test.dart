@@ -276,6 +276,39 @@ void main() {
       await _chord(t, LogicalKeyboardKey.keyB);
       expect(repo.applySyncCalls, hasLength(1));
     });
+
+    testWidgets('swap chord is disabled while data diff or apply is running', (
+      t,
+    ) async {
+      final repo = FakeCompareRepository(proposedPairs: [_pair]);
+      final h = await _openDataTab(t, repo: repo);
+      await t.tap(find.byKey(const Key('propose-pairs')));
+      await t.pump();
+
+      repo.holdDataDiff = Completer<void>();
+      await _chord(t, LogicalKeyboardKey.keyG);
+      await _chord(t, LogicalKeyboardKey.keyW);
+      expect(
+        h.container.read(compareControllerProvider(compareTabId)).source,
+        _src,
+      );
+      repo.holdDataDiff!.complete();
+      repo.holdDataDiff = null;
+      await t.pumpAndSettle();
+
+      repo.holdApplySync = Completer<void>();
+      final applyFuture = h.container
+          .read(dataCompareControllerProvider(compareTabId).notifier)
+          .applySync(dryRun: false, confirmed: true);
+      await t.pump();
+      await _chord(t, LogicalKeyboardKey.keyW);
+      expect(
+        h.container.read(compareControllerProvider(compareTabId)).source,
+        _src,
+      );
+      repo.holdApplySync!.complete();
+      await applyFuture;
+    });
   });
 
   group('1,000,000-row virtualized scroll', () {

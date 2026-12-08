@@ -77,7 +77,9 @@ class _PairEditorPanelState extends ConsumerState<PairEditorPanel> {
                                 editing ? Icons.expand_less : Icons.tune,
                                 size: 18,
                               ),
-                              onPressed: state.phase == DiffPhase.running
+                              onPressed:
+                                  state.phase == DiffPhase.running ||
+                                      state.applying
                                   ? null
                                   : () => setState(
                                       () => _editingIndex = editing ? null : index,
@@ -87,7 +89,9 @@ class _PairEditorPanelState extends ConsumerState<PairEditorPanel> {
                               key: Key('remove-pair-$index'),
                               tooltip: 'Remove pair',
                               icon: const Icon(Icons.close, size: 18),
-                              onPressed: state.phase == DiffPhase.running
+                              onPressed:
+                                  state.phase == DiffPhase.running ||
+                                      state.applying
                                   ? null
                                   : () => controller.removePair(index),
                             ),
