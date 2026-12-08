@@ -1,0 +1,152 @@
+package tasks
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/doubledare704/queravue/core/internal/changesource"
+)
+
+type SyncCheckpoints struct {
+	store    *RunStore
+	jobID    string
+	specHash string
+}
+
+func (s *RunStore) Checkpoints(jobID, specHash string) SyncCheckpoints {
+	return SyncCheckpoints{store: s, jobID: jobID, specHash: specHash}
+}
+
+func (c SyncCheckpoints) Save(ctx context.Context, cp changesource.Checkpoint, at time.Time) error {
+	res, err := c.store.db.ExecContext(ctx, `INSERT INTO sync_checkpoints(job_id,spec_hash,position,committed_ms) VALUES(?,?,?,?)
+ON CONFLICT(job_id) DO UPDATE SET position=excluded.position, committed_ms=excluded.committed_ms
+WHERE sync_checkpoints.spec_hash=excluded.spec_hash`, c.jobID, c.specHash, cp, ms(at))
+	if err != nil {
+		return fmt.Errorf("tasks: save sync checkpoint: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("tasks: verify sync checkpoint: %w", err)
+	}
+	if n == 0 {
+		return changesource.ErrRecopyRequired
+	}
+	return nil
+}
+
+func (c SyncCheckpoints) Read(ctx context.Context) (changesource.Checkpoint, time.Time, error) {
+	var position changesource.Checkpoint
+	var savedHash string
+	var committedMS int64
+	err := c.store.db.QueryRowContext(ctx, `SELECT spec_hash,position,committed_ms FROM sync_checkpoints WHERE job_id=?`, c.jobID).Scan(&savedHash, &position, &committedMS)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("tasks: read sync checkpoint: %w", err)
+	}
+	if c.specHash != savedHash {
+		return "", time.Time{}, changesource.ErrRecopyRequired
+	}
+	return position, fromMS(committedMS), nil
+}
+
+func (c SyncCheckpoints) Load(ctx context.Context) (changesource.Checkpoint, error) {
+	position, _, err := c.Read(ctx)
+	return position, err
+}
+
+func (c SyncCheckpoints) copyPosition(ctx context.Context) (changesource.Checkpoint, error) {
+	var hash string
+	var position changesource.Checkpoint
+	err := c.store.db.QueryRowContext(ctx, `SELECT spec_hash,position FROM sync_copy_positions WHERE job_id=?`, c.jobID).Scan(&hash, &position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("tasks: read initial sync position: %w", err)
+	}
+	if hash != c.specHash {
+		return "", changesource.ErrRecopyRequired
+	}
+	return position, nil
+}
+
+func (c SyncCheckpoints) startCopy(ctx context.Context, position changesource.Checkpoint) error {
+	_, err := c.store.db.ExecContext(ctx, `INSERT INTO sync_copy_positions(job_id,spec_hash,position) VALUES(?,?,?)`, c.jobID, c.specHash, position)
+	if err != nil {
+		return fmt.Errorf("tasks: record initial sync position: %w", err)
+	}
+	return nil
+}
+
+func (s *RunStore) ClaimSyncSlot(ctx context.Context, jobID, sourceID, handle string) error {
+	result, err := s.db.ExecContext(ctx, `INSERT INTO sync_slots(source_id, handle, job_id) VALUES(?,?,?)
+ON CONFLICT(source_id,handle) DO UPDATE SET job_id=excluded.job_id WHERE sync_slots.job_id=excluded.job_id`, sourceID, handle, jobID)
+	if err != nil {
+		return fmt.Errorf("tasks: claim sync slot: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("tasks: verify sync slot: %w", err)
+	}
+	if n == 0 {
+		return errors.New("tasks: another job or an orphan record holds this slot")
+	}
+	return nil
+}
+
+func (s *RunStore) syncSlot(ctx context.Context, jobID string) (sourceID, handle string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT source_id, handle FROM sync_slots WHERE job_id=?`, jobID).Scan(&sourceID, &handle)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	return sourceID, handle, err
+}
+
+func (s *RunStore) forgetSync(ctx context.Context, jobID string, orphan bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	query := `DELETE FROM sync_slots WHERE job_id=?`
+	if orphan {
+		query = `UPDATE sync_slots SET job_id=NULL WHERE job_id=?`
+	}
+	if _, err := tx.ExecContext(ctx, query, jobID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_checkpoints WHERE job_id=?`, jobID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_copy_positions WHERE job_id=?`, jobID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *RunStore) ListOrphans(ctx context.Context, sourceID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT handle FROM sync_slots WHERE source_id=? AND job_id IS NULL ORDER BY handle`, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
+func (s *RunStore) ForgetAbsentOrphan(ctx context.Context, sourceID, handle string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sync_slots WHERE source_id=? AND handle=? AND job_id IS NULL`, sourceID, handle)
+	return err
+}

@@ -121,6 +121,11 @@ func Serve(ctx context.Context, cfg Config) error {
 		queravuev1.RegisterConnectionServiceServer(srv, api.NewConnectionService(cfg.Connections))
 		queravuev1.RegisterSyncServiceServer(srv, api.NewSyncService(cfg.Connections, cfg.Tasks, log))
 		coreSvc.AddCapability(api.CapabilitySyncPG)
+		if cfg.Tasks != nil {
+			if _, ok := cfg.Tasks.Registry.Runner(tasks.KindSync); ok {
+				coreSvc.AddCapability(api.CapabilitySyncMongo)
+			}
+		}
 	}
 	if cfg.Sessions != nil && cfg.Results != nil {
 		queravuev1.RegisterSessionServiceServer(srv, api.NewSessionService(cfg.Sessions))

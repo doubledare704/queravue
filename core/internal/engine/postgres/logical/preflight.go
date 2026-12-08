@@ -3,7 +3,7 @@ package logical
 import (
 	"context"
 	"fmt"
-	"slices"
+
 	"strconv"
 	"strings"
 
@@ -68,7 +68,10 @@ func (s *Source) PreflightDetailed(ctx context.Context, spec changesource.Spec, 
 	checks = append(checks, checkPublicationPrivilege(ctx, conn))
 	checks = append(checks, checkReplicaIdentities(ctx, conn, spec.Tables)...)
 
-	orphans, orphanNames := scanOrphans(ctx, conn, ownedHandles, handle)
+	orphans, orphanNames, err := scanOrphans(ctx, conn, ownedHandles, handle)
+	if err != nil {
+		return PreflightResult{}, engine.Errorf(engine.KindServer, engineID, "preflight", "could not scan replication slots and publications")
+	}
 	willCreate := []string{
 		fmt.Sprintf("publication %q", handle),
 		fmt.Sprintf("logical replication slot %q", handle),
@@ -410,63 +413,28 @@ func replIdentName(code string) string {
 	}
 }
 
-func scanOrphans(ctx context.Context, conn *pgx.Conn, owned []string, current string) ([]OrphanSlot, []string) {
-	ownedSet := make(map[string]bool, len(owned)+1)
-	for _, h := range owned {
-		if h != "" {
-			ownedSet[SlotName(h)] = true
-		}
+func scanOrphans(ctx context.Context, conn *pgx.Conn, owned []string, current string) ([]OrphanSlot, []string, error) {
+	rows, err := conn.Query(ctx, `
+		SELECT name, max(retained_bytes) FROM (
+			SELECT slot_name AS name, GREATEST(COALESCE(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)::bigint,0),0) AS retained_bytes
+			FROM pg_replication_slots WHERE database=current_database() AND starts_with(slot_name,'queravue_')
+			UNION ALL
+			SELECT pubname,0 FROM pg_publication WHERE starts_with(pubname,'queravue_')
+		) resources WHERE name <> $1 AND NOT (name = ANY($2::text[]))
+		GROUP BY name ORDER BY name`, current, append([]string{}, owned...))
+	if err != nil {
+		return nil, nil, err
 	}
-	if current != "" {
-		ownedSet[current] = true
-	}
-
+	defer rows.Close()
 	var orphans []OrphanSlot
 	var names []string
-	seen := make(map[string]bool)
-
-	rows, err := conn.Query(ctx, `
-		SELECT slot_name,
-		       GREATEST(COALESCE(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)::bigint, 0), 0)
-		FROM pg_replication_slots
-		WHERE slot_name LIKE 'queravue_%'
-		ORDER BY slot_name`)
-	if err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var name string
-			var retained int64
-			if err := rows.Scan(&name, &retained); err != nil {
-				continue
-			}
-			if ownedSet[name] {
-				continue
-			}
-			seen[name] = true
-			orphans = append(orphans, OrphanSlot{Name: name, RetainedBytes: uint64(retained)}) //nolint:gosec // clamped via GREATEST(..., 0)
-			names = append(names, name)
+	for rows.Next() {
+		var orphan OrphanSlot
+		if err := rows.Scan(&orphan.Name, &orphan.RetainedBytes); err != nil {
+			return nil, nil, err
 		}
+		names = append(names, orphan.Name)
+		orphans = append(orphans, orphan)
 	}
-
-	pubRows, err := conn.Query(ctx, `
-		SELECT pubname
-		FROM pg_publication
-		WHERE pubname LIKE 'queravue_%'
-		ORDER BY pubname`)
-	if err == nil {
-		defer pubRows.Close()
-		for pubRows.Next() {
-			var name string
-			if err := pubRows.Scan(&name); err != nil {
-				continue
-			}
-			if ownedSet[name] || seen[name] {
-				continue
-			}
-			orphans = append(orphans, OrphanSlot{Name: name})
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return orphans, names
+	return orphans, names, rows.Err()
 }

@@ -3,6 +3,7 @@ package syncpg
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -13,11 +14,12 @@ import (
 
 // TablePair describes one source table mapped to one target table.
 type TablePair struct {
-	Source         changesource.Table
-	Target         changesource.Table
-	KeyColumns     []string
-	ColumnMap      map[string]string
-	IgnoredColumns []string
+	Source               changesource.Table
+	Target               changesource.Table
+	KeyColumns           []string
+	ColumnMap            map[string]string
+	IgnoredColumns       []string
+	IgnoredTargetColumns []string
 }
 
 // ColumnMeta describes a PostgreSQL table column.
@@ -162,7 +164,7 @@ func resolveTable(srcTbl, dstTbl changesource.Table, srcCols, dstCols []ColumnMe
 
 	var unmappedDst []string
 	for _, dc := range dstCols {
-		if dc.Generated || ignored[dc.Name] {
+		if dc.Generated {
 			continue
 		}
 		if _, mapped := rt.TargetToSource[dc.Name]; mapped {
@@ -175,7 +177,9 @@ func resolveTable(srcTbl, dstTbl changesource.Table, srcCols, dstCols []ColumnMe
 				Hint:    "Map a source column to it, add a DEFAULT on the target, or make it nullable.",
 			}
 		}
-		unmappedDst = append(unmappedDst, dc.Name)
+		if !slices.Contains(pair.IgnoredTargetColumns, dc.Name) {
+			unmappedDst = append(unmappedDst, dc.Name)
+		}
 	}
 
 	if len(unmappedSrc) > 0 || len(unmappedDst) > 0 {

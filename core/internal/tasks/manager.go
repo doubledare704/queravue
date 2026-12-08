@@ -18,19 +18,21 @@ type ManagerConfig struct {
 	Logger    *slog.Logger
 	Scheduler SchedulerConfig
 	// OutputRoots defaults to a list stored in ConfigDir.
-	OutputRoots *OutputRoots
+	OutputRoots  *OutputRoots
+	DropSyncSlot func(context.Context, string, string) error
 }
 
 // Manager is the scheduler with its stores: what TaskService talks to.
 type Manager struct {
-	Jobs        *Jobs
-	Runs        *RunStore
-	Logs        *Logs
-	Events      *Events
-	Registry    Registry
-	Scheduler   *Scheduler
-	Clock       Clock
-	OutputRoots *OutputRoots
+	Jobs         *Jobs
+	Runs         *RunStore
+	Logs         *Logs
+	Events       *Events
+	Registry     Registry
+	Scheduler    *Scheduler
+	Clock        Clock
+	OutputRoots  *OutputRoots
+	dropSyncSlot func(context.Context, string, string) error
 }
 
 // NewManager opens jobs/ under ConfigDir and tasks.db under StateDir.
@@ -57,11 +59,16 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 		cfg.OutputRoots = NewOutputRoots(cfg.ConfigDir, "")
 	}
 	logs := NewLogs(runs, cfg.Clock, cfg.Logger)
+	if runner, ok := registry.Runner(KindSync); ok {
+		if sync, ok := runner.(*syncRunner); ok {
+			sync.runs = runs
+		}
+	}
 	sc := cfg.Scheduler
 	sc.Jobs, sc.Runs, sc.Registry, sc.Logs, sc.Events, sc.Clock, sc.Sink, sc.Logger = jobs, runs, registry, logs, events, cfg.Clock, cfg.Sink, cfg.Logger
 	return &Manager{
 		Jobs: jobs, Runs: runs, Logs: logs, Events: events, Registry: registry, Clock: cfg.Clock, OutputRoots: cfg.OutputRoots,
-		Scheduler: NewScheduler(sc),
+		Scheduler: NewScheduler(sc), dropSyncSlot: cfg.DropSyncSlot,
 	}, nil
 }
 
@@ -76,8 +83,12 @@ func (m *Manager) Shutdown(drain bool, wait time.Duration) {
 
 // DeleteJob cancels the job's active runs and removes its definition.
 func (m *Manager) DeleteJob(ctx context.Context, id string) error {
-	if _, ok := m.Jobs.Get(id); !ok {
+	job, ok := m.Jobs.Get(id)
+	if !ok {
 		return ErrJobNotFound
+	}
+	if job.GetSync() != nil {
+		return m.cleanupSync(ctx, id, true)
 	}
 	m.Scheduler.CancelJob(ctx, id)
 	return m.Jobs.Delete(id)

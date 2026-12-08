@@ -115,6 +115,8 @@ func statusWord(s tasks.Status) string {
 	switch s {
 	case tasks.StatusSucceeded:
 		return "succeeded"
+	case tasks.StatusNeedsAttention:
+		return "needs attention"
 	case tasks.StatusFailed:
 		return "failed"
 	case tasks.StatusTimedOut:

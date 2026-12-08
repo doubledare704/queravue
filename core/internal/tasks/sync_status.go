@@ -1,0 +1,45 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/doubledare704/queravue/core/internal/changesource"
+	v1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+)
+
+func (m *Manager) SyncStatus(ctx context.Context, jobID string) (*v1.GetSyncStatusResponse, error) {
+	job, ok := m.Jobs.Get(jobID)
+	if !ok || job.GetSync() == nil {
+		return nil, ErrJobNotFound
+	}
+	runner, _ := m.Registry.Runner(KindSync)
+	if r, ok := runner.(*syncRunner); ok {
+		r.mu.Lock()
+		active := r.active[jobID]
+		r.mu.Unlock()
+		if active != nil {
+			return active.snapshot(), nil
+		}
+	}
+	out := &v1.GetSyncStatusResponse{Phase: v1.SyncPhase_SYNC_PHASE_PAUSED}
+	cp, at, err := m.Runs.Checkpoints(jobID, checkpointHash(job.GetSync())).Read(ctx)
+	if err != nil && !errors.Is(err, changesource.ErrRecopyRequired) {
+		return nil, err
+	}
+	if cp != "" {
+		out.Checkpoint = string(cp)
+		out.CheckpointAt = timestamppb.New(at)
+	}
+	runs, _, err := m.Runs.ListRuns(ctx, RunFilter{JobID: jobID, Limit: 1})
+	if err != nil {
+		return nil, err
+	}
+	if len(runs) > 0 && runs[0].Status == StatusNeedsAttention {
+		out.Phase = v1.SyncPhase_SYNC_PHASE_NEEDS_ATTENTION
+		out.Error = &v1.CompareError{Kind: v1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED, Message: runs[0].ErrorMessage}
+	}
+	return out, nil
+}

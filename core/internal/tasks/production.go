@@ -139,6 +139,10 @@ func GateJob(ctx context.Context, registry Registry, job *queravuev1.Job, confir
 		return nil
 	}
 	if !confirmed {
+		if job.GetSync() != nil {
+			return NewTaskError(queravuev1.TaskErrorKind_TASK_ERROR_KIND_CONFIRMATION_REQUIRED,
+				"this job will "+strings.Join(a.Effects, " and "), "Review the preflight and confirm the sync settings.")
+		}
 		return NewTaskError(queravuev1.TaskErrorKind_TASK_ERROR_KIND_CONFIRMATION_REQUIRED, ConfirmationMessage(a),
 			"Confirm to save the job; it will be pinned to this script.")
 	}

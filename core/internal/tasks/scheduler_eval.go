@@ -58,7 +58,7 @@ func (s *Scheduler) NextFire() (time.Time, bool) {
 	now := s.now()
 	var best time.Time
 	for _, job := range s.cfg.Jobs.List() {
-		if !job.GetEnabled() || job.GetDefinitionError() != nil {
+		if job.GetSync() != nil || !job.GetEnabled() || job.GetDefinitionError() != nil {
 			continue
 		}
 		built, err := s.triggersFor(job)
@@ -148,6 +148,10 @@ func (s *Scheduler) forgetDeleted(ctx context.Context, known map[string]bool) {
 }
 
 func (s *Scheduler) evaluateJob(ctx context.Context, job *queravuev1.Job, now time.Time, catchUp bool) {
+	if job.GetSync() != nil {
+		s.evaluateContinuous(ctx, job)
+		return
+	}
 	st, seen := s.stateOf(ctx, job, now)
 	if !seen {
 		s.persistState(ctx, job.GetId(), st, now, true)

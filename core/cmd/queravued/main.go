@@ -33,6 +33,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/secrets"
 	"github.com/doubledare704/queravue/core/internal/server"
 	"github.com/doubledare704/queravue/core/internal/session"
+	"github.com/doubledare704/queravue/core/internal/syncpg"
 	"github.com/doubledare704/queravue/core/internal/tasks"
 	"github.com/doubledare704/queravue/core/internal/transfer"
 	"github.com/doubledare704/queravue/core/internal/version"
@@ -261,6 +262,9 @@ func serveCore(p coreParams) error {
 	})
 	notifications := &tasks.LateSink{}
 	taskMgr, err := tasks.NewManager(tasks.ManagerConfig{
+		DropSyncSlot: func(ctx context.Context, sourceID, handle string) error {
+			return syncpg.DropSlot(ctx, connSvc, sourceID, handle, log)
+		},
 		ConfigDir: actualConfigDir, StateDir: p.dirs.State, Runners: runners, OutputRoots: outputRoots, Sink: notifications, Logger: log,
 	})
 	if err != nil {

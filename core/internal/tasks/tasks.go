@@ -18,6 +18,7 @@ const (
 	KindExport  Kind = "export"
 	KindImport  Kind = "import"
 	KindCompare Kind = "compare"
+	KindSync    Kind = "sync"
 )
 
 // Status is the state of a run.
@@ -25,16 +26,17 @@ type Status string
 
 // Run states.
 const (
-	StatusQueued      Status = "queued"
-	StatusRunning     Status = "running"
-	StatusSucceeded   Status = "succeeded"
-	StatusFailed      Status = "failed"
-	StatusCanceled    Status = "canceled"
-	StatusTimedOut    Status = "timed_out"
-	StatusSkipped     Status = "skipped"
-	StatusMissed      Status = "missed"
-	StatusInterrupted Status = "interrupted"
-	StatusAbandoned   Status = "abandoned"
+	StatusQueued         Status = "queued"
+	StatusRunning        Status = "running"
+	StatusSucceeded      Status = "succeeded"
+	StatusFailed         Status = "failed"
+	StatusCanceled       Status = "canceled"
+	StatusTimedOut       Status = "timed_out"
+	StatusSkipped        Status = "skipped"
+	StatusMissed         Status = "missed"
+	StatusInterrupted    Status = "interrupted"
+	StatusAbandoned      Status = "abandoned"
+	StatusNeedsAttention Status = "needs_attention"
 )
 
 // ErrorKind classifies a run failure.
@@ -69,6 +71,10 @@ type RunError struct {
 }
 
 func (e *RunError) Error() string { return string(e.Kind) + ": " + e.Message }
+
+type AttentionError struct{ Message string }
+
+func (e *AttentionError) Error() string { return e.Message }
 
 // Job is the stored definition a runner receives. Spec is the kind's own
 // type, decoded by the runner that registered for Kind.

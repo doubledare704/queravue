@@ -310,3 +310,8 @@ func applyNetwork(opts *options.ClientOptions, cfg engine.Config, secret engine.
 	opts.SetTLSConfig(tlsCfg)
 	return nil
 }
+
+func (c *Conn) SyncDatabase() (*mongo.Client, string, error) {
+	client, err := c.live("sync")
+	return client, c.defaultDB, err
+}

@@ -4,21 +4,26 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/doubledare704/queravue/core/internal/changesource"
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/postgres/logical"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/syncmongo"
 	"github.com/doubledare704/queravue/core/internal/syncpg"
 	"github.com/doubledare704/queravue/core/internal/tasks"
 )
 
 // CapabilitySyncPG is reported by Hello when SyncService supports PostgreSQL sync.
 const CapabilitySyncPG = "sync_pg"
+const CapabilitySyncMongo = "sync_mongo"
 
 // SyncService implements queravuev1.SyncServiceServer.
 type SyncService struct {
@@ -37,7 +42,7 @@ func NewSyncService(conns *connections.Service, tasksMgr *tasks.Manager, log *sl
 }
 
 // Preflight checks source, target, and table mappings for a PostgreSQL sync job.
-func (s *SyncService) Preflight(ctx context.Context, req *queravuev1.PreflightRequest) (*queravuev1.PreflightResponse, error) {
+func (s *SyncService) preflight(ctx context.Context, req *queravuev1.PreflightRequest) (*queravuev1.PreflightResponse, error) {
 	if s.conns == nil {
 		return nil, status.Error(codes.FailedPrecondition, "connection service is unavailable")
 	}
@@ -66,6 +71,9 @@ func (s *SyncService) Preflight(ctx context.Context, req *queravuev1.PreflightRe
 	if err != nil {
 		return &queravuev1.PreflightResponse{Error: compareErrFromConn(err, "target")}, nil
 	}
+	if srcConn.EngineID == "mongodb" && dstConn.EngineID == "mongodb" {
+		return s.mongoPreflight(ctx, req), nil
+	}
 	if srcConn.EngineID != "postgres" || dstConn.EngineID != "postgres" {
 		return &queravuev1.PreflightResponse{
 			Error: &queravuev1.CompareError{
@@ -82,11 +90,12 @@ func (s *SyncService) Preflight(ctx context.Context, req *queravuev1.PreflightRe
 	mapping := make([]syncpg.TablePair, len(req.GetMapping()))
 	for i, m := range req.GetMapping() {
 		mapping[i] = syncpg.TablePair{
-			Source:         changesource.Table{Schema: m.GetSource().GetSchema(), Name: m.GetSource().GetTable()},
-			Target:         changesource.Table{Schema: m.GetTarget().GetSchema(), Name: m.GetTarget().GetTable()},
-			KeyColumns:     m.GetKeyColumns(),
-			ColumnMap:      m.GetColumnMap(),
-			IgnoredColumns: m.GetIgnoredColumns(),
+			Source:               changesource.Table{Schema: m.GetSource().GetSchema(), Name: m.GetSource().GetTable()},
+			Target:               changesource.Table{Schema: m.GetTarget().GetSchema(), Name: m.GetTarget().GetTable()},
+			KeyColumns:           m.GetKeyColumns(),
+			ColumnMap:            m.GetColumnMap(),
+			IgnoredColumns:       m.GetIgnoredColumns(),
+			IgnoredTargetColumns: m.GetIgnoredTargetColumns(),
 		}
 	}
 
@@ -138,9 +147,73 @@ func (s *SyncService) Preflight(ctx context.Context, req *queravuev1.PreflightRe
 	return out, nil
 }
 
-// GetSyncStatus is implemented with the SYNC runner in PR 7.
-func (s *SyncService) GetSyncStatus(_ *queravuev1.GetSyncStatusRequest, _ queravuev1.SyncService_GetSyncStatusServer) error {
-	return status.Error(codes.Unimplemented, "live sync status is not available yet")
+func (s *SyncService) mongoPreflight(ctx context.Context, req *queravuev1.PreflightRequest) *queravuev1.PreflightResponse {
+	spec := &queravuev1.SyncSpec{SourceConnectionId: req.GetSourceConnectionId(), TargetConnectionId: req.GetTargetConnectionId(), Tables: req.GetMapping()}
+	if len(spec.Tables) == 0 {
+		for _, table := range req.GetTables() {
+			spec.Tables = append(spec.Tables, &queravuev1.TablePair{Source: table, Target: table})
+		}
+	}
+	session, err := syncmongo.Open(ctx, s.conns, spec)
+	if err != nil {
+		return mongoPreflightError()
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = session.Close(cleanup)
+	}()
+	report, err := session.Preflight(ctx, session.Spec)
+	if err != nil {
+		return mongoPreflightError()
+	}
+	out := &queravuev1.PreflightResponse{WillCreate: report.WillCreate}
+	for _, check := range report.Checks {
+		severity := queravuev1.PreflightSeverity_PREFLIGHT_SEVERITY_OK
+		switch {
+		case check.Failed:
+			severity = queravuev1.PreflightSeverity_PREFLIGHT_SEVERITY_FAILED
+			out.Error = &queravuev1.CompareError{Kind: queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED, Message: check.Message, Hint: check.Fix}
+		case check.Warning:
+			severity = queravuev1.PreflightSeverity_PREFLIGHT_SEVERITY_WARNING
+		}
+		out.Checks = append(out.Checks, &queravuev1.PreflightCheck{Name: check.Name, Severity: severity, Message: check.Message, Fix: check.Fix})
+	}
+	return out
+}
+
+func mongoPreflightError() *queravuev1.PreflightResponse {
+	return &queravuev1.PreflightResponse{Error: &queravuev1.CompareError{Kind: queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED, Message: "MongoDB preflight could not complete. Check the connections and collection mappings."}}
+}
+
+func (s *SyncService) GetSyncStatus(req *queravuev1.GetSyncStatusRequest, stream queravuev1.SyncService_GetSyncStatusServer) error {
+	if s.tasks == nil {
+		return status.Error(codes.FailedPrecondition, "tasks unavailable")
+	}
+	ctx := stream.Context()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	var last *queravuev1.GetSyncStatusResponse
+	for {
+		current, err := s.tasks.SyncStatus(ctx, req.GetJobId())
+		if errors.Is(err, tasks.ErrJobNotFound) {
+			return status.Error(codes.NotFound, "sync job not found")
+		}
+		if err != nil {
+			return status.Error(codes.Internal, "could not read sync status")
+		}
+		if !proto.Equal(current, last) {
+			if err = stream.Send(current); err != nil {
+				return err
+			}
+			last = current
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 // DropSlot drops the logical replication slot and publication of a sync job.
@@ -166,30 +239,22 @@ func (s *SyncService) DropSlot(ctx context.Context, req *queravuev1.DropSlotRequ
 		}, nil
 	}
 
-	job, ok := s.tasks.Jobs.Get(req.GetJobId())
-	if !ok {
-		return &queravuev1.DropSlotResponse{
-			Error: &queravuev1.CompareError{
+	if err := s.tasks.DropSyncSlot(ctx, req.GetJobId()); err != nil {
+		switch {
+		case errors.Is(err, tasks.ErrJobNotFound), errors.Is(err, tasks.ErrJobInvalid):
+			return &queravuev1.DropSlotResponse{Error: &queravuev1.CompareError{
 				Kind:    queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_INVALID,
-				Message: "job not found",
-			},
-		}, nil
-	}
-	spec := job.GetSync()
-	if spec == nil || spec.GetSourceConnectionId() == "" {
-		return &queravuev1.DropSlotResponse{
-			Error: &queravuev1.CompareError{
-				Kind:    queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_INVALID,
-				Message: "job is not a sync job",
-			},
-		}, nil
-	}
-	handle := spec.GetSourceHandle()
-	if handle == "" {
-		handle = logical.SlotName(job.GetId())
-	}
-	if err := syncpg.DropSlot(ctx, s.conns, spec.GetSourceConnectionId(), handle, s.log); err != nil {
-		return &queravuev1.DropSlotResponse{Error: compareErrFromEngine(err)}, nil
+				Message: "job was not found or is not a sync job",
+			}}, nil
+		case errors.Is(err, tasks.ErrSlotCleanup):
+			return &queravuev1.DropSlotResponse{Error: &queravuev1.CompareError{
+				Kind:    queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED,
+				Message: "Could not confirm removal of the source slot and publication.",
+				Hint:    "Retry cleanup or delete the job anyway. A leftover slot can retain WAL.",
+			}}, nil
+		default:
+			return nil, status.Error(codes.FailedPrecondition, "could not stop the sync job and reset its checkpoint")
+		}
 	}
 	return &queravuev1.DropSlotResponse{Dropped: true}, nil
 }

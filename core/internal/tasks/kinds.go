@@ -7,6 +7,7 @@ var kindToProto = map[Kind]queravuev1.JobKind{
 	KindExport:  queravuev1.JobKind_JOB_KIND_EXPORT,
 	KindImport:  queravuev1.JobKind_JOB_KIND_IMPORT,
 	KindCompare: queravuev1.JobKind_JOB_KIND_COMPARE,
+	KindSync:    queravuev1.JobKind_JOB_KIND_SYNC,
 }
 
 // KindOf maps the contract enum to a registry kind; "" when unset.
@@ -23,16 +24,17 @@ func KindOf(k queravuev1.JobKind) Kind {
 func ProtoKind(k Kind) queravuev1.JobKind { return kindToProto[k] }
 
 var statusToProto = map[Status]queravuev1.RunStatus{
-	StatusQueued:      queravuev1.RunStatus_RUN_STATUS_QUEUED,
-	StatusRunning:     queravuev1.RunStatus_RUN_STATUS_RUNNING,
-	StatusSucceeded:   queravuev1.RunStatus_RUN_STATUS_SUCCEEDED,
-	StatusFailed:      queravuev1.RunStatus_RUN_STATUS_FAILED,
-	StatusCanceled:    queravuev1.RunStatus_RUN_STATUS_CANCELED,
-	StatusTimedOut:    queravuev1.RunStatus_RUN_STATUS_TIMED_OUT,
-	StatusSkipped:     queravuev1.RunStatus_RUN_STATUS_SKIPPED,
-	StatusMissed:      queravuev1.RunStatus_RUN_STATUS_MISSED,
-	StatusInterrupted: queravuev1.RunStatus_RUN_STATUS_INTERRUPTED,
-	StatusAbandoned:   queravuev1.RunStatus_RUN_STATUS_ABANDONED,
+	StatusNeedsAttention: queravuev1.RunStatus_RUN_STATUS_NEEDS_ATTENTION,
+	StatusQueued:         queravuev1.RunStatus_RUN_STATUS_QUEUED,
+	StatusRunning:        queravuev1.RunStatus_RUN_STATUS_RUNNING,
+	StatusSucceeded:      queravuev1.RunStatus_RUN_STATUS_SUCCEEDED,
+	StatusFailed:         queravuev1.RunStatus_RUN_STATUS_FAILED,
+	StatusCanceled:       queravuev1.RunStatus_RUN_STATUS_CANCELED,
+	StatusTimedOut:       queravuev1.RunStatus_RUN_STATUS_TIMED_OUT,
+	StatusSkipped:        queravuev1.RunStatus_RUN_STATUS_SKIPPED,
+	StatusMissed:         queravuev1.RunStatus_RUN_STATUS_MISSED,
+	StatusInterrupted:    queravuev1.RunStatus_RUN_STATUS_INTERRUPTED,
+	StatusAbandoned:      queravuev1.RunStatus_RUN_STATUS_ABANDONED,
 }
 
 // ProtoStatus maps a run status to the contract enum.

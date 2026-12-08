@@ -62,6 +62,8 @@ type activeRun struct {
 	timedOut  bool
 	shutdown  bool
 	abandoned bool
+	done      chan struct{}
+	version   uint64
 }
 
 type cachedTriggers struct {
@@ -91,6 +93,8 @@ type Scheduler struct {
 	queue          []*queuedRun
 	running        map[string]*activeRun
 	connBusy       map[string]string
+	quiescing      map[string]bool
+	admitting      map[string]chan struct{}
 	lastPrune      time.Time
 	runsSincePrune int
 }
@@ -117,7 +121,7 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 		cfg: cfg, baseCtx: ctx, baseCancel: cancel, kick: make(chan struct{}, 1),
 		states: map[string]*JobState{}, flushed: map[string]time.Time{},
 		triggers: map[string]cachedTriggers{},
-		running:  map[string]*activeRun{}, connBusy: map[string]string{},
+		running:  map[string]*activeRun{}, connBusy: map[string]string{}, quiescing: map[string]bool{}, admitting: map[string]chan struct{}{},
 	}
 }
 
@@ -197,6 +201,9 @@ func (s *Scheduler) sleepFor() time.Duration {
 	s.mu.Lock()
 	for _, q := range s.queue {
 		due := q.notBefore
+		if due.IsZero() && q.run.Kind == KindSync {
+			continue
+		}
 		if due.IsZero() {
 			due = q.enqueuedAt.Add(s.cfg.QueueWait)
 		}
@@ -227,7 +234,13 @@ func (s *Scheduler) CancelRun(ctx context.Context, runID string) error {
 			s.queue = append(s.queue[:i], s.queue[i+1:]...)
 			q.run.Status, q.run.FinishedAt, q.run.Reason = StatusCanceled, s.now(), "canceled before it started"
 			q.run.ErrorKind, q.run.ErrorMessage = ErrorCanceled, "the run was canceled"
+			pause := q.run.Kind == KindSync && !s.quiescing[q.run.JobID]
 			s.mu.Unlock()
+			if pause {
+				if job, ok := s.cfg.Jobs.Get(q.run.JobID); ok {
+					s.pauseContinuous(job)
+				}
+			}
 			_ = s.cfg.Runs.UpdateRun(ctx, q.run)
 			s.cfg.Events.publish(Change{RunChanged: RunProto(q.run)})
 			if logger, ok := s.cfg.Logs.Active(runID); ok {
@@ -271,8 +284,8 @@ func (s *Scheduler) Stop(drain bool, wait time.Duration) {
 	}
 	abandoned := s.queue
 	s.queue = nil
-	s.mu.Unlock()
 	s.baseCancel()
+	s.mu.Unlock()
 	s.interruptQueued(abandoned)
 	done := make(chan struct{})
 	go func() { s.wg.Wait(); close(done) }()
