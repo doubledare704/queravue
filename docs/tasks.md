@@ -21,7 +21,7 @@ A name, a connection (or source and target connections for COMPARE and SYNC) and
 ## COMPARE jobs
 - A `COMPARE` job compares schemas (`schema`), table data pairs (`data`, up to 200 pairs with optional ignored columns), or both between a source and target connection.
 - Each run writes counts only (differences per change kind, risk counts, unsupported-object counts, and per-table `only_source` / `only_target` / `changed` / `same` row counts) to the run log and `RunSummary`. Diff results and row values are never persisted or logged.
-- When `notify_on_drift` is enabled, a successful run notifies once through the notification outbox only if total differences exceed `drift_threshold` (0 means any difference), with a title naming both connections and a counts-only summary.
+- When `notify_on_drift` is enabled (which requires at least one notification rule listening for `SUCCESS`), a successful run notifies once through the notification outbox only if total differences exceed `drift_threshold` (0 means any difference), with a title naming both connections and a counts-only summary; when `notify_on_drift` is disabled, normal notification rule matching applies.
 - The scheduler claims both the source and target connections for the duration of a `COMPARE` run, serializing with other `COMPARE` or `SYNC` jobs on either connection.
 - Both sides are read-only; production-flagged connections run data scans in read-only transactions with the production row-rate throttle.
 

@@ -145,36 +145,100 @@ func TestCompareValidate(t *testing.T) {
 		manyPairs[i] = pair[0]
 	}
 
+	diffPair := []*queravuev1.TablePair{{
+		Source: &queravuev1.TableRef{Table: "orders"},
+		Target: &queravuev1.TableRef{Table: "orders_archive"},
+	}}
+	successRule := []*queravuev1.NotifyRule{{
+		ChannelId: "desktop",
+		Events:    []queravuev1.NotifyEvent{queravuev1.NotifyEvent_NOTIFY_EVENT_SUCCESS},
+	}}
+	failureRule := []*queravuev1.NotifyRule{{
+		ChannelId: "desktop",
+		Events:    []queravuev1.NotifyEvent{queravuev1.NotifyEvent_NOTIFY_EVENT_FAILURE},
+	}}
+
 	cases := []struct {
-		name string
-		spec *queravuev1.CompareSpec
-		want bool
+		name   string
+		spec   *queravuev1.CompareSpec
+		notify []*queravuev1.NotifyRule
+		want   bool
 	}{
-		{"neither schema nor data", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID}, false},
-		{"data without pairs", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Data: true}, false},
-		{"too many pairs", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Data: true, Pairs: manyPairs}, false},
-		{"pair missing table", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Data: true, Pairs: []*queravuev1.TablePair{{Source: &queravuev1.TableRef{Table: "items"}}}}, false},
-		{"same connection and empty db", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, Schema: true}, false},
-		{"same connection and matching db", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, SourceDatabase: "Main", TargetDatabase: "main", Schema: true}, false},
-		{"same connection different db", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, SourceDatabase: "db1", TargetDatabase: "db2", Schema: true}, true},
-		{"missing connection", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: "missing", Schema: true}, false},
-		{"schema across families", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: mg.ID, Schema: true}, false},
-		{"data SQL vs mongo", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: mg.ID, Data: true, Pairs: pair}, false},
-		{"valid schema and data", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Schema: true, Data: true, Pairs: pair}, true},
+		{"neither schema nor data", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID}, nil, false},
+		{"data without pairs", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Data: true}, nil, false},
+		{"too many pairs", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Data: true, Pairs: manyPairs}, nil, false},
+		{"pair missing table", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Data: true, Pairs: []*queravuev1.TablePair{{Source: &queravuev1.TableRef{Table: "items"}}}}, nil, false},
+		{"same connection and empty db schema", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, Schema: true}, nil, false},
+		{"same connection and matching db schema", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, SourceDatabase: "Main", TargetDatabase: "main", Schema: true}, nil, false},
+		{"same connection different db schema", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, SourceDatabase: "db1", TargetDatabase: "db2", Schema: true}, nil, true},
+		{"same connection same table data", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, Data: true, Pairs: pair}, nil, false},
+		{"same connection different table data", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq1.ID, Data: true, Pairs: diffPair}, nil, true},
+		{"missing connection", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: "missing", Schema: true}, nil, false},
+		{"schema across families", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: mg.ID, Schema: true}, nil, false},
+		{"data SQL vs mongo", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: mg.ID, Data: true, Pairs: pair}, nil, false},
+		{"notify_on_drift without rules", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Schema: true, NotifyOnDrift: true}, nil, false},
+		{"notify_on_drift with failure rule only", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Schema: true, NotifyOnDrift: true}, failureRule, false},
+		{"notify_on_drift with success rule", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Schema: true, NotifyOnDrift: true}, successRule, true},
+		{"valid schema and data", &queravuev1.CompareSpec{SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Schema: true, Data: true, Pairs: pair}, nil, true},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			job := &queravuev1.Job{
-				Name: "cmp",
-				Kind: queravuev1.JobKind_JOB_KIND_COMPARE,
-				Spec: &queravuev1.Job_Compare{Compare: tc.spec},
+				Name:   "cmp",
+				Kind:   queravuev1.JobKind_JOB_KIND_COMPARE,
+				Notify: tc.notify,
+				Spec:   &queravuev1.Job_Compare{Compare: tc.spec},
 			}
 			errs := tasks.ValidateDefinition(context.Background(), job, taskReg)
 			if got := len(errs) == 0; got != tc.want {
 				t.Fatalf("valid=%v (errs=%v), want %v", got, errs, tc.want)
 			}
 		})
+	}
+
+	t.Run("data compare without stateDir", func(t *testing.T) {
+		noStateReg := tasks.NewRegistry()
+		for _, r := range tasks.DefaultRunners(tasks.RunnerDeps{Connections: connSvc, Roots: tasks.NewOutputRoots(dir, dir)}) {
+			if err := noStateReg.Register(r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		job := &queravuev1.Job{
+			Name: "cmp",
+			Kind: queravuev1.JobKind_JOB_KIND_COMPARE,
+			Spec: &queravuev1.Job_Compare{Compare: &queravuev1.CompareSpec{
+				SourceConnectionId: sq1.ID, TargetConnectionId: sq2.ID, Data: true, Pairs: pair,
+			}},
+		}
+		if errs := tasks.ValidateDefinition(context.Background(), job, noStateReg); len(errs) == 0 {
+			t.Fatal("expected validation error when StateDir is empty")
+		}
+	})
+}
+
+func TestCompareSameConnectionDifferentTablesSQLite(t *testing.T) {
+	connSvc, srcID, _, srcPath, _ := newSQLitePairFixture(t)
+	execSQLitePath(t, srcPath,
+		"CREATE TABLE items_archive (id integer PRIMARY KEY, name text, qty integer)",
+		"INSERT INTO items_archive VALUES (1, 'alpha', 10), (2, 'changed', 20)",
+	)
+	runner := tasks.NewCompareRunner(tasks.RunnerDeps{Connections: connSvc, StateDir: t.TempDir()})
+	res, err := runner.Run(context.Background(), tasks.Job{
+		ID: "same-conn", Name: "same-conn", Kind: tasks.KindCompare,
+		Spec: &queravuev1.CompareSpec{
+			SourceConnectionId: srcID, TargetConnectionId: srcID, Data: true,
+			Pairs: []*queravuev1.TablePair{{
+				Source: &queravuev1.TableRef{Table: "items"},
+				Target: &queravuev1.TableRef{Table: "items_archive"},
+			}},
+		},
+	}, &tasks.RunEnv{RunID: "r1", Attempt: 1, Log: &captureLog{}, Clock: taskstest.NewFakeClock(epoch)})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Summary.Rows != 1 {
+		t.Fatalf("Summary.Rows = %d, want 1", res.Summary.Rows)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ func ValidateDefinition(ctx context.Context, job *queravuev1.Job, registry Regis
 		errs = append(errs, invalid("a job needs a connection"))
 	}
 	errs = append(errs, validateSpecShape(job)...)
+	errs = append(errs, validateCompareNotify(job)...)
 	errs = append(errs, validatePolicy(job.GetPolicy())...)
 	if _, err := BuildTriggers(job.GetTriggers()); err != nil {
 		errs = append(errs, invalid("%s", err.Error()))
@@ -58,6 +60,19 @@ func validateSpecShape(job *queravuev1.Job) []*queravuev1.TaskError {
 		return []*queravuev1.TaskError{invalid("a %s job needs its %s settings", kind, kind)}
 	}
 	return nil
+}
+
+func validateCompareNotify(job *queravuev1.Job) []*queravuev1.TaskError {
+	spec := job.GetCompare()
+	if spec == nil || !spec.GetNotifyOnDrift() {
+		return nil
+	}
+	for _, rule := range job.GetNotify() {
+		if rule.GetChannelId() != "" && slices.Contains(rule.GetEvents(), queravuev1.NotifyEvent_NOTIFY_EVENT_SUCCESS) {
+			return nil
+		}
+	}
+	return []*queravuev1.TaskError{invalid("notify_on_drift requires at least one notification rule with the SUCCESS event")}
 }
 
 func validatePolicy(p *queravuev1.JobPolicy) []*queravuev1.TaskError {

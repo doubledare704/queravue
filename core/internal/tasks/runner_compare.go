@@ -44,27 +44,34 @@ func (r *compareRunner) Validate(ctx context.Context, job Job) error {
 	if !spec.GetSchema() && !spec.GetData() {
 		return &RunError{Kind: ErrorMapping, Message: "enable schema compare, data compare, or both"}
 	}
-	if spec.GetSourceConnectionId() == spec.GetTargetConnectionId() &&
+	if spec.GetSchema() && spec.GetSourceConnectionId() == spec.GetTargetConnectionId() &&
 		strings.EqualFold(strings.TrimSpace(spec.GetSourceDatabase()), strings.TrimSpace(spec.GetTargetDatabase())) {
 		return &RunError{Kind: ErrorMapping, Message: "source and target cannot be the same connection and database"}
 	}
 	if spec.GetData() {
+		if r.stateDir == "" {
+			return &RunError{Kind: ErrorUnsupported, Message: "data compare has no state directory for its spill file"}
+		}
 		if n := len(spec.GetPairs()); n == 0 || n > maxCompareDataPairs {
 			return &RunError{Kind: ErrorMapping, Message: "data compare takes 1 to 200 table pairs"}
 		}
+		sameConn := spec.GetSourceConnectionId() == spec.GetTargetConnectionId()
 		for _, p := range spec.GetPairs() {
 			if p.GetSource().GetTable() == "" || p.GetTarget().GetTable() == "" {
 				return &RunError{Kind: ErrorMapping, Message: "every table pair needs a source and a target table"}
 			}
+			if sameConn && sameTableTarget(p, spec.GetSourceDatabase(), spec.GetTargetDatabase()) {
+				return &RunError{Kind: ErrorMapping, Message: "a data compare pair cannot compare a table with itself"}
+			}
 		}
 	}
-	_, srcDesc, srcFound, err := lookupConnection(ctx, r.connections, spec.GetSourceConnectionId())
+	_, srcDesc, srcFound, err := r.lookupSide(ctx, spec.GetSourceConnectionId(), "source")
 	if err != nil {
-		return &RunError{Kind: ErrorMapping, Message: "source connection no longer exists"}
+		return err
 	}
-	_, tgtDesc, tgtFound, err := lookupConnection(ctx, r.connections, spec.GetTargetConnectionId())
+	_, tgtDesc, tgtFound, err := r.lookupSide(ctx, spec.GetTargetConnectionId(), "target")
 	if err != nil {
-		return &RunError{Kind: ErrorMapping, Message: "target connection no longer exists"}
+		return err
 	}
 	if spec.GetSchema() && srcFound && tgtFound {
 		srcFam, srcOK := schemadiff.FamilyOf(srcDesc.Family)
@@ -91,11 +98,11 @@ func (r *compareRunner) Run(ctx context.Context, job Job, env *RunEnv) (RunResul
 		return RunResult{}, err
 	}
 	spec := job.Spec.(*queravuev1.CompareSpec)
-	srcCfg, srcDesc, _, err := lookupConnection(ctx, r.connections, spec.GetSourceConnectionId())
+	srcCfg, srcDesc, _, err := r.lookupSide(ctx, spec.GetSourceConnectionId(), "source")
 	if err != nil {
 		return RunResult{}, err
 	}
-	tgtCfg, _, _, err := lookupConnection(ctx, r.connections, spec.GetTargetConnectionId())
+	tgtCfg, _, _, err := r.lookupSide(ctx, spec.GetTargetConnectionId(), "target")
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -151,6 +158,36 @@ func (r *compareRunner) Run(ctx context.Context, job Job, env *RunEnv) (RunResul
 		}
 	}
 	return res, nil
+}
+
+func (r *compareRunner) lookupSide(ctx context.Context, id, role string) (connections.Connection, engine.Descriptor, bool, error) {
+	conn, err := r.connections.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, connections.ErrNotFound) {
+			return connections.Connection{}, engine.Descriptor{}, false, &RunError{Kind: ErrorMapping, Message: role + " connection no longer exists"}
+		}
+		return connections.Connection{}, engine.Descriptor{}, false, classifyRunError(ctx, err, role+" connection")
+	}
+	for _, d := range r.connections.Engines() {
+		if d.ID == conn.EngineID {
+			return conn, d, true, nil
+		}
+	}
+	return conn, engine.Descriptor{}, false, nil
+}
+
+func sameTableTarget(p *queravuev1.TablePair, fallbackSrcDB, fallbackTgtDB string) bool {
+	srcDB := p.GetSource().GetDatabase()
+	if srcDB == "" {
+		srcDB = fallbackSrcDB
+	}
+	tgtDB := p.GetTarget().GetDatabase()
+	if tgtDB == "" {
+		tgtDB = fallbackTgtDB
+	}
+	return strings.EqualFold(strings.TrimSpace(srcDB), strings.TrimSpace(tgtDB)) &&
+		strings.EqualFold(strings.TrimSpace(p.GetSource().GetSchema()), strings.TrimSpace(p.GetTarget().GetSchema())) &&
+		strings.EqualFold(strings.TrimSpace(p.GetSource().GetTable()), strings.TrimSpace(p.GetTarget().GetTable()))
 }
 
 func runSchemaCompare(ctx context.Context, family schemadiff.Family, srcConn engine.Conn, srcDB string, tgtConn engine.Conn, tgtDB string, env *RunEnv) (uint64, error) {
