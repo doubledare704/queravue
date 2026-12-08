@@ -31,7 +31,7 @@ func ValidateDefinition(ctx context.Context, job *queravuev1.Job, registry Regis
 	if len(job.GetName()) > 200 {
 		errs = append(errs, invalid("a job name is at most 200 characters"))
 	}
-	if job.GetConnectionId() == "" {
+	if job.GetConnectionId() == "" && job.GetSync() == nil {
 		errs = append(errs, invalid("a job needs a connection"))
 	}
 	errs = append(errs, validateSpecShape(job)...)
@@ -51,6 +51,7 @@ func validateSpecShape(job *queravuev1.Job) []*queravuev1.TaskError {
 		KindScript: job.GetScript() != nil,
 		KindExport: job.GetExport() != nil,
 		KindImport: job.GetImport() != nil,
+		KindSync:   job.GetSync() != nil,
 	}
 	if present, known := matches[kind]; known && !present {
 		return []*queravuev1.TaskError{invalid("a %s job needs its %s settings", kind, kind)}
@@ -111,6 +112,8 @@ func RunnerJob(job *queravuev1.Job) Job {
 		TimeZone: jobTimeZone(job),
 	}
 	switch spec := job.GetSpec().(type) {
+	case *queravuev1.Job_Sync:
+		out.Spec = spec.Sync
 	case *queravuev1.Job_Script:
 		out.Spec = spec.Script
 	case *queravuev1.Job_Export:

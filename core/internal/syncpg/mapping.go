@@ -3,6 +3,7 @@ package syncpg
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -13,11 +14,14 @@ import (
 
 // TablePair describes one source table mapped to one target table.
 type TablePair struct {
-	Source         changesource.Table
-	Target         changesource.Table
-	KeyColumns     []string
-	ColumnMap      map[string]string
-	IgnoredColumns []string
+	Source               changesource.Table
+	Target               changesource.Table
+	SourceDatabase       string
+	TargetDatabase       string
+	KeyColumns           []string
+	ColumnMap            map[string]string
+	IgnoredColumns       []string
+	IgnoredTargetColumns []string
 }
 
 // ColumnMeta describes a PostgreSQL table column.
@@ -57,7 +61,11 @@ type ResolvedTable struct {
 // mappings, ignored columns, nullability, keys, and type compatibility.
 func ResolveMappings(ctx context.Context, srcConn, dstConn *pgx.Conn, pairs []TablePair) ([]*ResolvedTable, error) {
 	resolved := make([]*ResolvedTable, 0, len(pairs))
+	sourceDB, targetDB := srcConn.Config().Database, dstConn.Config().Database
 	for _, pair := range pairs {
+		if (pair.SourceDatabase != "" && pair.SourceDatabase != sourceDB) || (pair.TargetDatabase != "" && pair.TargetDatabase != targetDB) {
+			return nil, &PreflightFailure{Kind: ErrKindInvalid, Message: "a table refers to a different database than its saved connection"}
+		}
 		srcTbl := normTable(pair.Source)
 		dstTbl := normTable(pair.Target)
 		if dstTbl.Name == "" {
@@ -162,7 +170,7 @@ func resolveTable(srcTbl, dstTbl changesource.Table, srcCols, dstCols []ColumnMe
 
 	var unmappedDst []string
 	for _, dc := range dstCols {
-		if dc.Generated || ignored[dc.Name] {
+		if dc.Generated {
 			continue
 		}
 		if _, mapped := rt.TargetToSource[dc.Name]; mapped {
@@ -175,7 +183,9 @@ func resolveTable(srcTbl, dstTbl changesource.Table, srcCols, dstCols []ColumnMe
 				Hint:    "Map a source column to it, add a DEFAULT on the target, or make it nullable.",
 			}
 		}
-		unmappedDst = append(unmappedDst, dc.Name)
+		if !slices.Contains(pair.IgnoredTargetColumns, dc.Name) {
+			unmappedDst = append(unmappedDst, dc.Name)
+		}
 	}
 
 	if len(unmappedSrc) > 0 || len(unmappedDst) > 0 {

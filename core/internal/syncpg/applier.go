@@ -485,8 +485,7 @@ func (a *Applier) classifyWriteError(err error) error {
 				Cause:   err,
 			}
 		}
-		// Never expose pgErr.Detail or pgErr.Where, which echo row values.
-		return fmt.Errorf("syncpg: target write failed (SQLSTATE %s): %s", pgErr.Code, pgErr.Message)
+		return fmt.Errorf("syncpg: target write failed (SQLSTATE %s): %w", pgErr.Code, &pgconn.PgError{Code: pgErr.Code})
 	}
 	return fmt.Errorf("syncpg: target write failed: %w", err)
 }

@@ -51,6 +51,7 @@ type Transaction struct {
 	Changes    []Change
 	End        Checkpoint
 	CommitTime time.Time
+	Bytes      int
 }
 
 // Spec is what a source needs to know about a job.

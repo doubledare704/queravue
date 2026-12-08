@@ -16,6 +16,12 @@ import (
 	"github.com/doubledare704/queravue/core/internal/tasks"
 )
 
+type syncStatusTestStream struct {
+	queravuev1.SyncService_GetSyncStatusServer
+}
+
+func (syncStatusTestStream) Context() context.Context { return context.Background() }
+
 func TestSyncServiceValidationAndDropSlotConfirmation(t *testing.T) {
 	reg, err := engine.NewRegistry()
 	if err != nil {
@@ -51,7 +57,7 @@ func TestSyncServiceValidationAndDropSlotConfirmation(t *testing.T) {
 		t.Fatalf("expected CONFIRMATION_REQUIRED, got %v", dropResp.GetError().GetKind())
 	}
 
-	if err := svc.GetSyncStatus(&queravuev1.GetSyncStatusRequest{JobId: "job1"}, nil); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("GetSyncStatus code = %v, want Unimplemented", status.Code(err))
+	if err := svc.GetSyncStatus(&queravuev1.GetSyncStatusRequest{JobId: "job1"}, syncStatusTestStream{}); status.Code(err) != codes.NotFound {
+		t.Fatalf("GetSyncStatus code = %v, want NotFound", status.Code(err))
 	}
 }
