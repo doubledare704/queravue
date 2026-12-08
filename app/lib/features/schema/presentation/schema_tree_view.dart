@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../compare/application/compare_actions.dart';
+import '../../compare/application/compare_capabilities.dart';
+import '../../compare/domain/compare_models.dart';
 import '../../connections/application/connection_session.dart';
 import '../../documents/pipeline_builder/application/pipeline_builder_controller.dart';
 import '../../documents/pipeline_builder/presentation/pipeline_builder_view.dart';
@@ -546,6 +549,15 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
           const PopupMenuItem(value: 'import-new', child: Text('Import file…')),
         );
       }
+      if ((node is SchemaNamespaceNode || node is DatabaseNode) &&
+          ref.read(compareAvailableProvider)) {
+        items.add(
+          const PopupMenuItem(
+            value: 'compare',
+            child: Text('Compare with…'),
+          ),
+        );
+      }
       if (mockData && (node is SchemaNamespaceNode || node is DatabaseNode)) {
         items.add(
           const PopupMenuItem(
@@ -627,6 +639,21 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
               .read(editorTabsProvider.notifier)
               .openDiagram(widget.connectionId, database: node.label);
         }
+      case 'compare':
+        compareWithSide(
+          ref,
+          switch (node) {
+            SchemaNamespaceNode() => CompareSideRef(
+              connectionId: widget.connectionId,
+              database: node.database,
+              schema: node.label,
+            ),
+            _ => CompareSideRef(
+              connectionId: widget.connectionId,
+              database: node.label,
+            ),
+          },
+        );
       case 'new-table':
         if (node is SchemaNamespaceNode) {
           ref

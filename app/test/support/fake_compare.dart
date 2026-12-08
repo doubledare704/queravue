@@ -54,7 +54,13 @@ class StartDataCall {
 }
 
 class ListRowsCall {
-  ListRowsCall(this.diffId, this.pair, this.kind, this.keyFilter, this.pageToken);
+  ListRowsCall(
+    this.diffId,
+    this.pair,
+    this.kind,
+    this.keyFilter,
+    this.pageToken,
+  );
 
   final String diffId;
   final int pair;
@@ -241,11 +247,7 @@ class FakeCompareRepository implements CompareRepository {
                   columnsTotal: 3,
                 )
               else
-                PairCountsModel(
-                  pair: i,
-                  columnsCompared: 3,
-                  columnsTotal: 3,
-                ),
+                PairCountsModel(pair: i, columnsCompared: 3, columnsTotal: 3),
           ];
     for (final c in counts) {
       yield DataDiffPairDoneEvent(c);
@@ -404,8 +406,13 @@ class FakeCompareRepository implements CompareRepository {
 const compareTabId = 'tab-1';
 
 class CompareHarness {
-  CompareHarness({FakeCompareRepository? repo, this.production = false})
-    : repo = repo ?? FakeCompareRepository();
+  CompareHarness({
+    FakeCompareRepository? repo,
+    this.production = false,
+    this.extraOverrides,
+  }) : repo = repo ?? FakeCompareRepository();
+
+  final List<Override> Function()? extraOverrides;
 
   final FakeCompareRepository repo;
   final bool production;
@@ -413,18 +420,21 @@ class CompareHarness {
 
   List<Override> get overrides => [
     compareRepositoryProvider.overrideWithValue(repo),
-    coreStatusProvider.overrideWith(TaskStatusStub.new),
-    connectionsRepositoryProvider.overrideWithValue(
-      fakeConnections(production: production),
-    ),
-    coreReadyProvider.overrideWithValue(true),
+    if (extraOverrides == null) ...[
+      coreStatusProvider.overrideWith(TaskStatusStub.new),
+      connectionsRepositoryProvider.overrideWithValue(
+        fakeConnections(production: production),
+      ),
+      coreReadyProvider.overrideWithValue(true),
+    ],
   ];
 
   ProviderContainer makeContainer({
     Set<String> capabilities = const {'compare_schema', 'compare_data'},
   }) {
+    final extra = extraOverrides?.call() ?? const <Override>[];
     TaskStatusStub.initial = connectedWith(capabilities);
-    container = ProviderContainer(overrides: overrides);
+    container = ProviderContainer(overrides: [...overrides, ...extra]);
     addTearDown(container.dispose);
     return container;
   }

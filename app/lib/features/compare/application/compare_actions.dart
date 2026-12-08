@@ -5,6 +5,8 @@ import '../../../shared/actions/app_action.dart';
 import '../../../shared/actions/key_chord.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_tabs.dart';
+import '../../tasks/application/task_attention.dart';
+import '../domain/compare_models.dart';
 import '../presentation/compare_flows.dart';
 import 'compare_capabilities.dart';
 import 'compare_controller.dart';
@@ -21,6 +23,22 @@ bool openCompareTab(WidgetRef ref) {
   if (connectionId == null) return false;
   ref.read(editorTabsProvider.notifier).openCompare(connectionId);
   ref.read(selectedConnectionProvider.notifier).select(connectionId);
+  return true;
+}
+
+/// The first side picked becomes the source; later picks replace the target.
+bool compareWithSide(WidgetRef ref, CompareSideRef side) {
+  if (side.connectionId.isEmpty) return false;
+  final tab = ref
+      .read(editorTabsProvider.notifier)
+      .openCompare(side.connectionId);
+  ref.read(selectedConnectionProvider.notifier).select(tab.connectionId);
+  final controller = ref.read(compareControllerProvider(tab.id).notifier);
+  if (ref.read(compareControllerProvider(tab.id)).source == null) {
+    controller.setSource(side);
+  } else {
+    controller.setTarget(side);
+  }
   return true;
 }
 
@@ -64,6 +82,41 @@ List<AppAction> compareActions() => [
             watch(editorTabsProvider).tabs.any((t) => t.isCompare)),
     run: (_, ref) async {
       openCompareTab(ref);
+    },
+  ),
+  AppAction(
+    id: 'compare.with',
+    title: 'Compare with…',
+    subtitle: 'Use the selected connection as a side of a comparison',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.keyL),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) =>
+        watch(compareAvailableProvider) &&
+        watch(selectedConnectionProvider) != null,
+    run: (_, ref) async {
+      compareWithSide(
+        ref,
+        CompareSideRef(connectionId: ref.read(selectedConnectionProvider)!),
+      );
+    },
+  ),
+  AppAction(
+    id: 'compare.schedule',
+    title: 'Schedule this compare…',
+    subtitle: 'Watch for drift between the two sides on a schedule',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.keyS),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) {
+      final id = activeCompareTabId(watch) ?? activeDataCompareTabId(watch);
+      if (id == null || !watch(tasksAvailableProvider)) return false;
+      return watch(compareControllerProvider(id)).canRun;
+    },
+    run: (context, ref) async {
+      final id =
+          activeCompareTabId(ref.read) ?? activeDataCompareTabId(ref.read);
+      if (id != null) await scheduleCompareFlow(context, ref, id);
     },
   ),
   AppAction(
@@ -162,14 +215,11 @@ List<AppAction> compareActions() => [
     category: ActionCategory.view,
     defaultChord: _chord(LogicalKeyboardKey.keyX),
     hideWhenDisabled: true,
-    enabledWhen: (watch) =>
-        _dataState(watch)?.phase == DiffPhase.running,
+    enabledWhen: (watch) => _dataState(watch)?.phase == DiffPhase.running,
     run: (_, ref) async {
       final id = activeDataCompareTabId(ref.read);
       if (id != null) {
-        ref
-            .read(dataCompareControllerProvider(id).notifier)
-            .cancelDataDiff();
+        ref.read(dataCompareControllerProvider(id).notifier).cancelDataDiff();
       }
     },
   ),
@@ -179,14 +229,11 @@ List<AppAction> compareActions() => [
     category: ActionCategory.view,
     defaultChord: _chord(LogicalKeyboardKey.bracketRight),
     hideWhenDisabled: true,
-    enabledWhen: (watch) =>
-        (_dataState(watch)?.rows.isNotEmpty ?? false),
+    enabledWhen: (watch) => (_dataState(watch)?.rows.isNotEmpty ?? false),
     run: (_, ref) async {
       final id = activeDataCompareTabId(ref.read);
       if (id != null) {
-        await ref
-            .read(dataCompareControllerProvider(id).notifier)
-            .moveFocus(1);
+        await ref.read(dataCompareControllerProvider(id).notifier).moveFocus(1);
       }
     },
   ),
@@ -196,8 +243,7 @@ List<AppAction> compareActions() => [
     category: ActionCategory.view,
     defaultChord: _chord(LogicalKeyboardKey.bracketLeft),
     hideWhenDisabled: true,
-    enabledWhen: (watch) =>
-        (_dataState(watch)?.rows.isNotEmpty ?? false),
+    enabledWhen: (watch) => (_dataState(watch)?.rows.isNotEmpty ?? false),
     run: (_, ref) async {
       final id = activeDataCompareTabId(ref.read);
       if (id != null) {
@@ -213,8 +259,7 @@ List<AppAction> compareActions() => [
     category: ActionCategory.view,
     defaultChord: _chord(LogicalKeyboardKey.keyT),
     hideWhenDisabled: true,
-    enabledWhen: (watch) =>
-        _dataState(watch)?.focusedRow != null,
+    enabledWhen: (watch) => _dataState(watch)?.focusedRow != null,
     run: (_, ref) async {
       final id = activeDataCompareTabId(ref.read);
       if (id != null) {
@@ -230,8 +275,7 @@ List<AppAction> compareActions() => [
     category: ActionCategory.view,
     defaultChord: _chord(LogicalKeyboardKey.keyV),
     hideWhenDisabled: true,
-    enabledWhen: (watch) =>
-        _dataState(watch)?.canPreviewScript ?? false,
+    enabledWhen: (watch) => _dataState(watch)?.canPreviewScript ?? false,
     run: (_, ref) async {
       final id = activeDataCompareTabId(ref.read);
       if (id != null) {

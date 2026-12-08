@@ -9,6 +9,7 @@ import '../../../core_client/gen/queravue/v1/tasks.pb.dart' as pb;
 import '../../../core_client/gen/queravue/v1/tasks.pbenum.dart' as pbenum;
 import '../../../core_client/gen/queravue/v1/transfer.pb.dart' as xpb;
 import '../../../core_client/gen/queravue/v1/transfer.pbenum.dart' as xpbenum;
+import '../../compare/data/data_compare_mappers.dart';
 import '../../editor/domain/query_models.dart';
 import '../../schema/domain/schema_models.dart';
 import '../../table_view/data/table_repository.dart' show GrpcTableRepository;
@@ -50,7 +51,9 @@ pb.Job draftToProto(JobDraft d) {
       job.export = _exportToProto(d.export);
     case JobKind.import:
       job.import = _importToProto(d.import);
-    case JobKind.compare || JobKind.sync || JobKind.unspecified:
+    case JobKind.compare:
+      job.compare = _compareToProto(d);
+    case JobKind.sync || JobKind.unspecified:
       break;
   }
   return job;
@@ -75,6 +78,9 @@ JobDraft draftFromProto(pb.Job j) {
     script: j.hasScript() ? _scriptFromProto(j.script) : const ScriptDraft(),
     export: j.hasExport() ? _exportFromProto(j.export) : const ExportDraft(),
     import: j.hasImport() ? _importFromProto(j.import) : const ImportDraft(),
+    compare: j.hasCompare()
+        ? _compareFromProto(j.compare)
+        : const CompareDraft(),
     triggers: [for (final t in j.triggers) triggerFromProto(t)],
     policy: j.hasPolicy() ? _policyFromProto(j.policy) : const PolicyDraft(),
     notify: [
@@ -130,6 +136,29 @@ TriggerModel triggerFromProto(pb.Trigger t) => switch (t.whichSchedule()) {
     timeZone: t.cron.timeZone,
   ),
 };
+
+pb.CompareSpec _compareToProto(JobDraft d) => pb.CompareSpec(
+  sourceConnectionId: d.connectionId,
+  targetConnectionId: d.compare.targetConnectionId,
+  sourceDatabase: d.compare.sourceDatabase,
+  targetDatabase: d.compare.targetDatabase,
+  schema: d.compare.schema,
+  data: d.compare.data,
+  pairs: d.compare.pairs.map(tablePairToProto),
+  driftThreshold: Int64(d.compare.driftThreshold),
+  notifyOnDrift: d.compare.notifyOnDrift,
+);
+
+CompareDraft _compareFromProto(pb.CompareSpec c) => CompareDraft(
+  targetConnectionId: c.targetConnectionId,
+  sourceDatabase: c.sourceDatabase,
+  targetDatabase: c.targetDatabase,
+  schema: c.schema,
+  data: c.data,
+  pairs: c.pairs.map(tablePairFromProto).toList(),
+  driftThreshold: c.driftThreshold.toInt(),
+  notifyOnDrift: c.notifyOnDrift,
+);
 
 pb.ScriptSpec _scriptToProto(ScriptDraft s) {
   final spec = pb.ScriptSpec(allowWrites: s.allowWrites);

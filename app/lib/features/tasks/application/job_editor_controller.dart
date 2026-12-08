@@ -8,7 +8,12 @@ import '../data/job_editor_repository.dart';
 import '../domain/job_draft.dart';
 import '../domain/task_models.dart';
 
-const supportedEditorKinds = [JobKind.script, JobKind.export, JobKind.import];
+const supportedEditorKinds = [
+  JobKind.script,
+  JobKind.export,
+  JobKind.import,
+  JobKind.compare,
+];
 
 @immutable
 class JobEditorRequest {
@@ -148,7 +153,17 @@ List<String> jobProblems(
         problems.add('Choose the input file.');
       }
       if (d.import.target == null) problems.add('Choose the import target.');
-    case JobKind.compare || JobKind.sync || JobKind.unspecified:
+    case JobKind.compare:
+      if (d.compare.targetConnectionId.isEmpty) {
+        problems.add('Choose the connection to compare against.');
+      }
+      if (!d.compare.schema && !d.compare.data) {
+        problems.add('Compare schema, data or both.');
+      }
+      if (d.compare.data && d.compare.pairs.isEmpty) {
+        problems.add('Set the table pairs in the Compare tab first.');
+      }
+    case JobKind.sync || JobKind.unspecified:
       problems.add('This job kind cannot be edited here.');
   }
   if (d.triggers.length > maxTriggerCount) {
@@ -379,6 +394,9 @@ class JobEditorController extends Notifier<JobEditorState> {
 
   void updateImport(ImportDraft import) =>
       _update(state.draft.copyWith(import: import));
+
+  void updateCompare(CompareDraft compare) =>
+      _update(state.draft.copyWith(compare: compare));
 
   void updatePolicy(PolicyDraft policy) =>
       _update(state.draft.copyWith(policy: policy));

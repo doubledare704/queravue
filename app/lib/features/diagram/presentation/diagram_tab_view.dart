@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/shortcuts.dart';
+import '../../compare/application/compare_actions.dart';
+import '../../compare/application/compare_capabilities.dart';
+import '../../compare/domain/compare_models.dart';
 import '../../connections/application/connection_session.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../schema/domain/schema_models.dart';
@@ -60,6 +63,12 @@ class _DiagramTabViewState extends ConsumerState<DiagramTabView> {
       tabs.openTable(widget.tab.connectionId, target);
     }
   }
+
+  CompareSideRef get _scopeSide => CompareSideRef(
+    connectionId: widget.tab.connectionId,
+    database: widget.tab.tableRef?.database ?? '',
+    schema: widget.tab.tableRef?.schema ?? '',
+  );
 
   bool get _canDesign =>
       ref.read(connectionCanDesignDiagramProvider(widget.tab.connectionId));
@@ -138,6 +147,9 @@ class _DiagramTabViewState extends ConsumerState<DiagramTabView> {
               unawaited(exportDiagramFlow(context, ref, tabId, format)),
           canDesign: canDesign,
           onNewTable: _newTable,
+          onCompare: ref.watch(compareAvailableProvider)
+              ? () => compareWithSide(ref, _scopeSide)
+              : null,
           onReview: () => unawaited(reviewDraftFlow(context, ref, tabId)),
           onDiscard: () => unawaited(discardDraftFlow(context, ref, tabId)),
         ),
@@ -197,6 +209,7 @@ class _Toolbar extends StatelessWidget {
     required this.onExport,
     required this.canDesign,
     required this.onNewTable,
+    required this.onCompare,
     required this.onReview,
     required this.onDiscard,
   });
@@ -214,6 +227,7 @@ class _Toolbar extends StatelessWidget {
   final ValueChanged<ExportFormat> onExport;
   final bool canDesign;
   final VoidCallback onNewTable;
+  final VoidCallback? onCompare;
   final VoidCallback onReview;
   final VoidCallback onDiscard;
 
@@ -355,6 +369,13 @@ class _Toolbar extends StatelessWidget {
               icon: const Icon(Icons.auto_awesome_mosaic_outlined, size: 18),
               onPressed: shown ? onRelayout : null,
             ),
+            if (onCompare != null)
+              IconButton(
+                key: const Key('diagram-compare'),
+                tooltip: 'Compare with…',
+                icon: const Icon(Icons.compare_arrows, size: 18),
+                onPressed: onCompare,
+              ),
             IconButton(
               key: const Key('diagram-refresh'),
               tooltip: 'Reload from the database',

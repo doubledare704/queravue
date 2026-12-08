@@ -6,6 +6,7 @@ import '../../connections/application/connections_controller.dart';
 import '../application/job_editor_controller.dart';
 import '../domain/task_format.dart';
 import '../domain/task_models.dart';
+import 'job_editor_compare_section.dart';
 import 'job_editor_export_section.dart';
 import 'job_editor_import_section.dart';
 import 'job_editor_policy_section.dart';
@@ -212,6 +213,7 @@ class _Form extends ConsumerWidget {
             JobKind.script => ScriptSection(request: request),
             JobKind.export => ExportSection(request: request),
             JobKind.import => ImportSection(request: request),
+            JobKind.compare => CompareSection(request: request),
             _ => const NoteText('This job kind cannot be edited here.'),
           },
           TriggersSection(request: request),

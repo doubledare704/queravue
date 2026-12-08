@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:queravue/features/compare/application/compare_capabilities.dart';
+import 'package:queravue/features/compare/application/compare_controller.dart';
 import 'package:queravue/features/connections/application/connection_session.dart';
 import 'package:queravue/features/editor/application/editor_tabs.dart';
 import 'package:queravue/features/editor/domain/query_models.dart';
@@ -198,6 +200,46 @@ void main() {
       expect(tab.isDiagram, isTrue);
       expect(tab.tableRef?.database, 'postgres');
       expect(tab.tableRef?.schema, '');
+    });
+
+    testWidgets('a database offers Compare with… prefilling the source', (
+      tester,
+    ) async {
+      final container = ProviderContainer(
+        overrides: [
+          schemaRepositoryProvider.overrideWithValue(_FakeSchemaRepository()),
+          connectionSessionProvider('conn1')
+              .overrideWith(_MongoSessionController.new),
+          compareAvailableProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 260,
+                child: SchemaTreeView(connectionId: 'conn1'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.text('postgres'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Compare with…'));
+      await tester.pumpAndSettle();
+
+      final tab = container.read(editorTabsProvider).tabs.single;
+      expect(tab.isCompare, isTrue);
+      final source = container.read(compareControllerProvider(tab.id)).source;
+      expect(source?.connectionId, 'conn1');
+      expect(source?.database, 'postgres');
     });
   });
 }
