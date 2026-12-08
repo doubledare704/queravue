@@ -18,6 +18,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/api"
 	"github.com/doubledare704/queravue/core/internal/completion"
 	"github.com/doubledare704/queravue/core/internal/connections"
+	"github.com/doubledare704/queravue/core/internal/datadiff"
 	"github.com/doubledare704/queravue/core/internal/diagram"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
@@ -63,6 +64,8 @@ type Config struct {
 	Notifications *notify.Service
 	// Agent replaces the stub AgentService and adds the "agent" capability.
 	Agent *api.LiveAgentService
+	// StateDir holds data diff files; empty leaves compare_data off.
+	StateDir string
 	// RunMode is reported by Hello. Zero means child.
 	RunMode queravuev1.RunMode
 	// Leases is held by every open Health stream.
@@ -178,8 +181,17 @@ func Serve(ctx context.Context, cfg Config) error {
 		queravuev1.RegisterIndexServiceServer(srv, api.NewIndexService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log))
 		design := api.NewSchemaDesignService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log)
 		queravuev1.RegisterSchemaDesignServiceServer(srv, design)
-		queravuev1.RegisterCompareServiceServer(srv, api.NewCompareService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log))
+		compareSvc := api.NewCompareService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log)
+		queravuev1.RegisterCompareServiceServer(srv, compareSvc)
+		defer compareSvc.Shutdown()
 		coreSvc.AddCapability(api.CapabilityCompareSchema)
+		if cfg.StateDir != "" {
+			compareSvc.SetStateDir(cfg.StateDir)
+			if err := datadiff.Sweep(ctx, cfg.StateDir, time.Now()); err != nil {
+				log.Warn("sweep stale data diff files", "err", err)
+			}
+			coreSvc.AddCapability(api.CapabilityCompareData)
+		}
 		queravuev1.RegisterValidationServiceServer(srv, api.NewValidationService(cfg.Sessions, cfg.Connections, cfg.History))
 		queravuev1.RegisterStatsServiceServer(srv, api.NewStatsService(cfg.Sessions))
 		queravuev1.RegisterCompletionServiceServer(srv, api.NewCompletionService(cfg.Sessions, catalogs))

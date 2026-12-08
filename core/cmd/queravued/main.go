@@ -307,6 +307,7 @@ func serveCore(p coreParams) error {
 
 	err = server.Serve(ctx, server.Config{
 		SocketPath:    socket,
+		StateDir:      p.dirs.State,
 		Token:         token,
 		RunMode:       runMode,
 		Leases:        leases,

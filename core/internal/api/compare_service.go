@@ -34,6 +34,7 @@ type CompareService struct {
 	cache       *schema.Cache
 	log         *slog.Logger
 	diffs       *diffRegistry
+	stateDir    string
 }
 
 // NewCompareService returns a CompareService handler.
@@ -43,6 +44,9 @@ func NewCompareService(s *session.Manager, c *connections.Service, h *history.St
 	}
 	return &CompareService{sessions: s, connections: c, history: h, cache: cache, log: log, diffs: newDiffRegistry(maxOpenDiffs)}
 }
+
+// SetStateDir sets where data diffs keep their on-disk index.
+func (s *CompareService) SetStateDir(dir string) { s.stateDir = dir }
 
 // CloseDiff implements the RPC for every kind of diff.
 func (s *CompareService) CloseDiff(_ context.Context, req *queravuev1.CloseDiffRequest) (*queravuev1.CloseDiffResponse, error) {
@@ -97,6 +101,19 @@ func (r *diffRegistry) get(id string) (io.Closer, error) {
 		return nil, status.Error(codes.NotFound, "diff not found")
 	}
 	return el.Value.(*registeredDiff).handle, nil
+}
+
+// Shutdown closes every open diff so their files and sessions go with the process.
+func (s *CompareService) Shutdown() {
+	s.diffs.mu.Lock()
+	ids := make([]string, 0, len(s.diffs.byID))
+	for id := range s.diffs.byID {
+		ids = append(ids, id)
+	}
+	s.diffs.mu.Unlock()
+	for _, id := range ids {
+		s.diffs.close(id)
+	}
 }
 
 func (r *diffRegistry) close(id string) {
