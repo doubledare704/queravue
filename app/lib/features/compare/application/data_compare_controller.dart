@@ -42,6 +42,7 @@ class DataCompareState {
     this.applyOutcome,
     this.dryRunOutcome,
     this.zeroDifferenceProof = false,
+    this.rowsStale = false,
     this.error,
   });
 
@@ -77,6 +78,7 @@ class DataCompareState {
   final ApplySyncOutcome? applyOutcome;
   final ApplySyncOutcome? dryRunOutcome;
   final bool zeroDifferenceProof;
+  final bool rowsStale;
   final String? error;
 
   bool get hasSides =>
@@ -184,6 +186,7 @@ class DataCompareState {
     ApplySyncOutcome? dryRunOutcome,
     bool clearDryRunOutcome = false,
     bool? zeroDifferenceProof,
+    bool? rowsStale,
     String? error,
     bool clearError = false,
   }) => DataCompareState(
@@ -223,6 +226,7 @@ class DataCompareState {
         ? null
         : dryRunOutcome ?? this.dryRunOutcome,
     zeroDifferenceProof: zeroDifferenceProof ?? this.zeroDifferenceProof,
+    rowsStale: rowsStale ?? this.rowsStale,
     error: clearError ? null : error ?? this.error,
   );
 }
@@ -351,6 +355,7 @@ class DataCompareController extends Notifier<DataCompareState> {
         clearApplyOutcome: true,
         clearDryRunOutcome: true,
         zeroDifferenceProof: false,
+        rowsStale: false,
         clearError: true,
       );
       return;
@@ -382,6 +387,7 @@ class DataCompareController extends Notifier<DataCompareState> {
       applyOutcome: afterApply ? state.applyOutcome : null,
       clearApplyOutcome: !afterApply,
       zeroDifferenceProof: false,
+      rowsStale: false,
       clearError: true,
     );
 
@@ -741,6 +747,7 @@ class DataCompareController extends Notifier<DataCompareState> {
         applying: false,
         applyOutcome: dryRun ? state.applyOutcome : outcome,
         dryRunOutcome: dryRun ? outcome : state.dryRunOutcome,
+        rowsStale: dryRun ? state.rowsStale : true,
       );
       _syncSidesIfDrifted();
     } else if (state.applying) {
@@ -782,6 +789,7 @@ class DataCompareController extends Notifier<DataCompareState> {
       checkedKeys: const {},
       clearScriptPreview: true,
       applying: false,
+      rowsStale: false,
       error: message,
     );
     _syncSidesIfDrifted();

@@ -38,6 +38,18 @@ class DataDiffView extends ConsumerWidget {
             icon: Icons.verified_outlined,
             color: cs.secondaryContainer,
           ),
+        if (state.rowsStale)
+          _DataBanner(
+            key: const Key('data-stale-banner'),
+            text: 'The target changed after the apply. These rows are out of date.',
+            icon: Icons.sync_problem_outlined,
+            color: cs.tertiaryContainer,
+            action: FilledButton.tonal(
+              key: const Key('re-diff-data'),
+              onPressed: state.canStart ? controller.reDiffAfterApply : null,
+              child: const Text('Re-diff'),
+            ),
+          ),
         if (state.phase == DiffPhase.running)
           _DataProgressBar(state: state)
         else if (state.phase == DiffPhase.ready)
@@ -51,7 +63,13 @@ class DataDiffView extends ConsumerWidget {
               ),
               const VerticalDivider(width: 1),
               if (state.phase == DiffPhase.ready) ...[
-                Expanded(flex: 3, child: DiffRowsPane(tabId: tabId)),
+                Expanded(
+                  flex: 3,
+                  child: Opacity(
+                    opacity: state.rowsStale ? 0.5 : 1,
+                    child: DiffRowsPane(tabId: tabId),
+                  ),
+                ),
                 const VerticalDivider(width: 1),
                 Expanded(flex: 2, child: SyncScriptPanel(tabId: tabId)),
               ] else
@@ -70,16 +88,6 @@ class DataDiffView extends ConsumerWidget {
             ],
           ),
         ),
-        if (state.phase == DiffPhase.ready && state.applyOutcome != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: TextButton.icon(
-              key: const Key('re-diff-footer'),
-              onPressed: state.canStart ? controller.reDiffAfterApply : null,
-              icon: const Icon(Icons.refresh, size: 16),
-              label: const Text('Re-diff to verify'),
-            ),
-          ),
       ],
     );
   }
@@ -222,11 +230,13 @@ class _DataBanner extends StatelessWidget {
     required this.text,
     required this.icon,
     required this.color,
+    this.action,
   });
 
   final String text;
   final IconData icon;
   final Color color;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -238,6 +248,7 @@ class _DataBanner extends StatelessWidget {
         Icon(icon, size: 16),
         const SizedBox(width: 8),
         Expanded(child: Text(text)),
+        ?action,
       ],
     ),
   );

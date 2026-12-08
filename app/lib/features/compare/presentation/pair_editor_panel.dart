@@ -150,15 +150,15 @@ class _RefusedBanner extends StatelessWidget {
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      color: cs.errorContainer,
+      color: cs.surfaceContainerHighest,
       child: Row(
         children: [
-          Icon(Icons.block, size: 16, color: cs.onErrorContainer),
+          Icon(Icons.info_outline, size: 16, color: cs.onSurfaceVariant),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              failure.toString(),
-              style: TextStyle(color: cs.onErrorContainer, fontSize: 12),
+              'Not compared: $failure',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
             ),
           ),
         ],

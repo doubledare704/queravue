@@ -319,7 +319,8 @@ class _Detail extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(row.summary, style: Theme.of(context).textTheme.titleSmall),
-        if (row.reason.isNotEmpty) Text(row.reason),
+        if (row.reason.isNotEmpty && row.reason != row.summary)
+          Text(row.reason),
         if (row.breaksAnyView)
           Text('Breaks views: ${row.breaksViews.join(', ')}'),
         if (row.dependsOn.isNotEmpty)

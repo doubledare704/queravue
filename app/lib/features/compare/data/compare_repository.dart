@@ -138,7 +138,7 @@ class GrpcCompareRepository implements CompareRepository {
         ),
       );
       if (page.hasError()) throw _failure(page.error);
-      rows.addAll(page.changes.map(_row));
+      rows.addAll(page.changes.map(schemaRow));
       token = page.nextPageToken;
     } while (token.isNotEmpty);
     return rows;
@@ -479,12 +479,12 @@ SchemaDiffSummary _summary(pb.SchemaDiffSummary s) => SchemaDiffSummary(
   },
 );
 
-SchemaChangeRow _row(pb.SchemaChangeItem item) => SchemaChangeRow(
+SchemaChangeRow schemaRow(pb.SchemaChangeItem item) => SchemaChangeRow(
   id: item.id,
   table: item.table.schema.isEmpty
       ? item.table.table
       : '${item.table.schema}.${item.table.table}',
-  summary: describeChange(item.change),
+  summary: item.hasChange() ? describeChange(item.change) : item.reason,
   risk: switch (item.risk) {
     pbenum.ChangeRisk.CHANGE_RISK_DESTRUCTIVE => ChangeRisk.destructive,
     pbenum.ChangeRisk.CHANGE_RISK_LOSSY => ChangeRisk.lossy,

@@ -172,15 +172,18 @@ void main() {
     var s = m.c.read(dataCompareControllerProvider('t'));
     expect(s.dryRunOutcome?.inserted, 1);
     expect(s.applyOutcome, isNull);
+    expect(s.rowsStale, isFalse);
 
     await ctl.applySync(dryRun: false, confirmed: true);
     s = m.c.read(dataCompareControllerProvider('t'));
     expect(s.applyOutcome?.conflicts, 1);
     expect(s.applyOutcome?.conflictKeys, const [DiffRowKey(['2'])]);
+    expect(s.rowsStale, isTrue);
 
     await ctl.reDiffAfterApply();
     s = m.c.read(dataCompareControllerProvider('t'));
     expect(s.zeroDifferenceProof, isTrue);
+    expect(s.rowsStale, isFalse);
   });
 
   test('typed core errors surface on startDataDiff and disposal closes diff', () async {

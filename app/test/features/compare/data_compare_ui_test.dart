@@ -143,6 +143,72 @@ void main() {
       expect(find.byKey(const Key('sync-script-text')), findsOneWidget);
     });
 
+    testWidgets('refusals read as information, not as errors', (t) async {
+      final repo = FakeCompareRepository(
+        proposedPairs: [_pair],
+        proposedRefused: const [
+          CompareFailure(
+            CompareErrorKind.typesNotComparable,
+            'codes: cross-engine key column "code"',
+          ),
+        ],
+      );
+      await _openDataTab(t, repo: repo);
+      await t.tap(find.byKey(const Key('propose-pairs')));
+      await t.pump();
+
+      expect(
+        find.text('Not compared: codes: cross-engine key column "code"'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.block), findsNothing);
+    });
+
+    testWidgets('after an apply the rows are marked stale until one Re-diff', (
+      t,
+    ) async {
+      final repo = FakeCompareRepository(
+        proposedPairs: [_pair],
+        dataRuns: [
+          [
+            const PairCountsModel(
+              pair: 0,
+              onlySource: 1,
+              columnsCompared: 3,
+              columnsTotal: 3,
+            ),
+          ],
+        ],
+        diffRowsByPair: {
+          0: const [
+            DiffRowRefModel(
+              key: DiffRowKey(['7']),
+              kind: DiffRowKind.onlySource,
+            ),
+          ],
+        },
+      );
+      final h = await _openDataTab(t, repo: repo);
+      await t.tap(find.byKey(const Key('propose-pairs')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('start-data-diff')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('data-stale-banner')), findsNothing);
+
+      await h.container
+          .read(dataCompareControllerProvider(compareTabId).notifier)
+          .applySync(dryRun: false, confirmed: true);
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const Key('data-stale-banner')), findsOneWidget);
+      expect(find.byKey(const Key('re-diff-data')), findsOneWidget);
+      expect(find.byKey(const Key('re-diff-footer')), findsNothing);
+
+      await t.tap(find.byKey(const Key('re-diff-data')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('data-stale-banner')), findsNothing);
+    });
+
     testWidgets('production and delete confirmations gate apply', (t) async {
       final repo = FakeCompareRepository(
         proposedPairs: [_pair],

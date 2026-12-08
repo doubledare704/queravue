@@ -63,8 +63,8 @@ func TestProposeTablePairsMatchesTablesPicksKeysAndRefusesTheRest(t *testing.T) 
 		t.Fatalf("refused = %v, want only notes", resp.GetRefused())
 	}
 	refusal := resp.GetRefused()[0]
-	if refusal.GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_KEY_MISSING || !strings.HasPrefix(refusal.GetMessage(), "notes: ") {
-		t.Errorf("refusal = %v, want KEY_MISSING naming notes", refusal)
+	if refusal.GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_KEY_MISSING || !strings.HasPrefix(refusal.GetMessage(), "notes: ") || strings.Contains(refusal.GetMessage(), "KEY_MISSING") {
+		t.Errorf("refusal = %v, want KEY_MISSING naming notes without repeating the kind", refusal)
 	}
 }
 

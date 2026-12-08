@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -70,7 +71,7 @@ func dataError(log *slog.Logger, err error) *pb.CompareError {
 	}
 	for _, k := range kinds {
 		if errors.Is(err, k.target) {
-			return compareError(k.kind, err.Error(), "")
+			return compareError(k.kind, strings.TrimPrefix(err.Error(), k.target.Error()+": "), "")
 		}
 	}
 	switch {
