@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../agent/application/agent_controller.dart';
 import '../../connections/application/connections_controller.dart';
 import '../application/job_editor_controller.dart';
+import '../application/sync_preflight_controller.dart';
 import '../domain/task_format.dart';
 import '../domain/task_models.dart';
 import 'job_editor_export_section.dart';
 import 'job_editor_import_section.dart';
 import 'job_editor_policy_section.dart';
 import 'job_editor_script_section.dart';
+import 'job_editor_sync_section.dart';
 import 'job_editor_triggers_section.dart';
 import 'job_editor_widgets.dart';
 import 'jobs_list.dart' show ConnectionChip;
@@ -99,7 +101,12 @@ class JobEditorDialog extends ConsumerWidget {
         body = _Form(request: request);
     }
 
-    final problems = state.problems;
+    final syncBlocker = state.draft.kind == JobKind.sync
+        ? ref
+              .watch(syncPreflightControllerProvider(request))
+              .blockerFor(state.draft.sync)
+        : null;
+    final problems = [...state.problems, ?syncBlocker];
     return AlertDialog(
       key: const Key('job-editor'),
       title: Text(state.draft.isNew ? 'New job' : 'Edit job'),
@@ -121,7 +128,7 @@ class JobEditorDialog extends ConsumerWidget {
         ),
         FilledButton(
           key: const Key('job-editor-save'),
-          onPressed: state.canSave && !state.busy
+          onPressed: state.canSave && syncBlocker == null && !state.busy
               ? () => _save(context, ref)
               : null,
           child: Text(state.busy ? 'Saving…' : 'Save'),
@@ -160,40 +167,41 @@ class _Form extends ConsumerWidget {
             onChanged: controller.setName,
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  key: const Key('job-connection'),
-                  initialValue:
-                      connections.any((c) => c.id == draft.connectionId)
-                      ? draft.connectionId
-                      : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Connection',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final c in connections)
-                      DropdownMenuItem(
-                        value: c.id,
-                        child: Text(
-                          c.production ? '${c.name} · production' : c.name,
+          if (draft.kind != JobKind.sync)
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    key: const Key('job-connection'),
+                    initialValue:
+                        connections.any((c) => c.id == draft.connectionId)
+                        ? draft.connectionId
+                        : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Connection',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final c in connections)
+                        DropdownMenuItem(
+                          value: c.id,
+                          child: Text(
+                            c.production ? '${c.name} · production' : c.name,
+                          ),
                         ),
-                      ),
-                  ],
-                  onChanged: (id) {
-                    if (id != null) controller.setConnection(id);
-                  },
+                    ],
+                    onChanged: (id) {
+                      if (id != null) controller.setConnection(id);
+                    },
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              if (draft.connectionId.isNotEmpty)
-                ConnectionChip(connectionId: draft.connectionId),
-            ],
-          ),
+                const SizedBox(width: 8),
+                if (draft.connectionId.isNotEmpty)
+                  ConnectionChip(connectionId: draft.connectionId),
+              ],
+            ),
           const SizedBox(height: 12),
           SegmentedButton<JobKind>(
             key: const Key('job-kind'),
@@ -212,6 +220,7 @@ class _Form extends ConsumerWidget {
             JobKind.script => ScriptSection(request: request),
             JobKind.export => ExportSection(request: request),
             JobKind.import => ImportSection(request: request),
+            JobKind.sync => SyncSection(request: request),
             _ => const NoteText('This job kind cannot be edited here.'),
           },
           TriggersSection(request: request),

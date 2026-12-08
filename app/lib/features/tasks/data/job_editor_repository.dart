@@ -76,6 +76,7 @@ class GrpcJobEditorRepository implements JobEditorRepository {
               pbenum.JobKind.JOB_KIND_SCRIPT => JobKind.script,
               pbenum.JobKind.JOB_KIND_EXPORT => JobKind.export,
               pbenum.JobKind.JOB_KIND_IMPORT => JobKind.import,
+              pbenum.JobKind.JOB_KIND_SYNC => JobKind.sync,
               _ => null,
             },
         ].nonNulls.toList(),

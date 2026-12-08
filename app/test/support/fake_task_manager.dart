@@ -229,18 +229,22 @@ class TaskHarness {
     Set<String> capabilities = const {'tasks', 'agent'},
     Widget? home,
     Size size = const Size(1280, 800),
+    List<Override> extraOverrides = const [],
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: taskOverrides(
-          tasks: tasks,
-          agent: agent,
-          control: control,
-          capabilities: capabilities,
-        ),
+        overrides: [
+          ...taskOverrides(
+            tasks: tasks,
+            agent: agent,
+            control: control,
+            capabilities: capabilities,
+          ),
+          ...extraOverrides,
+        ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),

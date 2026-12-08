@@ -15,7 +15,10 @@ import '../../table_view/data/table_repository.dart' show GrpcTableRepository;
 import '../../table_view/domain/table_models.dart';
 import '../../transfer/data/transfer_repository.dart';
 import '../../transfer/domain/transfer_models.dart';
+import '../../compare/data/data_compare_mappers.dart'
+    show tablePairFromProto, tablePairToProto;
 import '../domain/job_draft.dart';
+import '../domain/sync_models.dart';
 import '../domain/task_models.dart';
 
 pb.Job draftToProto(JobDraft d) {
@@ -50,7 +53,9 @@ pb.Job draftToProto(JobDraft d) {
       job.export = _exportToProto(d.export);
     case JobKind.import:
       job.import = _importToProto(d.import);
-    case JobKind.compare || JobKind.sync || JobKind.unspecified:
+    case JobKind.sync:
+      job.sync = _syncToProto(d.sync);
+    case JobKind.compare || JobKind.unspecified:
       break;
   }
   return job;
@@ -75,6 +80,7 @@ JobDraft draftFromProto(pb.Job j) {
     script: j.hasScript() ? _scriptFromProto(j.script) : const ScriptDraft(),
     export: j.hasExport() ? _exportFromProto(j.export) : const ExportDraft(),
     import: j.hasImport() ? _importFromProto(j.import) : const ImportDraft(),
+    sync: j.hasSync() ? _syncFromProto(j.sync) : const SyncDraft(),
     triggers: [for (final t in j.triggers) triggerFromProto(t)],
     policy: j.hasPolicy() ? _policyFromProto(j.policy) : const PolicyDraft(),
     notify: [
@@ -86,6 +92,36 @@ JobDraft draftFromProto(pb.Job j) {
     ],
   );
 }
+
+pb.SyncSpec _syncToProto(SyncDraft s) => pb.SyncSpec(
+  sourceConnectionId: s.sourceConnectionId,
+  targetConnectionId: s.targetConnectionId,
+  tables: [for (final t in s.tables) tablePairToProto(t)],
+  initialCopy: switch (s.initialCopy) {
+    InitialCopyChoice.copy => pbenum.InitialCopyMode.INITIAL_COPY_MODE_COPY,
+    InitialCopyChoice.reconcile =>
+      pbenum.InitialCopyMode.INITIAL_COPY_MODE_RECONCILE,
+    InitialCopyChoice.skip => pbenum.InitialCopyMode.INITIAL_COPY_MODE_SKIP,
+  },
+  retainedBytesLimit: Int64(s.retainedBytesLimit),
+  replayDeletes: s.replayDeletes,
+  sourceHandle: s.sourceHandle,
+);
+
+SyncDraft _syncFromProto(pb.SyncSpec s) => SyncDraft(
+  sourceConnectionId: s.sourceConnectionId,
+  targetConnectionId: s.targetConnectionId,
+  tables: [for (final t in s.tables) tablePairFromProto(t)],
+  initialCopy: switch (s.initialCopy) {
+    pbenum.InitialCopyMode.INITIAL_COPY_MODE_RECONCILE =>
+      InitialCopyChoice.reconcile,
+    pbenum.InitialCopyMode.INITIAL_COPY_MODE_SKIP => InitialCopyChoice.skip,
+    _ => InitialCopyChoice.copy,
+  },
+  retainedBytesLimit: s.retainedBytesLimit.toInt(),
+  replayDeletes: s.replayDeletes,
+  sourceHandle: s.sourceHandle,
+);
 
 pb.Trigger triggerToProto(TriggerModel t) {
   final trigger = pb.Trigger(id: t.id, enabled: t.enabled);

@@ -1,0 +1,121 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:grpc/grpc.dart';
+
+import '../../compare/data/compare_repository.dart';
+import '../../compare/domain/compare_models.dart';
+import '../../compare/domain/data_compare_models.dart';
+import '../data/sync_repository.dart';
+import '../domain/sync_models.dart';
+import 'job_editor_controller.dart';
+
+@immutable
+class SyncPreflightState {
+  const SyncPreflightState({
+    this.running = false,
+    this.loadingTables = false,
+    this.checkedSpec,
+    this.result,
+    this.acceptedSpec,
+    this.refused = const [],
+    this.errorText,
+  });
+
+  final bool running;
+  final bool loadingTables;
+  final SyncDraft? checkedSpec;
+  final PreflightModel? result;
+  final SyncDraft? acceptedSpec;
+  final List<CompareFailure> refused;
+  final String? errorText;
+
+  SyncPreflightState copyWith({
+    bool? running,
+    bool? loadingTables,
+    SyncDraft? checkedSpec,
+    PreflightModel? result,
+    SyncDraft? acceptedSpec,
+    List<CompareFailure>? refused,
+    String? errorText,
+    bool clearError = false,
+  }) => SyncPreflightState(
+    running: running ?? this.running,
+    loadingTables: loadingTables ?? this.loadingTables,
+    checkedSpec: checkedSpec ?? this.checkedSpec,
+    result: result ?? this.result,
+    acceptedSpec: acceptedSpec ?? this.acceptedSpec,
+    refused: refused ?? this.refused,
+    errorText: clearError ? null : (errorText ?? this.errorText),
+  );
+
+  PreflightModel? resultFor(SyncDraft spec) =>
+      checkedSpec == spec ? result : null;
+
+  String? blockerFor(SyncDraft spec) {
+    final current = resultFor(spec);
+    if (current == null) return 'Run the preflight before saving.';
+    if (current.hasFailures && acceptedSpec != spec) {
+      return 'Fix the failed checks or accept them to save.';
+    }
+    return null;
+  }
+}
+
+final syncPreflightControllerProvider = NotifierProvider.autoDispose
+    .family<SyncPreflightController, SyncPreflightState, JobEditorRequest>(
+      SyncPreflightController.new,
+    );
+
+class SyncPreflightController extends Notifier<SyncPreflightState> {
+  SyncPreflightController(this.request);
+
+  final JobEditorRequest request;
+
+  @override
+  SyncPreflightState build() => const SyncPreflightState();
+
+  Future<void> run(SyncDraft spec) async {
+    if (state.running) return;
+    state = state.copyWith(running: true, clearError: true);
+    try {
+      final result = await ref
+          .read(syncRepositoryProvider)
+          .preflight(spec, jobId: request.duplicate ? '' : request.jobId ?? '');
+      if (!ref.mounted) return;
+      state = state.copyWith(running: false, checkedSpec: spec, result: result);
+    } on GrpcError catch (e) {
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        running: false,
+        errorText: e.message ?? 'The preflight could not run.',
+      );
+    }
+  }
+
+  void accept(SyncDraft spec) => state = state.copyWith(acceptedSpec: spec);
+
+  Future<List<TablePairConfig>?> proposeTables(SyncDraft spec) async {
+    state = state.copyWith(loadingTables: true, clearError: true);
+    try {
+      final result = await ref
+          .read(compareRepositoryProvider)
+          .proposePairs(
+            CompareSideRef(connectionId: spec.sourceConnectionId),
+            CompareSideRef(connectionId: spec.targetConnectionId),
+          );
+      if (!ref.mounted) return null;
+      state = state.copyWith(loadingTables: false, refused: result.refused);
+      return result.pairs;
+    } on CompareFailure catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(loadingTables: false, errorText: e.toString());
+    } on GrpcError catch (e) {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        loadingTables: false,
+        errorText: e.message ?? 'The tables could not be loaded.',
+      );
+    }
+    return null;
+  }
+}

@@ -237,6 +237,10 @@ class FakeCoreConnection implements CoreConnection {
       throw UnimplementedError('use a fake compare repository');
 
   @override
+  SyncServiceClient get syncService =>
+      throw UnimplementedError('use a fake sync repository');
+
+  @override
   Future<UploadResponse> uploadGridFsFile(
     Stream<UploadRequest> requests,
     CancellationToken cancel,
