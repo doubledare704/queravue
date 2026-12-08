@@ -64,6 +64,11 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 			sync.runs = runs
 		}
 	}
+	if runner, ok := registry.Runner(KindCompare); ok {
+		if cmp, ok := runner.(*compareRunner); ok && cmp.stateDir == "" {
+			cmp.stateDir = cfg.StateDir
+		}
+	}
 	sc := cfg.Scheduler
 	sc.Jobs, sc.Runs, sc.Registry, sc.Logs, sc.Events, sc.Clock, sc.Sink, sc.Logger = jobs, runs, registry, logs, events, cfg.Clock, cfg.Sink, cfg.Logger
 	return &Manager{

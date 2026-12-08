@@ -258,7 +258,8 @@ func serveCore(p coreParams) error {
 	outputRoots := tasks.NewOutputRoots(actualConfigDir, getenv("QUERAVUE_EXPORTS"))
 	runners := jobRunners(tasks.RunnerDeps{
 		Connections: connSvc, Roots: outputRoots, Workspace: workspaceSvc,
-		Parquet: transfer.ParquetConfig{Dir: spools.Dir(), MemoryLimit: api.ParquetMemoryLimit},
+		Parquet:  transfer.ParquetConfig{Dir: spools.Dir(), MemoryLimit: api.ParquetMemoryLimit},
+		StateDir: p.dirs.State,
 	})
 	notifications := &tasks.LateSink{}
 	taskMgr, err := tasks.NewManager(tasks.ManagerConfig{

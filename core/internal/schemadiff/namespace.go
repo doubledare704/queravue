@@ -1,6 +1,27 @@
 package schemadiff
 
-import "context"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// Namespace sentinel errors for CheckDatabaseAndSchema.
+var (
+	ErrDatabaseMismatch = errors.New("schemadiff: database mismatch")
+	ErrSchemaNotFound   = errors.New("schemadiff: schema not found")
+)
+
+// NamespaceError describes a database or schema mismatch on a compare side.
+type NamespaceError struct {
+	Err     error
+	Message string
+	Hint    string
+}
+
+func (e *NamespaceError) Error() string { return e.Message }
+func (e *NamespaceError) Unwrap() error { return e.Err }
 
 var currentDatabaseQuery = map[Family]string{
 	Postgres: `SELECT current_database()`,
@@ -33,4 +54,37 @@ func SchemaExists(ctx context.Context, q Querier, family Family, schema string) 
 	found := false
 	err := each(ctx, q, query, []any{schema}, func(Rows) error { found = true; return nil })
 	return found, err
+}
+
+// CheckDatabaseAndSchema verifies the connection's database (when set outside MySQL)
+// and that the target schema exists.
+func CheckDatabaseAndSchema(ctx context.Context, q Querier, family Family, database, schema string) error {
+	if database != "" && family != MySQL {
+		current, err := CurrentDatabase(ctx, q, family)
+		if err != nil {
+			return fmt.Errorf("schemadiff: read current database: %w", err)
+		}
+		if current == "" {
+			current = "main"
+		}
+		if !strings.EqualFold(database, current) {
+			return &NamespaceError{
+				Err:     ErrDatabaseMismatch,
+				Message: fmt.Sprintf("the connection is open on database %q, not %q", current, database),
+				Hint:    "use a saved connection for that database",
+			}
+		}
+	}
+	exists, err := SchemaExists(ctx, q, family, schema)
+	if err != nil {
+		return fmt.Errorf("schemadiff: check schema: %w", err)
+	}
+	if !exists {
+		return &NamespaceError{
+			Err:     ErrSchemaNotFound,
+			Message: fmt.Sprintf("schema %q does not exist or is not visible", schema),
+			Hint:    "check the name",
+		}
+	}
+	return nil
 }

@@ -12,7 +12,7 @@ import (
 // Kind names a job kind in the registry.
 type Kind string
 
-// Job kinds. KindCompare is reserved for iteration 16.
+// Job kinds.
 const (
 	KindScript  Kind = "script"
 	KindExport  Kind = "export"
@@ -113,7 +113,10 @@ type RunSummary struct {
 type RunResult struct {
 	Summary RunSummary
 	// SkipReason, when set on a success, records the run as skipped with this reason.
-	SkipReason string
+	SkipReason     string
+	SuppressNotify bool
+	NotifyTitle    string
+	NotifyDetail   string
 }
 
 // Level is the severity of a log line.
@@ -191,6 +194,8 @@ type Notification struct {
 	Duration     time.Duration
 	Summary      RunSummary
 	HeldBack     int
+	Title        string `json:"title,omitempty"`
+	Detail       string `json:"detail,omitempty"`
 }
 
 // Notifier delivers one notification to one channel.
