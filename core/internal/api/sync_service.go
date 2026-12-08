@@ -23,6 +23,8 @@ import (
 
 // CapabilitySyncPG is reported by Hello when SyncService supports PostgreSQL sync.
 const CapabilitySyncPG = "sync_pg"
+
+// CapabilitySyncMongo gates MongoDB replication in clients.
 const CapabilitySyncMongo = "sync_mongo"
 
 // SyncService implements queravuev1.SyncServiceServer.
@@ -92,6 +94,8 @@ func (s *SyncService) preflight(ctx context.Context, req *queravuev1.PreflightRe
 		mapping[i] = syncpg.TablePair{
 			Source:               changesource.Table{Schema: m.GetSource().GetSchema(), Name: m.GetSource().GetTable()},
 			Target:               changesource.Table{Schema: m.GetTarget().GetSchema(), Name: m.GetTarget().GetTable()},
+			SourceDatabase:       m.GetSource().GetDatabase(),
+			TargetDatabase:       m.GetTarget().GetDatabase(),
 			KeyColumns:           m.GetKeyColumns(),
 			ColumnMap:            m.GetColumnMap(),
 			IgnoredColumns:       m.GetIgnoredColumns(),
@@ -186,6 +190,7 @@ func mongoPreflightError() *queravuev1.PreflightResponse {
 	return &queravuev1.PreflightResponse{Error: &queravuev1.CompareError{Kind: queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED, Message: "MongoDB preflight could not complete. Check the connections and collection mappings."}}
 }
 
+// GetSyncStatus streams changes in job status independently of task run logs.
 func (s *SyncService) GetSyncStatus(req *queravuev1.GetSyncStatusRequest, stream queravuev1.SyncService_GetSyncStatusServer) error {
 	if s.tasks == nil {
 		return status.Error(codes.FailedPrecondition, "tasks unavailable")
@@ -204,13 +209,13 @@ func (s *SyncService) GetSyncStatus(req *queravuev1.GetSyncStatusRequest, stream
 		}
 		if !proto.Equal(current, last) {
 			if err = stream.Send(current); err != nil {
-				return err
+				return status.Convert(err).Err()
 			}
 			last = current
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return status.FromContextError(ctx.Err()).Err()
 		case <-ticker.C:
 		}
 	}

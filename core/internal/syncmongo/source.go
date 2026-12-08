@@ -3,6 +3,7 @@ package syncmongo
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -17,6 +18,7 @@ const (
 	maxBatchBytes = 8 << 20
 )
 
+// Source reads a database-level or deployment-level change stream.
 type Source struct {
 	client       *mongo.Client
 	close        func()
@@ -36,6 +38,7 @@ func replica(ctx context.Context, client *mongo.Client) (replicaInfo, error) {
 	return info, safeError(err)
 }
 
+// Preflight checks replica-set topology without opening the stream.
 func (s *Source) Preflight(ctx context.Context, spec changesource.Spec) (changesource.Report, error) {
 	info, err := replica(ctx, s.client)
 	if err != nil {
@@ -115,6 +118,8 @@ func decode(cp changesource.Checkpoint) (bson.Raw, error) {
 	}
 	return bson.Raw(data), nil
 }
+
+// Snapshot captures an idle resume token before the copy begins.
 func (s *Source) Snapshot(ctx context.Context, spec changesource.Spec) (changesource.Snapshot, error) {
 	cs, err := s.watch(ctx, spec, nil, true)
 	if err != nil {
@@ -190,6 +195,7 @@ func rawFields(raw bson.Raw) (map[string]any, error) {
 	return row, nil
 }
 
+// Stream groups events in commit order and marks safe resume boundaries.
 func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from changesource.Checkpoint, emit func(changesource.Transaction) error) error {
 	token, err := decode(from)
 	if err != nil {
@@ -220,7 +226,7 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 				return safeError(err)
 			}
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return fmt.Errorf("mongo sync: read stream: %w", ctx.Err())
 			}
 			if cs.ID() == 0 {
 				return changesource.ErrSchemaDrift
@@ -269,11 +275,18 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 	}
 }
 
+// Acknowledge is a no-op because MongoDB resumes from a client-held token.
 func (*Source) Acknowledge(context.Context, changesource.Spec, changesource.Checkpoint) error {
 	return nil
 }
+
+// RetainedBytes is zero because MongoDB keeps no oplog history on behalf of this job.
 func (*Source) RetainedBytes(context.Context, changesource.Spec) (uint64, error) { return 0, nil }
-func (*Source) Drop(context.Context, changesource.Spec) error                    { return nil }
+
+// Drop has no server-side resource to remove after the stream closes.
+func (*Source) Drop(context.Context, changesource.Spec) error { return nil }
+
+// Close releases both saved connections through their owners.
 func (s *Source) Close(context.Context) error {
 	if s.close != nil {
 		s.close()

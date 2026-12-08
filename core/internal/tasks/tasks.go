@@ -72,7 +72,11 @@ type RunError struct {
 
 func (e *RunError) Error() string { return string(e.Kind) + ": " + e.Message }
 
-type AttentionError struct{ Message string }
+// AttentionError pauses a continuous job until the user intervenes.
+type AttentionError struct {
+	Reason  string
+	Message string
+}
 
 func (e *AttentionError) Error() string { return e.Message }
 

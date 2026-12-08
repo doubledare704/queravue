@@ -10,6 +10,7 @@ import (
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
+// Preflight checks readiness and includes slots recorded while the source was unreachable.
 func (s *SyncService) Preflight(ctx context.Context, req *queravuev1.PreflightRequest) (*queravuev1.PreflightResponse, error) {
 	if s.tasks == nil || req.GetSourceConnectionId() == "" {
 		return s.preflight(ctx, req)

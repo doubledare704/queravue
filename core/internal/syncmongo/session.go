@@ -16,10 +16,12 @@ import (
 	v1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
+// Connections opens saved connections with their network and credential settings.
 type Connections interface {
 	OpenReleasing(context.Context, string) (engine.Conn, engine.Descriptor, func(), error)
 }
 
+// Session owns the source stream and the target write connection.
 type Session struct {
 	*Source
 	Spec          changesource.Spec
@@ -64,6 +66,7 @@ func openEndpoint(ctx context.Context, conns Connections, id string) (endpoint, 
 	return endpoint{client, db, closeConn}, nil
 }
 
+// Open resolves both saved MongoDB endpoints and validates the collection mapping.
 func Open(ctx context.Context, conns Connections, spec *v1.SyncSpec) (*Session, error) {
 	src, err := openEndpoint(ctx, conns, spec.GetSourceConnectionId())
 	if err != nil {

@@ -114,7 +114,7 @@ func (s *Scheduler) classify(ar *activeRun, out outcome) verdict {
 	case ar.timedOut:
 		return verdict{status: StatusTimedOut, kind: ErrorTimeout, message: "the run exceeded its timeout"}
 	case errors.As(out.err, &attention):
-		return verdict{status: StatusNeedsAttention, kind: ErrorConstraint, message: attention.Message}
+		return verdict{status: StatusNeedsAttention, kind: ErrorConstraint, message: attention.Message, reason: attention.Reason}
 	case !errors.As(out.err, &runErr):
 		return verdict{status: StatusFailed, kind: ErrorInternal, message: "the runner returned an unclassified error"}
 	case runErr.Kind == ErrorCanceled:

@@ -423,7 +423,7 @@ func scanOrphans(ctx context.Context, conn *pgx.Conn, owned []string, current st
 		) resources WHERE name <> $1 AND NOT (name = ANY($2::text[]))
 		GROUP BY name ORDER BY name`, current, append([]string{}, owned...))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("postgres: scan orphan slots: %w", err)
 	}
 	defer rows.Close()
 	var orphans []OrphanSlot
@@ -431,10 +431,13 @@ func scanOrphans(ctx context.Context, conn *pgx.Conn, owned []string, current st
 	for rows.Next() {
 		var orphan OrphanSlot
 		if err := rows.Scan(&orphan.Name, &orphan.RetainedBytes); err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("postgres: scan orphan slots: %w", err)
 		}
 		names = append(names, orphan.Name)
 		orphans = append(orphans, orphan)
 	}
-	return orphans, names, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("postgres: iterate orphan slots: %w", err)
+	}
+	return orphans, names, nil
 }

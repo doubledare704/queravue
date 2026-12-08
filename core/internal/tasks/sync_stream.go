@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -59,12 +60,12 @@ func (p *syncProgress) sample(now time.Time, retained uint64, walLimit uint64, l
 	}
 	p.lastSample, p.sampled = now, p.applied
 	if retained > walLimit {
-		return &AttentionError{Message: "retained WAL exceeded the limit; drop the slot and re-copy"}
+		return &AttentionError{Reason: "retained_wal_limit", Message: "retained WAL exceeded the limit; drop the slot and re-copy"}
 	}
 	if !p.oldest.IsZero() {
 		p.status.LagSeconds = max(0, now.Sub(p.oldest).Seconds())
 		if now.Sub(p.oldest) > lagLimit {
-			return &AttentionError{Message: "target lag exceeded the limit; check the target and resume sync"}
+			return &AttentionError{Reason: "lag_limit", Message: "target lag exceeded the limit; check the target and resume sync"}
 		}
 	}
 	return nil
@@ -122,7 +123,7 @@ func (p *syncPipeline) read(ctx context.Context, from changesource.Checkpoint, o
 	err = p.session.Stream(ctx, p.spec, from, func(tx changesource.Transaction) error {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("sync: stop reading changes: %w", ctx.Err())
 		case out <- tx:
 			return nil
 		}
@@ -150,7 +151,7 @@ func (p *syncPipeline) stream(ctx context.Context, from changesource.Checkpoint)
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("sync: stop applying changes: %w", ctx.Err())
 		case <-ticker.C:
 			if err := flush(); err != nil {
 				return err

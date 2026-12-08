@@ -9,6 +9,7 @@ import (
 )
 
 const pruneSizeBatch = 50
+const pruneLogBatch = 8
 
 func (s *RunStore) deleteOrphanLogs(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM log_lines WHERE run_id NOT IN (SELECT id FROM runs)`); err != nil {
@@ -84,7 +85,7 @@ func (s *RunStore) pruneSizeStep(ctx context.Context, excess int64) (int, bool, 
 	}
 	defer func() { _ = tx.Rollback() }()
 	withLogs := true
-	ids, err := oldestFinishedLogsBatch(ctx, tx, pruneSizeBatch, excess)
+	ids, err := oldestFinishedLogsBatch(ctx, tx, pruneLogBatch, excess)
 	if err == nil && len(ids) == 0 {
 		withLogs = false
 		ids, err = oldestFinishedRuns(ctx, tx, pruneSizeBatch)

@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
@@ -87,6 +88,7 @@ func (s *Scheduler) pauseContinuous(job *queravuev1.Job) {
 	}
 }
 
+// QuiesceJob waits for shutdown and holds admission until cleanup releases it.
 func (s *Scheduler) QuiesceJob(ctx context.Context, id string) (func(), error) {
 	s.mu.Lock()
 	if s.quiescing[id] {
@@ -111,7 +113,7 @@ func (s *Scheduler) QuiesceJob(ctx context.Context, id string) (func(), error) {
 		case <-ch:
 		case <-ctx.Done():
 			release()
-			return nil, ctx.Err()
+			return nil, fmt.Errorf("tasks: wait for sync shutdown: %w", ctx.Err())
 		}
 	}
 	return release, nil

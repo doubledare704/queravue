@@ -1,8 +1,10 @@
+// Package syncmongo copies and replicates BSON documents between MongoDB replica sets.
 package syncmongo
 
 import (
 	"cmp"
 	"context"
+	"fmt"
 
 	"slices"
 	"time"
@@ -59,6 +61,7 @@ func documentSize(v any) int {
 	return 0
 }
 
+// Apply commits ordered writes before the runner advances the checkpoint.
 func (s *Session) Apply(ctx context.Context, tx changesource.Transaction) (uint64, uint64, error) {
 	if len(tx.Changes) == 0 {
 		return 0, 0, nil
@@ -108,7 +111,7 @@ func (s *Session) Apply(ctx context.Context, tx changesource.Transaction) (uint6
 				for _, g := range groups {
 					_, err := s.target.Database(g.target.Schema).Collection(g.target.Name).BulkWrite(ctx, g.models)
 					if err != nil {
-						return nil, err
+						return nil, fmt.Errorf("mongo sync: apply ordered bulk write: %w", err)
 					}
 				}
 				return nil, nil
@@ -137,6 +140,7 @@ func (s *Session) writeError(err error) error {
 	return safeError(err)
 }
 
+// Copy streams the initial contents in bounded batches.
 func (s *Session) Copy(ctx context.Context, _ changesource.Snapshot) (uint64, error) {
 	var copied uint64
 	for _, src := range s.Spec.Tables {

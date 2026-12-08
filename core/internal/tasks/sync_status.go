@@ -10,6 +10,7 @@ import (
 	v1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
+// SyncStatus reads live progress or the last persisted state.
 func (m *Manager) SyncStatus(ctx context.Context, jobID string) (*v1.GetSyncStatusResponse, error) {
 	job, ok := m.Jobs.Get(jobID)
 	if !ok || job.GetSync() == nil {

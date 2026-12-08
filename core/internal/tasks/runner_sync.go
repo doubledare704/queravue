@@ -252,7 +252,16 @@ func (r *syncRunner) open(ctx context.Context, jobID, engineID string, spec *v1.
 	for _, p := range spec.GetTables() {
 		table := changesource.Table{Schema: p.GetSource().GetSchema(), Name: p.GetSource().GetTable()}
 		ss.Tables = append(ss.Tables, table)
-		pairs = append(pairs, syncpg.TablePair{Source: table, Target: changesource.Table{Schema: p.GetTarget().GetSchema(), Name: p.GetTarget().GetTable()}, KeyColumns: p.GetKeyColumns(), ColumnMap: p.GetColumnMap(), IgnoredColumns: p.GetIgnoredColumns(), IgnoredTargetColumns: p.GetIgnoredTargetColumns()})
+		pairs = append(pairs, syncpg.TablePair{
+			Source:               table,
+			Target:               changesource.Table{Schema: p.GetTarget().GetSchema(), Name: p.GetTarget().GetTable()},
+			SourceDatabase:       p.GetSource().GetDatabase(),
+			TargetDatabase:       p.GetTarget().GetDatabase(),
+			KeyColumns:           p.GetKeyColumns(),
+			ColumnMap:            p.GetColumnMap(),
+			IgnoredColumns:       p.GetIgnoredColumns(),
+			IgnoredTargetColumns: p.GetIgnoredTargetColumns(),
+		})
 	}
 	s, err := syncpg.OpenSession(ctx, r.connections, spec.GetSourceConnectionId(), spec.GetTargetConnectionId(), pairs, spec.GetReplayDeletes())
 	return s, ss, err
@@ -267,11 +276,11 @@ func syncRunError(ctx context.Context, err error) error {
 	case errors.As(err, &reason):
 		return reason
 	case errors.Is(err, changesource.ErrRecopyRequired):
-		return &AttentionError{Message: "checkpoint unavailable or sync mapping changed; re-copy required"}
+		return &AttentionError{Reason: syncpg.CodeRecopyRequired, Message: "checkpoint unavailable or sync mapping changed; re-copy required"}
 	case errors.Is(err, changesource.ErrSchemaDrift):
-		return &AttentionError{Message: "source schema changed; run a schema diff and re-copy"}
+		return &AttentionError{Reason: syncpg.CodeSchemaDrift, Message: "source schema changed; run a schema diff and re-copy"}
 	case errors.As(err, &pg) && pg.Code == syncpg.CodeUniqueViolationReplayOff:
-		return &AttentionError{Message: "unique constraint conflict; enable replay deletes or run a data diff with deletes"}
+		return &AttentionError{Reason: syncpg.CodeUniqueViolationReplayOff, Message: "unique constraint conflict; enable replay deletes or run a data diff with deletes"}
 	case errors.As(err, &mapping), errors.As(err, &pg), errors.Is(err, logical.ErrTransactionTooLarge):
 		return &AttentionError{Message: "sync mapping or transaction requires attention; run preflight"}
 	case errors.As(err, &postgres) && strings.HasPrefix(postgres.Code, "23"):

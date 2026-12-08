@@ -11,8 +11,10 @@ import (
 
 const slotCleanupTimeout = 5 * time.Second
 
+// ErrSlotCleanup reports that the source resources may still exist.
 var ErrSlotCleanup = errors.New("tasks: source cleanup could not be confirmed")
 
+// DropSyncSlot pauses sync before removing its source state and checkpoint.
 func (m *Manager) DropSyncSlot(ctx context.Context, jobID string) error {
 	return m.cleanupSync(ctx, jobID, false)
 }

@@ -16,6 +16,8 @@ import (
 type TablePair struct {
 	Source               changesource.Table
 	Target               changesource.Table
+	SourceDatabase       string
+	TargetDatabase       string
 	KeyColumns           []string
 	ColumnMap            map[string]string
 	IgnoredColumns       []string
@@ -59,7 +61,11 @@ type ResolvedTable struct {
 // mappings, ignored columns, nullability, keys, and type compatibility.
 func ResolveMappings(ctx context.Context, srcConn, dstConn *pgx.Conn, pairs []TablePair) ([]*ResolvedTable, error) {
 	resolved := make([]*ResolvedTable, 0, len(pairs))
+	sourceDB, targetDB := srcConn.Config().Database, dstConn.Config().Database
 	for _, pair := range pairs {
+		if (pair.SourceDatabase != "" && pair.SourceDatabase != sourceDB) || (pair.TargetDatabase != "" && pair.TargetDatabase != targetDB) {
+			return nil, &PreflightFailure{Kind: ErrKindInvalid, Message: "a table refers to a different database than its saved connection"}
+		}
 		srcTbl := normTable(pair.Source)
 		dstTbl := normTable(pair.Target)
 		if dstTbl.Name == "" {

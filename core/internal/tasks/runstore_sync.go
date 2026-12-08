@@ -10,16 +10,19 @@ import (
 	"github.com/doubledare704/queravue/core/internal/changesource"
 )
 
+// SyncCheckpoints binds a resume position to one job and mapping.
 type SyncCheckpoints struct {
 	store    *RunStore
 	jobID    string
 	specHash string
 }
 
+// Checkpoints returns the store scoped to one sync definition.
 func (s *RunStore) Checkpoints(jobID, specHash string) SyncCheckpoints {
 	return SyncCheckpoints{store: s, jobID: jobID, specHash: specHash}
 }
 
+// Save records a target-committed source position.
 func (c SyncCheckpoints) Save(ctx context.Context, cp changesource.Checkpoint, at time.Time) error {
 	res, err := c.store.db.ExecContext(ctx, `INSERT INTO sync_checkpoints(job_id,spec_hash,position,committed_ms) VALUES(?,?,?,?)
 ON CONFLICT(job_id) DO UPDATE SET position=excluded.position, committed_ms=excluded.committed_ms
@@ -37,6 +40,7 @@ WHERE sync_checkpoints.spec_hash=excluded.spec_hash`, c.jobID, c.specHash, cp, m
 	return nil
 }
 
+// Read returns the committed position and when it was recorded.
 func (c SyncCheckpoints) Read(ctx context.Context) (changesource.Checkpoint, time.Time, error) {
 	var position changesource.Checkpoint
 	var savedHash string
@@ -54,6 +58,7 @@ func (c SyncCheckpoints) Read(ctx context.Context) (changesource.Checkpoint, tim
 	return position, fromMS(committedMS), nil
 }
 
+// Load returns the committed source position for replay.
 func (c SyncCheckpoints) Load(ctx context.Context) (changesource.Checkpoint, error) {
 	position, _, err := c.Read(ctx)
 	return position, err
@@ -83,6 +88,7 @@ func (c SyncCheckpoints) startCopy(ctx context.Context, position changesource.Ch
 	return nil
 }
 
+// ClaimSyncSlot records intent before PostgreSQL resources are created.
 func (s *RunStore) ClaimSyncSlot(ctx context.Context, jobID, sourceID, handle string) error {
 	result, err := s.db.ExecContext(ctx, `INSERT INTO sync_slots(source_id, handle, job_id) VALUES(?,?,?)
 ON CONFLICT(source_id,handle) DO UPDATE SET job_id=excluded.job_id WHERE sync_slots.job_id=excluded.job_id`, sourceID, handle, jobID)
@@ -104,13 +110,16 @@ func (s *RunStore) syncSlot(ctx context.Context, jobID string) (sourceID, handle
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil
 	}
-	return sourceID, handle, err
+	if err != nil {
+		return "", "", fmt.Errorf("tasks: read sync slot: %w", err)
+	}
+	return sourceID, handle, nil
 }
 
 func (s *RunStore) forgetSync(ctx context.Context, jobID string, orphan bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("tasks: update sync resources: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	query := `DELETE FROM sync_slots WHERE job_id=?`
@@ -118,35 +127,46 @@ func (s *RunStore) forgetSync(ctx context.Context, jobID string, orphan bool) er
 		query = `UPDATE sync_slots SET job_id=NULL WHERE job_id=?`
 	}
 	if _, err := tx.ExecContext(ctx, query, jobID); err != nil {
-		return err
+		return fmt.Errorf("tasks: update sync resources: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_checkpoints WHERE job_id=?`, jobID); err != nil {
-		return err
+		return fmt.Errorf("tasks: update sync resources: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_copy_positions WHERE job_id=?`, jobID); err != nil {
-		return err
+		return fmt.Errorf("tasks: update sync resources: %w", err)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("tasks: commit sync cleanup: %w", err)
+	}
+	return nil
 }
 
+// ListOrphans includes cleanup failures recorded for the saved source.
 func (s *RunStore) ListOrphans(ctx context.Context, sourceID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT handle FROM sync_slots WHERE source_id=? AND job_id IS NULL ORDER BY handle`, sourceID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tasks: read possible orphans: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var names []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("tasks: read possible orphans: %w", err)
 		}
 		names = append(names, name)
 	}
-	return names, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("tasks: iterate orphan rows: %w", err)
+	}
+	return names, nil
 }
 
+// ForgetAbsentOrphan clears a record after a successful server scan.
 func (s *RunStore) ForgetAbsentOrphan(ctx context.Context, sourceID, handle string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sync_slots WHERE source_id=? AND handle=? AND job_id IS NULL`, sourceID, handle)
-	return err
+	if err != nil {
+		return fmt.Errorf("tasks: remove orphan record: %w", err)
+	}
+	return nil
 }

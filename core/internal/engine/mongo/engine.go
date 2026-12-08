@@ -311,6 +311,7 @@ func applyNetwork(opts *options.ClientOptions, cfg engine.Config, secret engine.
 	return nil
 }
 
+// SyncDatabase lends the driver client for change streams until the connection closes.
 func (c *Conn) SyncDatabase() (*mongo.Client, string, error) {
 	client, err := c.live("sync")
 	return client, c.defaultDB, err
