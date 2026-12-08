@@ -43,17 +43,8 @@ func newSQLPair(ctx context.Context, spec *pb.TablePair, source, target Endpoint
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range resolved.Key {
-		if key.Encodings[datadiff.Source].Kind == engine.VFloat {
-			return nil, fmt.Errorf("%w: float key column %q", datadiff.ErrTypesNotComparable, key.Source)
-		}
-	}
-	if source.EngineID != target.EngineID {
-		for _, key := range resolved.Key {
-			if key.Encodings[datadiff.Source].Kind != engine.VInt {
-				return nil, fmt.Errorf("%w: ranges across engines follow integer keys only, key column %q", datadiff.ErrTypesNotComparable, key.Source)
-			}
-		}
+	if err := validateKeys(resolved, source.EngineID, target.EngineID); err != nil {
+		return nil, err
 	}
 	pair := &sqlPair{resolved: resolved}
 	for i, endpoint := range []Endpoint{source, target} {
@@ -67,6 +58,19 @@ func newSQLPair(ctx context.Context, spec *pb.TablePair, source, target Endpoint
 		pair.tolerant = pair.tolerant || column.Tolerance != 0
 	}
 	return pair, nil
+}
+
+func validateKeys(resolved datadiff.Pair, sourceEngine, targetEngine string) error {
+	for _, key := range resolved.Key {
+		kind := key.Encodings[datadiff.Source].Kind
+		if kind == engine.VFloat {
+			return fmt.Errorf("%w: float key column %q", datadiff.ErrTypesNotComparable, key.Source)
+		}
+		if sourceEngine != targetEngine && kind != engine.VInt {
+			return fmt.Errorf("%w: ranges across engines follow integer keys only, key column %q", datadiff.ErrTypesNotComparable, key.Source)
+		}
+	}
+	return nil
 }
 
 func newSQLSide(endpoint Endpoint, executor engine.Executor, resolved datadiff.Pair, side datadiff.Side) sqlSide {
