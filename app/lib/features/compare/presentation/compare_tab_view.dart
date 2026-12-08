@@ -5,7 +5,9 @@ import '../../connections/application/connections_controller.dart';
 import '../../connections/domain/models.dart';
 import '../application/compare_capabilities.dart';
 import '../application/compare_controller.dart';
+import '../application/data_compare_controller.dart';
 import '../domain/compare_models.dart';
+import 'data_diff_view.dart';
 import 'schema_diff_view.dart';
 
 class CompareTabView extends ConsumerWidget {
@@ -25,7 +27,7 @@ class CompareTabView extends ConsumerWidget {
     }
     final tabs = [
       if (schema) ('Schema', SchemaDiffView(tabId: tabId)),
-      if (data) ('Data', const _DataPlaceholder()),
+      if (data) ('Data', DataDiffView(tabId: tabId)),
     ];
     return DefaultTabController(
       length: tabs.length,
@@ -51,16 +53,6 @@ class CompareTabView extends ConsumerWidget {
   }
 }
 
-class _DataPlaceholder extends StatelessWidget {
-  const _DataPlaceholder();
-
-  @override
-  Widget build(BuildContext context) => const Center(
-    key: Key('data-tab-placeholder'),
-    child: Text('Data comparison is coming soon.'),
-  );
-}
-
 class CompareHeader extends ConsumerWidget {
   const CompareHeader({super.key, required this.tabId});
 
@@ -69,8 +61,14 @@ class CompareHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(compareControllerProvider(tabId));
+    final dataState = ref.watch(dataCompareControllerProvider(tabId));
     final controller = ref.read(compareControllerProvider(tabId).notifier);
     final profiles = ref.watch(connectionsControllerProvider).value ?? const [];
+    final busy =
+        state.applying ||
+        state.phase == DiffPhase.running ||
+        dataState.applying ||
+        dataState.phase == DiffPhase.running;
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Row(
@@ -83,7 +81,7 @@ class CompareHeader extends ConsumerWidget {
               side: state.source,
               profiles: profiles,
               onChanged: controller.setSource,
-              enabled: !state.applying,
+              enabled: !busy,
             ),
           ),
           Padding(
@@ -92,9 +90,7 @@ class CompareHeader extends ConsumerWidget {
               key: const Key('swap-sides'),
               tooltip: 'Swap sides',
               icon: const Icon(Icons.swap_horiz),
-              onPressed: state.applying || state.phase == DiffPhase.running
-                  ? null
-                  : controller.swapSides,
+              onPressed: busy ? null : controller.swapSides,
             ),
           ),
           Expanded(
@@ -104,7 +100,7 @@ class CompareHeader extends ConsumerWidget {
               side: state.target,
               profiles: profiles,
               onChanged: controller.setTarget,
-              enabled: !state.applying,
+              enabled: !busy,
             ),
           ),
         ],

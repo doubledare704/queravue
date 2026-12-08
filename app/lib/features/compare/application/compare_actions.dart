@@ -8,6 +8,7 @@ import '../../editor/application/editor_tabs.dart';
 import '../presentation/compare_flows.dart';
 import 'compare_capabilities.dart';
 import 'compare_controller.dart';
+import 'data_compare_controller.dart';
 
 bool openCompareTab(WidgetRef ref) {
   final existing = ref
@@ -33,6 +34,18 @@ String? activeCompareTabId(ActionWatch watch) {
 CompareState? _state(ActionWatch watch) {
   final id = activeCompareTabId(watch);
   return id == null ? null : watch(compareControllerProvider(id));
+}
+
+String? activeDataCompareTabId(ActionWatch watch) {
+  if (!watch(compareDataAvailableProvider)) return null;
+  final tab = watch(editorTabsProvider)
+      .activeFor(watch(selectedConnectionProvider));
+  return tab != null && tab.isCompare ? tab.id : null;
+}
+
+DataCompareState? _dataState(ActionWatch watch) {
+  final id = activeDataCompareTabId(watch);
+  return id == null ? null : watch(dataCompareControllerProvider(id));
 }
 
 KeyChord _chord(LogicalKeyboardKey key) =>
@@ -121,6 +134,119 @@ List<AppAction> compareActions() => [
     run: (context, ref) async {
       final id = activeCompareTabId(ref.read);
       if (id != null) await applyMigrationFlow(context, ref, id);
+    },
+  ),
+  AppAction(
+    id: 'compare.data.start',
+    title: 'Start data diff',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.keyG),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) => _dataState(watch)?.canStart ?? false,
+    run: (_, ref) async {
+      final id = activeDataCompareTabId(ref.read);
+      if (id != null) {
+        await ref
+            .read(dataCompareControllerProvider(id).notifier)
+            .startDataDiff();
+      }
+    },
+  ),
+  AppAction(
+    id: 'compare.data.cancel',
+    title: 'Cancel data diff',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.keyX),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) =>
+        _dataState(watch)?.phase == DiffPhase.running,
+    run: (_, ref) async {
+      final id = activeDataCompareTabId(ref.read);
+      if (id != null) {
+        ref
+            .read(dataCompareControllerProvider(id).notifier)
+            .cancelDataDiff();
+      }
+    },
+  ),
+  AppAction(
+    id: 'compare.data.nextDiff',
+    title: 'Next data difference',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.bracketRight),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) =>
+        (_dataState(watch)?.rows.isNotEmpty ?? false),
+    run: (_, ref) async {
+      final id = activeDataCompareTabId(ref.read);
+      if (id != null) {
+        await ref
+            .read(dataCompareControllerProvider(id).notifier)
+            .moveFocus(1);
+      }
+    },
+  ),
+  AppAction(
+    id: 'compare.data.prevDiff',
+    title: 'Previous data difference',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.bracketLeft),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) =>
+        (_dataState(watch)?.rows.isNotEmpty ?? false),
+    run: (_, ref) async {
+      final id = activeDataCompareTabId(ref.read);
+      if (id != null) {
+        await ref
+            .read(dataCompareControllerProvider(id).notifier)
+            .moveFocus(-1);
+      }
+    },
+  ),
+  AppAction(
+    id: 'compare.data.toggleSelection',
+    title: 'Toggle diff row selection',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.keyT),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) =>
+        _dataState(watch)?.focusedRow != null,
+    run: (_, ref) async {
+      final id = activeDataCompareTabId(ref.read);
+      if (id != null) {
+        ref
+            .read(dataCompareControllerProvider(id).notifier)
+            .toggleFocusedRowSelection();
+      }
+    },
+  ),
+  AppAction(
+    id: 'compare.data.preview',
+    title: 'Preview sync script',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.keyV),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) =>
+        _dataState(watch)?.canPreviewScript ?? false,
+    run: (_, ref) async {
+      final id = activeDataCompareTabId(ref.read);
+      if (id != null) {
+        await ref
+            .read(dataCompareControllerProvider(id).notifier)
+            .buildSyncScript();
+      }
+    },
+  ),
+  AppAction(
+    id: 'compare.data.apply',
+    title: 'Apply data sync…',
+    category: ActionCategory.view,
+    defaultChord: _chord(LogicalKeyboardKey.keyB),
+    hideWhenDisabled: true,
+    enabledWhen: (watch) => _dataState(watch)?.canApply ?? false,
+    run: (context, ref) async {
+      final id = activeDataCompareTabId(ref.read);
+      if (id != null) await applySyncFlow(context, ref, id);
     },
   ),
 ];

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
@@ -7,6 +10,8 @@ import '../../../core_client/gen/queravue/v1/compare.pb.dart' as pb;
 import '../../../core_client/gen/queravue/v1/compare.pbenum.dart' as pbenum;
 import '../../../core_client/gen/queravue/v1/design.pb.dart' as design;
 import '../domain/compare_models.dart';
+import '../domain/data_compare_models.dart';
+import 'data_compare_mappers.dart';
 
 abstract interface class CompareRepository {
   Stream<SchemaDiffEvent> startSchemaDiff(
@@ -26,6 +31,50 @@ abstract interface class CompareRepository {
   });
 
   Future<void> closeDiff(String diffId);
+
+  Future<ProposedPairsResult> proposePairs(
+    CompareSideRef source,
+    CompareSideRef target,
+  );
+
+  Stream<DataDiffEvent> startDataDiff(
+    CompareSideRef source,
+    CompareSideRef target,
+    List<TablePairConfig> pairs, {
+    DataDiffOptionsModel options = const DataDiffOptionsModel(),
+  });
+
+  Future<DiffRowsPage> listDiffRows(
+    String diffId, {
+    required int pair,
+    DiffRowKind kind = DiffRowKind.any,
+    DiffRowKey? keyFilter,
+    String pageToken = '',
+    int pageSize = 100,
+  });
+
+  Future<List<RowPairData>> getRowPairs(
+    String diffId, {
+    required int pair,
+    required List<DiffRowKey> keys,
+  });
+
+  Future<SyncScriptPreview> buildSyncScript(
+    String diffId, {
+    required List<SyncSelectionSpec> selections,
+    SyncDirection direction = SyncDirection.sourceToTarget,
+    required bool includeDeletes,
+  });
+
+  Stream<ApplySyncEvent> applySync(
+    String diffId, {
+    required List<SyncSelectionSpec> selections,
+    SyncDirection direction = SyncDirection.sourceToTarget,
+    required bool dryRun,
+    required bool includeDeletes,
+    required bool confirmed,
+    int batchSize = 0,
+  });
 }
 
 final compareRepositoryProvider = Provider<CompareRepository>((ref) {
@@ -165,6 +214,215 @@ class GrpcCompareRepository implements CompareRepository {
         options: _options,
       ),
     );
+  }
+
+  @override
+  Future<ProposedPairsResult> proposePairs(
+    CompareSideRef source,
+    CompareSideRef target,
+  ) async {
+    final response = await _guardFuture(
+      () => _conn.compareService.proposeTablePairs(
+        pb.ProposeTablePairsRequest(
+          source: _side(source),
+          target: _side(target),
+        ),
+        options: _options,
+      ),
+    );
+    if (response.hasError()) throw failureFromProto(response.error);
+    return ProposedPairsResult(
+      pairs: [for (final p in response.pairs) tablePairFromProto(p)],
+      refused: [for (final e in response.refused) failureFromProto(e)],
+    );
+  }
+
+  @override
+  Stream<DataDiffEvent> startDataDiff(
+    CompareSideRef source,
+    CompareSideRef target,
+    List<TablePairConfig> pairs, {
+    DataDiffOptionsModel options = const DataDiffOptionsModel(),
+  }) async* {
+    final stream = _conn.compareService.startDataDiff(
+      pb.StartDataDiffRequest(
+        source: _side(source),
+        target: _side(target),
+        pairs: pairs.map(tablePairToProto),
+        options: pb.DataDiffOptions(
+          diskCapBytes: Int64(options.diskCapBytes),
+          throttleRowsPerSecond: options.throttleRowsPerSecond,
+        ),
+      ),
+    );
+    try {
+      await for (final event in stream) {
+        switch (event.whichEvent()) {
+          case pb.StartDataDiffResponse_Event.progress:
+            yield DataDiffProgressEvent(
+              event.progress.pair,
+              event.progress.sourceRows.toInt(),
+              event.progress.targetRows.toInt(),
+            );
+          case pb.StartDataDiffResponse_Event.pairDone:
+            yield DataDiffPairDoneEvent(pairCountsFromProto(event.pairDone));
+          case pb.StartDataDiffResponse_Event.done:
+            yield DataDiffDoneEvent(
+              event.done.diffId,
+              event.done.hasReadAt()
+                  ? event.done.readAt.toDateTime()
+                  : DateTime.now(),
+            );
+          case pb.StartDataDiffResponse_Event.error:
+            throw failureFromProto(event.error);
+          case pb.StartDataDiffResponse_Event.notSet:
+            break;
+        }
+      }
+    } on GrpcError catch (e) {
+      throw _grpcFailure(e);
+    } finally {
+      unawaited(stream.cancel());
+    }
+  }
+
+  @override
+  Future<DiffRowsPage> listDiffRows(
+    String diffId, {
+    required int pair,
+    DiffRowKind kind = DiffRowKind.any,
+    DiffRowKey? keyFilter,
+    String pageToken = '',
+    int pageSize = 100,
+  }) async {
+    final response = await _guardFuture(
+      () => _conn.compareService.listDiffRows(
+        pb.ListDiffRowsRequest(
+          diffId: diffId,
+          pair: pair,
+          kind: diffRowKindToProto(kind),
+          keyFilter: keyFilter != null ? keyValuesToProto(keyFilter) : null,
+          pageToken: pageToken,
+          pageSize: pageSize,
+        ),
+        options: _options,
+      ),
+    );
+    if (response.hasError()) throw failureFromProto(response.error);
+    return DiffRowsPage(
+      rows: [
+        for (final r in response.rows)
+          DiffRowRefModel(
+            key: keyValuesFromProto(r.key),
+            kind: diffRowKindFromProto(r.kind),
+          ),
+      ],
+      nextPageToken: response.nextPageToken,
+    );
+  }
+
+  @override
+  Future<List<RowPairData>> getRowPairs(
+    String diffId, {
+    required int pair,
+    required List<DiffRowKey> keys,
+  }) async {
+    final response = await _guardFuture(
+      () => _conn.compareService.getRowPairs(
+        pb.GetRowPairsRequest(
+          diffId: diffId,
+          pair: pair,
+          keys: keys.map(keyValuesToProto),
+        ),
+        options: _options,
+      ),
+    );
+    if (response.hasError()) throw failureFromProto(response.error);
+    return [for (final p in response.pairs) rowPairFromProto(p)];
+  }
+
+  @override
+  Future<SyncScriptPreview> buildSyncScript(
+    String diffId, {
+    required List<SyncSelectionSpec> selections,
+    SyncDirection direction = SyncDirection.sourceToTarget,
+    required bool includeDeletes,
+  }) async {
+    final response = await _guardFuture(
+      () => _conn.compareService.buildSyncScript(
+        pb.BuildSyncScriptRequest(
+          diffId: diffId,
+          selections: selections.map(syncSelectionToProto),
+          direction: syncDirectionToProto(direction),
+          includeDeletes: includeDeletes,
+        ),
+        options: _options,
+      ),
+    );
+    if (response.hasError()) throw failureFromProto(response.error);
+    return SyncScriptPreview(
+      script: response.script,
+      readAt: response.hasReadAt()
+          ? response.readAt.toDateTime()
+          : DateTime.now(),
+      counts: pairCountsFromProto(response.counts),
+    );
+  }
+
+  @override
+  Stream<ApplySyncEvent> applySync(
+    String diffId, {
+    required List<SyncSelectionSpec> selections,
+    SyncDirection direction = SyncDirection.sourceToTarget,
+    required bool dryRun,
+    required bool includeDeletes,
+    required bool confirmed,
+    int batchSize = 0,
+  }) async* {
+    final stream = _conn.compareService.applySync(
+      pb.ApplySyncRequest(
+        diffId: diffId,
+        selections: selections.map(syncSelectionToProto),
+        direction: syncDirectionToProto(direction),
+        dryRun: dryRun,
+        includeDeletes: includeDeletes,
+        confirmed: confirmed,
+        batchSize: batchSize,
+      ),
+      options: CallOptions(timeout: const Duration(minutes: 10)),
+    );
+    try {
+      await for (final event in stream) {
+        switch (event.whichEvent()) {
+          case pb.ApplySyncResponse_Event.progress:
+            yield ApplySyncProgressEvent(
+              event.progress.committed.toInt(),
+              event.progress.total.toInt(),
+            );
+          case pb.ApplySyncResponse_Event.result:
+            final r = event.result;
+            yield ApplySyncDoneEvent(
+              ApplySyncOutcome(
+                inserted: r.inserted.toInt(),
+                updated: r.updated.toInt(),
+                deleted: r.deleted.toInt(),
+                conflicts: r.conflicts.toInt(),
+                conflictKeys: [
+                  for (final k in r.conflictKeys) keyValuesFromProto(k),
+                ],
+              ),
+            );
+          case pb.ApplySyncResponse_Event.error:
+            throw failureFromProto(event.error);
+          case pb.ApplySyncResponse_Event.notSet:
+            break;
+        }
+      }
+    } on GrpcError catch (e) {
+      throw _grpcFailure(e);
+    } finally {
+      unawaited(stream.cancel());
+    }
   }
 
   Future<T> _guardFuture<T>(Future<T> Function() call) async {

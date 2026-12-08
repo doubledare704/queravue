@@ -66,7 +66,7 @@ void main() {
     testWidgets('compare_data alone shows only the Data tab', (t) async {
       await CompareHarness().pump(t, capabilities: {'compare_data'});
       expect(find.byKey(const Key('tab-Schema')), findsNothing);
-      expect(find.byKey(const Key('data-tab-placeholder')), findsOneWidget);
+      expect(find.byKey(const Key('data-diff-view')), findsOneWidget);
     });
 
     testWidgets('engine names never matter', (t) async {
