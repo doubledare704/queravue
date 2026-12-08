@@ -144,3 +144,81 @@ func TestDataDiffKeepsRowValuesOutOfLogsErrorsAndHistory(t *testing.T) {
 		t.Fatalf("failed run left files %v", files)
 	}
 }
+
+func spillFiles(env compareEnv) []string {
+	files, _ := filepath.Glob(filepath.Join(env.stateDir, "data-diff", "*"))
+	return files
+}
+
+func TestDataDiffShutdownClosesOpenDiffs(t *testing.T) {
+	env := compareSetup(t, false, []string{itemsDDL}, []string{itemsDDL})
+	env.startData(t)
+	if len(spillFiles(env)) != 1 || env.sessions.Len() != 2 {
+		t.Fatalf("open diff should keep a file and two sessions, have %v and %d", spillFiles(env), env.sessions.Len())
+	}
+	env.svc.Shutdown()
+	if len(spillFiles(env)) != 0 || env.sessions.Len() != 0 {
+		t.Fatalf("shutdown left %v and %d sessions", spillFiles(env), env.sessions.Len())
+	}
+}
+
+func TestDataDiffClosesSourceSessionWhenTargetCannotOpen(t *testing.T) {
+	env := compareSetup(t, false, []string{itemsDDL}, []string{itemsDDL})
+	env.target = "missing"
+	stream := env.startData(t)
+	if stream.events[len(stream.events)-1].GetError() == nil || env.sessions.Len() != 0 {
+		t.Fatalf("want an error and no open sessions, have %d", env.sessions.Len())
+	}
+}
+
+func TestDataDiffRefusesBadRequests(t *testing.T) {
+	env := compareSetup(t, false, []string{itemsDDL}, []string{itemsDDL})
+	stream := &dataStream{}
+	req := &pb.StartDataDiffRequest{
+		Source: &pb.CompareSide{ConnectionId: "src"}, Target: &pb.CompareSide{ConnectionId: "tgt"},
+		Pairs: []*pb.TablePair{{Source: &pb.TableRef{Table: "items"}}},
+	}
+	env.svc.SetStateDir(env.stateDir)
+	if err := env.svc.StartDataDiff(req, stream); err != nil || stream.events[0].GetError().GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID {
+		t.Fatalf("missing target table: %v %v", stream.events, err)
+	}
+	req.Pairs[0].Target = &pb.TableRef{Table: "items"}
+	env.svc.SetStateDir("")
+	stream = &dataStream{}
+	if err := env.svc.StartDataDiff(req, stream); err != nil || stream.events[0].GetError().GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_UNSUPPORTED {
+		t.Fatalf("empty state dir: %v %v", stream.events, err)
+	}
+}
+
+func TestDataDiffNamesDifferingColumnsPerSide(t *testing.T) {
+	env := compareSetup(t, false,
+		[]string{itemsDDL, "INSERT INTO items VALUES (1,'a',1)"},
+		[]string{"CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, amount INTEGER)", "INSERT INTO items VALUES (1,'a',2)"})
+	env.svc.SetStateDir(env.stateDir)
+	stream := &dataStream{}
+	table := &pb.TableRef{Table: "items"}
+	req := &pb.StartDataDiffRequest{
+		Source: &pb.CompareSide{ConnectionId: "src"}, Target: &pb.CompareSide{ConnectionId: "tgt"},
+		Pairs: []*pb.TablePair{{Source: table, Target: table, ColumnMap: map[string]string{"qty": "amount"}}},
+	}
+	if err := env.svc.StartDataDiff(req, stream); err != nil {
+		t.Fatal(err)
+	}
+	var diffID string
+	for _, ev := range stream.events {
+		if ev.GetError() != nil {
+			t.Fatalf("diff failed: %v", ev.GetError())
+		}
+		if ev.GetDone() != nil {
+			diffID = ev.GetDone().GetDiffId()
+		}
+	}
+	pairs, err := env.svc.GetRowPairs(context.Background(), &pb.GetRowPairsRequest{DiffId: diffID, Keys: []*pb.KeyValues{{Values: []string{"1"}}}})
+	if err != nil || pairs.GetError() != nil {
+		t.Fatalf("%v %v", pairs, err)
+	}
+	row := pairs.GetPairs()[0]
+	if row.GetSource().GetDifferingColumns()[0] != "qty" || row.GetTarget().GetDifferingColumns()[0] != "amount" {
+		t.Fatalf("differing columns %v / %v", row.GetSource().GetDifferingColumns(), row.GetTarget().GetDifferingColumns())
+	}
+}

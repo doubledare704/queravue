@@ -71,6 +71,7 @@ func (s *CompareService) ListDiffRows(ctx context.Context, req *pb.ListDiffRowsR
 	if err != nil {
 		return nil, err
 	}
+	d.touch()
 	pair, cerr := d.pair(req.GetPair())
 	if cerr != nil {
 		return &pb.ListDiffRowsResponse{Error: cerr}, nil
@@ -116,6 +117,7 @@ func (s *CompareService) GetRowPairs(ctx context.Context, req *pb.GetRowPairsReq
 	if err != nil {
 		return nil, err
 	}
+	d.touch()
 	pair, cerr := d.pair(req.GetPair())
 	if cerr != nil {
 		return &pb.GetRowPairsResponse{Error: cerr}, nil
@@ -139,8 +141,7 @@ func (s *CompareService) GetRowPairs(ctx context.Context, req *pb.GetRowPairsReq
 		target, hasTarget := rows[datadiff.Target][datacompare.KeyID(key)]
 		out := &pb.RowPair{Key: req.GetKeys()[i], Source: rowSide(source, hasSource), Target: rowSide(target, hasTarget)}
 		if hasSource && hasTarget {
-			differing := pair.Differing(source, target)
-			out.Source.DifferingColumns, out.Target.DifferingColumns = differing, differing
+			out.Source.DifferingColumns, out.Target.DifferingColumns = pair.Differing(source, target)
 		}
 		resp.Pairs = append(resp.Pairs, out)
 	}

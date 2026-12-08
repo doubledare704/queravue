@@ -19,6 +19,7 @@ type sqlSide struct {
 	names    []string
 	encoders []datadiff.Encoding
 	keyIndex []int
+	keyCodes []datadiff.Encoding
 	keyNames []string
 	keyKinds []engine.ValueKind
 }
@@ -41,6 +42,11 @@ func newSQLPair(ctx context.Context, spec *pb.TablePair, source, target Endpoint
 	resolved, err := datadiff.ResolvePair(spec, source.EngineID, target.EngineID, tables[datadiff.Source], tables[datadiff.Target])
 	if err != nil {
 		return nil, err
+	}
+	for _, key := range resolved.Key {
+		if key.Encodings[datadiff.Source].Kind == engine.VFloat {
+			return nil, fmt.Errorf("%w: float key column %q", datadiff.ErrTypesNotComparable, key.Source)
+		}
 	}
 	if source.EngineID != target.EngineID {
 		for _, key := range resolved.Key {
@@ -80,6 +86,7 @@ func newSQLSide(endpoint Endpoint, executor engine.Executor, resolved datadiff.P
 		result.keyNames = append(result.keyNames, keyName)
 		result.keyIndex = append(result.keyIndex, slices.Index(result.names, keyName))
 		result.keyKinds = append(result.keyKinds, key.Encodings[side].Kind)
+		result.keyCodes = append(result.keyCodes, key.Encodings[side])
 	}
 	return result
 }
@@ -130,22 +137,18 @@ func (p *sqlPair) EncodeKey(texts []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	encodings := make([]datadiff.Encoding, len(values))
-	for i, index := range s.keyIndex {
-		encodings[i] = s.encoders[index]
-	}
-	return datadiff.EncodeKey(values, encodings)
+	return datadiff.EncodeKey(values, s.keyCodes)
 }
 
-func (p *sqlPair) Differing(source, target Row) []string {
-	var names []string
+func (p *sqlPair) Differing(source, target Row) (sourceNames, targetNames []string) {
 	for i, column := range p.resolved.Columns {
 		same, err := column.Equal(source.Values[i], target.Values[i])
 		if err != nil || !same {
-			names = append(names, column.Source)
+			sourceNames = append(sourceNames, column.Source)
+			targetNames = append(targetNames, column.Target)
 		}
 	}
-	return names
+	return sourceNames, targetNames
 }
 
 func (p *sqlPair) Open(ctx context.Context) (func(), error) {
@@ -236,12 +239,10 @@ func (s *sqlSide) keyValues(texts []string) ([]engine.Value, error) {
 
 func (s *sqlSide) encodeKey(row []engine.Value) ([]byte, error) {
 	values := make([]engine.Value, len(s.keyIndex))
-	encodings := make([]datadiff.Encoding, len(s.keyIndex))
 	for i, index := range s.keyIndex {
 		values[i] = row[index]
-		encodings[i] = s.encoders[index]
 	}
-	return datadiff.EncodeKey(values, encodings)
+	return datadiff.EncodeKey(values, s.keyCodes)
 }
 
 type entrySink struct {
@@ -284,7 +285,7 @@ func (p *sqlPair) Rows(ctx context.Context, side datadiff.Side, keys [][]string)
 			values = append(values, parsed)
 		}
 		sql, params := s.selectKeys(values)
-		sink := &rowSink{side: s, rows: result}
+		sink := &rowSink{side: s, ctx: ctx, rows: result}
 		if err := s.run(ctx, sql, params, sink); err != nil {
 			return nil, err
 		}
@@ -296,6 +297,7 @@ func (p *sqlPair) Rows(ctx context.Context, side datadiff.Side, keys [][]string)
 }
 
 type rowSink struct {
+	ctx  context.Context
 	side *sqlSide
 	rows map[string]Row
 	err  error
@@ -320,5 +322,5 @@ func (r *rowSink) Batch(batch [][]engine.Value) error {
 		}
 		r.rows[KeyID(text)] = Row{Names: r.side.names, Values: copied}
 	}
-	return nil
+	return r.side.Throttle.Wait(r.ctx, len(batch))
 }

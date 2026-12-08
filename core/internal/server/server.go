@@ -183,6 +183,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		queravuev1.RegisterSchemaDesignServiceServer(srv, design)
 		compareSvc := api.NewCompareService(cfg.Sessions, cfg.Connections, cfg.History, schemaCache, log)
 		queravuev1.RegisterCompareServiceServer(srv, compareSvc)
+		defer compareSvc.Shutdown()
 		coreSvc.AddCapability(api.CapabilityCompareSchema)
 		if cfg.StateDir != "" {
 			compareSvc.SetStateDir(cfg.StateDir)

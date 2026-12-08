@@ -103,6 +103,19 @@ func (r *diffRegistry) get(id string) (io.Closer, error) {
 	return el.Value.(*registeredDiff).handle, nil
 }
 
+// Shutdown closes every open diff so their files and sessions go with the process.
+func (s *CompareService) Shutdown() {
+	s.diffs.mu.Lock()
+	ids := make([]string, 0, len(s.diffs.byID))
+	for id := range s.diffs.byID {
+		ids = append(ids, id)
+	}
+	s.diffs.mu.Unlock()
+	for _, id := range ids {
+		s.diffs.close(id)
+	}
+}
+
 func (r *diffRegistry) close(id string) {
 	r.mu.Lock()
 	el, ok := r.byID[id]

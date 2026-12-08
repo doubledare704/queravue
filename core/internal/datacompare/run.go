@@ -104,7 +104,7 @@ func reclassify(ctx context.Context, store *datadiff.Store, span datadiff.Range,
 			id := KeyID(key)
 			source, okSource := sources[id]
 			target, okTarget := targets[id]
-			if okSource && okTarget && len(pair.Differing(source, target)) == 0 {
+			if differing, _ := pair.Differing(source, target); okSource && okTarget && len(differing) == 0 {
 				matches = append(matches, page[i].Key)
 			}
 		}

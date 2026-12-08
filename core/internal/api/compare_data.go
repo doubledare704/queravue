@@ -28,8 +28,13 @@ type dataDiff struct {
 	store    *datadiff.Store
 	pairs    []datacompare.Pair
 	sessions []*session.Session
-	release  func()
 	closeAll func()
+}
+
+func (d *dataDiff) touch() {
+	for _, sess := range d.sessions {
+		sess.Touch()
+	}
 }
 
 func (d *dataDiff) Close() error {
@@ -37,7 +42,6 @@ func (d *dataDiff) Close() error {
 	if d.store != nil {
 		err = d.store.Close()
 	}
-	d.release()
 	d.closeAll()
 	return err
 }
@@ -138,26 +142,33 @@ func (s *CompareService) StartDataDiff(req *pb.StartDataDiffRequest, stream pb.C
 		return fail(compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, "a data diff takes 1 to 200 table pairs", ""))
 	}
 	started := time.Now()
-	diff := &dataDiff{release: func() {}, closeAll: func() {}}
+	diff := &dataDiff{closeAll: func() {}}
 	keep := false
 	defer func() {
 		if !keep {
 			_ = diff.Close()
 		}
 	}()
+	for _, spec := range req.GetPairs() {
+		if spec.GetSource().GetTable() == "" || spec.GetTarget().GetTable() == "" {
+			return fail(invalidData("every table pair needs a source and a target table"))
+		}
+	}
+	if s.stateDir == "" {
+		return fail(compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_UNSUPPORTED, "data compare has no place to keep its diff file", ""))
+	}
 	sides := []*pb.CompareSide{req.GetSource(), req.GetTarget()}
+	diff.closeAll = func() {
+		for _, sess := range diff.sessions {
+			s.sessions.Close(sess.ID)
+		}
+	}
 	for _, side := range sides {
 		sess, cerr := s.openDataSide(ctx, side)
 		if cerr != nil {
 			return fail(cerr)
 		}
 		diff.sessions = append(diff.sessions, sess)
-	}
-	diff.release = holdSessions(diff.sessions)
-	diff.closeAll = func() {
-		for _, sess := range diff.sessions {
-			s.sessions.Close(sess.ID)
-		}
 	}
 	rate := req.GetOptions().GetThrottleRowsPerSecond()
 	for _, spec := range req.GetPairs() {
@@ -196,7 +207,9 @@ func (s *CompareService) StartDataDiff(req *pb.StartDataDiffRequest, stream pb.C
 		}
 	}
 	recordHistory(s.history, req.GetTarget().GetConnectionId(), dataHistoryText(req), started, totalDiffering, nil)
-	store.Retain()
+	if !store.Retain() {
+		return status.FromContextError(ctx.Err()).Err()
+	}
 	keep = true
 	id := s.diffs.register(diff)
 	if err := send(&pb.StartDataDiffResponse{Event: &pb.StartDataDiffResponse_Done{Done: &pb.DataDiffDone{
@@ -217,16 +230,4 @@ func (s *CompareService) failRun(ctx context.Context, fail func(*pb.CompareError
 
 func dataHistoryText(req *pb.StartDataDiffRequest) string {
 	return fmt.Sprintf("COMPARE DATA %d table pair(s)", len(req.GetPairs()))
-}
-
-func holdSessions(sessions []*session.Session) func() {
-	releases := make([]func(), len(sessions))
-	for i, sess := range sessions {
-		releases[i] = sess.Hold()
-	}
-	return func() {
-		for _, release := range releases {
-			release()
-		}
-	}
 }

@@ -209,3 +209,36 @@ func TestRowValuesStayOutOfErrors(t *testing.T) {
 		t.Fatalf("error carries a row value: %v", err)
 	}
 }
+
+func TestCharKeysKeepTrailingSpacesOnSQLite(t *testing.T) {
+	source, target := openSQLite(t), openSQLite(t)
+	ddl := "CREATE TABLE codes (code CHAR(4) PRIMARY KEY, qty INT)"
+	mustExec(t, source, ddl, "INSERT INTO codes VALUES ('a', 1), ('a ', 2)")
+	mustExec(t, target, ddl, "INSERT INTO codes VALUES ('a', 1), ('a ', 3)")
+	spec := &pb.TablePair{Source: &pb.TableRef{Table: "codes"}, Target: &pb.TableRef{Table: "codes"}}
+	got, err := runPair(t, endpoint(t, sqlite.ID, source, spec.Source), endpoint(t, sqlite.ID, target, spec.Target), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (datadiff.Counts{Changed: 1, Same: 1}); got != want {
+		t.Fatalf("counts %+v, want %+v", got, want)
+	}
+}
+
+func TestMongoRowsRejectBadKeys(t *testing.T) {
+	pair := &mongoPair{}
+	if _, err := pair.Rows(t.Context(), datadiff.Source, [][]string{{}}); !errors.Is(err, datadiff.ErrKeyMissing) {
+		t.Fatalf("empty key: %v", err)
+	}
+	if _, err := pair.Rows(t.Context(), datadiff.Source, [][]string{{`1]}},{"x":{"$in":[2`}}); !errors.Is(err, datadiff.ErrInvalid) {
+		t.Fatalf("injected key: %v", err)
+	}
+}
+
+func TestParseKeyValueRejectsBadText(t *testing.T) {
+	for kind, text := range map[engine.ValueKind]string{engine.VInt: "abc", engine.VBool: "yes", engine.VUUID: "nope"} {
+		if _, err := datadiff.ParseKeyValue(text, kind); err == nil {
+			t.Errorf("kind %d accepted %q", kind, text)
+		}
+	}
+}

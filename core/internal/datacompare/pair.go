@@ -34,8 +34,8 @@ type Pair interface {
 	Scan(ctx context.Context, side datadiff.Side, after, upTo []string, limit uint64, emit func([]datadiff.Entry) error) error
 	// Rows fetches full rows by key, indexed by KeyID.
 	Rows(ctx context.Context, side datadiff.Side, keys [][]string) (map[string]Row, error)
-	// Differing names the source columns whose values differ between the two rows.
-	Differing(source, target Row) []string
+	// Differing names the columns whose values differ, as the source and the target call them.
+	Differing(source, target Row) (sourceNames, targetNames []string)
 	// EncodeKey builds the stored key bytes from key text.
 	EncodeKey(texts []string) ([]byte, error)
 	Coverage() Coverage

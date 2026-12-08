@@ -65,17 +65,22 @@ func documentKey(idText string) []byte {
 
 // EncodeDocumentID builds the key bytes of a document from the text of its _id.
 func EncodeDocumentID(text string) ([]byte, error) {
-	decoder := json.NewDecoder(strings.NewReader(text))
-	decoder.UseNumber()
-	var id any
-	if decoder.Decode(&id) != nil || decoder.Decode(new(any)) != io.EOF {
-		return nil, errValue
-	}
-	canonical, err := canonicalID(id)
+	canonical, err := CanonicalDocumentID(text)
 	if err != nil {
 		return nil, err
 	}
 	return documentKey(canonical), nil
+}
+
+// CanonicalDocumentID parses the text of an _id and returns its canonical form.
+func CanonicalDocumentID(text string) (string, error) {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var id any
+	if decoder.Decode(&id) != nil || decoder.Decode(new(any)) != io.EOF {
+		return "", errValue
+	}
+	return canonicalID(id)
 }
 
 // FieldTexts returns the canonical JSON of each top-level field, for per-field comparison.

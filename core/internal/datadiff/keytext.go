@@ -37,6 +37,9 @@ func partText(part []byte) (string, error) {
 	case engine.VInt, engine.VDecimal, engine.VText, engine.VJSON:
 		return string(payload), nil
 	case engine.VBool:
+		if len(payload) != 1 || payload[0] > 1 {
+			return "", errValue
+		}
 		return strconv.Itoa(int(payload[0])), nil
 	case engine.VBytes:
 		return hex.EncodeToString(payload), nil
@@ -58,11 +61,13 @@ func partText(part []byte) (string, error) {
 func ParseKeyValue(text string, kind engine.ValueKind) (engine.Value, error) {
 	switch kind {
 	case engine.VInt:
-		n, err := strconv.ParseInt(text, 10, 64)
-		if err != nil {
-			return engine.Decimal(text), nil
+		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+			return engine.Int(n), nil
 		}
-		return engine.Int(n), nil
+		if _, err := strconv.ParseUint(text, 10, 64); err != nil {
+			return engine.Value{}, fmt.Errorf("%w: integer key text", ErrInvalid)
+		}
+		return engine.Decimal(text), nil
 	case engine.VDecimal:
 		return engine.Decimal(text), nil
 	case engine.VText:
@@ -70,9 +75,13 @@ func ParseKeyValue(text string, kind engine.ValueKind) (engine.Value, error) {
 	case engine.VJSON:
 		return engine.JSON(text), nil
 	case engine.VBool:
+		if text != "0" && text != "1" {
+			return engine.Value{}, fmt.Errorf("%w: boolean key text", ErrInvalid)
+		}
 		return engine.Bool(text == "1"), nil
 	case engine.VUUID:
-		return engine.UUID(text), nil
+		id, err := uuid.Parse(text)
+		return engine.UUID(id.String()), err
 	case engine.VBytes:
 		raw, err := hex.DecodeString(text)
 		return engine.Bytes(raw), err

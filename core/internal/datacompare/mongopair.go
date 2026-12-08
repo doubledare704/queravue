@@ -102,8 +102,17 @@ func (p *mongoPair) Rows(ctx context.Context, side datadiff.Side, keys [][]strin
 	result := make(map[string]Row, len(keys))
 	for batch := range slices.Chunk(keys, keysPerLookup) {
 		ids := make([]string, len(batch))
+		requested := make(map[string]string, len(batch))
 		for i, key := range batch {
-			ids[i] = key[0]
+			if len(key) != 1 {
+				return nil, datadiff.ErrKeyMissing
+			}
+			canonical, err := datadiff.CanonicalDocumentID(key[0])
+			if err != nil {
+				return nil, fmt.Errorf("%w: _id text", datadiff.ErrInvalid)
+			}
+			ids[i] = canonical
+			requested[canonical] = KeyID(key)
 		}
 		filter := `{"_id":{"$in":[` + strings.Join(ids, ",") + `]}}`
 		err := s.find(ctx, filter, 0, func(docs []engine.Document) error {
@@ -116,7 +125,7 @@ func (p *mongoPair) Rows(ctx context.Context, side datadiff.Side, keys [][]strin
 				if err != nil {
 					return err
 				}
-				result[KeyID([]string{hashed.ID})] = documentRow(fields, s.ignored)
+				result[requested[hashed.ID]] = documentRow(fields, s.ignored)
 			}
 			return nil
 		})
@@ -141,7 +150,7 @@ func documentRow(fields map[string]string, ignored []string) Row {
 	return row
 }
 
-func (*mongoPair) Differing(source, target Row) []string {
+func (*mongoPair) Differing(source, target Row) (sourceNames, targetNames []string) {
 	var names []string
 	for i, name := range source.Names {
 		j := slices.Index(target.Names, name)
@@ -154,5 +163,5 @@ func (*mongoPair) Differing(source, target Row) []string {
 			names = append(names, name)
 		}
 	}
-	return names
+	return names, names
 }
