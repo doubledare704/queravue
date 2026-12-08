@@ -9,6 +9,10 @@ import (
 // meaning (types, defaults, check text) into one form, so equal structures
 // compare equal. It is idempotent.
 func Normalize(s *Snapshot) {
+	if s.Family == Mongo {
+		normalizeMongo(s)
+		return
+	}
 	for i := range s.Tables {
 		t := &s.Tables[i]
 		for j := range t.Columns {

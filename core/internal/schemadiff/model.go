@@ -17,17 +17,28 @@ const (
 	MySQL    Family = "mysql"
 	MSSQL    Family = "mssql"
 	SQLite   Family = "sqlite"
+	Mongo    Family = "mongo"
 )
 
 // Snapshot is the normalised structure of one schema.
 type Snapshot struct {
-	Family   Family
-	Schema   string
-	Tables   []Table
-	Views    []string
-	ViewDeps []ViewDependency
+	Family      Family
+	Database    string
+	Schema      string
+	Tables      []Table
+	Collections []Collection
+	Views       []string
+	ViewDeps    []ViewDependency
 	// Unsupported counts objects that are not compared, per kind.
 	Unsupported map[string]uint64
+}
+
+// Collection is one MongoDB collection.
+type Collection struct {
+	Name       string
+	Capped     bool
+	Indexes    []engine.IndexSpec
+	Validation engine.ValidationRule
 }
 
 // Table is one base table.
@@ -89,7 +100,7 @@ func (t *Table) primaryKey() []string {
 	return names
 }
 
-func (f Family) foldsCase() bool { return f != Postgres }
+func (f Family) foldsCase() bool { return f != Postgres && f != Mongo }
 
 // matchKey is the form of name under which two sides are matched.
 func (f Family) matchKey(name string) string {

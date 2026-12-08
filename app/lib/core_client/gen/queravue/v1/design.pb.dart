@@ -14,9 +14,10 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
-import 'admin.pb.dart' as $3;
+import 'admin.pb.dart' as $4;
 import 'index.pb.dart' as $2;
 import 'schema.pb.dart' as $1;
+import 'validation.pb.dart' as $3;
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
@@ -1244,6 +1245,143 @@ class DropIndexChange extends $pb.GeneratedMessage {
   void clearName() => $_clearField(1);
 }
 
+/// CreateCollection creates the collection named by the request's table_ref.
+class CreateCollection extends $pb.GeneratedMessage {
+  factory CreateCollection() => create();
+
+  CreateCollection._();
+
+  factory CreateCollection.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory CreateCollection.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CreateCollection',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
+      createEmptyInstance: create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateCollection clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateCollection copyWith(void Function(CreateCollection) updates) =>
+      super.copyWith((message) => updates(message as CreateCollection))
+          as CreateCollection;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static CreateCollection create() => CreateCollection._();
+  @$core.override
+  CreateCollection createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static CreateCollection getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CreateCollection>(create);
+  static CreateCollection? _defaultInstance;
+}
+
+/// DropCollection drops the collection named by the request's table_ref.
+class DropCollection extends $pb.GeneratedMessage {
+  factory DropCollection() => create();
+
+  DropCollection._();
+
+  factory DropCollection.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DropCollection.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DropCollection',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
+      createEmptyInstance: create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DropCollection clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DropCollection copyWith(void Function(DropCollection) updates) =>
+      super.copyWith((message) => updates(message as DropCollection))
+          as DropCollection;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DropCollection create() => DropCollection._();
+  @$core.override
+  DropCollection createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DropCollection getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DropCollection>(create);
+  static DropCollection? _defaultInstance;
+}
+
+/// SetValidationChange sets or removes the collection validator.
+class SetValidationChange extends $pb.GeneratedMessage {
+  factory SetValidationChange({
+    $3.ValidationRule? rule,
+  }) {
+    final result = create();
+    if (rule != null) result.rule = rule;
+    return result;
+  }
+
+  SetValidationChange._();
+
+  factory SetValidationChange.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SetValidationChange.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetValidationChange',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
+      createEmptyInstance: create)
+    ..aOM<$3.ValidationRule>(1, _omitFieldNames ? '' : 'rule',
+        subBuilder: $3.ValidationRule.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetValidationChange clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetValidationChange copyWith(void Function(SetValidationChange) updates) =>
+      super.copyWith((message) => updates(message as SetValidationChange))
+          as SetValidationChange;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SetValidationChange create() => SetValidationChange._();
+  @$core.override
+  SetValidationChange createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SetValidationChange getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetValidationChange>(create);
+  static SetValidationChange? _defaultInstance;
+
+  /// Validation rule; an empty validator removes it.
+  @$pb.TagNumber(1)
+  $3.ValidationRule get rule => $_getN(0);
+  @$pb.TagNumber(1)
+  set rule($3.ValidationRule value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRule() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRule() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $3.ValidationRule ensureRule() => $_ensure(0);
+}
+
 enum SchemaChange_Change {
   createTable,
   dropTable,
@@ -1258,6 +1396,9 @@ enum SchemaChange_Change {
   dropConstraint,
   addIndex,
   dropIndex,
+  createCollection,
+  dropCollection,
+  setValidation,
   notSet
 }
 
@@ -1277,6 +1418,9 @@ class SchemaChange extends $pb.GeneratedMessage {
     DropConstraint? dropConstraint,
     AddIndex? addIndex,
     DropIndexChange? dropIndex,
+    CreateCollection? createCollection,
+    DropCollection? dropCollection,
+    SetValidationChange? setValidation,
   }) {
     final result = create();
     if (createTable != null) result.createTable = createTable;
@@ -1292,6 +1436,9 @@ class SchemaChange extends $pb.GeneratedMessage {
     if (dropConstraint != null) result.dropConstraint = dropConstraint;
     if (addIndex != null) result.addIndex = addIndex;
     if (dropIndex != null) result.dropIndex = dropIndex;
+    if (createCollection != null) result.createCollection = createCollection;
+    if (dropCollection != null) result.dropCollection = dropCollection;
+    if (setValidation != null) result.setValidation = setValidation;
     return result;
   }
 
@@ -1319,13 +1466,16 @@ class SchemaChange extends $pb.GeneratedMessage {
     11: SchemaChange_Change.dropConstraint,
     12: SchemaChange_Change.addIndex,
     13: SchemaChange_Change.dropIndex,
+    14: SchemaChange_Change.createCollection,
+    15: SchemaChange_Change.dropCollection,
+    16: SchemaChange_Change.setValidation,
     0: SchemaChange_Change.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SchemaChange',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
       createEmptyInstance: create)
-    ..oo(0, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+    ..oo(0, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
     ..aOM<CreateTable>(1, _omitFieldNames ? '' : 'createTable',
         subBuilder: CreateTable.create)
     ..aOM<DropTable>(2, _omitFieldNames ? '' : 'dropTable',
@@ -1352,6 +1502,12 @@ class SchemaChange extends $pb.GeneratedMessage {
         subBuilder: AddIndex.create)
     ..aOM<DropIndexChange>(13, _omitFieldNames ? '' : 'dropIndex',
         subBuilder: DropIndexChange.create)
+    ..aOM<CreateCollection>(14, _omitFieldNames ? '' : 'createCollection',
+        subBuilder: CreateCollection.create)
+    ..aOM<DropCollection>(15, _omitFieldNames ? '' : 'dropCollection',
+        subBuilder: DropCollection.create)
+    ..aOM<SetValidationChange>(16, _omitFieldNames ? '' : 'setValidation',
+        subBuilder: SetValidationChange.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1386,6 +1542,9 @@ class SchemaChange extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
   SchemaChange_Change whichChange() =>
       _SchemaChange_ChangeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -1401,6 +1560,9 @@ class SchemaChange extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
   void clearChange() => $_clearField($_whichOneof(0));
 
   /// Create the table.
@@ -1558,6 +1720,42 @@ class SchemaChange extends $pb.GeneratedMessage {
   void clearDropIndex() => $_clearField(13);
   @$pb.TagNumber(13)
   DropIndexChange ensureDropIndex() => $_ensure(12);
+
+  /// Create a collection.
+  @$pb.TagNumber(14)
+  CreateCollection get createCollection => $_getN(13);
+  @$pb.TagNumber(14)
+  set createCollection(CreateCollection value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasCreateCollection() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearCreateCollection() => $_clearField(14);
+  @$pb.TagNumber(14)
+  CreateCollection ensureCreateCollection() => $_ensure(13);
+
+  /// Drop a collection.
+  @$pb.TagNumber(15)
+  DropCollection get dropCollection => $_getN(14);
+  @$pb.TagNumber(15)
+  set dropCollection(DropCollection value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasDropCollection() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearDropCollection() => $_clearField(15);
+  @$pb.TagNumber(15)
+  DropCollection ensureDropCollection() => $_ensure(14);
+
+  /// Set or remove a collection validator.
+  @$pb.TagNumber(16)
+  SetValidationChange get setValidation => $_getN(15);
+  @$pb.TagNumber(16)
+  set setValidation(SetValidationChange value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasSetValidation() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearSetValidation() => $_clearField(16);
+  @$pb.TagNumber(16)
+  SetValidationChange ensureSetValidation() => $_ensure(15);
 }
 
 /// DdlStatement is one statement of the generated script.
@@ -1728,7 +1926,7 @@ class PreviewDDLResponse extends $pb.GeneratedMessage {
     $core.Iterable<DdlStatement>? statements,
     $core.Iterable<$core.String>? warnings,
     $core.bool? transactional,
-    $3.AdminError? error,
+    $4.AdminError? error,
   }) {
     final result = create();
     if (statements != null) result.statements.addAll(statements);
@@ -1755,8 +1953,8 @@ class PreviewDDLResponse extends $pb.GeneratedMessage {
         subBuilder: DdlStatement.create)
     ..pPS(2, _omitFieldNames ? '' : 'warnings')
     ..aOB(3, _omitFieldNames ? '' : 'transactional')
-    ..aOM<$3.AdminError>(4, _omitFieldNames ? '' : 'error',
-        subBuilder: $3.AdminError.create)
+    ..aOM<$4.AdminError>(4, _omitFieldNames ? '' : 'error',
+        subBuilder: $4.AdminError.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1798,15 +1996,15 @@ class PreviewDDLResponse extends $pb.GeneratedMessage {
 
   /// Set when the changes cannot be turned into DDL for this engine.
   @$pb.TagNumber(4)
-  $3.AdminError get error => $_getN(3);
+  $4.AdminError get error => $_getN(3);
   @$pb.TagNumber(4)
-  set error($3.AdminError value) => $_setField(4, value);
+  set error($4.AdminError value) => $_setField(4, value);
   @$pb.TagNumber(4)
   $core.bool hasError() => $_has(3);
   @$pb.TagNumber(4)
   void clearError() => $_clearField(4);
   @$pb.TagNumber(4)
-  $3.AdminError ensureError() => $_ensure(3);
+  $4.AdminError ensureError() => $_ensure(3);
 }
 
 /// ApplyDDLRequest asks to run the DDL for the changes.
@@ -1908,7 +2106,7 @@ class ApplyDDLResponse extends $pb.GeneratedMessage {
     $core.Iterable<DdlStatement>? statements,
     $core.int? executedStatements,
     $core.bool? transactional,
-    $3.AdminError? error,
+    $4.AdminError? error,
   }) {
     final result = create();
     if (statements != null) result.statements.addAll(statements);
@@ -1937,8 +2135,8 @@ class ApplyDDLResponse extends $pb.GeneratedMessage {
     ..aI(2, _omitFieldNames ? '' : 'executedStatements',
         fieldType: $pb.PbFieldType.OU3)
     ..aOB(3, _omitFieldNames ? '' : 'transactional')
-    ..aOM<$3.AdminError>(4, _omitFieldNames ? '' : 'error',
-        subBuilder: $3.AdminError.create)
+    ..aOM<$4.AdminError>(4, _omitFieldNames ? '' : 'error',
+        subBuilder: $4.AdminError.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1986,15 +2184,15 @@ class ApplyDDLResponse extends $pb.GeneratedMessage {
 
   /// Set when the call failed or was refused.
   @$pb.TagNumber(4)
-  $3.AdminError get error => $_getN(3);
+  $4.AdminError get error => $_getN(3);
   @$pb.TagNumber(4)
-  set error($3.AdminError value) => $_setField(4, value);
+  set error($4.AdminError value) => $_setField(4, value);
   @$pb.TagNumber(4)
   $core.bool hasError() => $_has(3);
   @$pb.TagNumber(4)
   void clearError() => $_clearField(4);
   @$pb.TagNumber(4)
-  $3.AdminError ensureError() => $_ensure(3);
+  $4.AdminError ensureError() => $_ensure(3);
 }
 
 const $core.bool _omitFieldNames =

@@ -5,6 +5,7 @@ package queravue.v1;
 import "queravue/v1/admin.proto";
 import "queravue/v1/index.proto";
 import "queravue/v1/schema.proto";
+import "queravue/v1/validation.proto";
 
 // SchemaDesignService turns structured table changes into dialect-specific DDL
 // and runs it. The UI always previews first. It is offered only on connections
@@ -163,6 +164,18 @@ message DropIndexChange {
   string name = 1;
 }
 
+// CreateCollection creates the collection named by the request's table_ref.
+message CreateCollection {}
+
+// DropCollection drops the collection named by the request's table_ref.
+message DropCollection {}
+
+// SetValidationChange sets or removes the collection validator.
+message SetValidationChange {
+  // Validation rule; an empty validator removes it.
+  ValidationRule rule = 1;
+}
+
 // SchemaChange is one step of a design, applied in the order sent.
 message SchemaChange {
   // The step.
@@ -193,6 +206,12 @@ message SchemaChange {
     AddIndex add_index = 12;
     // Drop an index.
     DropIndexChange drop_index = 13;
+    // Create a collection.
+    CreateCollection create_collection = 14;
+    // Drop a collection.
+    DropCollection drop_collection = 15;
+    // Set or remove a collection validator.
+    SetValidationChange set_validation = 16;
   }
 }
 

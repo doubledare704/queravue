@@ -13,3 +13,8 @@ PostgreSQL, SQL Server and SQLite run the whole migration in one transaction. My
 
 ## Confirmation
 Apply refuses with `CONFIRMATION_REQUIRED` and runs nothing when the target connection is production, or any change is destructive or lossy, unless `confirmed`. A change that breaks target views also needs its id in `acknowledged_change_ids`, even when confirmed. If the target changed since the diff, apply returns `CONFLICT`. After any statement ran, the schema cache of every session on the target connection is invalidated, which drops the completion catalog and diagram graphs.
+
+## MongoDB
+MongoDB connections (and wire-compatible variants in the `mongodb` family) are read through `CollectionManager.ListCollections`, `IndexManager.ListIndexes`, and `ValidationManager.GetValidation`. Views (`type: "view"`) are reported in `not_migrated`, time-series collections are counted in `unsupported_objects["time_series"]`, and creating capped collections or changing `capped` is reported as `UNSUPPORTED`.
+
+Migrations are built via `dryRun` calls on `CollectionManager`, `IndexWriter`, and `ValidationManager` (no DDL strings) and run sequentially (`transactional: false`) with partial-run reporting on failure. Adding or tightening an enforced `$jsonSchema` validator (`action: "error"`, `level` not `"off"`) is graded `LOSSY`; dropping a collection, dropping an index, or removing a validator is `DESTRUCTIVE`.
