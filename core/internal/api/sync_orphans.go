@@ -24,18 +24,12 @@ func (s *SyncService) Preflight(ctx context.Context, req *queravuev1.PreflightRe
 	if err != nil {
 		return nil, err
 	}
-	scanned := len(response.GetWillCreate()) > 0
+	// A saved connection ID can now point at a different PostgreSQL database or host.
 	for _, name := range recorded {
 		if slices.ContainsFunc(response.GetOrphans(), func(slot *queravuev1.OrphanSlot) bool { return slot.GetName() == name }) {
 			continue
 		}
-		if scanned {
-			if err := s.tasks.Runs.ForgetAbsentOrphan(ctx, sourceID, name); err != nil {
-				return nil, status.Error(codes.Internal, "could not update recorded replication slots")
-			}
-		} else {
-			response.Orphans = append(response.Orphans, &queravuev1.OrphanSlot{Name: name})
-		}
+		response.Orphans = append(response.Orphans, &queravuev1.OrphanSlot{Name: name})
 	}
 	return response, nil
 }

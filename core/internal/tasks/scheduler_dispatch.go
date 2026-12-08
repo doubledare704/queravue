@@ -155,8 +155,20 @@ func (s *Scheduler) dispatch(ctx context.Context) {
 		s.mu.Unlock()
 		return
 	}
-	for i := 0; i < len(s.queue) && len(s.running) < s.cfg.MaxConcurrent; {
+	syncs, finite := 0, 0
+	for _, run := range s.running {
+		if run.run.Kind == KindSync {
+			syncs++
+		} else {
+			finite++
+		}
+	}
+	for i := 0; i < len(s.queue); {
 		q := s.queue[i]
+		if (q.run.Kind == KindSync && syncs >= s.cfg.MaxConcurrentSync) || (q.run.Kind != KindSync && finite >= s.cfg.MaxConcurrent) {
+			i++
+			continue
+		}
 		if !q.notBefore.IsZero() && now.Before(q.notBefore) {
 			i++
 			continue
@@ -175,6 +187,11 @@ func (s *Scheduler) dispatch(ctx context.Context) {
 		}
 		s.queue = append(s.queue[:i], s.queue[i+1:]...)
 		started = append(started, startedRun{ar: s.claimLocked(job, q.run, now), job: job})
+		if q.run.Kind == KindSync {
+			syncs++
+		} else {
+			finite++
+		}
 	}
 	s.mu.Unlock()
 	for _, run := range canceled {
@@ -235,7 +252,7 @@ func (s *Scheduler) launch(ctx context.Context, ar *activeRun, job *queravuev1.J
 		defer close(ar.done)
 		defer func() {
 			if r := recover(); r != nil {
-				s.cfg.Logger.Error("tasks: execute panicked", "run", ar.run.ID, "job", ar.run.JobID)
+				s.cfg.Logger.Error("tasks: execute panicked", "run", ar.run.ID, "job", ar.run.JobID, "frames", panicFrames())
 				s.release(ar)
 				if logger, ok := s.cfg.Logs.Active(ar.run.ID); ok {
 					logger.Close()

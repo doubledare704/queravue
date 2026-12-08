@@ -86,6 +86,31 @@ func Open(ctx context.Context, conns Connections, spec *v1.SyncSpec) (*Session, 
 	return s, nil
 }
 
+// Preflight checks server support for the selected reconciliation mode before copying.
+func (s *Session) Preflight(ctx context.Context, spec changesource.Spec) (changesource.Report, error) {
+	report, err := s.Source.Preflight(ctx, spec)
+	if err != nil || !s.reconcile || !s.replayDeletes {
+		return report, err
+	}
+	var build struct {
+		Version []int `bson:"versionArray"`
+	}
+	if err := s.client.Database("admin").RunCommand(ctx, bson.D{{Key: "buildInfo", Value: 1}}).Decode(&build); err != nil {
+		return report, safeError(err)
+	}
+	report.Checks = append(report.Checks, reconcileVersionCheck(build.Version))
+	return report, nil
+}
+
+func reconcileVersionCheck(version []int) changesource.Check {
+	return changesource.Check{
+		Name:    "reconcile_version",
+		Failed:  len(version) == 0 || version[0] < 6,
+		Message: "Reconciling with delete replay requires MongoDB 6.0 or later on the source.",
+		Fix:     "Upgrade the source or choose Copy mode or disable delete replay.",
+	}
+}
+
 func newSession(src, dst endpoint, spec *v1.SyncSpec) (*Session, error) {
 	s := &Session{Source: &Source{client: src.client, close: func() { dst.close(); src.close() }}, target: dst.client, pairs: make(map[changesource.Table]collectionPair), replayDeletes: spec.GetReplayDeletes(), reconcile: spec.GetInitialCopy() == v1.InitialCopyMode_INITIAL_COPY_MODE_RECONCILE}
 	if len(spec.GetTables()) == 0 || len(spec.GetTables()) > 200 {

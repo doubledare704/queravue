@@ -135,6 +135,9 @@ func (s *RunStore) forgetSync(ctx context.Context, jobID string, orphan bool) er
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_copy_positions WHERE job_id=?`, jobID); err != nil {
 		return fmt.Errorf("tasks: update sync resources: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_attention WHERE job_id=?`, jobID); err != nil {
+		return fmt.Errorf("tasks: clear sync attention: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("tasks: commit sync cleanup: %w", err)
 	}
@@ -162,11 +165,20 @@ func (s *RunStore) ListOrphans(ctx context.Context, sourceID string) ([]string, 
 	return names, nil
 }
 
-// ForgetAbsentOrphan clears a record after a successful server scan.
-func (s *RunStore) ForgetAbsentOrphan(ctx context.Context, sourceID, handle string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sync_slots WHERE source_id=? AND handle=? AND job_id IS NULL`, sourceID, handle)
+func (s *RunStore) saveSyncAttention(ctx context.Context, jobID string, pausedVersion uint64, message string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sync_attention(job_id,paused_version,message) VALUES(?,?,?)
+ON CONFLICT(job_id) DO UPDATE SET paused_version=excluded.paused_version,message=excluded.message`, jobID, pausedVersion, message)
 	if err != nil {
-		return fmt.Errorf("tasks: remove orphan record: %w", err)
+		return fmt.Errorf("tasks: save sync attention: %w", err)
 	}
 	return nil
+}
+
+func (s *RunStore) syncAttention(ctx context.Context, jobID string, pausedVersion uint64) (string, error) {
+	var message string
+	err := s.db.QueryRowContext(ctx, `SELECT message FROM sync_attention WHERE job_id=? AND paused_version=?`, jobID, pausedVersion).Scan(&message)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("tasks: read sync attention: %w", err)
+	}
+	return message, nil
 }

@@ -26,3 +26,14 @@ func TestCollectionLifecycleStopsSync(t *testing.T) {
 		}
 	}
 }
+
+func TestReconcileVersionCheck(t *testing.T) {
+	for _, tc := range []struct {
+		version []int
+		failed  bool
+	}{{nil, true}, {[]int{5, 0, 29}, true}, {[]int{6, 0, 0}, false}, {[]int{8, 0, 34}, false}} {
+		if check := reconcileVersionCheck(tc.version); check.Failed != tc.failed {
+			t.Fatalf("version %v returned %+v", tc.version, check)
+		}
+	}
+}

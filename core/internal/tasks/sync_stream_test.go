@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,15 @@ import (
 )
 
 var errCrash = errors.New("simulated process exit")
+
+func TestCopyWALLimitExplainsHowToRecover(t *testing.T) {
+	progress := &syncProgress{status: &v1.GetSyncStatusResponse{Phase: v1.SyncPhase_SYNC_PHASE_COPYING}}
+	err := progress.sample(time.Now(), 1025, 1024, time.Minute)
+	var attention *AttentionError
+	if !errors.As(err, &attention) || attention.Reason != "retained_wal_limit" || !strings.Contains(attention.Message, "initial copy") {
+		t.Fatalf("unexpected copy guard error %v", err)
+	}
+}
 
 type boundarySession struct {
 	syncSession

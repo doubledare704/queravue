@@ -60,6 +60,9 @@ func (p *syncProgress) sample(now time.Time, retained uint64, walLimit uint64, l
 	}
 	p.lastSample, p.sampled = now, p.applied
 	if retained > walLimit {
+		if p.status.GetPhase() == v1.SyncPhase_SYNC_PHASE_COPYING {
+			return &AttentionError{Reason: "retained_wal_limit", Message: "initial copy reached the retained WAL limit; drop the slot, then re-copy with less source write activity or a higher limit that fits the source disk"}
+		}
 		return &AttentionError{Reason: "retained_wal_limit", Message: "retained WAL exceeded the limit; drop the slot and re-copy"}
 	}
 	if !p.oldest.IsZero() {

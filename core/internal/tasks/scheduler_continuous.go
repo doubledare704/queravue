@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"syscall"
 
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
@@ -32,7 +34,7 @@ func (s *Scheduler) evaluateContinuous(ctx context.Context, job *queravuev1.Job)
 	}
 	_, err := s.enqueueContinuous(ctx, job, queravuev1.RunTriggerKind_RUN_TRIGGER_KIND_UNSPECIFIED)
 	if err != nil && !errors.Is(err, ErrJobBusy) {
-		s.cfg.Logger.Error("tasks: queue continuous job", "job", job.GetId())
+		s.logContinuousFailure("tasks: queue continuous job", job.GetId(), err)
 	}
 }
 
@@ -84,7 +86,21 @@ func (s *Scheduler) pauseContinuous(job *queravuev1.Job) {
 		return nil
 	})
 	if err != nil && !errors.Is(err, ErrJobNotFound) && !errors.Is(err, ErrConflict) {
-		s.cfg.Logger.Error("tasks: pause continuous job", "job", job.GetId())
+		s.logContinuousFailure("tasks: pause continuous job", job.GetId(), err)
+	}
+}
+
+func (s *Scheduler) logContinuousFailure(message, jobID string, err error) {
+	var sqliteError interface{ Code() int }
+	switch {
+	case errors.As(err, &sqliteError):
+		s.cfg.Logger.Error(message, "job", jobID, "sqlite_code", sqliteError.Code())
+	case errors.Is(err, syscall.ENOSPC):
+		s.cfg.Logger.Error(message, "job", jobID, "cause", "disk full")
+	case errors.Is(err, fs.ErrPermission):
+		s.cfg.Logger.Error(message, "job", jobID, "cause", "permission denied")
+	default:
+		s.cfg.Logger.Error(message, "job", jobID, "cause", "local persistence failed")
 	}
 }
 

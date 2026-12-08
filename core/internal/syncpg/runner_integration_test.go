@@ -5,12 +5,14 @@ package syncpg_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/doubledare704/queravue/core/internal/api"
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/postgres"
@@ -57,7 +59,11 @@ func TestIntegrationSyncRunnerRestartsFromCheckpoint(t *testing.T) {
 	sourceID, targetID := add("scratch source", srcCfg), add("scratch target", dstCfg)
 	var processLog bytes.Buffer
 	notices := make(syncNotices, 8)
+	orphanHandle := fmt.Sprintf("queravue_review_%d", time.Now().UnixNano())
 	cfg := tasks.ManagerConfig{ConfigDir: t.TempDir(), StateDir: t.TempDir(), Sink: notices, Logger: slog.New(slog.NewTextHandler(&processLog, nil)), DropSyncSlot: func(ctx context.Context, id, handle string) error {
+		if handle == orphanHandle {
+			return errors.New("scratch cleanup unavailable")
+		}
 		return syncpg.DropSlot(ctx, conns, id, handle, nil)
 	}}
 	open := func() *tasks.Manager {
@@ -128,8 +134,77 @@ func TestIntegrationSyncRunnerRestartsFromCheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if state.GetPhase() != v1.SyncPhase_SYNC_PHASE_NEEDS_ATTENTION {
+		t.Fatalf("constraint failure state = %v", state)
+	}
+	target, err := conns.Get(ctx, targetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target.Params["port"] = "1"
+	if _, err = conns.Update(ctx, target, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = mgr.Jobs.Mutate(job.GetId(), func(current *v1.Job) error {
+		current.GetSync().RetainedBytesLimit = 1
+		current.Enabled = true
+		if gateErr := tasks.GateJob(ctx, mgr.Registry, current, true, time.Now()); gateErr != nil {
+			return fmt.Errorf("confirm scratch sync guard: %s", gateErr.GetMessage())
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr.Scheduler.Kick()
+	waitUntil(t, 10*time.Second, func() bool {
+		status, err := mgr.SyncStatus(ctx, job.GetId())
+		return err == nil && status.GetPhase() == v1.SyncPhase_SYNC_PHASE_NEEDS_ATTENTION && strings.Contains(status.GetError().GetMessage(), "retained WAL")
+	})
 	if err = mgr.DeleteJob(ctx, job.GetId()); err != nil {
 		t.Fatal(err)
+	}
+	mgr.Shutdown(false, 5*time.Second)
+	mgr = open()
+	job.Enabled = false
+	orphanJob, err := mgr.Jobs.Create(job, "sync_orphan_review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = mgr.Runs.ClaimSyncSlot(ctx, orphanJob.GetId(), sourceID, orphanHandle); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = src.Exec(ctx, "SELECT pg_create_logical_replication_slot($1,'pgoutput')", orphanHandle); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		_, _ = src.Exec(cleanup, "SELECT pg_drop_replication_slot($1)", orphanHandle)
+	}()
+	if err = mgr.DeleteJob(ctx, orphanJob.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	oldSourceID := add("original scratch database", srcCfg)
+	source, err := conns.Get(ctx, sourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.Params["database"] = dstCfg.Params["database"]
+	if _, err = conns.Update(ctx, source, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	preflight, err := api.NewSyncService(conns, mgr, nil).Preflight(ctx, &v1.PreflightRequest{
+		SourceConnectionId: sourceID, TargetConnectionId: oldSourceID, Tables: []*v1.TableRef{{Table: "items"}},
+	})
+	if err != nil || len(preflight.GetWillCreate()) == 0 {
+		t.Fatalf("preflight did not scan the new database: %v, %v", preflight, err)
+	}
+	found := false
+	for _, orphan := range preflight.GetOrphans() {
+		found = found || orphan.GetName() == orphanHandle
+	}
+	if !found {
+		t.Fatal("updated source connection hid the orphan in the original database")
 	}
 	mgr.Shutdown(false, 5*time.Second)
 	output := fmt.Sprint(notice, lines, state, processLog.String())

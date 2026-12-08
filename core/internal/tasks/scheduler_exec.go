@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,7 +48,7 @@ func (s *Scheduler) runAttempt(ar *activeRun, job *queravuev1.Job, logger *RunLo
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				s.cfg.Logger.Error("tasks: runner panicked", "run", ar.run.ID, "kind", string(ar.run.Kind))
+				s.cfg.Logger.Error("tasks: runner panicked", "run", ar.run.ID, "kind", string(ar.run.Kind), "frames", panicFrames())
 				done <- outcome{err: &RunError{Kind: ErrorInternal, Message: "the runner failed unexpectedly"}}
 			}
 		}()
@@ -78,6 +79,23 @@ func (s *Scheduler) runAttempt(ar *activeRun, job *queravuev1.Job, logger *RunLo
 	case <-abandon.C():
 		s.markAbandoned(ar, logger)
 		return <-done, true
+	}
+}
+
+func panicFrames() []string {
+	var callers [10]uintptr
+	count := runtime.Callers(4, callers[:])
+	if count == 0 {
+		return nil
+	}
+	frames := runtime.CallersFrames(callers[:count])
+	var functions []string
+	for {
+		frame, more := frames.Next()
+		functions = append(functions, fmt.Sprintf("%s:%d", frame.Function, frame.Line))
+		if !more {
+			return functions
+		}
 	}
 }
 
@@ -149,6 +167,11 @@ func (s *Scheduler) finishAttempt(ar *activeRun, job *queravuev1.Job, logger *Ru
 	s.mu.Unlock()
 	if run.Kind == KindSync {
 		if !quiescing && run.Status != StatusInterrupted {
+			if run.Status == StatusNeedsAttention {
+				if err := s.cfg.Runs.saveSyncAttention(context.Background(), run.JobID, job.GetVersion()+1, run.ErrorMessage); err != nil {
+					s.logContinuousFailure("tasks: save sync attention", run.JobID, err)
+				}
+			}
 			s.pauseContinuous(job)
 		}
 	} else {

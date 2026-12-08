@@ -39,7 +39,11 @@ func TestIntegrationMongoCopyResumeAndCollectionDrop(t *testing.T) {
 		_ = client.Database(dst).Drop(cleanup)
 		_ = client.Disconnect(cleanup)
 	}()
-	spec := &v1.SyncSpec{ReplayDeletes: true, Tables: []*v1.TablePair{{Source: &v1.TableRef{Table: "items"}}}}
+	spec := &v1.SyncSpec{
+		ReplayDeletes: true,
+		InitialCopy:   v1.InitialCopyMode_INITIAL_COPY_MODE_RECONCILE,
+		Tables:        []*v1.TablePair{{Source: &v1.TableRef{Table: "items"}}},
+	}
 	session, err := newSession(endpoint{client: client, defaultDB: src, close: func() {}}, endpoint{client: client, defaultDB: dst, close: func() {}}, spec)
 	if err != nil {
 		t.Fatal(err)
@@ -47,12 +51,27 @@ func TestIntegrationMongoCopyResumeAndCollectionDrop(t *testing.T) {
 	if _, err = originals.InsertMany(ctx, []any{bson.M{"_id": 1, "value": "one"}, bson.M{"_id": 2, "value": "two"}}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = replicas.InsertOne(ctx, bson.M{"_id": 99}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := session.Preflight(ctx, session.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range report.Checks {
+		if check.Failed {
+			t.Fatalf("preflight failed: %s", check.Message)
+		}
+	}
 	snapshot, err := session.Snapshot(ctx, session.Spec)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n, err := session.Copy(ctx, snapshot); n != 2 || err != nil {
 		t.Fatalf("copy rows=%d, err=%v", n, err)
+	}
+	if err := replicas.FindOne(ctx, bson.M{"_id": 99}).Err(); !errors.Is(err, mongo.ErrNoDocuments) {
+		t.Fatalf("reconcile left a target-only document: %v", err)
 	}
 	if _, err = originals.DeleteOne(ctx, bson.M{"_id": 1}); err != nil {
 		t.Fatal(err)

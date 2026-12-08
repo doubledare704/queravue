@@ -27,6 +27,27 @@ func continuousTestJob(j *v1.Job) {
 	j.Triggers = nil
 }
 
+func TestContinuousRunsLeaveCapacityForScheduledJobs(t *testing.T) {
+	r := &taskstest.FakeRunner{KindValue: tasks.KindSync, Func: func(ctx context.Context, _ tasks.Job, _ *tasks.RunEnv) (tasks.RunResult, error) {
+		<-ctx.Done()
+		return tasks.RunResult{}, ctx.Err()
+	}}
+	h := newHarness(t, func(cfg *tasks.ManagerConfig) { cfg.Runners = append(cfg.Runners, r) })
+	for i := range tasks.DefaultConcurrency {
+		job := h.intervalJob(time.Hour, func(j *v1.Job) {
+			continuousTestJob(j)
+			j.GetSync().SourceConnectionId = fmt.Sprintf("source-%d", i)
+			j.GetSync().TargetConnectionId = fmt.Sprintf("target-%d", i)
+		})
+		h.tick()
+		h.waitStatus(job.GetId(), tasks.StatusRunning, 1)
+	}
+	script := h.intervalJob(time.Minute, withConnection("unrelated"))
+	h.tick()
+	h.advanceAndTick(time.Minute)
+	h.waitStatus(script.GetId(), tasks.StatusSucceeded, 1)
+}
+
 func TestContinuousJobHoldsBothConnectionsUntilQuiesced(t *testing.T) {
 	started := make(chan *v1.SyncSpec, 1)
 	r := &taskstest.FakeRunner{KindValue: tasks.KindSync, Func: func(ctx context.Context, j tasks.Job, _ *tasks.RunEnv) (tasks.RunResult, error) {
@@ -92,6 +113,10 @@ func TestContinuousRetriesBeyondPolicyThenPersistsAttentionAcrossRestart(t *test
 	h.tick()
 	for _, delay := range []time.Duration{tasks.DefaultBackoff, 2 * tasks.DefaultBackoff} {
 		h.waitStatus(job.GetId(), tasks.StatusQueued, 1)
+		syncStatus, err := h.mgr.SyncStatus(h.ctx, job.GetId())
+		if err != nil || syncStatus.GetPhase() != v1.SyncPhase_SYNC_PHASE_PREFLIGHT || !strings.Contains(syncStatus.GetError().GetMessage(), "retrying") {
+			t.Fatalf("retry status = %v, %v", syncStatus, err)
+		}
 		h.advanceAndTick(delay - time.Second)
 		h.waitStatus(job.GetId(), tasks.StatusQueued, 1)
 		h.advanceAndTick(time.Second)
@@ -114,6 +139,13 @@ func TestContinuousRetriesBeyondPolicyThenPersistsAttentionAcrossRestart(t *test
 	}
 	h.reopen(opts)
 	h.tick()
+	if _, err := h.mgr.Runs.Prune(h.ctx, tasks.Retention{MaxAge: time.Second}, h.clock.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	syncStatus, err := h.mgr.SyncStatus(h.ctx, job.GetId())
+	if err != nil || syncStatus.GetPhase() != v1.SyncPhase_SYNC_PHASE_NEEDS_ATTENTION || syncStatus.GetError().GetMessage() != reason {
+		t.Fatalf("pruned attention status = %v, %v", syncStatus, err)
+	}
 	if len(r.Calls()) != 3 || strings.Contains(runLogs.String()+logs.String(), "canary") {
 		t.Fatal("job restarted or leaked canary")
 	}

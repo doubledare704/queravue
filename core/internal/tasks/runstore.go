@@ -19,7 +19,7 @@ import (
 )
 
 // RunsFormatVersion is the schema version recorded in tasks.db.
-const RunsFormatVersion = 2
+const RunsFormatVersion = 3
 
 // ErrFormatTooNew means tasks.db was written by a newer Queravue.
 var ErrFormatTooNew = errors.New("tasks: tasks.db was written by a newer Queravue")
@@ -131,6 +131,11 @@ CREATE TABLE IF NOT EXISTS sync_slots (
     handle TEXT NOT NULL,
     job_id TEXT UNIQUE,
     PRIMARY KEY (source_id, handle)
+);
+CREATE TABLE IF NOT EXISTS sync_attention (
+    job_id TEXT PRIMARY KEY,
+    paused_version INTEGER NOT NULL,
+    message TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -136,7 +136,22 @@ func (r *syncRunner) Run(ctx context.Context, job Job, env *RunEnv) (result RunR
 	if start != "" {
 		progress.committed(start, at)
 	}
-	sess, sourceSpec, err := r.open(ctx, job.ID, src.EngineID, spec)
+	wal := spec.GetRetainedBytesLimit()
+	if wal == 0 {
+		wal = 1 << 30
+	}
+	if src.EngineID == "postgres" {
+		retained, probeErr := r.probeOwnedSlot(ctx, job.ID)
+		if probeErr != nil && (start != "" || !errors.Is(probeErr, changesource.ErrRecopyRequired)) {
+			return result, probeErr
+		}
+		if err := progress.sample(time.Now(), retained, wal, 0); err != nil {
+			return result, err
+		}
+	}
+	connectCtx, stopConnect := context.WithTimeout(ctx, connections.DefaultTestTimeout)
+	sess, sourceSpec, err := r.open(connectCtx, job.ID, src.EngineID, spec)
+	stopConnect()
 	if err != nil {
 		return result, err
 	}
@@ -151,6 +166,9 @@ func (r *syncRunner) Run(ctx context.Context, job Job, env *RunEnv) (result RunR
 	}
 	for _, c := range report.Checks {
 		if c.Failed {
+			if c.Name == "reconcile_version" {
+				return result, &AttentionError{Reason: c.Name, Message: c.Message + " " + c.Fix}
+			}
 			return result, &AttentionError{Message: "source preflight failed; run preflight for the required fix"}
 		}
 	}
@@ -185,9 +203,9 @@ func (r *syncRunner) Run(ctx context.Context, job Job, env *RunEnv) (result RunR
 		}
 		start = snapshot.Start
 	}
-	wal := spec.GetRetainedBytesLimit()
-	if wal == 0 {
-		wal = 1 << 30
+	copying := fresh && spec.GetInitialCopy() != v1.InitialCopyMode_INITIAL_COPY_MODE_SKIP
+	if copying {
+		progress.phase(v1.SyncPhase_SYNC_PHASE_COPYING)
 	}
 	pipe := syncPipeline{session: sess, spec: sourceSpec, store: cp, progress: progress, walLimit: wal, lagLimit: 30 * time.Minute, guardInterval: time.Second}
 	guarded, cancel := context.WithCancelCause(ctx)
@@ -202,8 +220,7 @@ func (r *syncRunner) Run(ctx context.Context, job Job, env *RunEnv) (result RunR
 		}
 	}()
 	if fresh {
-		if spec.GetInitialCopy() != v1.InitialCopyMode_INITIAL_COPY_MODE_SKIP {
-			progress.phase(v1.SyncPhase_SYNC_PHASE_COPYING)
+		if copying {
 			var copied uint64
 			if pg, ok := sess.(*syncpg.Session); ok && spec.GetInitialCopy() == v1.InitialCopyMode_INITIAL_COPY_MODE_RECONCILE {
 				copied, err = pg.Reconcile(guarded, snapshot, spec.GetReplayDeletes())
@@ -237,6 +254,21 @@ func (r *syncRunner) Run(ctx context.Context, job Job, env *RunEnv) (result RunR
 		}
 	}
 	return result, err
+}
+
+func (r *syncRunner) probeOwnedSlot(ctx context.Context, jobID string) (uint64, error) {
+	sourceID, handle, err := r.runs.syncSlot(ctx, jobID)
+	if err != nil || handle == "" {
+		return 0, err
+	}
+	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	source, err := logical.Open(probe, r.connections, sourceID, nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = source.Close(context.WithoutCancel(ctx)) }()
+	return source.RetainedBytes(probe, changesource.Spec{Handle: handle})
 }
 
 func (r *syncRunner) open(ctx context.Context, jobID, engineID string, spec *v1.SyncSpec) (syncSession, changesource.Spec, error) {

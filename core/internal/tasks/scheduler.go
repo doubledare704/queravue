@@ -39,11 +39,12 @@ type SchedulerConfig struct {
 	Sink     RunSink
 	Logger   *slog.Logger
 
-	Slice         time.Duration
-	MaxConcurrent int
-	QueueWait     time.Duration
-	AbandonAfter  time.Duration
-	Retention     Retention
+	Slice             time.Duration
+	MaxConcurrent     int
+	MaxConcurrentSync int
+	QueueWait         time.Duration
+	AbandonAfter      time.Duration
+	Retention         Retention
 	// Jitter returns a value in [0,1) placing the retry jitter; nil is random.
 	Jitter func() float64
 }
@@ -106,6 +107,9 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 	cfg.AbandonAfter = orDuration(cfg.AbandonAfter, AbandonAfter)
 	if cfg.MaxConcurrent <= 0 {
 		cfg.MaxConcurrent = DefaultConcurrency
+	}
+	if cfg.MaxConcurrentSync <= 0 {
+		cfg.MaxConcurrentSync = DefaultConcurrency
 	}
 	if cfg.Retention == (Retention{}) {
 		cfg.Retention = DefaultRetention

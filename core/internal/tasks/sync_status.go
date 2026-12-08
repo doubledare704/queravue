@@ -34,13 +34,26 @@ func (m *Manager) SyncStatus(ctx context.Context, jobID string) (*v1.GetSyncStat
 		out.Checkpoint = string(cp)
 		out.CheckpointAt = timestamppb.New(at)
 	}
+	if !job.GetEnabled() {
+		message, err := m.Runs.syncAttention(ctx, jobID, job.GetVersion())
+		if err != nil {
+			return nil, err
+		}
+		if message != "" {
+			out.Phase = v1.SyncPhase_SYNC_PHASE_NEEDS_ATTENTION
+			out.Error = &v1.CompareError{Kind: v1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED, Message: message}
+			return out, nil
+		}
+	}
 	runs, _, err := m.Runs.ListRuns(ctx, RunFilter{JobID: jobID, Limit: 1})
 	if err != nil {
 		return nil, err
 	}
-	if len(runs) > 0 && runs[0].Status == StatusNeedsAttention {
-		out.Phase = v1.SyncPhase_SYNC_PHASE_NEEDS_ATTENTION
-		out.Error = &v1.CompareError{Kind: v1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED, Message: runs[0].ErrorMessage}
+	if job.GetEnabled() {
+		out.Phase = v1.SyncPhase_SYNC_PHASE_PREFLIGHT
+		if len(runs) > 0 && runs[0].Status == StatusQueued && runs[0].ErrorKind != "" {
+			out.Error = &v1.CompareError{Kind: v1.CompareErrorKind_COMPARE_ERROR_KIND_PREFLIGHT_FAILED, Message: runs[0].Reason, Hint: runs[0].ErrorMessage}
+		}
 	}
 	return out, nil
 }
