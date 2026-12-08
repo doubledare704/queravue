@@ -217,8 +217,10 @@ func (s *Scheduler) queuedAheadLocked(index int) bool {
 
 func (s *Scheduler) connectionBusyLocked(job *queravuev1.Job) bool {
 	for _, id := range jobConnections(job) {
-		if _, busy := s.connBusy[id]; busy {
-			return true
+		if id != "" {
+			if _, busy := s.connBusy[id]; busy {
+				return true
+			}
 		}
 	}
 	return false

@@ -48,6 +48,8 @@ type payloadSummary struct {
 type webhookPayload struct {
 	Schema   string         `json:"schema"`
 	Event    string         `json:"event"`
+	Title    string         `json:"title,omitempty"`
+	Detail   string         `json:"detail,omitempty"`
 	Job      payloadJob     `json:"job"`
 	Run      payloadRun     `json:"run"`
 	Error    *payloadError  `json:"error,omitempty"`
@@ -88,7 +90,7 @@ func relativeOutput(path string) string {
 // included only when includeMessage is set, redacted and cut.
 func BuildWebhookPayload(n tasks.Notification, includeMessage bool) ([]byte, error) {
 	p := webhookPayload{
-		Schema: PayloadSchema, Event: string(n.Event),
+		Schema: PayloadSchema, Event: string(n.Event), Title: n.Title, Detail: n.Detail,
 		Job: payloadJob{ID: n.JobID, Name: n.JobName, Kind: string(n.JobKind)},
 		Run: payloadRun{
 			ID: n.RunID, Status: string(n.Status), Attempt: n.Attempt, Trigger: triggerNames[n.Trigger],
@@ -143,17 +145,24 @@ func durationText(d time.Duration) string {
 	return d.Round(time.Second).String()
 }
 
-// DesktopText is the title and body of a desktop notification: the job name,
-// the status and the duration.
+// DesktopText is the title and body of a desktop notification: the job name
+// (or notification title when set), status, optional detail and duration.
 func DesktopText(n tasks.Notification) (title, body string) {
+	title = n.JobName
+	if n.Title != "" {
+		title = n.Title
+	}
 	body = statusWord(n.Status)
+	if n.Detail != "" {
+		body = n.Detail + " (" + body + ")"
+	}
 	if d := durationText(n.Duration); d != "" {
 		body += " in " + d
 	}
 	if n.HeldBack > 0 {
 		body += " (" + strconv.Itoa(n.HeldBack) + " more held back)"
 	}
-	return n.JobName, body
+	return title, body
 }
 
 // BuildSlackPayload renders a short text and one block.

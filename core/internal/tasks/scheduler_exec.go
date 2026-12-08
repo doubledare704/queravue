@@ -188,7 +188,13 @@ func (s *Scheduler) finishAttempt(ar *activeRun, job *queravuev1.Job, logger *Ru
 	}
 	s.release(ar)
 	s.cfg.Events.publish(Change{RunChanged: RunProto(run)})
-	s.notify(context.Background(), run)
+	if run.Status != StatusSucceeded || !out.result.SuppressNotify {
+		var title, detail string
+		if run.Status == StatusSucceeded {
+			title, detail = out.result.NotifyTitle, out.result.NotifyDetail
+		}
+		s.notifyWith(context.Background(), run, title, detail)
+	}
 	if s.shouldPrune(now) {
 		if _, err := s.cfg.Runs.Prune(context.Background(), s.cfg.Retention, now); err != nil {
 			s.cfg.Logger.Warn("tasks: prune runs", "err", err)
@@ -294,6 +300,10 @@ func (s *Scheduler) recordAuthOutcome(job *queravuev1.Job, run Run) string {
 }
 
 func (s *Scheduler) notify(ctx context.Context, run Run) {
+	s.notifyWith(ctx, run, "", "")
+}
+
+func (s *Scheduler) notifyWith(ctx context.Context, run Run, title, detail string) {
 	if s.cfg.Sink == nil {
 		return
 	}
@@ -309,6 +319,7 @@ func (s *Scheduler) notify(ctx context.Context, run Run) {
 		DeliveryID: uuid.NewString(), Event: event, JobID: run.JobID, JobName: run.JobName, JobKind: run.Kind,
 		RunID: run.ID, Status: run.Status, Attempt: run.Attempt, ErrorKind: run.ErrorKind, Summary: run.Summary,
 		ErrorMessage: run.ErrorMessage, Trigger: run.Trigger, ScheduledAt: run.ScheduledAt, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
+		Title: title, Detail: detail,
 	}
 	if !run.StartedAt.IsZero() && !run.FinishedAt.IsZero() {
 		n.Duration = run.FinishedAt.Sub(run.StartedAt)

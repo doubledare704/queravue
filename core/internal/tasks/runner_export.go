@@ -26,6 +26,7 @@ type RunnerDeps struct {
 	Roots       *OutputRoots
 	Workspace   *workspace.Service
 	Parquet     transfer.ParquetConfig
+	StateDir    string
 }
 
 type exportRunner struct{ RunnerDeps }

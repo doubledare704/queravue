@@ -88,31 +88,16 @@ func (s *CompareService) readSnapshot(ctx context.Context, sess *session.Session
 // checkSide refuses a database the connection is not open on and a schema that does not exist,
 // so a wrong name never reads as an empty schema whose tables would all be dropped.
 func (s *CompareService) checkSide(ctx context.Context, q schemadiff.Querier, family schemadiff.Family, side *pb.CompareSide, schemaName string) *pb.CompareError {
-	invalid := func(msg, hint string) *pb.CompareError {
-		return compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, msg, hint)
+	err := schemadiff.CheckDatabaseAndSchema(ctx, q, family, side.GetDatabase(), schemaName)
+	if err == nil {
+		return nil
 	}
-	if db := side.GetDatabase(); db != "" && family != schemadiff.MySQL {
-		current, err := schemadiff.CurrentDatabase(ctx, q, family)
-		if err != nil {
-			s.log.Warn("schema diff: read current database", "family", family, "err", err)
-			return invalid("cannot read the schema", "check the connection and permissions")
-		}
-		if current == "" {
-			current = "main"
-		}
-		if !strings.EqualFold(db, current) {
-			return invalid(fmt.Sprintf("the connection is open on database %q, not %q", current, db), "use a saved connection for that database")
-		}
+	var ne *schemadiff.NamespaceError
+	if errors.As(err, &ne) {
+		return compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, ne.Message, ne.Hint)
 	}
-	exists, err := schemadiff.SchemaExists(ctx, q, family, schemaName)
-	if err != nil {
-		s.log.Warn("schema diff: check schema", "family", family, "err", err)
-		return invalid("cannot read the schema", "check the connection and permissions")
-	}
-	if !exists {
-		return invalid(fmt.Sprintf("schema %q does not exist or is not visible", schemaName), "check the name")
-	}
-	return nil
+	s.log.Warn("schema diff: check side", "family", family, "err", err)
+	return compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, "cannot read the schema", "check the connection and permissions")
 }
 
 func narrow(snap *schemadiff.Snapshot, opts *pb.SchemaDiffOptions) {

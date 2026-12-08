@@ -11,6 +11,9 @@ import (
 )
 
 func jobConnections(job *queravuev1.Job) [2]string {
+	if spec := job.GetCompare(); spec != nil {
+		return [2]string{spec.GetSourceConnectionId(), spec.GetTargetConnectionId()}
+	}
 	if spec := job.GetSync(); spec != nil {
 		return [2]string{spec.GetSourceConnectionId(), spec.GetTargetConnectionId()}
 	}
