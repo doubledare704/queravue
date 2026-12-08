@@ -36,3 +36,10 @@ One-time data reconciliation from a completed `StartDataDiff` (ADR 0035 §§5–
 - `include_deletes=true` is required when the selection includes deletes; `confirmed=true` is required for deletes or any production-flagged writer target.
 - `SYNC_DIRECTION_TARGET_TO_SOURCE` is supported by swapping the reader and writer sides.
 - **Verified engines:** SQLite (unit + API tests), PostgreSQL, MySQL, SQL Server, and MongoDB (when Docker integration suite runs). Oracle, DuckDB, and CockroachDB share the dialect builders and are unverified against live servers here.
+
+## App UI (Data tab)
+
+- **Capability gating:** The `Data` tab in `CompareTabView` and its command-palette actions are shown only when `Hello` reports `compare_data`.
+- **Pairs & mapping:** `ProposeTablePairs` populates table pairs and any typed refusals (`UNMAPPED_COLUMNS`, `TYPES_NOT_COMPARABLE`); the inline pair editor updates key columns, column mappings, ignored columns, and numeric tolerances.
+- **Diff & row inspection:** `StartDataDiff` streams per-pair progress and counts (`only_source`, `only_target`, `changed`, `same`). `ListDiffRows` pages differing keys into a virtualized list, and `GetRowPairs` loads aligned source/target panes on demand into a bounded in-memory cache without persisting or logging row values.
+- **Script & apply:** `BuildSyncScript` renders `"Values as read at HH:MM"`, and `ApplySync` streams progress, lists `CONFLICT` keys, gates production/delete applies behind confirmation dialogs, and offers a `Re-diff` verification action.

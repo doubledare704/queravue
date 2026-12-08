@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/application/connections_controller.dart';
 import '../application/compare_controller.dart';
+import '../application/data_compare_controller.dart';
+import '../domain/data_compare_models.dart';
 
 Future<void> applyMigrationFlow(
   BuildContext context,
@@ -34,8 +36,52 @@ Future<void> applyMigrationFlow(
   }
 }
 
+Future<void> applySyncFlow(
+  BuildContext context,
+  WidgetRef ref,
+  String tabId,
+) async {
+  final state = ref.read(dataCompareControllerProvider(tabId));
+  if (!state.canApply) return;
+  final writeSide = state.direction == SyncDirection.sourceToTarget
+      ? state.target
+      : state.source;
+  if (writeSide == null) return;
+  final profiles = ref.read(connectionsControllerProvider).value ?? const [];
+  final profile = profiles
+      .where((c) => c.id == writeSide.connectionId)
+      .firstOrNull;
+  final production = profile?.production ?? false;
+  final targetName = profile?.name ?? writeSide.connectionId;
+
+  if (!production && !state.includeDeletes) {
+    await ref
+        .read(dataCompareControllerProvider(tabId).notifier)
+        .applySync(dryRun: false, confirmed: true);
+    return;
+  }
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (_) => ConfirmApplyDialog(
+      targetName: targetName,
+      production: production,
+      summaryLine:
+          'Sync changes will be applied to $targetName in batched transactions.',
+      destructiveLine: state.includeDeletes
+          ? 'Deletes are enabled: target-only rows in the selection will be deleted.'
+          : null,
+    ),
+  );
+  if (confirmed ?? false) {
+    await ref
+        .read(dataCompareControllerProvider(tabId).notifier)
+        .applySync(dryRun: false, confirmed: true);
+  }
+}
+
 /// Production targets need the connection name typed back.
-class ApplyMigrationDialog extends StatefulWidget {
+class ApplyMigrationDialog extends StatelessWidget {
   const ApplyMigrationDialog({
     super.key,
     required this.targetName,
@@ -52,10 +98,37 @@ class ApplyMigrationDialog extends StatefulWidget {
   final bool transactional;
 
   @override
-  State<ApplyMigrationDialog> createState() => _ApplyMigrationDialogState();
+  Widget build(BuildContext context) => ConfirmApplyDialog(
+    targetName: targetName,
+    production: production,
+    summaryLine:
+        '$statements statement${statements == 1 ? '' : 's'} will run on the target. '
+        '${transactional ? 'They run in one transaction.' : 'They are not transactional: a failure can leave a partial run.'}',
+    destructiveLine: destructive > 0
+        ? '$destructive destructive statement${destructive == 1 ? '' : 's'} can lose data.'
+        : null,
+  );
 }
 
-class _ApplyMigrationDialogState extends State<ApplyMigrationDialog> {
+class ConfirmApplyDialog extends StatefulWidget {
+  const ConfirmApplyDialog({
+    super.key,
+    required this.targetName,
+    required this.production,
+    required this.summaryLine,
+    this.destructiveLine,
+  });
+
+  final String targetName;
+  final bool production;
+  final String summaryLine;
+  final String? destructiveLine;
+
+  @override
+  State<ConfirmApplyDialog> createState() => _ConfirmApplyDialogState();
+}
+
+class _ConfirmApplyDialogState extends State<ConfirmApplyDialog> {
   final _typed = TextEditingController();
 
   @override
@@ -79,17 +152,12 @@ class _ApplyMigrationDialogState extends State<ApplyMigrationDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${widget.statements} statement${widget.statements == 1 ? '' : 's'} '
-              'will run on the target. '
-              '${widget.transactional ? 'They run in one transaction.' : 'They are not transactional: a failure can leave a partial run.'}',
-            ),
-            if (widget.destructive > 0)
+            Text(widget.summaryLine),
+            if (widget.destructiveLine != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '${widget.destructive} destructive statement'
-                  '${widget.destructive == 1 ? '' : 's'} can lose data.',
+                  widget.destructiveLine!,
                   key: const Key('apply-destructive'),
                   style: TextStyle(color: cs.error),
                 ),
