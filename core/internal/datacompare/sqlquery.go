@@ -91,3 +91,20 @@ func (s *sqlSide) selectKeys(keys [][]engine.Value) (string, []engine.Value) {
 	}
 	return s.selectList() + " WHERE " + strings.Join(terms, " OR "), binds.params
 }
+
+func (s *sqlSide) selectKeysLocked(keys [][]engine.Value) (string, []engine.Value) {
+	binds := &placeholders{side: s}
+	terms := make([]string, len(keys))
+	for i, key := range keys {
+		terms[i] = s.equalsKey(binds, key)
+	}
+	where := " WHERE " + strings.Join(terms, " OR ")
+	switch s.Dialect.ID() {
+	case "mssql":
+		return s.selectList() + " WITH (UPDLOCK, HOLDLOCK)" + where, binds.params
+	case "postgres", "mysql", "oracle":
+		return s.selectList() + where + " FOR UPDATE", binds.params
+	default:
+		return s.selectList() + where, binds.params
+	}
+}

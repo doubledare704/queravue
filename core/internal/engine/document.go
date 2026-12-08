@@ -119,3 +119,26 @@ type DocumentStore interface {
 	// SampleFieldPaths reports nested field paths with types and frequencies.
 	SampleFieldPaths(ctx context.Context, database, collection string, opts PathSampleOptions) (FieldPathSample, error)
 }
+
+// BulkWriteKind selects the operation inside a DocumentBulkWriter batch.
+type BulkWriteKind int
+
+// Bulk write operation kinds.
+const (
+	BulkInsert BulkWriteKind = iota
+	BulkReplace
+	BulkDelete
+)
+
+// BulkWriteOp is one document mutation in an ordered bulk write.
+type BulkWriteOp struct {
+	Kind     BulkWriteKind
+	ID       Document
+	Document Document
+	Expected Document
+}
+
+// DocumentBulkWriter executes ordered batches of inserts, replaces, and deletes.
+type DocumentBulkWriter interface {
+	BulkWrite(ctx context.Context, database, collection string, ops []BulkWriteOp) (uint64, error)
+}
