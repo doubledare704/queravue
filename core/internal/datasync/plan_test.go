@@ -204,3 +204,57 @@ func TestValidateTargetsClickHouseAndOracleIdentity(t *testing.T) {
 		t.Fatalf("expected ALTER TABLE hint, got %v", err)
 	}
 }
+
+func TestScriptBeginCommitAndSizeCap(t *testing.T) {
+	cycleSQL := []string{
+		`CREATE TABLE nodes (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES nodes(id))`,
+		`INSERT INTO nodes VALUES (1, 2), (2, 1)`,
+	}
+	cycleDst := []string{`CREATE TABLE nodes (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES nodes(id))`}
+	store, pairs := openSQLitePair(t, cycleSQL, cycleDst, []*pb.TablePair{{Source: &pb.TableRef{Table: "nodes"}, Target: &pb.TableRef{Table: "nodes"}}})
+	sels := []*pb.SyncSelection{{Pair: 0, Kinds: []pb.DiffRowKind{pb.DiffRowKind_DIFF_ROW_KIND_ONLY_SOURCE}}}
+
+	res, err := BuildScript(context.Background(), store, pairs, sels, SourceToTarget, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Script, "BEGIN;\nPRAGMA defer_foreign_keys = ON;") || !strings.HasSuffix(res.Script, "COMMIT;\n") {
+		t.Fatalf("expected script wrapped in BEGIN/COMMIT with defer pragma, got:\n%s", res.Script)
+	}
+
+	prev := maxScriptBytes
+	maxScriptBytes = 40
+	t.Cleanup(func() { maxScriptBytes = prev })
+	_, err = BuildScript(context.Background(), store, pairs, sels, SourceToTarget, false)
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid on size cap, got %v", err)
+	}
+}
+
+func TestPlanNonDeferrableCycleAndSequenceWarning(t *testing.T) {
+	plan := &Plan{
+		Direction: SourceToTarget,
+		Tables: []*TablePlan{
+			{
+				Pair:        fakeSQLPair{dialect: sqldialect.DuckDB},
+				InsertCount: 1,
+				Meta: TableMeta{
+					Details: engine.TableDetails{
+						ForeignKeys: []engine.ForeignKeyDef{{Name: "fk_self", ReferencedTable: "t"}},
+					},
+					DML:              sqldialect.DMLTable{Table: "t", Identity: sqldialect.IdentityByDefault, IdentityCol: "id"},
+					NonDeferrableFKs: map[string]bool{"fk_self": true},
+				},
+			},
+		},
+		CycleTables: make(map[int]bool),
+	}
+	orderTablesByFK(plan)
+	collectPlanWarnings(plan)
+	if !plan.HasCycle || plan.DeferConstraints {
+		t.Fatalf("expected non-deferrable cycle, got HasCycle=%v Defer=%v", plan.HasCycle, plan.DeferConstraints)
+	}
+	if len(plan.Warnings) < 2 || !strings.Contains(plan.Warnings[1], "sequence/identity") {
+		t.Fatalf("expected cycle + sequence warnings, got %v", plan.Warnings)
+	}
+}

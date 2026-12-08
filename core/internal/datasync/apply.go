@@ -58,19 +58,25 @@ func Apply(ctx context.Context, store *datadiff.Store, pairs []datacompare.Pair,
 	if err := checkApplyPolicy(plan, opts); err != nil {
 		return ApplyResult{}, err
 	}
+	totalRows := plan.TotalInserts + plan.TotalUpdates
+	var totalDeletes uint64
+	if opts.IncludeDeletes {
+		totalDeletes = plan.TotalDeletes
+		totalRows += totalDeletes
+	}
 	if opts.DryRun {
 		return ApplyResult{
 			Inserted: plan.TotalInserts,
 			Updated:  plan.TotalUpdates,
-			Deleted:  plan.TotalDeletes,
-			Total:    plan.TotalRows(),
+			Deleted:  totalDeletes,
+			Total:    totalRows,
 		}, nil
 	}
 	batchSize := int(opts.BatchSize)
 	if batchSize <= 0 {
 		batchSize = defaultBatchSize
 	}
-	res := ApplyResult{Total: plan.TotalRows()}
+	res := ApplyResult{Total: totalRows}
 	if res.Total == 0 {
 		return res, nil
 	}
@@ -138,13 +144,17 @@ func Apply(ctx context.Context, store *datadiff.Store, pairs []datacompare.Pair,
 }
 
 func checkApplyPolicy(plan *Plan, opts ApplyOptions) error {
-	if plan.TotalDeletes > 0 && !opts.IncludeDeletes {
-		return newError(ErrConfirmationRequired, "sync selection contains target deletes", "set include_deletes=true to allow deleting rows")
+	if !opts.IncludeDeletes {
+		for _, tp := range plan.Tables {
+			if tp.ExplicitDeleteSelected {
+				return newError(ErrConfirmationRequired, "sync selection explicitly requests target deletes", "set include_deletes=true to allow deleting rows")
+			}
+		}
 	}
 	if opts.DryRun {
 		return nil
 	}
-	if plan.TotalDeletes > 0 && !opts.Confirmed {
+	if opts.IncludeDeletes && plan.TotalDeletes > 0 && !opts.Confirmed {
 		return newError(ErrConfirmationRequired, "deleting target rows requires confirmation", "confirm the sync before applying")
 	}
 	for _, tp := range plan.Tables {

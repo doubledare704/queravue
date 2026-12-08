@@ -101,7 +101,7 @@ func applyMongoTable(
 				if err != nil {
 					return newError(ErrInvalid, "cannot format replacement document", "")
 				}
-				bulkOps = append(bulkOps, engine.BulkWriteOp{Kind: engine.BulkReplace, ID: it.KeyTexts[0], Document: merged})
+				bulkOps = append(bulkOps, engine.BulkWriteOp{Kind: engine.BulkReplace, ID: it.KeyTexts[0], Document: merged, Expected: toDoc})
 				appliedKeys = append(appliedKeys, it.KeyBytes)
 				updCount++
 
@@ -115,7 +115,7 @@ func applyMongoTable(
 					res.recordConflict(it.KeyTexts)
 					continue
 				}
-				bulkOps = append(bulkOps, engine.BulkWriteOp{Kind: engine.BulkDelete, ID: it.KeyTexts[0]})
+				bulkOps = append(bulkOps, engine.BulkWriteOp{Kind: engine.BulkDelete, ID: it.KeyTexts[0], Expected: toDoc})
 				appliedKeys = append(appliedKeys, it.KeyBytes)
 				delCount++
 			}
@@ -129,9 +129,31 @@ func applyMongoTable(
 		if err != nil {
 			return err
 		}
-		_, writeErr := writer.BulkWrite(runCtx, toEp.Table.GetDatabase(), toEp.Table.GetTable(), bulkOps)
+		committed, writeErr := writer.BulkWrite(runCtx, toEp.Table.GetDatabase(), toEp.Table.GetTable(), bulkOps)
 		finish()
 		if writeErr != nil {
+			if n := min(int(committed), len(bulkOps)); committed > 0 && n > 0 { //nolint:gosec // bounded by len(bulkOps)
+				var pIns, pUpd, pDel uint64
+				for _, op := range bulkOps[:n] {
+					switch op.Kind {
+					case engine.BulkInsert:
+						pIns++
+					case engine.BulkReplace:
+						pUpd++
+					case engine.BulkDelete:
+						pDel++
+					}
+				}
+				if err := store.MarkApplied(ctx, tp.PairIndex, int(dir), appliedKeys[:n]); err != nil {
+					return err
+				}
+				res.Inserted += pIns
+				res.Updated += pUpd
+				res.Deleted += pDel
+				if onProgress != nil {
+					_ = onProgress(res.committed(), res.Total)
+				}
+			}
 			return redactEngineErr("apply mongo bulk write", writeErr)
 		}
 

@@ -251,6 +251,43 @@ func TestIntegrationPostgresIdentityAndCycle(t *testing.T) {
 	if maxID.val != "21" {
 		t.Fatalf("expected sequence reset to 21, got %s", maxID.val)
 	}
+
+	// Also verify classic SERIAL column sequence reset.
+	srcSer, dstSer := cell.qual(ns, "src_ser"), cell.qual(ns, "dst_ser")
+	execSQL(t, conn,
+		"CREATE TABLE "+srcSer+" (id SERIAL PRIMARY KEY, name TEXT)",
+		"CREATE TABLE "+dstSer+" (id SERIAL PRIMARY KEY, name TEXT)",
+		"INSERT INTO "+srcSer+" (id, name) VALUES (15, 's1')",
+	)
+	serSpec := &pb.TablePair{Source: cell.ref(ns, "src_ser"), Target: cell.ref(ns, "dst_ser")}
+	serPair, err := datacompare.NewPair(t.Context(), serSpec,
+		datacompare.Endpoint{EngineID: cell.id, Conn: conn, Dialect: cell.dialect, Table: serSpec.Source, Begin: begin},
+		datacompare.Endpoint{EngineID: cell.id, Conn: conn, Dialect: cell.dialect, Table: serSpec.Target, Begin: begin},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serStore, err := datadiff.CreateStore(t.Context(), t.TempDir(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = serStore.Close() })
+	if _, err := datacompare.Run(t.Context(), serStore, 0, serPair, func(uint64, uint64) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(t.Context(), serStore, []datacompare.Pair{serPair}, []*pb.SyncSelection{{Pair: 0, Kinds: []pb.DiffRowKind{pb.DiffRowKind_DIFF_ROW_KIND_ONLY_SOURCE}}}, ApplyOptions{
+		Direction: SourceToTarget, Confirmed: true,
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	execSQL(t, conn, "INSERT INTO "+dstSer+" (name) VALUES ('s2')")
+	var serMax strSink
+	if _, err := ex.Execute(t.Context(), engine.Statement{SQL: "SELECT MAX(id)::text FROM " + dstSer}, &serMax); err != nil {
+		t.Fatal(err)
+	}
+	if serMax.val != "16" {
+		t.Fatalf("expected serial sequence reset to 16, got %s", serMax.val)
+	}
 }
 
 func TestIntegrationMongoRoundTripAndOracle(t *testing.T) {

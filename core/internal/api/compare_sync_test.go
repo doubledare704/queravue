@@ -270,10 +270,17 @@ func TestSyncPolicyGuardsAndDryRun(t *testing.T) {
 		t.Fatalf("dry run mutated target: %+v", afterDry)
 	}
 
-	// Refused without include_deletes.
-	_, cerr = applySyncCall(t, env, &pb.ApplySyncRequest{DiffId: diffID, Selections: sel, Confirmed: true})
+	// Refused when explicitly selecting deletes without include_deletes.
+	delOnly := []*pb.SyncSelection{{Pair: 0, Kinds: []pb.DiffRowKind{pb.DiffRowKind_DIFF_ROW_KIND_ONLY_TARGET}}}
+	_, cerr = applySyncCall(t, env, &pb.ApplySyncRequest{DiffId: diffID, Selections: delOnly, Confirmed: true})
 	if cerr.GetKind() != pb.CompareErrorKind_COMPARE_ERROR_KIND_CONFIRMATION_REQUIRED {
 		t.Fatalf("expected CONFIRMATION_REQUIRED without include_deletes, got %v", cerr)
+	}
+
+	// Wildcard UNSPECIFIED with include_deletes=false skips deletes cleanly.
+	_, cerr = applySyncCall(t, env, &pb.ApplySyncRequest{DiffId: diffID, Selections: sel, Confirmed: true})
+	if cerr != nil {
+		t.Fatalf("expected wildcard with include_deletes=false to succeed, got %v", cerr)
 	}
 
 	// Refused without confirmed on production target.
@@ -315,5 +322,39 @@ func TestSyncCanaryNoValuesInLogsHistoryOrErrors(t *testing.T) {
 		if strings.Contains(e.QueryText, canary) || strings.Contains(e.Error, canary) {
 			t.Fatalf("canary leaked in history: %+v", e)
 		}
+	}
+}
+
+func TestSyncMultiTableFKCycleMultiBatch(t *testing.T) {
+	ddl := []string{
+		`CREATE TABLE alpha (id INTEGER PRIMARY KEY, beta_id INTEGER REFERENCES beta(id))`,
+		`CREATE TABLE beta (id INTEGER PRIMARY KEY, alpha_id INTEGER REFERENCES alpha(id))`,
+	}
+	srcStmts := append(append([]string{}, ddl...),
+		`INSERT INTO alpha VALUES (1,10),(2,20),(3,30),(4,40),(5,50),(6,60)`,
+		`INSERT INTO beta VALUES (10,1),(20,2),(30,3),(40,4),(50,5),(60,6)`,
+	)
+	env := compareSetup(t, false, srcStmts, ddl)
+	seedSQLite(t, env.targetFile, "PRAGMA foreign_keys = ON")
+
+	pairs := []*pb.TablePair{
+		{Source: &pb.TableRef{Table: "alpha"}, Target: &pb.TableRef{Table: "alpha"}},
+		{Source: &pb.TableRef{Table: "beta"}, Target: &pb.TableRef{Table: "beta"}},
+	}
+	diffID, _ := runDataDiff(t, &env, pairs...)
+	sels := []*pb.SyncSelection{
+		{Pair: 0, Kinds: []pb.DiffRowKind{pb.DiffRowKind_DIFF_ROW_KIND_ONLY_SOURCE}},
+		{Pair: 1, Kinds: []pb.DiffRowKind{pb.DiffRowKind_DIFF_ROW_KIND_ONLY_SOURCE}},
+	}
+	res, cerr := applySyncCall(t, env, &pb.ApplySyncRequest{DiffId: diffID, Selections: sels, BatchSize: 2, Confirmed: true})
+	if cerr != nil || res.GetInserted() != 12 {
+		t.Fatalf("multi-batch cycle apply failed: res=%+v err=%v", res, cerr)
+	}
+	_, _ = env.svc.CloseDiff(context.Background(), &pb.CloseDiffRequest{DiffId: diffID})
+
+	diffID2, _ := runDataDiff(t, &env, pairs...)
+	page, err := env.svc.ListDiffRows(context.Background(), &pb.ListDiffRowsRequest{DiffId: diffID2, Pair: 0})
+	if err != nil || len(page.GetRows()) != 0 {
+		t.Fatalf("expected empty re-diff after multi-batch cycle sync, got %v %v", page, err)
 	}
 }

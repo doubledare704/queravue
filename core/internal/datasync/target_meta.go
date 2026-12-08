@@ -17,6 +17,7 @@ type TableMeta struct {
 	GeneratedCols      map[string]bool
 	GeneratedList      []string
 	MissingNotNullCols []string
+	NonDeferrableFKs   map[string]bool
 }
 
 // InspectTargetSQL reads target columns, foreign keys, generated columns, and identity mode.
@@ -44,8 +45,9 @@ func InspectTargetSQL(ctx context.Context, ep datacompare.Endpoint, mappedTarget
 	}
 
 	meta := TableMeta{
-		Details:       details,
-		GeneratedCols: make(map[string]bool),
+		Details:          details,
+		GeneratedCols:    make(map[string]bool),
+		NonDeferrableFKs: make(map[string]bool),
 		DML: sqldialect.DMLTable{
 			Database: ref.GetDatabase(),
 			Schema:   ref.GetSchema(),
@@ -59,7 +61,8 @@ func InspectTargetSQL(ctx context.Context, ep datacompare.Endpoint, mappedTarget
 		}
 	}
 	for _, col := range details.Columns {
-		if col.Identity && meta.DML.Identity == sqldialect.IdentityNone {
+		if meta.DML.Identity == sqldialect.IdentityNone &&
+			(col.Identity || (ep.Dialect.ID() == "duckdb" && col.DefaultValue != nil && strings.Contains(strings.ToLower(*col.DefaultValue), "nextval("))) {
 			meta.DML.Identity = sqldialect.IdentityByDefault
 			meta.DML.IdentityCol = col.Name
 		}
@@ -83,15 +86,16 @@ func inspectCatalogExtras(ctx context.Context, ex engine.Executor, d sqldialect.
 	table := meta.DML.Table
 	switch d.ID() {
 	case "postgres":
-		return queryExtras(ctx, ex,
-			`SELECT a.attname, a.attgenerated::text, a.attidentity::text
+		if err := queryExtras(ctx, ex,
+			`SELECT a.attname, a.attgenerated::text, a.attidentity::text,
+       COALESCE(pg_get_serial_sequence(quote_ident(n.nspname) || '.' || quote_ident(c.relname), a.attname), '')
 FROM pg_attribute a
 JOIN pg_class c ON c.oid = a.attrelid
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = COALESCE(NULLIF($1, ''), current_schema()) AND c.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped`,
 			[]engine.Value{engine.Text(schema), engine.Text(table)},
 			func(row []engine.Value) {
-				if len(row) < 3 {
+				if len(row) < 4 {
 					return
 				}
 				name := row[0].Str
@@ -105,6 +109,26 @@ WHERE n.nspname = COALESCE(NULLIF($1, ''), current_schema()) AND c.relname = $2 
 				case "d":
 					meta.DML.Identity = sqldialect.IdentityByDefault
 					meta.DML.IdentityCol = name
+				default:
+					if row[3].Str != "" && meta.DML.Identity == sqldialect.IdentityNone {
+						meta.DML.Identity = sqldialect.IdentityByDefault
+						meta.DML.IdentityCol = name
+					}
+				}
+			},
+		); err != nil {
+			return err
+		}
+		return queryExtras(ctx, ex,
+			`SELECT con.conname, con.condeferrable
+FROM pg_constraint con
+JOIN pg_class c ON c.oid = con.conrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE con.contype = 'f' AND n.nspname = COALESCE(NULLIF($1, ''), current_schema()) AND c.relname = $2`,
+			[]engine.Value{engine.Text(schema), engine.Text(table)},
+			func(row []engine.Value) {
+				if len(row) >= 2 && !row[1].Bool && row[1].Int == 0 {
+					meta.NonDeferrableFKs[strings.ToLower(row[0].Str)] = true
 				}
 			},
 		)
@@ -167,7 +191,7 @@ WHERE s.name = COALESCE(NULLIF(@p1, ''), SCHEMA_NAME()) AND t.name = @p2`,
 		); err != nil {
 			return err
 		}
-		return queryExtras(ctx, ex,
+		if err := queryExtras(ctx, ex,
 			`SELECT column_name, generation_type FROM all_tab_identity_cols WHERE owner = COALESCE(NULLIF(:1, ''), USER) AND table_name = :2`,
 			[]engine.Value{engine.Text(schema), engine.Text(table)},
 			func(row []engine.Value) {
@@ -179,6 +203,17 @@ WHERE s.name = COALESCE(NULLIF(@p1, ''), SCHEMA_NAME()) AND t.name = @p2`,
 					meta.DML.Identity = sqldialect.IdentityAlways
 				} else {
 					meta.DML.Identity = sqldialect.IdentityByDefault
+				}
+			},
+		); err != nil {
+			return err
+		}
+		return queryExtras(ctx, ex,
+			`SELECT constraint_name, deferrable FROM all_constraints WHERE constraint_type = 'R' AND owner = COALESCE(NULLIF(:1, ''), USER) AND table_name = :2`,
+			[]engine.Value{engine.Text(schema), engine.Text(table)},
+			func(row []engine.Value) {
+				if len(row) >= 2 && !strings.EqualFold(row[1].Str, "DEFERRABLE") {
+					meta.NonDeferrableFKs[strings.ToLower(row[0].Str)] = true
 				}
 			},
 		)

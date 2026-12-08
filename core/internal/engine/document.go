@@ -135,6 +135,7 @@ type BulkWriteOp struct {
 	Kind     BulkWriteKind
 	ID       Document
 	Document Document
+	Expected Document
 }
 
 // DocumentBulkWriter executes ordered batches of inserts, replaces, and deletes.

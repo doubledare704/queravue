@@ -17,6 +17,7 @@ type SQLSyncAccess interface {
 	Resolved() datadiff.Pair
 	HashRow(side datadiff.Side, row Row) (datadiff.RowHash, error)
 	KeyValues(side datadiff.Side, texts []string) ([]engine.Value, error)
+	ReadRowsInTx(ctx context.Context, ex engine.Executor, side datadiff.Side, keys [][]string) (map[string]Row, error)
 }
 
 // MongoSyncAccess exposes raw EJSON document access and hashing for data sync.
@@ -42,6 +43,31 @@ func (p *sqlPair) HashRow(side datadiff.Side, row Row) (datadiff.RowHash, error)
 
 func (p *sqlPair) KeyValues(side datadiff.Side, texts []string) ([]engine.Value, error) {
 	return p.sides[side].keyValues(texts)
+}
+
+// ReadRowsInTx reads full rows by key inside an already-open transaction, using row locks where supported.
+func (p *sqlPair) ReadRowsInTx(ctx context.Context, ex engine.Executor, side datadiff.Side, keys [][]string) (map[string]Row, error) {
+	s := &p.sides[side]
+	result := make(map[string]Row, len(keys))
+	for batch := range slices.Chunk(keys, keysPerLookup) {
+		values := make([][]engine.Value, 0, len(batch))
+		for _, key := range batch {
+			parsed, err := s.keyValues(key)
+			if err != nil {
+				return nil, err
+			}
+			values = append(values, parsed)
+		}
+		sql, params := s.selectKeysLocked(values)
+		sink := &rowSink{side: s, ctx: ctx, rows: result}
+		if _, err := ex.Execute(ctx, engine.Statement{SQL: sql, Params: params}, sink); err != nil {
+			return nil, err
+		}
+		if sink.err != nil {
+			return nil, sink.err
+		}
+	}
+	return result, nil
 }
 
 func (p *mongoPair) SideEndpoint(side datadiff.Side) Endpoint { return p.sides[side].Endpoint }

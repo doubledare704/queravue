@@ -68,16 +68,17 @@ type PlanItem struct {
 
 // TablePlan holds the metadata and selection for one table pair in a sync plan.
 type TablePlan struct {
-	PairIndex    uint32
-	Pair         datacompare.Pair
-	Selection    *pb.SyncSelection
-	Meta         TableMeta
-	IsMongo      bool
-	InsertCount  uint64
-	UpdateCount  uint64
-	DeleteCount  uint64
-	WritableCols []string
-	KeyCols      []string
+	PairIndex              uint32
+	Pair                   datacompare.Pair
+	Selection              *pb.SyncSelection
+	Meta                   TableMeta
+	IsMongo                bool
+	ExplicitDeleteSelected bool
+	InsertCount            uint64
+	UpdateCount            uint64
+	DeleteCount            uint64
+	WritableCols           []string
+	KeyCols                []string
 	// ExplicitItems is populated only when Selection.Keys is non-empty.
 	ExplicitItems []PlanItem
 }
@@ -172,8 +173,10 @@ func buildTablePlan(ctx context.Context, store *datadiff.Store, pair datacompare
 		if err := populateExplicitItems(ctx, store, tp, sel, dir, skipApplied); err != nil {
 			return nil, err
 		}
+		tp.ExplicitDeleteSelected = tp.DeleteCount > 0
 		return tp, nil
 	}
+	tp.ExplicitDeleteSelected = explicitDeleteInKinds(sel.GetKinds(), dir)
 	if err := countSelectionFromStore(ctx, store, tp, sel, dir, skipApplied); err != nil {
 		return nil, err
 	}
@@ -204,6 +207,24 @@ func opForDiffKind(kind int, dir Direction) (OpKind, bool) {
 	default:
 		return 0, false
 	}
+}
+
+func explicitDeleteInKinds(kinds []pb.DiffRowKind, dir Direction) bool {
+	deleteKind := pb.DiffRowKind_DIFF_ROW_KIND_ONLY_TARGET
+	if dir == TargetToSource {
+		deleteKind = pb.DiffRowKind_DIFF_ROW_KIND_ONLY_SOURCE
+	}
+	hasWildcard := false
+	hasDelete := false
+	for _, k := range kinds {
+		if k == pb.DiffRowKind_DIFF_ROW_KIND_UNSPECIFIED {
+			hasWildcard = true
+		}
+		if k == deleteKind {
+			hasDelete = true
+		}
+	}
+	return hasDelete && !hasWildcard
 }
 
 func allowedDiffKinds(sel *pb.SyncSelection) map[int]bool {
@@ -463,7 +484,7 @@ func orderTablesByFK(plan *Plan) {
 				continue
 			}
 			d := tp.Pair.(datacompare.SQLSyncAccess).SideEndpoint(plan.Direction.ToSide()).Dialect
-			if sqldialect.BuildDeferConstraints(d) == "" {
+			if sqldialect.BuildDeferConstraints(d) == "" || hasNonDeferrableCycleFK(tp, plan.CycleTables, byKey, byName) {
 				plan.DeferConstraints = false
 				break
 			}
@@ -471,17 +492,36 @@ func orderTablesByFK(plan *Plan) {
 	}
 }
 
+func hasNonDeferrableCycleFK(tp *TablePlan, cycleTables map[int]bool, byKey, byName map[string]int) bool {
+	for _, fk := range tp.Meta.Details.ForeignKeys {
+		parentIdx, ok := byKey[tableKey(fk.ReferencedSchema, fk.ReferencedTable)]
+		if !ok {
+			parentIdx, ok = byName[strings.ToLower(fk.ReferencedTable)]
+		}
+		if ok && cycleTables[parentIdx] && tp.Meta.NonDeferrableFKs[strings.ToLower(fk.Name)] {
+			return true
+		}
+	}
+	return false
+}
+
 func collectPlanWarnings(plan *Plan) {
 	if plan.HasCycle {
 		if plan.DeferConstraints {
 			plan.Warnings = append(plan.Warnings, "foreign key cycle detected; running with deferred constraints")
 		} else {
-			plan.Warnings = append(plan.Warnings, "foreign key cycle detected; target dialect cannot defer constraints, so cycle edges may fail")
+			plan.Warnings = append(plan.Warnings, "foreign key cycle detected; target dialect cannot defer these constraints, so cycle edges may fail")
 		}
 	}
 	for _, tp := range plan.Tables {
 		if len(tp.Meta.GeneratedList) > 0 {
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("table %s: skipped generated column(s): %s", tp.Meta.DML.Table, strings.Join(tp.Meta.GeneratedList, ", ")))
+		}
+		if !tp.IsMongo && tp.InsertCount > 0 && tp.Meta.DML.Identity != sqldialect.IdentityNone {
+			d := tp.Pair.(datacompare.SQLSyncAccess).SideEndpoint(plan.Direction.ToSide()).Dialect
+			if sqldialect.BuildSequenceReset(d, tp.Meta.DML, tp.Meta.DML.IdentityCol) == "" && d.ID() != "mysql" && d.ID() != "sqlite" {
+				plan.Warnings = append(plan.Warnings, fmt.Sprintf("table %s: sequence/identity column %q will not be automatically reset on %s", tp.Meta.DML.Table, tp.Meta.DML.IdentityCol, d.ID()))
+			}
 		}
 	}
 }

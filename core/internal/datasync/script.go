@@ -15,6 +15,8 @@ import (
 
 const scriptBatchSize = 500
 
+var maxScriptBytes = 3 << 20
+
 // ScriptResult holds the rendered user-export sync script and its metadata.
 type ScriptResult struct {
 	Script   string
@@ -52,17 +54,21 @@ func BuildScript(ctx context.Context, store *datadiff.Store, pairs []datacompare
 		fmt.Fprintf(&b, "%sWARNING: %s\n", commentPrefix, w)
 	}
 
-	if plan.DeferConstraints {
-		for _, idx := range plan.InsertOrder {
-			tp := plan.Tables[idx]
-			if tp.IsMongo {
-				continue
-			}
-			d := tp.Pair.(datacompare.SQLSyncAccess).SideEndpoint(dir.ToSide()).Dialect
-			if stmt := sqldialect.BuildDeferConstraints(d); stmt != "" {
-				b.WriteString(stmt + ";\n")
-				break
-			}
+	var firstSQLDialect sqldialect.Dialect
+	for _, idx := range plan.InsertOrder {
+		tp := plan.Tables[idx]
+		if !tp.IsMongo {
+			firstSQLDialect = tp.Pair.(datacompare.SQLSyncAccess).SideEndpoint(dir.ToSide()).Dialect
+			break
+		}
+	}
+	if firstSQLDialect != nil {
+		b.WriteString(firstSQLDialect.Begin() + "\n")
+	}
+
+	if plan.DeferConstraints && firstSQLDialect != nil {
+		if stmt := sqldialect.BuildDeferConstraints(firstSQLDialect); stmt != "" {
+			b.WriteString(stmt + ";\n")
 		}
 	}
 
@@ -135,12 +141,28 @@ func BuildScript(ctx context.Context, store *datadiff.Store, pairs []datacompare
 		}
 		d := tp.Pair.(datacompare.SQLSyncAccess).SideEndpoint(dir.ToSide()).Dialect
 		if reset := sqldialect.BuildSequenceReset(d, tp.Meta.DML, tp.Meta.DML.IdentityCol); reset != "" {
-			b.WriteString(reset + ";\n")
+			if err := writeScriptLine(&b, reset+";\n"); err != nil {
+				return ScriptResult{}, err
+			}
+		}
+	}
+
+	if firstSQLDialect != nil {
+		if err := writeScriptLine(&b, "COMMIT;\n"); err != nil {
+			return ScriptResult{}, err
 		}
 	}
 
 	res.Script = b.String()
 	return res, nil
+}
+
+func writeScriptLine(b *strings.Builder, line string) error {
+	b.WriteString(line)
+	if b.Len() > maxScriptBytes {
+		return newError(ErrInvalid, "sync script exceeds maximum export size", "narrow the selection or use ApplySync instead")
+	}
+	return nil
 }
 
 func renderSQLInserts(ctx context.Context, store *datadiff.Store, tp *TablePlan, dir Direction, b *strings.Builder) (uint64, error) {
@@ -178,7 +200,9 @@ func renderSQLInserts(ctx context.Context, store *datadiff.Store, tp *TablePlan,
 			if err != nil {
 				return redactEngineErr("build insert", err)
 			}
-			b.WriteString(stmt.SQL + ";\n")
+			if err := writeScriptLine(b, stmt.SQL+";\n"); err != nil {
+				return err
+			}
 			count++
 		}
 		return nil
@@ -231,7 +255,9 @@ func renderSQLUpdates(ctx context.Context, store *datadiff.Store, tp *TablePlan,
 			if err != nil {
 				return redactEngineErr("build update", err)
 			}
-			b.WriteString(stmt.SQL + ";\n")
+			if err := writeScriptLine(b, stmt.SQL+";\n"); err != nil {
+				return err
+			}
 			count++
 		}
 		return nil
@@ -256,7 +282,9 @@ func renderSQLDeletes(ctx context.Context, store *datadiff.Store, tp *TablePlan,
 			if err != nil {
 				return redactEngineErr("build delete", err)
 			}
-			b.WriteString(stmt.SQL + ";\n")
+			if err := writeScriptLine(b, stmt.SQL+";\n"); err != nil {
+				return err
+			}
 			count++
 		}
 		return nil
@@ -281,7 +309,9 @@ func renderMongoKind(ctx context.Context, store *datadiff.Store, tp *TablePlan, 
 		}
 		if kind == OpDelete {
 			for _, k := range keys {
-				fmt.Fprintf(b, "%s.deleteOne({_id: %s});\n", collExpr, k[0])
+				if err := writeScriptLine(b, fmt.Sprintf("%s.deleteOne({_id: %s});\n", collExpr, k[0])); err != nil {
+					return err
+				}
 				count++
 			}
 			return nil
@@ -310,9 +340,13 @@ func renderMongoKind(ctx context.Context, store *datadiff.Store, tp *TablePlan, 
 				return newError(ErrInvalid, "cannot format replacement document", "")
 			}
 			if kind == OpInsert {
-				fmt.Fprintf(b, "%s.insertOne(%s);\n", collExpr, merged)
+				if err := writeScriptLine(b, fmt.Sprintf("%s.insertOne(%s);\n", collExpr, merged)); err != nil {
+					return err
+				}
 			} else {
-				fmt.Fprintf(b, "%s.replaceOne({_id: %s}, %s);\n", collExpr, k[0], merged)
+				if err := writeScriptLine(b, fmt.Sprintf("%s.replaceOne({_id: %s}, %s);\n", collExpr, k[0], merged)); err != nil {
+					return err
+				}
 			}
 			count++
 		}
