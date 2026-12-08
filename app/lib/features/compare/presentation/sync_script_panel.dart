@@ -124,7 +124,6 @@ class SyncScriptPanel extends ConsumerWidget {
             key: const Key('apply-sync-outcome'),
             title: 'Applied',
             outcome: outcome,
-            onReDiff: state.canStart ? controller.reDiffAfterApply : null,
           ),
         if (preview != null) ...[
           Padding(
@@ -182,12 +181,10 @@ class _OutcomeCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.outcome,
-    this.onReDiff,
   });
 
   final String title;
   final ApplySyncOutcome outcome;
-  final VoidCallback? onReDiff;
 
   @override
   Widget build(BuildContext context) {
@@ -216,12 +213,6 @@ class _OutcomeCard extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-              if (onReDiff != null)
-                FilledButton.tonal(
-                  key: const Key('re-diff-data'),
-                  onPressed: onReDiff,
-                  child: const Text('Re-diff'),
-                ),
             ],
           ),
           if (outcome.conflictKeys.isNotEmpty) ...[
