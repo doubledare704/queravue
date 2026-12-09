@@ -75,9 +75,9 @@ An idle slot makes the source keep WAL until its disk fills. This is the most da
 | Retained WAL limit | job setting, default 1 GiB |
 | Lag limit | 30 minutes, fixed |
 | Batch | 1,000 changes or 250 ms |
-| Source transaction buffer | 250,000 changes; a larger transaction stops the job in `NEEDS_ATTENTION` ("sync mapping or transaction requires attention; run preflight") |
+| Source transaction buffer | Raw messages, in memory up to 4 MiB, then a temporary file; 4 GiB per transaction, a larger one stops the job in `NEEDS_ATTENTION` ("sync mapping or transaction requires attention; run preflight") |
 
-From [Iteration 16 performance](perf/iteration-16.md), PostgreSQL to PostgreSQL on a laptop: 5,000 changes/s sustained with p95 lag 145 ms; 1,000 changes/s for 10 minutes with p95 lag 271 ms; core RSS +7 to +9 MiB while streaming in 1,000-change transactions; retained WAL about 141 bytes per change while the target is paused (8 to 9 MiB per minute at 1,000 changes/s). A single 200,000-change source transaction is buffered whole and raised RSS by 269 to 311 MiB, well over the +30 MiB budget. Break bulk writes on the source into smaller transactions.
+From [Iteration 16 performance](perf/iteration-16.md), PostgreSQL to PostgreSQL on a laptop: 5,000 changes/s sustained with p95 lag 145 ms; 1,000 changes/s for 10 minutes with p95 lag 271 ms; core RSS +7 to +9 MiB while streaming in 1,000-change transactions; retained WAL about 141 bytes per change while the target is paused (8 to 9 MiB per minute at 1,000 changes/s). A single 200,000-change source transaction (about 320-byte rows) is spilled to a temporary file and applied in 1,000-change chunks: RSS +31.3 MiB (three runs), the target hash matches, and the checkpoint moves only at the source commit. Before the spill the same transaction with narrow rows raised RSS by 269 to 311 MiB. A crash can leave a `queravue-sync-tx-*.spill` file in the system temporary directory.
 
 ## Recovery and re-copy
 
@@ -87,7 +87,7 @@ From [Iteration 16 performance](perf/iteration-16.md), PostgreSQL to PostgreSQL 
 | `NEEDS_ATTENTION`, `schema_drift` | DDL on the source, or a Mongo drop or rename | Run a schema diff, apply it to the target, then re-copy as above |
 | `NEEDS_ATTENTION`, `retained_wal_limit`, `lag_limit` | thresholds above | Fix the target or source, then drop the slot and re-copy; raise the limit only if the source disk fits it |
 | `NEEDS_ATTENTION`, `unique_violation_replay_off` | a skipped delete left a row whose unique value the source reused | Turn on replay deletes, or run a data diff with deletes |
-| `NEEDS_ATTENTION`, no reason code | source transaction over 250,000 changes, or a mapping that no longer validates; message "sync mapping or transaction requires attention; run preflight" | Run preflight; for a large transaction, re-copy after the bulk write completes |
+| `NEEDS_ATTENTION`, no reason code | source transaction over 4 GiB, or a mapping that no longer validates; message "sync mapping or transaction requires attention; run preflight" | Run preflight; for a transaction over 4 GiB, re-copy after the bulk write completes |
 | `NEEDS_ATTENTION` after an interrupted PostgreSQL initial copy with replay deletes on | the copy was cut part-way | Drop the slot and re-copy in Reconcile mode |
 | Failure with a retryable cause (network, tunnel lost, timeout, server error, locked keychain) | transient | Retried with backoff; resumes from the checkpoint |
 

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,14 +27,13 @@ import (
 )
 
 const (
-	engineID            = "postgres"
-	closeTimeout        = 2 * time.Second
-	defaultMaxTxChanges = 250_000
+	engineID     = "postgres"
+	closeTimeout = 2 * time.Second
 )
 
 // ErrTransactionTooLarge is returned when a single source transaction exceeds
-// the configured buffered change limit.
-var ErrTransactionTooLarge = errors.New("postgres: source transaction exceeds buffered change limit")
+// the spill size limit.
+var ErrTransactionTooLarge = errors.New("postgres: source transaction exceeds the buffered size limit")
 
 var allowedKeys = []string{"host", "port", "dbname", "user", "sslmode", "application_name", "connect_timeout"}
 
@@ -45,7 +45,8 @@ type Config struct {
 	OwnedHandles    []string
 	ExpectedColumns map[changesource.Table][]string
 	TableKeys       map[changesource.Table][]string
-	MaxTxChanges    int
+	SpillDir        string
+	MaxTxBytes      int64
 	Logger          *slog.Logger
 }
 
@@ -376,4 +377,18 @@ func classifyPG(id, op string, err error, secret engine.Secret) error {
 		}
 	}
 	return &engine.Error{Kind: kind, Engine: id, Op: op, Msg: engine.Redact(msg, secret), Err: err}
+}
+
+func (s *Source) spillDir() string {
+	if s.cfg.SpillDir != "" {
+		return s.cfg.SpillDir
+	}
+	return os.TempDir()
+}
+
+func (s *Source) maxTxBytes() int64 {
+	if s.cfg.MaxTxBytes > 0 {
+		return s.cfg.MaxTxBytes
+	}
+	return defaultMaxTxBytes
 }

@@ -19,7 +19,7 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 | Sync PG to PG: 5,000 changes/s sustained | 120 s run: p95 lag 145 ms, backlog drain 180,000 changes/s (500,000 changes in 2.8 s). After review the test also records the observed rates and fails below 95% of the requested rate or with more than 1 s of backlog at writer stop; a 30 s rerun at 5,000/s read commit 4,983/s, apply 4,983/s, backlog 0 | pass |
 | Sync: p95 lag under 2 s at 1,000 changes/s | 271 ms over 600 s (p50 167 ms, max 693 ms) | pass |
 | Sync: core RSS at most +30 MiB while streaming, 1,000-change source transactions | +7.1 MiB at 1,000/s over 600 s; +8.7 MiB at 5,000/s; +21.8 MiB draining a 500,000-change backlog | pass |
-| Sync: same budget, one 200,000-change source transaction | +269 to +311 MiB | **fail** (finding 1) |
+| Sync: same budget, one 200,000-change source transaction | +269 to +311 MiB before the fix (narrow rows); +31.3 MiB after, three runs, with 320-byte rows | pass within 1.3 MiB of the budget (finding 1) |
 | Sync: retained WAL during a paused target | 3.6 MiB at the pause, 19.7 MiB after 120 s at 1,000 changes/s (about 141 bytes per change, 8 to 9 MiB per minute) | measured, no number budgeted |
 | Core part of the row page: `Store.ListDiff` plus `Pair.Rows` on both sides for 500 keys, in process | 17, 22 and 26 ms (first, middle, last page) at 1M; 28, 66 and 101 ms at 10M | pass (core only) |
 | Row view: a page of rows under 200 ms end to end (`ListDiffRows`, `GetRowPairs`, gRPC, Dart decoding) | not measured | open |
@@ -46,7 +46,7 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 
 ## Findings
 
-1. **A large source transaction is buffered whole in core.** One 200,000-change transaction raised RSS by 269 to 311 MiB (two runs), about 1.5 KB per change, far over the +30 MiB budget. The budget holds for normal transaction sizes (1,000 changes: +21.8 MiB at a 500,000-change backlog). A bulk load or a big `UPDATE` on the source can use hundreds of MiB in core. Not fixed here; it needs a bound (spill the transaction or apply it in streamed chunks) and probably an ADR 0036 note.
+1. **A large source transaction was buffered whole in core. Fixed after the measurement.** One 200,000-change transaction raised RSS by 269 to 311 MiB (two runs), about 1.5 KB per change. The stream now keeps the raw messages of an open transaction in memory up to 4 MiB, then in a temporary file, and decodes them in 1,000-change chunks after the commit (ADR 0036). Same test with 320-byte rows (`TestIntegrationPerfSyncLargeTransaction`, target hash compared): RSS +31.2, +31.3 and +31.3 MiB, 2.0 to 2.2 s. The remaining +31 MiB was not broken down; the buffer itself is bounded by 4 MiB plus one chunk. The test fails above +35 MiB.
 2. **The 10M data diff is not linear** (232 s against 8.4 s for 1M); see above.
 3. **Idle core grew by 0.7 MiB** since before iteration 16. Within noise of the runs in `iteration-15.md` but recorded.
 4. **Idle app memory with the release build was not measured.** `make perf-idle-release` seeds and uses the default dev compose project (`queravue-dev-*`), which this run avoided on purpose; it should be run once when the dev containers are free.

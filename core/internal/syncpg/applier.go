@@ -202,22 +202,21 @@ func mapStreamError(err error) error {
 	return err
 }
 
-// ApplyTransaction buffers a committed source transaction or applies a large
-// transaction in BatchSize chunks, advancing the checkpoint only after the
-// target commits the end of the source transaction.
+// ApplyTransaction buffers a committed source transaction, or applies a large
+// one (or a chunk without End) in BatchSize slices. The checkpoint advances
+// only after the target commits the end of the source transaction.
 func (a *Applier) ApplyTransaction(ctx context.Context, tx changesource.Transaction) error {
 	if len(tx.Changes) == 0 {
 		return nil
 	}
-	if len(tx.Changes) > a.cfg.BatchSize {
+	if len(tx.Changes) > a.cfg.BatchSize || tx.End == "" {
 		if err := a.Flush(ctx); err != nil {
 			return err
 		}
 		for start := 0; start < len(tx.Changes); start += a.cfg.BatchSize {
 			end := min(start+a.cfg.BatchSize, len(tx.Changes))
-			isFinal := end == len(tx.Changes)
 			var cp changesource.Checkpoint
-			if isFinal {
+			if end == len(tx.Changes) {
 				cp = tx.End
 			}
 			if err := a.applySlice(ctx, tx.Changes[start:end], cp, tx.CommitTime); err != nil {

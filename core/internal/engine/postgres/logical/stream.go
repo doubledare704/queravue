@@ -68,12 +68,8 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 	rels := make(map[uint32]*relationInfo)
 	dec := newDecoder()
 	expected, keys := s.snapshotMetadata()
-	maxTxChanges := s.cfg.MaxTxChanges
-	if maxTxChanges <= 0 {
-		maxTxChanges = defaultMaxTxChanges
-	}
-
-	var txChanges []changesource.Change
+	txBuf := newTxBuffer(s.spillDir(), defaultSpillThreshold, s.maxTxBytes())
+	defer txBuf.reset()
 	var txCommitTime time.Time
 	lastEmittedLSN := startLSN
 	inTx := false
@@ -148,7 +144,7 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 			}
 			switch m := msg.(type) {
 			case *pglogrepl.BeginMessage:
-				txChanges = txChanges[:0]
+				txBuf.reset()
 				txCommitTime = m.CommitTime
 				inTx = true
 
@@ -159,78 +155,21 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 				}
 				rels[m.RelationID] = rel
 
-			case *pglogrepl.InsertMessage:
-				if len(txChanges) >= maxTxChanges {
-					return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
-				}
-				rel, ok := rels[m.RelationID]
-				if !ok {
-					return fmt.Errorf("postgres: insert for unknown relation %d", m.RelationID)
-				}
-				ch, err := dec.decodeInsert(rel, m, keys[rel.Table])
-				if err != nil {
+			case *pglogrepl.InsertMessage, *pglogrepl.UpdateMessage, *pglogrepl.DeleteMessage, *pglogrepl.TruncateMessage:
+				if err := txBuf.add(xld.WALData); err != nil {
 					return err
-				}
-				txChanges = append(txChanges, ch)
-
-			case *pglogrepl.UpdateMessage:
-				if len(txChanges) >= maxTxChanges {
-					return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
-				}
-				rel, ok := rels[m.RelationID]
-				if !ok {
-					return fmt.Errorf("postgres: update for unknown relation %d", m.RelationID)
-				}
-				ch, err := dec.decodeUpdate(rel, m, keys[rel.Table])
-				if err != nil {
-					return err
-				}
-				txChanges = append(txChanges, ch)
-
-			case *pglogrepl.DeleteMessage:
-				if len(txChanges) >= maxTxChanges {
-					return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
-				}
-				rel, ok := rels[m.RelationID]
-				if !ok {
-					return fmt.Errorf("postgres: delete for unknown relation %d", m.RelationID)
-				}
-				ch, err := dec.decodeDelete(rel, m, keys[rel.Table])
-				if err != nil {
-					return err
-				}
-				txChanges = append(txChanges, ch)
-
-			case *pglogrepl.TruncateMessage:
-				for _, rid := range m.RelationIDs {
-					if len(txChanges) >= maxTxChanges {
-						return fmt.Errorf("%w (%d changes)", ErrTransactionTooLarge, maxTxChanges)
-					}
-					rel, ok := rels[rid]
-					if !ok {
-						return fmt.Errorf("postgres: truncate for unknown relation %d", rid)
-					}
-					txChanges = append(txChanges, changesource.Change{
-						Op:    changesource.OpTruncate,
-						Table: rel.Table,
-					})
 				}
 
 			case *pglogrepl.CommitMessage:
 				inTx = false
-				if len(txChanges) > 0 {
-					batch := make([]changesource.Change, len(txChanges))
-					copy(batch, txChanges)
+				if txBuf.len() > 0 {
 					commitTime := m.CommitTime
 					if commitTime.IsZero() {
 						commitTime = txCommitTime
 					}
 					lastEmittedLSN = m.TransactionEndLSN
-					if err := emit(changesource.Transaction{
-						Changes:    batch,
-						End:        changesource.Checkpoint(m.TransactionEndLSN.String()),
-						CommitTime: commitTime,
-					}); err != nil {
+					end := changesource.Checkpoint(m.TransactionEndLSN.String())
+					if err := emitBuffered(ctx, txBuf, rels, dec, keys, end, commitTime, emit); err != nil {
 						return err
 					}
 					if acked := pglogrepl.LSN(s.ackLSN.Load()); acked > lastSentAck {
@@ -240,7 +179,7 @@ func (s *Source) Stream(ctx context.Context, spec changesource.Spec, from change
 						lastSentAck = acked
 					}
 				}
-				txChanges = txChanges[:0]
+				txBuf.reset()
 			}
 		}
 	}

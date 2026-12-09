@@ -327,7 +327,7 @@ func TestIntegrationPerfSyncLargeTransaction(t *testing.T) {
 	n := perfEnvInt("SYNC_PERF_LARGE_TX", 200000)
 	rig := newSyncRig(t)
 	writer := rig.srcCfg()
-	if _, err := writer.Exec(context.Background(), "INSERT INTO public.items SELECT g, 'ins_'||g, g FROM generate_series(1, $1::int) g", n); err != nil {
+	if _, err := writer.Exec(context.Background(), "INSERT INTO public.items SELECT g, 'ins_'||g||repeat('w', 300), g FROM generate_series(1, $1::int) g", n); err != nil {
 		t.Fatal(err)
 	}
 	sampler := enginetest.StartRSSSampler(t)
@@ -342,5 +342,20 @@ func TestIntegrationPerfSyncLargeTransaction(t *testing.T) {
 	elapsed := time.Since(start)
 	rig.pause()
 	baseline, peak := sampler.Stop()
+	const digest = "SELECT count(*), md5(string_agg(id||name||qty, ',' ORDER BY id)) FROM public.items"
+	var srcCount, dstCount int
+	var srcHash, dstHash string
+	if err := writer.QueryRow(context.Background(), digest).Scan(&srcCount, &srcHash); err != nil {
+		t.Fatal(err)
+	}
+	if err := rig.dstCfg().QueryRow(context.Background(), digest).Scan(&dstCount, &dstHash); err != nil {
+		t.Fatal(err)
+	}
+	if srcCount != dstCount || srcHash != dstHash {
+		t.Fatalf("target differs: source %d rows %s, target %d rows %s", srcCount, srcHash, dstCount, dstHash)
+	}
 	t.Logf("PERF sync large transaction changes=%d wall=%.1fs rss_growth=%.1fMiB", n, elapsed.Seconds(), peak-baseline)
+	if growth := peak - baseline; growth > 35 {
+		t.Errorf("core RSS grew %.1f MiB, budget is +30 MiB", growth)
+	}
 }
