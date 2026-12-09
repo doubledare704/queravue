@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/app.dart';
@@ -36,7 +37,10 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
       ...shellOverrides(
         shell: FakeShellRepository(),
         workspace: FakeWorkspaceRepository(
-          files: {'plans/orders.plan.json': sqlPlanFile().encode()},
+          files: {
+            'plans/orders.plan.json': sqlPlanFile().encode(),
+            'plans/orders-2.plan.json': sqlPlanFile().encode(),
+          },
         ),
         query: query,
       ),
@@ -82,6 +86,28 @@ void main() {
       expect(find.text('Cancel'), findsNothing);
     },
   );
+
+  testWidgets('compare with another plan opens the side-by-side view', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(const Key('ws-row-plans')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ws-row-plans/orders.plan.json')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('plan-compare-with')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('saved-plan-plans/orders-2.plan.json')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plan-compare-dialog')), findsOneWidget);
+    expect(find.text('plans/orders-2.plan.json'), findsOneWidget);
+    expect(find.byKey(const Key('plan-compare-matched')), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plan-compare-dialog')), findsNothing);
+  });
 
   testWidgets('the read-only plan tab golden', (tester) async {
     tester.view.physicalSize = const Size(1120, 760);

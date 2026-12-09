@@ -17,7 +17,7 @@ void _say(BuildContext context, String message) {
       ?.showSnackBar(SnackBar(content: Text(message)));
 }
 
-Future<void> savePlanFlow(
+Future<FilePath?> savePlanFlow(
   BuildContext context,
   WidgetRef ref,
   String tabId,
@@ -26,16 +26,16 @@ Future<void> savePlanFlow(
   final snapshot = controller.snapshot;
   if (snapshot == null) {
     _say(context, 'There is no plan to save yet.');
-    return;
+    return null;
   }
   final files = ref.read(planFilesProvider);
   final shownFile = ref.read(planControllerProvider(tabId)).file;
   final suggested =
       shownFile ?? await files.suggestedPath(_suggestedName(snapshot));
-  if (!context.mounted) return;
+  if (!context.mounted) return null;
   if (suggested == null) {
     _say(context, 'No workspace folder is available.');
-    return;
+    return null;
   }
   final typed = await promptText(
     context,
@@ -44,14 +44,14 @@ Future<void> savePlanFlow(
     initial: suggested.path,
     confirm: 'Save',
   );
-  if (typed == null || !context.mounted) return;
+  if (typed == null || !context.mounted) return null;
   final path = typed.trim().replaceAll(RegExp(r'^/+'), '');
   var outcome = await files.save(FilePath(suggested.root, path), snapshot);
   if (outcome is PlanFileExists && context.mounted) {
-    if (!await _confirmReplace(context, outcome.file.name)) return;
+    if (!await _confirmReplace(context, outcome.file.name)) return null;
     outcome = await files.save(outcome.file, snapshot, overwrite: true);
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return null;
   switch (outcome) {
     case PlanSaved(:final file):
       _say(context, 'Saved plan to ${file.path}.');
@@ -60,11 +60,13 @@ Future<void> savePlanFlow(
             .read(workspaceProvider.notifier)
             .reveal(FilePath(file.root, file.parent)),
       );
+      return file;
     case PlanSaveFailed(:final message):
       _say(context, 'Save failed: $message');
     case PlanFileExists():
       break;
   }
+  return null;
 }
 
 String _suggestedName(PlanFile plan) {
@@ -103,21 +105,26 @@ Future<bool> _confirmReplace(BuildContext context, String name) async =>
 
 const _otherPath = FilePath('', '');
 
-Future<void> openPlanFlow(BuildContext context, WidgetRef ref) async {
+Future<FilePath?> pickPlanFile(
+  BuildContext context,
+  WidgetRef ref, {
+  String title = 'Open plan',
+  String confirm = 'Open',
+}) async {
   final files = ref.read(planFilesProvider);
   final List<FilePath> saved;
   try {
     saved = await files.listSaved();
   } catch (e) {
     if (context.mounted) _say(context, '$e');
-    return;
+    return null;
   }
-  if (!context.mounted) return;
-  var picked = await showDialog<FilePath>(
+  if (!context.mounted) return null;
+  final picked = await showDialog<FilePath>(
     context: context,
     builder: (context) => SimpleDialog(
       key: const Key('open-plan-dialog'),
-      title: const Text('Open plan'),
+      title: Text(title),
       children: [
         for (final file in saved)
           SimpleDialogOption(
@@ -133,27 +140,31 @@ Future<void> openPlanFlow(BuildContext context, WidgetRef ref) async {
       ],
     ),
   );
-  if (picked == null || !context.mounted) return;
-  if (picked == _otherPath) {
-    final root = (await files.suggestedPath('query'))?.root;
-    if (!context.mounted) return;
-    if (root == null) {
-      _say(context, 'No workspace folder is available.');
-      return;
-    }
-    final typed = await promptText(
-      context,
-      title: 'Open plan',
-      label: 'File path in the workspace',
-      initial: '$plansDir/',
-      confirm: 'Open',
-    );
-    if (typed == null || !context.mounted) return;
-    picked = FilePath(
-      root,
-      withPlanFileExtension(typed.trim().replaceAll(RegExp(r'^/+'), '')),
-    );
+  if (picked == null || !context.mounted) return null;
+  if (picked != _otherPath) return picked;
+  final root = (await files.suggestedPath('query'))?.root;
+  if (!context.mounted) return null;
+  if (root == null) {
+    _say(context, 'No workspace folder is available.');
+    return null;
   }
+  final typed = await promptText(
+    context,
+    title: title,
+    label: 'File path in the workspace',
+    initial: '$plansDir/',
+    confirm: confirm,
+  );
+  if (typed == null) return null;
+  return FilePath(
+    root,
+    withPlanFileExtension(typed.trim().replaceAll(RegExp(r'^/+'), '')),
+  );
+}
+
+Future<void> openPlanFlow(BuildContext context, WidgetRef ref) async {
+  final picked = await pickPlanFile(context, ref);
+  if (picked == null || !context.mounted) return;
   final outcome = await openPlanFile(ref.read, picked);
   if (outcome is OpenFailed && context.mounted) _say(context, outcome.message);
 }

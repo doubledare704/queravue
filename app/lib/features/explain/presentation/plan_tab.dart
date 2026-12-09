@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core_client/gen/queravue/v1/explain.pb.dart';
 import '../../workspace/domain/workspace_models.dart';
 import '../application/plan_controller.dart';
+import 'plan_compare_flows.dart';
 import 'plan_view.dart';
 
 class PlanTab extends ConsumerWidget {
@@ -47,6 +48,16 @@ class PlanTab extends ConsumerWidget {
                     child: const Text('Cancel'),
                   ),
               ],
+            ),
+          ),
+        if (state.plan != null && !state.busy)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('plan-compare-with'),
+              onPressed: () => comparePlanWithAnotherFlow(context, ref, tabId),
+              icon: const Icon(Icons.compare_arrows, size: 18),
+              label: const Text('Compare with another plan…'),
             ),
           ),
         if (state.busy) const LinearProgressIndicator(),

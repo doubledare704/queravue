@@ -19,6 +19,7 @@ import '../../mongo_sql/application/mongo_sql_controller.dart';
 import '../../mongo_sql/domain/mongo_sql_translation.dart';
 import '../../query_builder/application/sql_query_builder_controller.dart';
 import '../domain/mongo_explain_target.dart';
+import '../presentation/plan_compare_flows.dart';
 import '../presentation/plan_file_flows.dart';
 import 'plan_controller.dart';
 
@@ -238,5 +239,24 @@ List<AppAction> planFileActions() => [
     category: ActionCategory.workspace,
     defaultChord: openPlanChord,
     run: openPlanFlow,
+  ),
+  AppAction(
+    id: 'explain.comparePlans',
+    title: 'Compare plans…',
+    subtitle: 'Pick two saved .plan.json files and show them side by side',
+    category: ActionCategory.workspace,
+    run: comparePlansFlow,
+  ),
+  AppAction(
+    id: 'explain.compareWithPlan',
+    title: 'Compare with another plan…',
+    subtitle: 'Compare the open plan with a saved .plan.json file',
+    category: ActionCategory.workspace,
+    hideWhenDisabled: true,
+    enabledWhen: canSaveActivePlan,
+    run: (context, ref) async {
+      final tab = activePlanTab(ref.read);
+      if (tab != null) await comparePlanWithAnotherFlow(context, ref, tab.id);
+    },
   ),
 ];
