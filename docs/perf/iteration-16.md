@@ -1,0 +1,48 @@
+# Iteration 16 performance
+
+Machine: Apple M4 Pro, 24 GB, macOS 27.2, Go 1.27.4, Docker (OrbStack) VM with 4 CPUs and 6 GB. PostgreSQL 17.11 in docker, own compose project `qv-perf16` on host ports 25432 (`postgres`) and 25434 (`postgres-logical`, `wal_level=logical`). Measured at commit `18168c7` (rebased to `7efb39b`; `core/internal` is identical on both, only the Makefile changed). One run each unless stated.
+
+Other load: five idle dev containers (`queravue-dev-*`: postgres, postgres-logical, mysql, mariadb, mongo) were up and idle; no build or test work ran during the timed Go runs (load average about 2). The iteration 16 e2e session (13a) ran in parallel; its Flutter app was open while the row-view run was made.
+
+Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make test-perf-compare-rowview`, `make perf-idle-core REF=<ref>`; `make perf-db-down` removes the databases.
+
+## Budgets
+
+| Budget | Measured | Result |
+|---|---|---|
+| Data diff, 1M rows per side, 10 columns, PG to PG: core RSS at most +60 MiB | +30.6 MiB (28.4 to 59.0 MiB) | pass |
+| Same: wall time, goal under 60 s | 8.4 s | pass |
+| Same: spill at most 120 bytes per row | 74.1 MiB, 77.7 B per row | pass |
+| Data diff, 10M keys per side: completes inside the 2 GiB disk cap, time reported | 231.9 s; spill 783.5 MiB (82.2 B per row); RSS +35.9 MiB | pass |
+| Schema diff, 500-table seed: under 3 s | 87 to 101 ms (two reads and the diff, 505 changes) | pass |
+| Same: catalog queries independent of table count | 8 per side at 500 tables and at 50 tables | pass |
+| Sync PG to PG: 5,000 changes/s sustained | 5,000/s for 120 s, p95 lag 145 ms, no backlog; backlog drain 180,000 changes/s (500,000 changes in 2.8 s) | pass |
+| Sync: p95 lag under 2 s at 1,000 changes/s | 271 ms over 600 s (p50 167 ms, max 693 ms) | pass |
+| Sync: core RSS at most +30 MiB while streaming | +7.1 MiB at 1,000/s over 600 s; +8.7 MiB at 5,000/s; +21.8 MiB draining a 500,000-change backlog | pass |
+| Sync: retained WAL during a paused target | 3.6 MiB at the pause, 19.7 MiB after 120 s at 1,000 changes/s (about 141 bytes per change, 8 to 9 MiB per minute) | measured, no number budgeted |
+| Row view: page of rows under 200 ms | 500 keys plus both full rows: 7.5, 18.7 and 24.8 ms (first, middle, last page) at 1M; 28, 66 and 101 ms at 10M | pass |
+| Row view: 60 fps scrolling a 1M-row diff | UI-thread frame build p90 0.42 ms, p99 1.07 ms, worst 1.17 ms over 235 frames; no missed frames | pass, see caveats |
+| Idle core memory unchanged against main | 36.0 MiB at `7d8a132` (before iteration 16) and 36.7 MiB at `fb3ca8f` after 60 s | +0.7 MiB (2%) |
+| Idle app (UI plus core) memory unchanged | not measured | open |
+
+## Method and caveats
+
+**Data diff.** `TestIntegrationPerfDataDiffPostgres` (`core/internal/datacompare`) seeds both sides with `generate_series` (bigint key plus nine columns: text, int, numeric, timestamptz, boolean, double, varchar), removes every 20th row from the target, changes one column on every 25th and adds extras, then runs `datacompare.Run` into a real spill store. Counts at 1M: 50,000 only in source, 20,000 only in target, 30,000 changed, 920,000 same. RSS is the process RSS sampled every 100 ms against a baseline taken after a GC. The spill figure is the SQLite file size divided by rows per side. The 10M run took 232 s, 28 times the 1M time for 10 times the rows: the spill B-tree outgrows its 8 MiB cache. Not examined further.
+
+**Row page.** A page is `ListDiff` for 500 keys plus `Pair.Rows` on both sides for those keys, the work of `ListDiffRows` and `GetRowPairs`, measured in core without gRPC.
+
+**Schema diff.** `TestIntegrationPerfSchemaDiff500Tables` reads schema `large` and a copy with 25 added columns through the engine connection (`FromExecutor`), counting catalog queries.
+
+**Sync.** `core/internal/syncpg/perf_integration_test.go`. The test process hosts the logical source and the applier, so its RSS is the core's. Lag is the time from the source commit (host clock) to the first poll (every 20 ms) that sees the batch on the target, so it carries up to 20 ms of polling error. Changes are inserts committed in 100 ms transactions. The backlog run commits 1,000-change transactions (60% inserts, 20% updates, 20% deletes). Retained WAL is `pg_current_wal_lsn() - restart_lsn`; after the target resumed it read 31.4 MiB because `restart_lsn` advances on the next keepalive, not at once. The "checkpoint after every target commit" rule is not measured here.
+
+**Row view frames.** `integration_test/compare_rowview_perf_test.dart` scrolls a fake repository with 1,000,000 differing rows (the fake has no latency; page latency is the core figure above). It runs as a profile build through `flutter drive`, not a release build, because release builds cannot be driven that way. The rasterizer times it reports are 0 ms and are not usable, so only UI-thread frame times are claimed. The app window must be in front or the run stalls (the first attempt hung 12 minutes while another app held focus; the numbers above are from the second run).
+
+**Idle core.** `dev/perf-idle-core.sh` builds the core from a git ref and reads RSS at 5, 30 and 60 s with no client attached: 35.9, 35.9, 36.0 MiB at `7d8a132`; 36.7, 36.7, 36.7 MiB at HEAD.
+
+## Findings
+
+1. **A large source transaction is buffered whole in core.** One 200,000-change transaction raised RSS by 269 to 311 MiB (two runs), about 1.5 KB per change, far over the +30 MiB budget. The budget holds for normal transaction sizes (1,000 changes: +21.8 MiB at a 500,000-change backlog). A bulk load or a big `UPDATE` on the source can use hundreds of MiB in core. Not fixed here; it needs a bound (spill the transaction or apply it in streamed chunks) and probably an ADR 0036 note.
+2. **The 10M data diff is not linear** (232 s against 8.4 s for 1M); see above.
+3. **Idle core grew by 0.7 MiB** since before iteration 16. Within noise of the runs in `iteration-15.md` but recorded.
+4. **Idle app memory with the release build was not measured.** `make perf-idle-release` seeds and uses the default dev compose project (`queravue-dev-*`), which this run avoided on purpose; it should be run once when the dev containers are free.
+5. **Frame numbers come from a profile build with a fake repository**, so they cover the widget tree, not gRPC page latency while scrolling.
