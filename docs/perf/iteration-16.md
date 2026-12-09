@@ -11,9 +11,9 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 | Budget | Measured | Result |
 |---|---|---|
 | Data diff, 1M rows per side, 10 columns, PG to PG: core RSS at most +60 MiB | +30.6 MiB (28.4 to 59.0 MiB) | pass |
-| Same: wall time, goal under 60 s | 8.4 s | pass |
+| Same: wall time, goal under 60 s | 7.9 s (8.4 s before the range-query fix) | pass |
 | Same: spill at most 120 bytes per row | 74.1 MiB, 77.7 B per row | pass |
-| Data diff, 10M keys per side: completes inside the 2 GiB disk cap, time reported | 231.9 s; spill 783.5 MiB (82.2 B per row); RSS +35.9 MiB | pass |
+| Data diff, 10M keys per side: completes inside the 2 GiB disk cap, time reported | 88.5 s (11.2x the 1M time; 231.9 s before the range-query fix); spill 783.5 MiB (82.2 B per row); RSS +31.5 MiB | pass |
 | Schema diff, 500-table seed: under 3 s | 87 to 101 ms (two reads and the diff, 505 changes) | pass |
 | Same: catalog queries independent of table count | 8 per side at 500 tables and at 50 tables | pass |
 | Sync PG to PG: 5,000 changes/s sustained | 120 s run: p95 lag 145 ms, backlog drain 180,000 changes/s (500,000 changes in 2.8 s). After review the test also records the observed rates and fails below 95% of the requested rate or with more than 1 s of backlog at writer stop; a 30 s rerun at 5,000/s read commit 4,983/s, apply 4,983/s, backlog 0 | pass |
@@ -30,7 +30,9 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 
 ## Method and caveats
 
-**Data diff.** `TestIntegrationPerfDataDiffPostgres` (`core/internal/datacompare`) seeds both sides with `generate_series` (bigint key plus nine columns: text, int, numeric, timestamptz, boolean, double, varchar), removes every 20th row from the target, changes one column on every 25th and adds extras, then runs `datacompare.Run` into a real spill store. Counts at 1M: 50,000 only in source, 20,000 only in target, 30,000 changed, 920,000 same. RSS is the process RSS sampled every 100 ms against a baseline taken after a GC. The spill figure is the SQLite file size divided by rows per side. The 10M run took 232 s, 28 times the 1M time for 10 times the rows: the spill B-tree outgrows its 8 MiB cache. Not examined further.
+**Data diff.** `TestIntegrationPerfDataDiffPostgres` (`core/internal/datacompare`) seeds both sides with `generate_series` (bigint key plus nine columns: text, int, numeric, timestamptz, boolean, double, varchar), removes every 20th row from the target, changes one column on every 25th and adds extras, then runs `datacompare.Run` into a real spill store. Counts at 1M: 50,000 only in source, 20,000 only in target, 30,000 changed, 920,000 same. RSS is the process RSS sampled every 100 ms against a baseline taken after a GC. The spill figure is the SQLite file size divided by rows per side. The first 10M run took 232 s, 28 times the 1M time for 10 times the rows. The cause was not the spill cache but the target range query: its upper bound `(id < ? OR id = ?)` is not an index condition in PostgreSQL, so every 10,000-key chunk scanned the rest of the table (`EXPLAIN` at 10M: 2.49M rows removed by filter, 354 ms for 10,000 rows, against 2 ms for the source query). Total work was quadratic in table size. The bound is now `id <= ?` (composite keys add a redundant `first_col <= ?` term), which is an index range. Measured after the fix: 1M 7.9 s, 3M 25.0 s (36.0 s before), 10M 88.5 s; counts, spill bytes per row and RSS unchanged.
+
+Spill store alone (`BenchmarkSpillRows`, same insert and finalize pattern, no database): 5.5, 5.7 and 6.1 microseconds per row at 1M, 3M and 10M, spill 77 to 79 B per row. The store is close to linear, because keys arrive in order and only append to the B-tree, so the page-cache and other store knobs from the investigation plan were not worth a matrix. The remaining 11.2x comes from PostgreSQL reading larger tables and the slight store growth.
 
 **Row page.** This is an in-process timing, not the user-facing page latency: it leaves out the CompareService value conversion and differing-column work, gRPC and Dart decoding. A page is `ListDiff` for 500 keys plus `Pair.Rows` on both sides for those keys, the work of `ListDiffRows` and `GetRowPairs`, measured in core without gRPC.
 
@@ -47,7 +49,7 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 ## Findings
 
 1. **A large source transaction was buffered whole in core. Fixed after the measurement.** One 200,000-change transaction raised RSS by 269 to 311 MiB (two runs), about 1.5 KB per change. The stream now keeps the raw messages of an open transaction in memory up to 4 MiB, then in a temporary file, and decodes them in 1,000-change chunks after the commit (ADR 0036). Same test with 320-byte rows (`TestIntegrationPerfSyncLargeTransaction`, target hash compared): RSS +31.2, +31.3 and +31.3 MiB, 2.0 to 2.2 s. The remaining +31 MiB was not broken down; the buffer itself is bounded by 4 MiB plus one chunk. The test fails above +35 MiB.
-2. **The 10M data diff is not linear** (232 s against 8.4 s for 1M); see above.
+2. **The 10M data diff was superlinear. Fixed.** An upper-bound filter that PostgreSQL could not use as an index range made the target scan quadratic; it is 88.5 s now (11.2x the 1M time); see above.
 3. **Idle core grew by 0.7 MiB** since before iteration 16. Within noise of the runs in `iteration-15.md` but recorded.
 4. **Idle app memory with the release build was not measured.** `make perf-idle-release` seeds and uses the default dev compose project (`queravue-dev-*`), which this run avoided on purpose; it should be run once when the dev containers are free.
 5. **Frame numbers come from a profile build with a fake repository**, so they cover the widget tree, not gRPC page latency while scrolling.
