@@ -87,30 +87,49 @@ func (s *Source) PreflightDetailed(ctx context.Context, spec changesource.Spec, 
 	}, nil
 }
 
-func detectProvider(ctx context.Context, conn *pgx.Conn, host string) providerKind {
+func providerFromHost(host string) (providerKind, bool) {
 	h := strings.ToLower(host)
 	switch {
 	case strings.Contains(h, ".rds.amazonaws.com"):
-		return providerRDS
+		return providerRDS, true
 	case strings.Contains(h, ".database.azure.com"):
-		return providerAzure
+		return providerAzure, true
 	case strings.Contains(h, ".neon.tech"):
-		return providerNeon
+		return providerNeon, true
 	case strings.Contains(h, ".supabase.co"), strings.Contains(h, ".supabase.com"):
-		return providerSupabase
+		return providerSupabase, true
 	}
-	var hasRDSRole bool
-	if err := conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rds_replication')").Scan(&hasRDSRole); err == nil && hasRDSRole {
+	return providerSelfHosted, false
+}
+
+type providerProbes struct {
+	rdsReplicationRole, rdsLogicalSetting, cloudSQLDecodingFlag bool
+}
+
+func (p providerProbes) provider() providerKind {
+	switch {
+	case p.rdsReplicationRole, p.rdsLogicalSetting:
 		return providerRDS
-	}
-	var dummy string
-	if err := conn.QueryRow(ctx, "SHOW rds.logical_replication").Scan(&dummy); err == nil {
-		return providerRDS
-	}
-	if err := conn.QueryRow(ctx, "SHOW cloudsql.logical_decoding").Scan(&dummy); err == nil {
+	case p.cloudSQLDecodingFlag:
 		return providerCloudSQL
 	}
 	return providerSelfHosted
+}
+
+func detectProvider(ctx context.Context, conn *pgx.Conn, host string) providerKind {
+	if p, ok := providerFromHost(host); ok {
+		return p
+	}
+	var probes providerProbes
+	var dummy string
+	_ = conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rds_replication')").Scan(&probes.rdsReplicationRole)
+	if !probes.rdsReplicationRole {
+		probes.rdsLogicalSetting = conn.QueryRow(ctx, "SHOW rds.logical_replication").Scan(&dummy) == nil
+	}
+	if !probes.rdsReplicationRole && !probes.rdsLogicalSetting {
+		probes.cloudSQLDecodingFlag = conn.QueryRow(ctx, "SHOW cloudsql.logical_decoding").Scan(&dummy) == nil
+	}
+	return probes.provider()
 }
 
 func (s *Source) checkReplicationConn(ctx context.Context, provider providerKind) changesource.Check {
@@ -194,6 +213,10 @@ func checkWALLevel(ctx context.Context, conn *pgx.Conn, provider providerKind) c
 			Message: fmt.Sprintf("failed to read wal_level: %v", classifyPG(engineID, "show wal_level", err, engine.Secret{})),
 		}
 	}
+	return walLevelCheck(walLevel, provider)
+}
+
+func walLevelCheck(walLevel string, provider providerKind) changesource.Check {
 	if walLevel == "logical" {
 		return changesource.Check{Name: "wal_level", Message: "wal_level is logical"}
 	}
@@ -237,6 +260,10 @@ func checkReplicationRole(ctx context.Context, conn *pgx.Conn, provider provider
 			Message: fmt.Sprintf("failed to check role privileges: %v", err),
 		}
 	}
+	return replicationRoleCheck(ok, provider)
+}
+
+func replicationRoleCheck(ok bool, provider providerKind) changesource.Check {
 	if ok {
 		return changesource.Check{Name: "replication_role", Message: "current role has replication privilege"}
 	}
@@ -311,6 +338,10 @@ func checkMaxSlotWALKeepSize(ctx context.Context, conn *pgx.Conn) changesource.C
 			Fix:     "Upgrade to PostgreSQL 13+ and set max_slot_wal_keep_size (for example 2GB) so an idle slot cannot fill the disk while Queravue is offline.",
 		}
 	}
+	return walKeepSizeCheck(val)
+}
+
+func walKeepSizeCheck(val string) changesource.Check {
 	if val == "" || val == "-1" {
 		return changesource.Check{
 			Name:    "max_slot_wal_keep_size",
