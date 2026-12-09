@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-rowview test-e2e-compare test-e2e-sync db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-rowview test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -48,6 +48,10 @@ test-e2e-compare: ## Gate 1 (Iteration 16): schema + data compare and apply on s
 test-e2e-sync: db-postgres-logical-up ## Gate 2 (Iteration 16): real-time sync via the agent, kill -9 under load, slot cleanup (macOS, uses the keychain for scratch passwords)
 	$(COMPOSE) up -d --wait mongo
 	cd dev/e2e/compare && go run . -gate sync -repo $(CURDIR)
+
+test-e2e-sync-abort: db-postgres-logical-up ## Gate 2 abort path: inject failures mid-stream and at kill -9, assert nothing is left (agent, slot, keychain, temp dirs)
+	$(COMPOSE) up -d --wait mongo
+	dev/e2e/compare/abort.sh
 
 test-agent-launchd: ## Opt-in: register a throwaway LaunchAgent (macOS only), check it, remove it
 	cd core && go test -tags agentlaunchd -run TestLaunchdLifecycle -count=1 -v ./internal/agent/service/

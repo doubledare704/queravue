@@ -10,6 +10,7 @@ create themselves (`qv_cmp_*`, `qv_sync_*`).
 | `make test-e2e-agent` | `agentexit/` | Iteration 15: the agent runs a scheduled job after the UI is killed |
 | `make test-e2e-compare` | `compare/` (`-gate compare`) | Iteration 16 Gate 1: schema diff and migration, data diff 500 / 300 / 700 and sync with deletes, empty re-diffs, equal independent hashes, production target refuses apply without confirmation (PostgreSQL and MongoDB) |
 | `make test-e2e-sync` | `compare/` (`-gate sync`) | Iteration 16 Gate 2: PostgreSQL and MongoDB sync jobs on the agent, 50,000 mixed changes with replay deletes, `kill -9` of the agent mid-stream, restart, equal hashes, retained WAL under 64 MiB, no duplicate keys, slot and publication removed with the job |
+| `make test-e2e-sync-abort` | `compare/` (`abort.sh`) | Gate 2 abort path: injected failure mid-stream and right after `kill -9`; asserts no agent, slot, publication, scratch keychain item or temp dir is left |
 
 Both Iteration 16 targets finish with a canary check: seeded row values carry a random
 `CANARY-<hex>` marker that must not appear in process output, logs, run history or webhook
