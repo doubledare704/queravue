@@ -1,6 +1,6 @@
 # ADR 0035 — Data diff, canonical values, sync plan and apply
 
-**Status:** Accepted · 2026-12-05
+**Status:** Accepted · 2026-12-05 · Implemented in iteration 16 ([compare](../compare.md), [data sync](../engines/data-sync.md), exit test `make test-e2e-compare`). Behaviour that differs from the text below is under "Deviations".
 
 ## Context
 Rows of two tables, possibly on different engines, must be compared and reconciled without holding result sets in memory. Related: ADR 0003, 0013, 0024, `docs/compare-spike.md`.
@@ -19,4 +19,6 @@ Rows of two tables, possibly on different engines, must be compared and reconcil
 
 ## Deviations from the proposal
 - None yet; S1 findings are already folded into the decisions above.
+- Open diffs are capped at 32 (the oldest is closed), not 2; the 2 GiB disk cap, 200 pairs and the sweep at start are as written.
+- The app has no "ignore all unmatched" button; the pair editor edits ignored columns on each side.
 - PR 4 (data diff engine): ranges follow keys in the database's own order, so across two different engines only integer keys are accepted (UUID and binary keys are refused as `TYPES_NOT_COMPARABLE`: SQL Server orders `uniqueidentifier` differently from the others). On one engine, text keys rely on both databases using the same collation. Mongo collections compare by `_id` and need one `_id` type per collection, because `$gt` only matches the same BSON type. Tolerance pairs re-read the changed rows of each range from both sides and move matches to `SAME`. Production sides open `BEGIN READ ONLY` (PostgreSQL) or `START TRANSACTION READ ONLY` (MySQL) for the scan and read at 20,000 rows per second per side unless the request names a rate; other engines rely on `SELECT` being read-only.

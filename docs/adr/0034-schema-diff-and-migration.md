@@ -1,6 +1,6 @@
 # ADR 0034 — Schema diff and migration generation
 
-**Status:** Accepted · 2026-12-05
+**Status:** Accepted · 2026-12-05 · Implemented in iteration 16 ([compare](../compare.md), exit test `make test-e2e-compare`). Behaviour that differs from the text below is under "Deviations".
 
 ## Context
 The UI needs to compare two schemas and produce a migration. Related: ADR 0007 (schema model), 0008 (dialects), 0013 (DDL), 0014, 0017 (diagram ordering).
@@ -18,5 +18,7 @@ The UI needs to compare two schemas and produce a migration. Related: ADR 0007 (
 
 ## Deviations from the proposal
 - None yet; S1 findings are already folded into the decisions above.
+- No "possible rename" hint was built; a rename is a drop plus an add.
+- Reverse direction (target to source) is not built: swap the sides and diff again.
 - MySQL family has no `VIEW_COLUMN_USAGE`; view dependencies are matched best-effort from `VIEWS.VIEW_DEFINITION` with `sqlsplit.Tokenize`, like SQLite, and the warning says "may break". SQL Server regular views may list only table-level dependencies; a table-level-only dependency flags every column change as "may break".
 - MongoDB adds an optional `CollectionManager` capability (`collection_manager`) so collection listing avoids `SchemaInspector.ListObjects`'s per-collection `EstimatedDocumentCount` fan-out and provides `dryRun`-capable `CreateCollection` and `DropCollection`; `SchemaChange` in `design.proto` gained additive `create_collection`, `drop_collection`, and `set_validation` arms; time-series collections are counted in `unsupported_objects` and capped collection creation/alteration is graded `UNSUPPORTED`.
