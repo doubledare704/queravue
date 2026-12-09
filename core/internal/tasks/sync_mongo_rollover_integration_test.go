@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -23,14 +22,10 @@ import (
 	"github.com/doubledare704/queravue/core/internal/tasks"
 )
 
-// This test deliberately discards oplog history; point it only at a disposable replica set.
 func TestIntegrationMongoSyncOplogRollover(t *testing.T) {
-	host := os.Getenv("QV_SYNC_ROLLOVER_MONGO_HOST")
-	if host == "" {
-		t.Skip("set QV_SYNC_ROLLOVER_MONGO_HOST to a disposable replica set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
+	host := startDisposableReplicaSet(t, ctx)
 	client, err := mongo.Connect(options.Client().ApplyURI("mongodb://" + host + "/?replicaSet=rs0&directConnection=true"))
 	if err != nil {
 		t.Fatal(err)
@@ -38,13 +33,6 @@ func TestIntegrationMongoSyncOplogRollover(t *testing.T) {
 	defer func() { _ = client.Disconnect(context.Background()) }()
 	suffix := time.Now().UnixNano()
 	srcName, dstName, fillerName := fmt.Sprintf("qv_roll_src_%d", suffix), fmt.Sprintf("qv_roll_dst_%d", suffix), fmt.Sprintf("qv_roll_fill_%d", suffix)
-	defer func() {
-		c, stop := context.WithTimeout(context.Background(), 20*time.Second)
-		defer stop()
-		for _, db := range []string{srcName, dstName, fillerName} {
-			_ = client.Database(db).Drop(c)
-		}
-	}()
 	src, dst := client.Database(srcName).Collection("items"), client.Database(dstName).Collection("items")
 	if _, err = src.InsertMany(ctx, []any{bson.M{"_id": 1, "value": "one"}, bson.M{"_id": 2, "value": "two"}}); err != nil {
 		t.Fatal(err)
@@ -132,22 +120,6 @@ func TestIntegrationMongoSyncOplogRollover(t *testing.T) {
 	if _, err = src.InsertOne(ctx, bson.M{"_id": 3, "value": "three"}); err != nil {
 		t.Fatal(err)
 	}
-	var stats struct {
-		MaxSize int64 `bson:"maxSize"`
-	}
-	if err = client.Database("local").RunCommand(ctx, bson.D{{Key: "collStats", Value: "oplog.rs"}}).Decode(&stats); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		if e := client.Database("admin").RunCommand(c, bson.D{{Key: "replSetResizeOplog", Value: 1}, {Key: "size", Value: stats.MaxSize / (1024 * 1024)}}).Err(); e != nil {
-			t.Errorf("restore oplog size: %v", e)
-		}
-	}()
-	if err = client.Database("admin").RunCommand(ctx, bson.D{{Key: "replSetResizeOplog", Value: 1}, {Key: "size", Value: 990}}).Err(); err != nil {
-		t.Fatal(err)
-	}
 	// Capture a physical oplog entry after the checkpoint and wait until it is gone.
 	var marker struct {
 		TS bson.Timestamp `bson:"ts"`
@@ -157,25 +129,36 @@ func TestIntegrationMongoSyncOplogRollover(t *testing.T) {
 	}
 	filler := client.Database(fillerName).Collection("noise")
 	payload := strings.Repeat("x", 1024*1024)
-	for i := 0; ; i++ {
-		if i >= 2500 {
-			t.Fatal("oplog did not roll past marker")
+	const docsPerBatch = 16
+	oplog := client.Database("local").Collection("oplog.rs")
+	for i := 0; ; i += docsPerBatch {
+		if ctx.Err() != nil {
+			t.Fatalf("oplog did not roll past marker after %d MiB: %v", i, ctx.Err())
 		}
-		if _, err = filler.InsertOne(ctx, bson.M{"_id": i, "payload": payload}); err != nil {
+		batch := make([]any, docsPerBatch)
+		for j := range batch {
+			batch[j] = bson.M{"_id": i + j, "payload": payload}
+		}
+		if _, err = filler.InsertMany(ctx, batch, options.InsertMany().SetOrdered(false)); err != nil {
 			t.Fatal(err)
 		}
-		if i%100 == 0 {
-			var oldest struct {
-				TS bson.Timestamp `bson:"ts"`
-			}
-			if err = client.Database("local").Collection("oplog.rs").FindOne(ctx, bson.D{}, options.FindOne().SetSort(bson.D{{Key: "$natural", Value: 1}})).Decode(&oldest); err != nil {
+		var oldest struct {
+			TS bson.Timestamp `bson:"ts"`
+		}
+		if err = oplog.FindOne(ctx, bson.D{}, options.FindOne().SetSort(bson.D{{Key: "$natural", Value: 1}})).Decode(&oldest); err != nil {
+			t.Fatal(err)
+		}
+		if oldest.TS.T > marker.TS.T || (oldest.TS.T == marker.TS.T && oldest.TS.I > marker.TS.I) {
+			t.Logf("oplog rolled after %d MiB", i+docsPerBatch)
+			break
+		}
+		// Truncation waits for a storage checkpoint (about 60 s), so the oplog rolls late; drop the data to bound disk use.
+		if (i+docsPerBatch)%256 == 0 {
+			if err = filler.Drop(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if oldest.TS.T > marker.TS.T || (oldest.TS.T == marker.TS.T && oldest.TS.I > marker.TS.I) {
-				t.Logf("oplog rolled after %d MiB", i+1)
-				break
-			}
 		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if _, err = mgr.Jobs.Mutate(job.GetId(), func(j *v1.Job) error { j.Enabled = true; return nil }); err != nil {
 		t.Fatal(err)
