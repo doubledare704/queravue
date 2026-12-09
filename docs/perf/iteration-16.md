@@ -51,3 +51,21 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 3. **Idle core grew by 0.7 MiB** since before iteration 16. Within noise of the runs in `iteration-15.md` but recorded.
 4. **Idle app memory with the release build was not measured.** `make perf-idle-release` seeds and uses the default dev compose project (`queravue-dev-*`), which this run avoided on purpose; it should be run once when the dev containers are free.
 5. **Frame numbers come from a profile build with a fake repository**, so they cover the widget tree, not gRPC page latency while scrolling.
+
+## Sync rerun (full `make perf-sync`, after the perf review)
+
+Commit-rate and backlog checks are in the test now, so the 10-minute run was repeated. Not a quiet machine: load averages 3.6 / 2.3 / 1.7 at start, six other containers running (the dev PostgreSQL, MySQL, MariaDB and Mongo plus another session's idle spill-cache PostgreSQL), and OrbStack was using about 95% of a core. Own compose project `qv-perf16`, host ports 25432 and 25434.
+
+| Run | Result | Budget |
+|---|---|---|
+| 1,000 changes/s, 600 s (599,000 changes) | observed commit and apply 998/s, backlog at stop 200, lag p50 167 ms, p95 272 ms, max 494 ms, RSS +6.0 MiB (33.3 to 39.3) | p95 under 2 s, RSS at most +30 MiB: pass |
+| 5,000 changes/s, 120 s | 4,996/s both sides, backlog 0, p95 146 ms, RSS +8.8 MiB | pass |
+| 500,000-change backlog | 3.0 s (165,406/s), RSS +22.9 MiB | pass |
+| Paused target, 1,000/s, 120 s | retained WAL 2.6 MiB, 18.8 MiB paused, 22.6 MiB after resume (142 bytes per change) | measured, no budget |
+| One 200,000-change transaction | 2.4 s, RSS +9.2 MiB | at most +35 MiB: pass |
+
+All budgets passed. The large-transaction figure is far below the +31 MiB above because this run includes the later spill-to-disk change (#166).
+
+## Abort path
+
+`make test-e2e-sync-abort` (`dev/e2e/compare/abort.sh`) runs Gate 2 with `QV_E2E_FAIL_AT=midstream` and `=killed`; after each it checks, outside the test code: non-zero exit, no agent process, no slot or publication on the source, no new `Queravue` keychain account compared with a snapshot taken before (and that some appeared during the run), no `qv-iter16-e2e-*` temp dir. Both cases passed; the cleanup defers missed nothing.
