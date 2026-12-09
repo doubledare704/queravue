@@ -34,6 +34,10 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "FAIL:", err)
+		if os.Getenv(failAtEnv) != "" {
+			_ = os.RemoveAll(root)
+			os.Exit(1)
+		}
 		fmt.Fprintln(os.Stderr, "kept", root)
 		os.Exit(1)
 	}

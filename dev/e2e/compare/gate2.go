@@ -303,6 +303,7 @@ func (s scenario) run() error {
 	case err := <-loadErr:
 		return fmt.Errorf("%s: the load ended before the crash point: %v", s.name, err)
 	}
+	injectFailure("midstream")
 	pid, err := s.agent.waitRunning(10 * time.Second)
 	if err != nil {
 		return err
@@ -311,6 +312,7 @@ func (s scenario) run() error {
 	if err := s.agent.kill9(pid); err != nil {
 		return err
 	}
+	injectFailure("killed")
 	close(release)
 	time.Sleep(3 * time.Second)
 	newPid, err := s.agent.start()
