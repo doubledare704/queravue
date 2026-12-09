@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../compare/application/compare_actions.dart';
+import '../../compare/application/compare_capabilities.dart';
+import '../../compare/domain/compare_models.dart';
 import '../../keyvalue/application/key_value_actions.dart';
 import '../../monitor/application/monitor_actions.dart';
 import '../../monitor/application/monitor_capabilities.dart';
@@ -160,6 +163,7 @@ enum _MenuAction {
   connect,
   disconnect,
   monitor,
+  compare,
   refresh,
   edit,
   duplicate,
@@ -184,6 +188,8 @@ class _ConnectionTile extends ConsumerWidget {
           await connectTo(context, ref, p);
         }
         if (context.mounted) openMonitorTab(ref, p.id);
+      case _MenuAction.compare:
+        compareWithSide(ref, CompareSideRef(connectionId: p.id));
       case _MenuAction.refresh:
         await ref.read(schemaTreeProvider(p.id).notifier).refresh('root');
       case _MenuAction.edit:
@@ -222,6 +228,11 @@ class _ConnectionTile extends ConsumerWidget {
         const PopupMenuItem(
           value: _MenuAction.monitor,
           child: Text('Monitor server'),
+        ),
+      if (ref.read(compareAvailableProvider))
+        const PopupMenuItem(
+          value: _MenuAction.compare,
+          child: Text('Compare with…'),
         ),
       const PopupMenuDivider(),
       const PopupMenuItem(value: _MenuAction.edit, child: Text('Edit…')),
@@ -351,6 +362,11 @@ class _ConnectionTile extends ConsumerWidget {
                         const PopupMenuItem(
                           value: _MenuAction.monitor,
                           child: Text('Monitor server'),
+                        ),
+                      if (ref.watch(compareAvailableProvider))
+                        const PopupMenuItem(
+                          value: _MenuAction.compare,
+                          child: Text('Compare with…'),
                         ),
                       const PopupMenuDivider(),
                       const PopupMenuItem(

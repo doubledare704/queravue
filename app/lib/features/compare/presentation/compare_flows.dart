@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/application/connections_controller.dart';
+import '../../tasks/application/schedule_prefill.dart';
+import '../../tasks/presentation/schedule_flows.dart';
+import '../application/compare_capabilities.dart';
 import '../application/compare_controller.dart';
 import '../application/data_compare_controller.dart';
 import '../domain/data_compare_models.dart';
@@ -193,4 +196,33 @@ class _ConfirmApplyDialogState extends State<ConfirmApplyDialog> {
       ],
     );
   }
+}
+
+Future<void> scheduleCompareFlow(
+  BuildContext context,
+  WidgetRef ref,
+  String tabId,
+) async {
+  final state = ref.read(compareControllerProvider(tabId));
+  final source = state.source;
+  final target = state.target;
+  if (source == null || target == null) return;
+  final pairs = ref.read(dataCompareControllerProvider(tabId)).pairs;
+  final names = {
+    for (final c in ref.read(connectionsControllerProvider).value ?? const [])
+      c.id: c.name,
+  };
+  await scheduleDraftFlow(
+    context,
+    compareDraftFromSides(
+      name:
+          'Compare ${names[source.connectionId] ?? source.connectionId}'
+          ' → ${names[target.connectionId] ?? target.connectionId}',
+      source: source,
+      target: target,
+      schema: ref.read(compareSchemaAvailableProvider),
+      data: ref.read(compareDataAvailableProvider) && pairs.isNotEmpty,
+      pairs: pairs,
+    ),
+  );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../compare/domain/data_compare_models.dart';
 import '../../schema/domain/schema_models.dart';
 import '../../table_view/domain/table_models.dart';
 import '../../transfer/domain/transfer_models.dart';
@@ -187,6 +188,49 @@ class ImportDraft {
 }
 
 @immutable
+class CompareDraft {
+  const CompareDraft({
+    this.targetConnectionId = '',
+    this.sourceDatabase = '',
+    this.targetDatabase = '',
+    this.schema = true,
+    this.data = false,
+    this.pairs = const [],
+    this.driftThreshold = 0,
+    this.notifyOnDrift = true,
+  });
+
+  final String targetConnectionId;
+  final String sourceDatabase;
+  final String targetDatabase;
+  final bool schema;
+  final bool data;
+  final List<TablePairConfig> pairs;
+  final int driftThreshold;
+  final bool notifyOnDrift;
+
+  CompareDraft copyWith({
+    String? targetConnectionId,
+    String? sourceDatabase,
+    String? targetDatabase,
+    List<TablePairConfig>? pairs,
+    bool? schema,
+    bool? data,
+    int? driftThreshold,
+    bool? notifyOnDrift,
+  }) => CompareDraft(
+    targetConnectionId: targetConnectionId ?? this.targetConnectionId,
+    sourceDatabase: sourceDatabase ?? this.sourceDatabase,
+    targetDatabase: targetDatabase ?? this.targetDatabase,
+    schema: schema ?? this.schema,
+    data: data ?? this.data,
+    pairs: pairs ?? this.pairs,
+    driftThreshold: driftThreshold ?? this.driftThreshold,
+    notifyOnDrift: notifyOnDrift ?? this.notifyOnDrift,
+  );
+}
+
+@immutable
 class PolicyDraft {
   const PolicyDraft({
     this.overlap = OverlapChoice.skip,
@@ -241,6 +285,7 @@ class JobDraft {
     this.script = const ScriptDraft(),
     this.export = const ExportDraft(),
     this.import = const ImportDraft(),
+    this.compare = const CompareDraft(),
     this.sync = const SyncDraft(),
     this.triggers = const [],
     this.policy = const PolicyDraft(),
@@ -256,6 +301,7 @@ class JobDraft {
   final ScriptDraft script;
   final ExportDraft export;
   final ImportDraft import;
+  final CompareDraft compare;
   final SyncDraft sync;
   final List<TriggerModel> triggers;
   final PolicyDraft policy;
@@ -273,6 +319,7 @@ class JobDraft {
     ScriptDraft? script,
     ExportDraft? export,
     ImportDraft? import,
+    CompareDraft? compare,
     SyncDraft? sync,
     List<TriggerModel>? triggers,
     PolicyDraft? policy,
@@ -287,6 +334,7 @@ class JobDraft {
     script: script ?? this.script,
     export: export ?? this.export,
     import: import ?? this.import,
+    compare: compare ?? this.compare,
     sync: sync ?? this.sync,
     triggers: triggers ?? this.triggers,
     policy: policy ?? this.policy,

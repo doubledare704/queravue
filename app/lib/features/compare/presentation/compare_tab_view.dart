@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/application/connections_controller.dart';
 import '../../connections/domain/models.dart';
+import '../../tasks/application/task_attention.dart';
 import '../application/compare_capabilities.dart';
 import '../application/compare_controller.dart';
 import '../application/data_compare_controller.dart';
 import '../domain/compare_models.dart';
+import 'compare_flows.dart';
 import 'data_diff_view.dart';
 import 'schema_diff_view.dart';
 
@@ -93,6 +95,15 @@ class CompareHeader extends ConsumerWidget {
               onPressed: busy ? null : controller.swapSides,
             ),
           ),
+          if (ref.watch(tasksAvailableProvider))
+            IconButton(
+              key: const Key('schedule-compare'),
+              tooltip: 'Schedule this compare…',
+              icon: const Icon(Icons.schedule),
+              onPressed: state.canRun
+                  ? () => scheduleCompareFlow(context, ref, tabId)
+                  : null,
+            ),
           Expanded(
             child: SidePicker(
               keyPrefix: 'target',

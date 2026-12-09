@@ -1,3 +1,5 @@
+import '../../compare/domain/compare_models.dart';
+import '../../compare/domain/data_compare_models.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../transfer/domain/transfer_models.dart';
 import '../../workspace/domain/workspace_models.dart';
@@ -99,3 +101,24 @@ bool canScheduleSource(ExportSource source) => switch (source) {
   CollectionExportSource(:final connectionId) => connectionId.isNotEmpty,
   ResultExportSource() => false,
 };
+
+JobDraft compareDraftFromSides({
+  required String name,
+  required CompareSideRef source,
+  required CompareSideRef target,
+  required bool schema,
+  required bool data,
+  List<TablePairConfig> pairs = const [],
+}) => JobDraft(
+  connectionId: source.connectionId,
+  name: name,
+  kind: JobKind.compare,
+  compare: CompareDraft(
+    targetConnectionId: target.connectionId,
+    sourceDatabase: source.database,
+    targetDatabase: target.database,
+    schema: schema,
+    data: data,
+    pairs: pairs,
+  ),
+);

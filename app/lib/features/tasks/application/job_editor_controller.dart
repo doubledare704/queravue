@@ -10,7 +10,12 @@ import '../domain/sync_models.dart';
 import '../domain/task_models.dart';
 import 'sync_capability.dart';
 
-const supportedEditorKinds = [JobKind.script, JobKind.export, JobKind.import];
+const supportedEditorKinds = [
+  JobKind.script,
+  JobKind.export,
+  JobKind.import,
+  JobKind.compare,
+];
 
 @immutable
 class JobEditorRequest {
@@ -138,6 +143,10 @@ List<String> syncProblems(SyncDraft s) => [
   if (s.tables.isEmpty) 'Choose the tables to sync.',
 ];
 
+bool _notifiesOnSuccess(JobDraft d) => d.notify.any(
+  (r) => r.channelId.isNotEmpty && r.events.contains(NotifyEvent.success),
+);
+
 List<String> jobProblems(
   JobDraft d, {
   int minInterval = minIntervalSeconds,
@@ -166,9 +175,24 @@ List<String> jobProblems(
         problems.add('Choose the input file.');
       }
       if (d.import.target == null) problems.add('Choose the import target.');
+    case JobKind.compare:
+      if (d.compare.targetConnectionId.isEmpty) {
+        problems.add('Choose the connection to compare against.');
+      }
+      if (!d.compare.schema && !d.compare.data) {
+        problems.add('Compare schema, data or both.');
+      }
+      if (d.compare.data && d.compare.pairs.isEmpty) {
+        problems.add('Set the table pairs in the Compare tab first.');
+      }
+      if (d.compare.notifyOnDrift && !_notifiesOnSuccess(d)) {
+        problems.add(
+          'Notify on drift needs a notification rule with the Success event.',
+        );
+      }
     case JobKind.sync:
       problems.addAll(syncProblems(d.sync));
-    case JobKind.compare || JobKind.unspecified:
+    case JobKind.unspecified:
       problems.add('This job kind cannot be edited here.');
   }
   if (d.triggers.length > maxTriggerCount) {
@@ -315,7 +339,11 @@ class JobEditorController extends Notifier<JobEditorState> {
           notify: [
             NotifyRuleDraft(
               channelId: desktop.id,
-              events: const {NotifyEvent.failure},
+              events: {
+                NotifyEvent.failure,
+                if (next.kind == JobKind.compare && next.compare.notifyOnDrift)
+                  NotifyEvent.success,
+              },
             ),
           ],
         );
@@ -382,6 +410,11 @@ class JobEditorController extends Notifier<JobEditorState> {
 
   void setConnection(String id) {
     var draft = state.draft.copyWith(connectionId: id);
+    if (draft.kind == JobKind.compare && id != state.draft.connectionId) {
+      draft = draft.copyWith(
+        compare: draft.compare.copyWith(sourceDatabase: '', pairs: const []),
+      );
+    }
     if (draft.isNew && _isProduction(id)) {
       draft = draft.copyWith(script: draft.script.copyWith(allowWrites: false));
     }
@@ -411,6 +444,9 @@ class JobEditorController extends Notifier<JobEditorState> {
 
   void updateImport(ImportDraft import) =>
       _update(state.draft.copyWith(import: import));
+
+  void updateCompare(CompareDraft compare) =>
+      _update(state.draft.copyWith(compare: compare));
 
   void updatePolicy(PolicyDraft policy) =>
       _update(state.draft.copyWith(policy: policy));
