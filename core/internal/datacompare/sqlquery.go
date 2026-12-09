@@ -59,7 +59,16 @@ func (s *sqlSide) selectRows(lower, upper []engine.Value, limit uint64) (string,
 }
 
 // beyond expands a row-value comparison, which SQL Server lacks, into ORed prefix-equal terms.
+// A leading bound on the first key column is added so planners can use it as an index range.
 func (s *sqlSide) beyond(binds *placeholders, bound []engine.Value, operator string, orEqual bool) string {
+	first := s.Dialect.QuoteIdent(s.keyNames[0])
+	if len(bound) == 1 {
+		if orEqual {
+			operator += "="
+		}
+		return "(" + first + " " + operator + " " + binds.next(bound[0]) + ")"
+	}
+	leading := "(" + first + " " + operator + "= " + binds.next(bound[0]) + " AND "
 	var terms []string
 	for i := range bound {
 		var parts []string
@@ -72,7 +81,7 @@ func (s *sqlSide) beyond(binds *placeholders, bound []engine.Value, operator str
 	if orEqual {
 		terms = append(terms, s.equalsKey(binds, bound))
 	}
-	return "(" + strings.Join(terms, " OR ") + ")"
+	return leading + "(" + strings.Join(terms, " OR ") + "))"
 }
 
 func (s *sqlSide) equalsKey(binds *placeholders, key []engine.Value) string {
