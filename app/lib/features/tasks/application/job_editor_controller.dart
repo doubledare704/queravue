@@ -145,7 +145,9 @@ List<String> jobProblems(
 }) {
   final problems = <String>[];
   if (d.name.trim().isEmpty) problems.add('Give the job a name.');
-  if (d.connectionId.isEmpty) problems.add('Choose a connection.');
+  if (d.connectionId.isEmpty && d.kind != JobKind.sync) {
+    problems.add('Choose a connection.');
+  }
   switch (d.kind) {
     case JobKind.script:
       if (!d.script.hasSource) {
@@ -259,6 +261,7 @@ class JobEditorController extends Notifier<JobEditorState> {
           version: 0,
           enabled: false,
           name: '${draft.name} copy',
+          sync: draft.sync.copyWith(sourceHandle: ''),
         );
       }
     }
@@ -293,6 +296,7 @@ class JobEditorController extends Notifier<JobEditorState> {
     final offered = [
       for (final k in supportedEditorKinds)
         if (caps.offers(k)) k,
+      if (ref.read(syncAvailableProvider)) JobKind.sync,
     ];
     if (request.prefill == null &&
         offered.isNotEmpty &&

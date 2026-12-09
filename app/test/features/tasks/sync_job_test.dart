@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grpc/grpc.dart';
 import 'package:queravue/features/compare/domain/compare_models.dart';
 import 'package:queravue/features/compare/domain/data_compare_models.dart';
 import 'package:queravue/features/tasks/application/job_editor_controller.dart';
@@ -189,6 +191,60 @@ void main() {
     );
   });
 
+  testWidgets(
+    'an existing sync job opens as sync and saves without a connection id',
+    (tester) async {
+      final h = JobEditorHarness(capabilities: _syncCaps);
+      h.editor.stored = const JobDraft(
+        id: 'j1',
+        name: 'Orders sync',
+        kind: JobKind.sync,
+        sync: SyncDraft(
+          sourceConnectionId: 'c2',
+          targetConnectionId: 'c1',
+          tables: [_pair],
+          sourceHandle: 'queravue_j1',
+        ),
+      );
+      await h.pumpEditor(tester, request: const JobEditorRequest(jobId: 'j1'));
+      expect(find.byKey(const Key('sync-source')), findsOneWidget);
+      expect(find.text('Choose a connection.'), findsNothing);
+    },
+  );
+
+  testWidgets('a duplicated sync job drops the handle owned by core', (
+    tester,
+  ) async {
+    final h = JobEditorHarness(capabilities: _syncCaps);
+    h.editor.stored = const JobDraft(
+      id: 'j1',
+      name: 'Orders sync',
+      kind: JobKind.sync,
+      sync: SyncDraft(
+        sourceConnectionId: 'c2',
+        targetConnectionId: 'c1',
+        tables: [_pair],
+        sourceHandle: 'queravue_j1',
+      ),
+    );
+    await h.pumpEditor(
+      tester,
+      request: const JobEditorRequest(jobId: 'j1', duplicate: true),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byKey(const Key('job-editor'))),
+    );
+    final draft = container
+        .read(
+          jobEditorControllerProvider(
+            const JobEditorRequest(jobId: 'j1', duplicate: true),
+          ),
+        )
+        .draft;
+    expect(draft.kind, JobKind.sync);
+    expect(draft.sync.sourceHandle, isEmpty);
+  });
+
   group('task manager', () {
     late TaskHarness h;
     late FakeSyncRepository sync;
@@ -290,6 +346,35 @@ void main() {
         expect(error.data, contains('Run a schema diff, then re-copy.'));
       },
     );
+
+    testWidgets(
+      'a stream error after a status keeps the metrics and shows the error',
+      (tester) async {
+        await openSyncJob(tester);
+        sync
+            .statusOf('abc-1')
+            .add(const SyncStatusModel(phase: SyncPhaseModel.streaming));
+        await tester.pump();
+        sync
+            .statusOf('abc-1')
+            .addError(GrpcError.unavailable('connection lost'));
+        await tester.pump();
+        expect(find.text('Streaming'), findsOneWidget);
+        expect(find.byKey(const Key('sync-stream-error')), findsOneWidget);
+        expect(find.textContaining('connection lost'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a DropSlot failure is reported instead of escaping', (
+      tester,
+    ) async {
+      sync.dropError = GrpcError.failedPrecondition('could not stop the job');
+      await openSyncJob(tester);
+      await tester.tap(find.byKey(const Key('job-delete')));
+      await tester.pumpAndSettle();
+      expect(find.text('could not stop the job'), findsOneWidget);
+      expect(h.tasks.deleted, isEmpty);
+    });
 
     testWidgets('no status panel without the sync capability', (tester) async {
       await openSyncJob(tester, capabilities: const {'tasks', 'agent'});

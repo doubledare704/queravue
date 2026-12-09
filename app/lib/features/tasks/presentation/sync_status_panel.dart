@@ -82,6 +82,15 @@ class SyncStatusPanel extends ConsumerWidget {
               ),
             ],
           ),
+          if (state.streamError case final streamError? when status != null)
+            Padding(
+              key: const Key('sync-stream-error'),
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Live status stopped: $streamError',
+                style: TextStyle(color: cs.error),
+              ),
+            ),
           if (status?.error case final error?)
             Padding(
               key: const Key('sync-status-error'),

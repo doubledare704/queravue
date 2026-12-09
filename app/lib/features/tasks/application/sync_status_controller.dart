@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
+import '../../core_status/core_status_controller.dart';
 import '../data/sync_repository.dart';
 import '../domain/sync_models.dart';
 
@@ -25,18 +26,22 @@ class SyncStatusController extends Notifier<SyncStatusState> {
 
   @override
   SyncStatusState build() {
-    final sub = ref
-        .read(syncRepositoryProvider)
-        .watchStatus(jobId)
-        .listen(
-          (status) => state = SyncStatusState(status: status),
-          onError: (Object e) => state = SyncStatusState(
-            status: state.status,
-            streamError: e is GrpcError
-                ? (e.message ?? 'The status stream ended.')
-                : 'The status stream ended.',
-          ),
-        );
+    ref.watch(coreStatusProvider);
+    final Stream<SyncStatusModel> stream;
+    try {
+      stream = ref.watch(syncRepositoryProvider).watchStatus(jobId);
+    } on StateError {
+      return const SyncStatusState(streamError: 'Core is not connected.');
+    }
+    final sub = stream.listen(
+      (status) => state = SyncStatusState(status: status),
+      onError: (Object e) => state = SyncStatusState(
+        status: state.status,
+        streamError: e is GrpcError
+            ? (e.message ?? 'The status stream ended.')
+            : 'The status stream ended.',
+      ),
+    );
     ref.onDispose(sub.cancel);
     return const SyncStatusState();
   }

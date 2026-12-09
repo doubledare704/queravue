@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:grpc/grpc.dart';
 
 import '../application/task_manager_controller.dart';
 import '../data/job_editor_repository.dart';
@@ -66,7 +67,13 @@ Future<DropSlotResult?> _confirmedDrop(
   required String effect,
 }) async {
   final repo = ref.read(syncRepositoryProvider);
-  final first = await repo.dropSlot(job.id, confirmed: false);
+  final DropSlotResult first;
+  try {
+    first = await repo.dropSlot(job.id, confirmed: false);
+  } on Object catch (e) {
+    if (context.mounted) _snack(context, _errorText(e));
+    return null;
+  }
   if (first.dropped) return first;
   if (!first.needsConfirmation) {
     if (context.mounted) {
@@ -88,8 +95,17 @@ Future<DropSlotResult?> _confirmedDrop(
     action: action,
   );
   if (!ok) return null;
-  return repo.dropSlot(job.id, confirmed: true);
+  try {
+    return await repo.dropSlot(job.id, confirmed: true);
+  } on Object catch (e) {
+    if (context.mounted) _snack(context, _errorText(e));
+    return null;
+  }
 }
+
+String _errorText(Object e) => e is GrpcError
+    ? (e.message ?? 'The slot request failed.')
+    : 'Core is not connected.';
 
 Future<void> dropSlotFlow(
   BuildContext context,

@@ -7,6 +7,7 @@ import 'package:queravue/features/tasks/domain/sync_models.dart';
 class FakeSyncRepository implements SyncRepository {
   PreflightModel preflightResult = const PreflightModel();
   Object? preflightError;
+  Object? dropError;
   DropSlotResult unconfirmedDrop = const DropSlotResult(
     failure: CompareFailure(
       CompareErrorKind.confirmationRequired,
@@ -39,6 +40,7 @@ class FakeSyncRepository implements SyncRepository {
     required bool confirmed,
   }) async {
     drops.add((jobId: jobId, confirmed: confirmed));
+    if (dropError != null) throw dropError!;
     return confirmed ? confirmedDrop : unconfirmedDrop;
   }
 }

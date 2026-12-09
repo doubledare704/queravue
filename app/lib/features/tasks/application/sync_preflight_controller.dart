@@ -89,6 +89,12 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
         running: false,
         errorText: e.message ?? 'The preflight could not run.',
       );
+    } on StateError {
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        running: false,
+        errorText: 'Core is not connected.',
+      );
     }
   }
 
@@ -114,6 +120,12 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
       state = state.copyWith(
         loadingTables: false,
         errorText: e.message ?? 'The tables could not be loaded.',
+      );
+    } on StateError {
+      if (!ref.mounted) return null;
+      state = state.copyWith(
+        loadingTables: false,
+        errorText: 'Core is not connected.',
       );
     }
     return null;

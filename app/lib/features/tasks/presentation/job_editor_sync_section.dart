@@ -11,6 +11,7 @@ import 'job_editor_sync_preflight.dart';
 import 'job_editor_widgets.dart';
 
 const _mebibyte = 1024 * 1024;
+const _maxMebibytes = 1 << 30;
 
 class SyncSection extends ConsumerWidget {
   const SyncSection({super.key, required this.request});
@@ -97,9 +98,18 @@ class SyncSection extends ConsumerWidget {
                             syncPreflightControllerProvider(request).notifier,
                           )
                           .proposeTables(sync);
-                      if (pairs != null) {
-                        editor.updateSync(sync.copyWith(tables: pairs));
+                      if (pairs == null || !context.mounted) return;
+                      final latest = ref
+                          .read(jobEditorControllerProvider(request))
+                          .draft
+                          .sync;
+                      if (latest.sourceConnectionId !=
+                              sync.sourceConnectionId ||
+                          latest.targetConnectionId !=
+                              sync.targetConnectionId) {
+                        return;
                       }
+                      editor.updateSync(latest.copyWith(tables: pairs));
                     },
               child: Text(
                 preflight.loadingTables ? 'Loading…' : 'Match tables',
@@ -153,7 +163,9 @@ class SyncSection extends ConsumerWidget {
             keyboardType: TextInputType.number,
             onChanged: (v) => editor.updateSync(
               sync.copyWith(
-                retainedBytesLimit: (int.tryParse(v.trim()) ?? 0) * _mebibyte,
+                retainedBytesLimit:
+                    (int.tryParse(v.trim()) ?? 0).clamp(0, _maxMebibytes) *
+                    _mebibyte,
               ),
             ),
           ),
@@ -195,7 +207,7 @@ class _TableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExpansionTile(
-    key: Key('sync-table-$index'),
+    key: ValueKey('sync-table-${pair.source.displayName}'),
     dense: true,
     tilePadding: EdgeInsets.zero,
     title: Text('${pair.source.displayName} → ${pair.target.displayName}'),

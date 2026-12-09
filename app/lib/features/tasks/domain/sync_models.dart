@@ -32,6 +32,7 @@ class SyncDraft {
     InitialCopyChoice? initialCopy,
     int? retainedBytesLimit,
     bool? replayDeletes,
+    String? sourceHandle,
   }) => SyncDraft(
     sourceConnectionId: sourceConnectionId ?? this.sourceConnectionId,
     targetConnectionId: targetConnectionId ?? this.targetConnectionId,
@@ -39,7 +40,7 @@ class SyncDraft {
     initialCopy: initialCopy ?? this.initialCopy,
     retainedBytesLimit: retainedBytesLimit ?? this.retainedBytesLimit,
     replayDeletes: replayDeletes ?? this.replayDeletes,
-    sourceHandle: sourceHandle,
+    sourceHandle: sourceHandle ?? this.sourceHandle,
   );
 
   @override
