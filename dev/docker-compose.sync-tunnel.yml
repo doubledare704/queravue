@@ -1,0 +1,60 @@
+# Self-contained stack for core/internal/synctunnel (SYNC through an SSH
+# tunnel). The test starts it under its own project name with random host
+# ports and removes it with its volumes; do not run it by hand next to the
+# dev stack. Databases are reachable from the host for assertions and from the
+# bastion by service name.
+services:
+  pg-src:
+    image: postgres:17.11
+    environment: {POSTGRES_USER: queravue, POSTGRES_PASSWORD: queravue, POSTGRES_DB: queravue}
+    command: [postgres, -c, wal_level=logical, -c, max_wal_senders=10, -c, max_replication_slots=10, -c, hba_file=/etc/postgresql/pg_hba.conf]
+    ports: ["127.0.0.1::5432"]
+    volumes: ["./seed/postgres/pg_hba.tunnel.conf:/etc/postgresql/pg_hba.conf:ro"]
+    healthcheck: &pg-health
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U queravue -d queravue"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  pg-dst:
+    image: postgres:17.11
+    environment: {POSTGRES_USER: queravue, POSTGRES_PASSWORD: queravue, POSTGRES_DB: queravue}
+    ports: ["127.0.0.1::5432"]
+    healthcheck: *pg-health
+
+  mongo:
+    image: mongo:7.0.45
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports: ["127.0.0.1::27017"]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status() } catch (e) {
+            rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]})
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 2s
+      timeout: 10s
+      retries: 40
+
+  ssh-bastion:
+    image: lscr.io/linuxserver/openssh-server:version-10.3_p1-r2
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: UTC
+      USER_NAME: queravue
+      USER_PASSWORD: queravue
+      PASSWORD_ACCESS: "true"
+      LOG_STDOUT: "true"
+    ports: ["127.0.0.1::2222"]
+    volumes: ["./tls/bastion/10-allow-forwarding.sh:/custom-cont-init.d/10-allow-forwarding.sh:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 2222"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
