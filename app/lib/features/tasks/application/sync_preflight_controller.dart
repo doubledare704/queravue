@@ -112,11 +112,12 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
 
   void accept(SyncDraft spec) => state = state.copyWith(acceptedSpec: spec);
 
-  void setNamespaces({String? source, String? target}) => state = state.copyWith(
-    sourceNamespace: source,
-    targetNamespace: target,
-    proposedOnce: false,
-  );
+  void setNamespaces({String? source, String? target}) =>
+      state = state.copyWith(
+        sourceNamespace: source,
+        targetNamespace: target,
+        proposedOnce: false,
+      );
 
   Future<List<TablePairConfig>?> proposeTables(SyncDraft spec) async {
     state = state.copyWith(loadingTables: true, clearError: true);
@@ -133,7 +134,13 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
         refused: result.refused,
         proposedOnce: true,
       );
-      return result.pairs;
+      return [
+        for (final pair in result.pairs)
+          pair.copyWith(
+            source: _inSchema(pair.source, state.sourceNamespace),
+            target: _inSchema(pair.target, state.targetNamespace),
+          ),
+      ];
     } on CompareFailure catch (e) {
       if (!ref.mounted) return null;
       state = state.copyWith(loadingTables: false, errorText: e.toString());
@@ -156,3 +163,11 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
 
 CompareSideRef _side(String connectionId, String namespace) =>
     CompareSideRef(connectionId: connectionId, schema: namespace);
+
+TableRefModel _inSchema(TableRefModel table, String schema) => schema.isEmpty
+    ? table
+    : TableRefModel(
+        database: table.database,
+        schema: schema,
+        table: table.table,
+      );
