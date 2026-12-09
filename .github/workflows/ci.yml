@@ -245,6 +245,10 @@ jobs:
           # Read only by TestSmokeDocumentDB; dev-only credentials from compose.
           QV_DOCDB_URI: mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true
         run: go test -tags=integration -run '^${{ matrix.test }}$' ./internal/engine/${{ matrix.pkg }}/...
+      - name: Lost sync history recovery (disposable PostgreSQL, wal_status=lost)
+        if: matrix.service == 'postgres'
+        working-directory: core
+        run: go test -count=1 -tags=integration -run '^TestIntegrationSyncLostHistoryRecovery$' ./internal/tasks/
       - name: Exit test over the core API (find and explain the planted slow queries)
         if: matrix.workload != ''
         working-directory: core

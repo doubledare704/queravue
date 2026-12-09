@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,32 +24,57 @@ import (
 	"github.com/doubledare704/queravue/core/internal/tasks"
 )
 
-func lostHistoryParams(db string) map[string]string {
-	get := func(key, fallback string) string {
-		if v := os.Getenv(key); v != "" {
-			return v
+const lostHistoryImage = "postgres:17.11"
+
+var lostHistoryServer struct{ port string }
+
+// Disposable server with its own anonymous volume (removed with --rm / rm -v); never the dev compose services.
+func startDisposablePostgres(t *testing.T) {
+	t.Helper()
+	{
+		label := "queravue-test=lost-history"
+		_ = exec.Command("sh", "-c", "docker rm -fv $(docker ps -aq --filter label="+label+") 2>/dev/null").Run()
+		name := fmt.Sprintf("qv-lost-history-%d", os.Getpid())
+		out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "--label", label,
+			"-e", "POSTGRES_USER=queravue", "-e", "POSTGRES_PASSWORD=queravue", "-e", "POSTGRES_DB=queravue",
+			"-p", "127.0.0.1::5432", lostHistoryImage, "postgres",
+			"-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10",
+			"-c", "max_slot_wal_keep_size=32MB", "-c", "max_wal_size=64MB", "-c", "min_wal_size=32MB").CombinedOutput()
+		if err != nil {
+			t.Fatalf("docker run: %v: %s", err, out)
 		}
-		return fallback
-	}
-	return map[string]string{
-		postgres.ParamHost: get("QV_PG_LOGICAL_HOST", "127.0.0.1"), postgres.ParamPort: get("QV_PG_LOGICAL_PORT", "5434"),
-		postgres.ParamUser: get("QV_PG_LOGICAL_USER", "queravue"), postgres.ParamDatabase: db, postgres.ParamSSLMode: "disable",
+		t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
+		for i := 0; i < 60; i++ {
+			if exec.Command("docker", "exec", name, "pg_isready", "-U", "queravue", "-d", "queravue", "-h", "127.0.0.1").Run() == nil {
+				time.Sleep(time.Second)
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		portOut, err := exec.Command("docker", "port", name, "5432/tcp").Output()
+		if err != nil {
+			t.Fatalf("docker port: %v", err)
+		}
+		line := strings.SplitN(strings.TrimSpace(string(portOut)), "\n", 2)[0]
+		lostHistoryServer.port = line[strings.LastIndex(line, ":")+1:]
 	}
 }
 
-func lostHistoryPassword() string {
-	if v := os.Getenv("QV_PG_LOGICAL_PASSWORD"); v != "" {
-		return v
+func lostHistoryParams(db string) map[string]string {
+	return map[string]string{
+		postgres.ParamHost: "127.0.0.1", postgres.ParamPort: lostHistoryServer.port,
+		postgres.ParamUser: "queravue", postgres.ParamDatabase: db, postgres.ParamSSLMode: "disable",
 	}
-	return "queravue"
 }
+
+func lostHistoryPassword() string { return "queravue" }
 
 func connectScratch(t *testing.T, db string) *pgx.Conn {
 	t.Helper()
 	p := lostHistoryParams(db)
 	c, err := pgx.Connect(context.Background(), fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", p[postgres.ParamHost], p[postgres.ParamPort], p[postgres.ParamUser], lostHistoryPassword(), db))
 	if err != nil {
-		t.Fatalf("connect %s (docker postgres-logical): %v", db, err)
+		t.Fatalf("connect %s (disposable postgres): %v", db, err)
 	}
 	t.Cleanup(func() { _ = c.Close(context.Background()) })
 	return c
@@ -92,21 +119,16 @@ func loseSlotHistory(t *testing.T, mode string, source *pgx.Conn, slot string) {
 		}
 		return
 	}
-	var setting string
-	if err := source.QueryRow(ctx, "SHOW max_slot_wal_keep_size").Scan(&setting); err != nil || setting != "32MB" {
-		t.Skipf("wal_lost needs a disposable server with max_slot_wal_keep_size=32MB (got %q, %v)", setting, err)
-	}
 	if _, err := source.Exec(ctx, "CREATE TABLE noise (id int, payload text)"); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 6; i++ {
-		if _, err := source.Exec(ctx, "INSERT INTO noise SELECT g, repeat(md5(g::text), 20) FROM generate_series(1,100000) g"); err != nil {
-			t.Fatal(err)
+	var status string
+	for i := 0; i < 20; i++ {
+		for _, stmt := range []string{"INSERT INTO noise SELECT g, repeat(md5(g::text), 20) FROM generate_series(1,100000) g", "SELECT pg_switch_wal()", "CHECKPOINT"} {
+			if _, err := source.Exec(ctx, stmt); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if _, err := source.Exec(ctx, "CHECKPOINT"); err != nil {
-			t.Fatal(err)
-		}
-		var status string
 		if err := source.QueryRow(ctx, "SELECT coalesce(wal_status, '') FROM pg_replication_slots WHERE slot_name=$1", slot).Scan(&status); err != nil {
 			t.Fatal(err)
 		}
@@ -114,10 +136,11 @@ func loseSlotHistory(t *testing.T, mode string, source *pgx.Conn, slot string) {
 			return
 		}
 	}
-	t.Fatal("slot did not become lost")
+	t.Fatalf("slot %s still wal_status=%q after 20 rounds of WAL generation", slot, status)
 }
 
 func TestIntegrationSyncLostHistoryRecovery(t *testing.T) {
+	startDisposablePostgres(t)
 	for _, mode := range []string{"dropped", "wal_lost"} {
 		t.Run(mode, func(t *testing.T) { runLostHistoryRecovery(t, mode) })
 	}
