@@ -4,7 +4,7 @@ Machine: Apple M4 Pro, 24 GB, macOS 27.2, Go 1.27.4, Docker (OrbStack) VM with 4
 
 Other load: five idle dev containers (`queravue-dev-*`: postgres, postgres-logical, mysql, mariadb, mongo) were up and idle; no build or test work ran during the timed Go runs (load average about 2). The iteration 16 e2e session (13a) ran in parallel; its Flutter app was open while the row-view run was made.
 
-Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make test-perf-compare-rowview`, `make perf-idle-core REF=<ref>`; `make perf-db-down` removes the databases.
+Rerun with `make test-perf-compare-pages`, `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make test-perf-compare-rowview`, `make perf-idle-core REF=<ref>`; `make perf-db-down` removes the databases.
 
 ## Budgets
 
@@ -22,11 +22,11 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 | Sync: same budget, one 200,000-change source transaction | +269 to +311 MiB before the fix (narrow rows); +31.3 MiB after, three runs, with 320-byte rows | pass within 1.3 MiB of the budget (finding 1) |
 | Sync: retained WAL during a paused target | 3.6 MiB at the pause, 19.7 MiB after 120 s at 1,000 changes/s (about 141 bytes per change, 8 to 9 MiB per minute) | measured, no number budgeted |
 | Core part of the row page: `Store.ListDiff` plus `Pair.Rows` on both sides for 500 keys, in process | 17, 22 and 26 ms (first, middle, last page) at 1M; 28, 66 and 101 ms at 10M | pass (core only) |
-| Row view: a page of rows under 200 ms end to end (`ListDiffRows`, `GetRowPairs`, gRPC, Dart decoding) | not measured | open |
+| Row view: a page of rows under 200 ms end to end (`ListDiffRows`, `GetRowPairs`, gRPC, Dart decoding) | real core, profile build, all 10,000 pages of a 1M-row diff at 100 rows: p50 0.18 ms, p95 0.25 ms, max 22.8 ms; one-key `GetRowPairs` p50 0.63 ms, p95 0.92 ms (`make test-perf-compare-pages`). Before the fix below: p50 39 ms overall and 74 ms at the last pages | pass |
 | Row view: UI-thread frame build time while scrolling a 1M-row diff (fake repository, profile build, loads further pages) | p90 1.8 ms, p99 2.6 ms, worst 10.1 ms over 239 frames | measured, well under 16.7 ms |
 | Row view: 60 fps frame delivery | raster and presentation times unusable | open |
 | Idle core memory unchanged against main | 36.0 MiB at `7d8a132` (before iteration 16); 36.7 MiB at `fb3ca8f` and 37.2 MiB at the current head, after 60 s | +0.7 to +1.2 MiB (2 to 3%) |
-| Idle app (UI plus core) memory unchanged | not measured | open |
+| Idle app (UI plus core) memory unchanged | release build, 30 s after launch, `make perf-idle-release`: app 159.2 MiB RSS plus core 41.1 MiB = 200.2 MiB at `d5fa5be`; 157.3 + 40.5 = 197.8 MiB at `7d8a132` (before iteration 16) | +2.4 MiB (1.2%), pass |
 
 ## Method and caveats
 
@@ -51,8 +51,9 @@ Spill store alone (`BenchmarkSpillRows`, same insert and finalize pattern, no da
 1. **A large source transaction was buffered whole in core. Fixed after the measurement.** One 200,000-change transaction raised RSS by 269 to 311 MiB (two runs), about 1.5 KB per change. The stream now keeps the raw messages of an open transaction in memory up to 4 MiB, then in a temporary file, and decodes them in 1,000-change chunks after the commit (ADR 0036). Same test with 320-byte rows (`TestIntegrationPerfSyncLargeTransaction`, target hash compared): RSS +31.2, +31.3 and +31.3 MiB, 2.0 to 2.2 s. The remaining +31 MiB was not broken down; the buffer itself is bounded by 4 MiB plus one chunk. The test fails above +35 MiB.
 2. **The 10M data diff was superlinear. Fixed.** An upper-bound filter that PostgreSQL could not use as an index range made the target scan quadratic; it is 88.5 s now (11.2x the 1M time); see above.
 3. **Idle core grew by 0.7 MiB** since before iteration 16. Within noise of the runs in `iteration-15.md` but recorded.
-4. **Idle app memory with the release build was not measured.** `make perf-idle-release` seeds and uses the default dev compose project (`queravue-dev-*`), which this run avoided on purpose; it should be run once when the dev containers are free.
-5. **Frame numbers come from a profile build with a fake repository**, so they cover the widget tree, not gRPC page latency while scrolling.
+4. **Row pages slowed down with depth. Fixed.** `Store.ListDiff` and `ListDiffWithHashes` continued a page with `span > ? OR (span = ? AND key > ?)`, which SQLite cannot seek on, so each page scanned from the start of the pair: a page at the end of a 1M-row diff took 74 ms and the time grew linearly (a 10M diff would have passed 700 ms). They now use `(span, key) > (?, ?)`; every page takes 0.2 ms. `TestKeysetPageSeeksInsteadOfScanningFromTheStart` fails on the old form. The earlier in-process 17 to 101 ms core figures did not page deep through the store, so they hid this.
+5. **Idle app memory.** Measured with `make perf-idle-release` on a release build at `d5fa5be` and, in a scratch worktree, at `7d8a132`: 200.2 against 197.8 MiB combined at 30 s. Both exceed the PRD idle target of 150 MiB for UI plus core, so the +2.4 MiB is the comparison, not the absolute number.
+6. **Frame numbers still come from a profile build with a fake repository**, so they cover the widget tree. In the real release app, with a 1M-row diff against the dev PostgreSQL, fast mouse-wheel scrolling over about 5,000 rows showed no blank rows or visible stalls in screenshots. Real 60 fps delivery (raster and presentation times) is not measured and stays open.
 
 ## Sync rerun (full `make perf-sync`, after the perf review)
 

@@ -54,8 +54,8 @@ WHERE d.pair=?`
 		args = append(args, query.Key)
 	}
 	if query.After != nil {
-		statement += " AND (d.span > ? OR (d.span = ? AND d.key > ?))"
-		args = append(args, query.After.Span, query.After.Span, query.After.Key)
+		statement += " AND (d.span, d.key) > (?, ?)"
+		args = append(args, query.After.Span, query.After.Key)
 	}
 	statement += " ORDER BY d.span, d.key LIMIT ?"
 	args = append(args, query.Limit)

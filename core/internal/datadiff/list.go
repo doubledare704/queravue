@@ -58,8 +58,8 @@ func (store *Store) ListDiff(ctx context.Context, query ListQuery) ([]DiffRow, e
 		args = append(args, query.Key)
 	}
 	if query.After != nil {
-		statement += " AND (span > ? OR (span = ? AND key > ?))"
-		args = append(args, query.After.Span, query.After.Span, query.After.Key)
+		statement += " AND (span, key) > (?, ?)"
+		args = append(args, query.After.Span, query.After.Key)
 	}
 	statement += " ORDER BY span, key LIMIT ?"
 	args = append(args, query.Limit)
