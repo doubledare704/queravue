@@ -1,0 +1,125 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../application/job_editor_controller.dart';
+import '../application/sync_preflight_controller.dart';
+import '../domain/sync_models.dart';
+import '../domain/task_format.dart';
+import 'job_editor_widgets.dart';
+
+class SyncPreflightPanel extends ConsumerWidget {
+  const SyncPreflightPanel({
+    super.key,
+    required this.request,
+    required this.sync,
+  });
+
+  final JobEditorRequest request;
+  final SyncDraft sync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(syncPreflightControllerProvider(request));
+    final controller = ref.read(
+      syncPreflightControllerProvider(request).notifier,
+    );
+    final result = state.resultFor(sync);
+    final stale = state.result != null && result == null;
+    final ready =
+        sync.tables.isNotEmpty &&
+        sync.sourceConnectionId.isNotEmpty &&
+        sync.targetConnectionId.isNotEmpty;
+
+    return Column(
+      key: const Key('sync-preflight'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonal(
+            key: const Key('sync-run-preflight'),
+            onPressed: ready && !state.running
+                ? () => controller.run(sync)
+                : null,
+            child: Text(state.running ? 'Checking…' : 'Run preflight'),
+          ),
+        ),
+        if (state.errorText != null)
+          NoteText(
+            state.errorText!,
+            key: const Key('sync-preflight-error'),
+            isError: true,
+          ),
+        if (stale)
+          const NoteText(
+            'The sync changed since the last preflight. Run it again.',
+            key: Key('sync-preflight-stale'),
+          ),
+        if (result != null) ...[
+          if (result.error != null)
+            NoteText(
+              result.error.toString(),
+              key: const Key('sync-preflight-failure'),
+              isError: true,
+            ),
+          for (final check in result.checks) _CheckTile(check: check),
+          if (result.willCreate.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Text('On the source this will create:'),
+            for (final item in result.willCreate) Text('• $item'),
+          ],
+          if (result.orphans.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Text('Slots that no job owns:'),
+            for (final orphan in result.orphans)
+              Text(
+                '• ${orphan.name}'
+                '${orphan.retainedBytes > 0 ? ' (${formatBytes(orphan.retainedBytes)} retained)' : ''}',
+              ),
+          ],
+          if (result.hasFailures)
+            state.acceptedSpec == sync
+                ? const NoteText(
+                    'Failed checks accepted. The sync may not start.',
+                    key: Key('sync-preflight-accepted'),
+                  )
+                : Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const Key('sync-accept-failures'),
+                      onPressed: () => controller.accept(sync),
+                      child: const Text('Accept the failures and continue'),
+                    ),
+                  ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CheckTile extends StatelessWidget {
+  const _CheckTile({required this.check});
+
+  final PreflightCheckModel check;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final (icon, color) = switch (check.severity) {
+      PreflightSeverityModel.ok => (Icons.check_circle_outline, cs.primary),
+      PreflightSeverityModel.warning => (Icons.warning_amber, cs.tertiary),
+      PreflightSeverityModel.failed => (Icons.cancel_outlined, cs.error),
+    };
+    return ListTile(
+      key: Key('sync-check-${check.name}'),
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: color, size: 20),
+      title: Text(check.message.isEmpty ? check.name : check.message),
+      subtitle:
+          check.severity != PreflightSeverityModel.ok && check.fix.isNotEmpty
+          ? Text('Fix: ${check.fix}', key: Key('sync-fix-${check.name}'))
+          : null,
+    );
+  }
+}

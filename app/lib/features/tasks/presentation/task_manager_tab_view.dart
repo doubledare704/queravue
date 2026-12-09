@@ -10,7 +10,9 @@ import '../application/task_attention.dart';
 import '../application/task_manager_controller.dart';
 import '../application/tasks_controller.dart';
 import '../domain/task_format.dart';
+import '../application/sync_capability.dart';
 import '../domain/task_models.dart';
+import 'sync_status_panel.dart';
 import 'agent_banner.dart';
 import 'jobs_list.dart';
 import 'run_detail_panel.dart';
@@ -169,6 +171,8 @@ class _JobPane extends ConsumerWidget {
       children: [
         _JobHeader(job: job),
         const Divider(height: 1),
+        if (job.kind == JobKind.sync && ref.watch(syncAvailableProvider))
+          SyncStatusPanel(key: ValueKey('sync-${job.id}'), job: job),
         Expanded(
           child: Row(
             children: [

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../schema/domain/schema_models.dart';
 import '../../table_view/domain/table_models.dart';
 import '../../transfer/domain/transfer_models.dart';
+import 'sync_models.dart';
 import 'task_models.dart';
 
 enum OverlapChoice { skip, queue }
@@ -240,6 +241,7 @@ class JobDraft {
     this.script = const ScriptDraft(),
     this.export = const ExportDraft(),
     this.import = const ImportDraft(),
+    this.sync = const SyncDraft(),
     this.triggers = const [],
     this.policy = const PolicyDraft(),
     this.notify = const [],
@@ -254,6 +256,7 @@ class JobDraft {
   final ScriptDraft script;
   final ExportDraft export;
   final ImportDraft import;
+  final SyncDraft sync;
   final List<TriggerModel> triggers;
   final PolicyDraft policy;
   final List<NotifyRuleDraft> notify;
@@ -270,6 +273,7 @@ class JobDraft {
     ScriptDraft? script,
     ExportDraft? export,
     ImportDraft? import,
+    SyncDraft? sync,
     List<TriggerModel>? triggers,
     PolicyDraft? policy,
     List<NotifyRuleDraft>? notify,
@@ -283,6 +287,7 @@ class JobDraft {
     script: script ?? this.script,
     export: export ?? this.export,
     import: import ?? this.import,
+    sync: sync ?? this.sync,
     triggers: triggers ?? this.triggers,
     policy: policy ?? this.policy,
     notify: notify ?? this.notify,

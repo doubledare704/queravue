@@ -3,12 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/features/tasks/application/job_editor_controller.dart';
+import 'package:queravue/features/compare/data/compare_repository.dart';
 import 'package:queravue/features/tasks/data/job_editor_repository.dart';
+import 'package:queravue/features/tasks/data/sync_repository.dart';
 import 'package:queravue/features/tasks/domain/job_draft.dart';
 import 'package:queravue/features/tasks/domain/task_models.dart';
 import 'package:queravue/features/tasks/presentation/job_editor_dialog.dart';
 import 'package:queravue/features/workspace/data/workspace_repository.dart';
 
+import 'fake_compare.dart' show FakeCompareRepository;
+import 'fake_sync.dart';
 import 'fake_task_manager.dart';
 import 'shell_workspace_fakes.dart';
 
@@ -143,12 +147,22 @@ class FakeJobEditorRepository implements JobEditorRepository {
 }
 
 class JobEditorHarness {
-  JobEditorHarness({FakeJobEditorRepository? editor, TaskHarness? tasks})
-    : editor = editor ?? FakeJobEditorRepository(),
-      tasks = tasks ?? TaskHarness();
+  JobEditorHarness({
+    FakeJobEditorRepository? editor,
+    TaskHarness? tasks,
+    FakeSyncRepository? sync,
+    FakeCompareRepository? compare,
+    this.capabilities = const {'tasks', 'agent'},
+  }) : editor = editor ?? FakeJobEditorRepository(),
+       tasks = tasks ?? TaskHarness(),
+       sync = sync ?? FakeSyncRepository(),
+       compare = compare ?? FakeCompareRepository();
 
   final FakeJobEditorRepository editor;
   final TaskHarness tasks;
+  final FakeSyncRepository sync;
+  final FakeCompareRepository compare;
+  final Set<String> capabilities;
 
   List<Override> overrides() => [
     ...taskOverrides(
@@ -156,7 +170,10 @@ class JobEditorHarness {
       agent: tasks.agent,
       control: tasks.control,
       connections: fakeConnections(production: true),
+      capabilities: capabilities,
     ),
+    syncRepositoryProvider.overrideWithValue(sync),
+    compareRepositoryProvider.overrideWithValue(compare),
     jobEditorRepositoryProvider.overrideWithValue(editor),
     workspaceRepositoryProvider.overrideWithValue(FakeWorkspaceRepository()),
     jobEditorDebounceProvider.overrideWithValue(Duration.zero),
