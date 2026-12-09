@@ -10,8 +10,10 @@ import (
 func FamilyOf(name string) (Family, bool) {
 	f := Family(name)
 	switch f {
-	case Postgres, MySQL, MSSQL, SQLite:
+	case Postgres, MySQL, MSSQL, SQLite, Mongo:
 		return f, true
+	case "mongodb":
+		return Mongo, true
 	}
 	return "", false
 }

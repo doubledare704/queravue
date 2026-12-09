@@ -522,5 +522,11 @@ String describeChange(design.SchemaChange change) => switch (change
   design.SchemaChange_Change.addIndex =>
     'Add index ${change.addIndex.index.name}',
   design.SchemaChange_Change.dropIndex => 'Drop index ${change.dropIndex.name}',
+  design.SchemaChange_Change.createCollection => 'Create collection',
+  design.SchemaChange_Change.dropCollection => 'Drop collection',
+  design.SchemaChange_Change.setValidation =>
+    change.setValidation.rule.validator.isEmpty
+        ? 'Remove validation'
+        : 'Set validation',
   design.SchemaChange_Change.notSet => 'Change',
 };

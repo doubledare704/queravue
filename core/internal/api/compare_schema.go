@@ -50,17 +50,23 @@ func (s *CompareService) openSide(ctx context.Context, side *pb.CompareSide) (*s
 	if err != nil {
 		return nil, compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_INVALID, "cannot connect: "+err.Error(), "check the connection and try again")
 	}
-	if sess.Dialect == nil {
+	if sess.Dialect == nil && !isMongoSchemaSession(sess) {
 		s.sessions.Close(sess.ID)
-		return nil, compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_UNSUPPORTED, sess.Desc.DisplayName+" has no SQL schema to compare", "")
+		return nil, compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_UNSUPPORTED, sess.Desc.DisplayName+" has no schema to compare", "")
 	}
 	return sess, nil
 }
 
 func (s *CompareService) readSnapshot(ctx context.Context, sess *session.Session, side *pb.CompareSide, opts *pb.SchemaDiffOptions) (*schemadiff.Snapshot, *pb.CompareError) {
 	family, ok := schemadiff.FamilyOf(sess.Desc.Family)
+	if !ok {
+		return nil, compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_UNSUPPORTED, sess.Desc.DisplayName+" cannot be schema-compared yet", "")
+	}
+	if family == schemadiff.Mongo {
+		return s.readMongoSnapshot(ctx, sess, side, opts)
+	}
 	ex, hasExec := engine.As[engine.Executor](sess.Conn)
-	if !ok || !hasExec {
+	if !hasExec {
 		return nil, compareError(pb.CompareErrorKind_COMPARE_ERROR_KIND_UNSUPPORTED, sess.Desc.DisplayName+" cannot be schema-compared yet", "")
 	}
 	name := side.GetSchema()
@@ -119,6 +125,23 @@ func narrow(snap *schemadiff.Snapshot, opts *pb.SchemaDiffOptions) {
 		}
 		if !opts.GetConstraints() {
 			snap.Tables[i].Uniques, snap.Tables[i].Checks, snap.Tables[i].ForeignKeys = nil, nil, nil
+		}
+	}
+	if len(opts.GetTables()) > 0 && len(snap.Collections) > 0 {
+		keep := snap.Collections[:0]
+		for _, c := range snap.Collections {
+			if slices.Contains(opts.GetTables(), c.Name) {
+				keep = append(keep, c)
+			}
+		}
+		snap.Collections = keep
+	}
+	for i := range snap.Collections {
+		if !opts.GetIndexes() {
+			snap.Collections[i].Indexes = nil
+		}
+		if !opts.GetConstraints() {
+			snap.Collections[i].Validation = engine.ValidationRule{}
 		}
 	}
 }
@@ -255,6 +278,9 @@ func (s *CompareService) BuildMigration(ctx context.Context, req *pb.BuildMigrat
 		return &pb.BuildMigrationResponse{Error: cerr}, nil
 	}
 	defer s.sessions.Close(sess.ID)
+	if d.target.Family == schemadiff.Mongo {
+		return s.buildMongoMigration(ctx, d, sess, req.GetSelectedChangeIds()), nil
+	}
 	m, err := s.build(ctx, d, sess, req.GetSelectedChangeIds())
 	if err != nil {
 		return &pb.BuildMigrationResponse{Error: migrationError(err)}, nil
@@ -284,6 +310,9 @@ func (s *CompareService) ApplyMigration(ctx context.Context, req *pb.ApplyMigrat
 	defer s.sessions.Close(sess.ID)
 	if cerr := s.targetUnchanged(ctx, d, sess); cerr != nil {
 		return fail(cerr)
+	}
+	if d.target.Family == schemadiff.Mongo {
+		return s.applyMongoMigration(ctx, d, sess, req), nil
 	}
 	m, err := s.build(ctx, d, sess, req.GetSelectedChangeIds())
 	if err != nil {

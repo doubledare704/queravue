@@ -118,7 +118,7 @@ func New(v Variant) *Engine {
 			{Key: ParamDirect, Label: "Direct connection", Kind: engine.FieldBoolean, Default: "false"},
 			{Key: ParamReadPreference, Label: "Read preference", Kind: engine.FieldSelect, Default: "primary", Options: ReadPreferences},
 		},
-		Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapSchemaInspector, engine.CapDocumentStore, engine.CapShell, engine.CapIndexManager, engine.CapStats, engine.CapValidation, engine.CapSchemaGraph, engine.CapGridFS, engine.CapDocumentLoad}, append(monitoring, explaining...)...),
+		Capabilities: append([]engine.Capability{engine.CapConnect, engine.CapSchemaInspector, engine.CapDocumentStore, engine.CapShell, engine.CapIndexManager, engine.CapStats, engine.CapValidation, engine.CapSchemaGraph, engine.CapGridFS, engine.CapDocumentLoad, engine.CapCollectionManager}, append(monitoring, explaining...)...),
 	}}
 }
 

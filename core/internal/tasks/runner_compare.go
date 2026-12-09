@@ -213,6 +213,15 @@ func runSchemaCompare(ctx context.Context, family schemadiff.Family, srcConn eng
 }
 
 func readSchemaSnapshot(ctx context.Context, family schemadiff.Family, conn engine.Conn, database string) (*schemadiff.Snapshot, error) {
+	if family == schemadiff.Mongo {
+		cm, okCM := engine.As[engine.CollectionManager](conn)
+		im, okIM := engine.As[engine.IndexManager](conn)
+		if !okCM || !okIM {
+			return nil, &RunError{Kind: ErrorUnsupported, Message: "connection cannot inspect Mongo collections and indexes"}
+		}
+		vm, _ := engine.As[engine.ValidationManager](conn)
+		return schemadiff.ReadMongo(ctx, cm, im, vm, database)
+	}
 	ex, ok := engine.As[engine.Executor](conn)
 	if !ok {
 		return nil, &RunError{Kind: ErrorUnsupported, Message: "connection cannot execute schema queries"}

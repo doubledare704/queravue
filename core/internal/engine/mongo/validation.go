@@ -26,12 +26,19 @@ func (c *Conn) GetValidation(ctx context.Context, database, collection string) (
 	if len(specs) == 0 {
 		return engine.ValidationRule{}, engine.Errorf(engine.KindNotFound, c.id, "get validation", "collection %q not found", collection)
 	}
+	rule, err := validationRuleFromOptions(specs[0].Options)
+	if err != nil {
+		return rule, engine.Errorf(engine.KindServer, c.id, "get validation", "render validator: %v", err)
+	}
+	return rule, nil
+}
+
+func validationRuleFromOptions(options bson.Raw) (engine.ValidationRule, error) {
 	var rule engine.ValidationRule
-	options := specs[0].Options
 	if v, err := options.LookupErr("validator"); err == nil {
 		if doc, ok := v.DocumentOK(); ok && len(doc) > 0 {
 			if rule.Validator, err = toEJSON(doc); err != nil {
-				return rule, engine.Errorf(engine.KindServer, c.id, "get validation", "render validator: %v", err)
+				return rule, err
 			}
 		}
 	}

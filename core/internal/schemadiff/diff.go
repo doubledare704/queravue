@@ -82,16 +82,20 @@ func Diff(source, target *Snapshot) *Result {
 		dropIDs: map[string][]string{}, addedColumns: map[string]string{}, created: map[string]string{},
 		droppedFKs: map[string]string{}, droppedTable: map[string]string{}, addedKeys: map[string]string{},
 	}
-	d.diffTables()
-	d.linkTableDrops()
-	d.markViewBreaks()
+	if source.Family == Mongo {
+		d.diffMongo()
+	} else {
+		d.diffTables()
+		d.linkTableDrops()
+		d.markViewBreaks()
+	}
 	return &Result{Changes: d.ordered(), NotMigrated: d.notMigrated(), Unsupported: d.unsupported()}
 }
 
 func (d *differ) add(p phase, id string, table string, change *pb.SchemaChange, risk pb.ChangeRisk, reason string, deps ...string) *pb.SchemaChangeItem {
 	item := &pb.SchemaChangeItem{
 		Id: id, Change: change, Risk: risk, Reason: reason,
-		Table: &pb.TableRef{Schema: d.target.Schema, Table: table},
+		Table: &pb.TableRef{Database: d.target.Database, Schema: d.target.Schema, Table: table},
 	}
 	for _, dep := range deps {
 		item.DependsOn = appendDependency(item.DependsOn, dep)
