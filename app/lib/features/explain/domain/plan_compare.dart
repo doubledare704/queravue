@@ -34,8 +34,8 @@ class ComparedNode {
       : PlanChange.matched;
 }
 
-// The file records no engine id, so the family comes from the target kind and
-// the raw plan format.
+// Files saved before the engine id was recorded fall back to a family guess
+// from the target kind and the raw plan format.
 String planFamily(PlanFile file) => file.target.hasMongo()
     ? 'MongoDB'
     : switch (file.plan.rawFormat) {
@@ -44,9 +44,13 @@ String planFamily(PlanFile file) => file.target.hasMongo()
         _ => 'SQL',
       };
 
+(String, String) _identities(PlanFile before, PlanFile after) =>
+    before.engine != null && after.engine != null
+    ? (before.engine!, after.engine!)
+    : (planFamily(before), planFamily(after));
+
 List<ComparedNode> comparePlans(PlanFile before, PlanFile after) {
-  final left = planFamily(before);
-  final right = planFamily(after);
+  final (left, right) = _identities(before, after);
   if (left != right) {
     throw PlanCompareRefusal(
       'These plans come from different engines ($left and $right).',
@@ -66,11 +70,28 @@ List<ComparedNode> comparePlans(PlanFile before, PlanFile after) {
 
 String _key(PlanNode node) =>
     '${node.label.isEmpty ? node.operation.name : node.label}'
-    '|${node.object}|${node.index}';
+    '|${node.object}|${node.index}|${_detail(node, 'alias')}';
 
-void _align(PlanNode a, PlanNode b, int depth, List<ComparedNode> rows) {
+String _detail(PlanNode node, String key) =>
+    node.details.where((d) => d.key == key).firstOrNull?.value ?? '';
+
+bool _repeated(List<PlanNode> siblings, String key) =>
+    siblings.where((node) => _key(node) == key).length > 1;
+
+void _align(
+  PlanNode a,
+  PlanNode b,
+  int depth,
+  List<ComparedNode> rows, {
+  bool ambiguous = false,
+}) {
   rows.add(
-    ComparedNode(depth: depth, before: a, after: b, deltas: _deltas(a, b)),
+    ComparedNode(
+      depth: depth,
+      before: a,
+      after: b,
+      deltas: ambiguous ? const [] : _deltas(a, b),
+    ),
   );
   final unmatched = [...b.children];
   for (final child in a.children) {
@@ -78,7 +99,16 @@ void _align(PlanNode a, PlanNode b, int depth, List<ComparedNode> rows) {
     if (index < 0) {
       _whole(child, depth + 1, rows, removed: true);
     } else {
-      _align(child, unmatched.removeAt(index), depth + 1, rows);
+      final key = _key(child);
+      final ambiguous =
+          _repeated(a.children, key) || _repeated(b.children, key);
+      _align(
+        child,
+        unmatched.removeAt(index),
+        depth + 1,
+        rows,
+        ambiguous: ambiguous,
+      );
     }
   }
   for (final child in unmatched) {
@@ -102,9 +132,11 @@ void _whole(
   }
 }
 
+double _loops(PlanNode node) => node.hasActualLoops() ? node.actualLoops : 1;
+
 List<PlanDelta> _deltas(PlanNode a, PlanNode b) {
   final rows = a.hasActualRows() && b.hasActualRows()
-      ? (a.actualRows, b.actualRows)
+      ? (a.actualRows * _loops(a), b.actualRows * _loops(b))
       : a.hasEstimatedRows() && b.hasEstimatedRows()
       ? (a.estimatedRows, b.estimatedRows)
       : null;
@@ -117,6 +149,12 @@ List<PlanDelta> _deltas(PlanNode a, PlanNode b) {
       ),
     if (rows != null) (label: 'rows', before: rows.$1, after: rows.$2),
     if (a.hasActualTotalMs() && b.hasActualTotalMs())
-      (label: 'time', before: a.actualTotalMs, after: b.actualTotalMs),
+      (
+        label: 'time',
+        before: a.actualTotalMs * _loops(a),
+        after: b.actualTotalMs * _loops(b),
+      ),
+    if (a.hasActualLoops() && b.hasActualLoops())
+      (label: 'loops', before: a.actualLoops, after: b.actualLoops),
   ].where((delta) => delta.before != delta.after).toList();
 }

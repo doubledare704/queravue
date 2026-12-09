@@ -25,16 +25,23 @@ class PlanFileFailure implements Exception {
 }
 
 class PlanFile {
-  PlanFile({required this.target, required this.mode, required this.plan});
+  PlanFile({
+    required this.target,
+    required this.mode,
+    required this.plan,
+    this.engine,
+  });
 
   final ExplainTarget target;
   final ExplainMode mode;
   final Plan plan;
+  final String? engine;
 
   Map<String, Object?> toJson() => {
     'format': planFileFormat,
     'version': planFileVersion,
     'mode': mode.name,
+    if (engine != null) 'engine': engine,
     'target': target.toProto3Json(),
     'plan': plan.toProto3Json(),
   };
@@ -85,6 +92,7 @@ class PlanFile {
         target: target..freeze(),
         mode: mode,
         plan: plan..freeze(),
+        engine: json['engine'] is String ? json['engine'] as String : null,
       );
     } on PlanFileFailure {
       rethrow;

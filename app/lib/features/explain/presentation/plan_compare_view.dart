@@ -80,7 +80,6 @@ class _PlanCompareViewState extends State<PlanCompareView> {
             child: ListView.builder(
               key: const Key('plan-compare-list'),
               controller: _scroll,
-              itemExtent: planCompareRowHeight,
               itemCount: widget.rows.length,
               itemBuilder: (context, index) =>
                   _CompareRow(row: widget.rows[index]),
@@ -120,20 +119,23 @@ class _CompareRow extends StatelessWidget {
       child: Container(
         key: Key('plan-compare-${row.change.name}'),
         color: tint,
-        child: Row(
-          children: [
-            Expanded(
-              child: _Side(node: row.before, depth: row.depth),
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(
-              child: _Side(
-                node: row.after,
-                depth: row.depth,
-                deltas: row.deltas,
+        constraints: const BoxConstraints(minHeight: planCompareRowHeight),
+        child: IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(
+                child: _Side(node: row.before, depth: row.depth),
               ),
-            ),
-          ],
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: _Side(
+                  node: row.after,
+                  depth: row.depth,
+                  deltas: row.deltas,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -160,7 +162,7 @@ class _Side extends StatelessWidget {
       if (shown.index.isNotEmpty) shown.index,
     ].join(' · ');
     return Padding(
-      padding: EdgeInsets.only(left: 12.0 + depth * 16, right: 8),
+      padding: EdgeInsets.fromLTRB(12.0 + depth * 16, 6, 8, 6),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,

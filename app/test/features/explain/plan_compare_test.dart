@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/core_client/gen/queravue/v1/explain.pb.dart';
+import 'package:queravue/core_client/gen/queravue/v1/stats.pb.dart';
 import 'package:queravue/features/explain/application/plan_controller.dart';
 import 'package:queravue/features/explain/domain/plan_compare.dart';
 import 'package:queravue/features/explain/domain/plan_file.dart';
@@ -11,6 +12,8 @@ PlanNode _node(
   double? cost,
   double? rows,
   double? ms,
+  double? loops,
+  String alias = '',
   List<PlanNode> children = const [],
 }) => PlanNode(
   label: label,
@@ -19,15 +22,22 @@ PlanNode _node(
   estimatedTotalCost: cost,
   actualRows: rows,
   actualTotalMs: ms,
+  actualLoops: loops,
+  details: [if (alias.isNotEmpty) StatEntry(key: 'alias', value: alias)],
   children: children,
 );
 
-PlanFile _file(PlanNode root, {ExplainTarget? target, PlanRawFormat? format}) =>
-    PlanFile(
-      target: target ?? ExplainTarget(sql: SqlExplainTarget(text: 'SELECT 1')),
-      mode: explainAnalyze,
-      plan: Plan(root: root, rawFormat: format),
-    );
+PlanFile _file(
+  PlanNode root, {
+  ExplainTarget? target,
+  PlanRawFormat? format,
+  String? engine,
+}) => PlanFile(
+  target: target ?? ExplainTarget(sql: SqlExplainTarget(text: 'SELECT 1')),
+  mode: explainAnalyze,
+  plan: Plan(root: root, rawFormat: format),
+  engine: engine,
+);
 
 List<String> _shape(List<ComparedNode> rows) => [
   for (final row in rows)
@@ -126,6 +136,71 @@ void main() {
         _file(_node('Scan')),
       ),
       throwsA(isA<PlanCompareRefusal>()),
+    );
+  });
+
+  test('same-table scans are told apart by alias and reorder cleanly', () {
+    PlanFile join(List<PlanNode> kids) => _file(_node('Join', children: kids));
+    final rows = comparePlans(
+      join([
+        _node('Seq Scan', object: 't', alias: 'a', cost: 10),
+        _node('Seq Scan', object: 't', alias: 'b', cost: 30),
+      ]),
+      join([
+        _node('Seq Scan', object: 't', alias: 'b', cost: 30),
+        _node('Seq Scan', object: 't', alias: 'a', cost: 10),
+      ]),
+    );
+    expect(rows.every((row) => row.deltas.isEmpty), isTrue);
+  });
+
+  test('identical sibling keys are paired without deltas', () {
+    PlanFile join(List<double> costs) => _file(
+      _node(
+        'Join',
+        children: [
+          for (final cost in costs) _node('Seq Scan', object: 't', cost: cost),
+        ],
+      ),
+    );
+    final rows = comparePlans(join([10, 30]), join([30, 10]));
+    expect(rows.every((row) => row.deltas.isEmpty), isTrue);
+  });
+
+  test('a change in loop count alone shows total time and loops', () {
+    final rows = comparePlans(
+      _file(_node('Index Scan', ms: 1, rows: 2, loops: 1)),
+      _file(_node('Index Scan', ms: 1, rows: 2, loops: 1000)),
+    );
+    expect(rows.single.deltas, [
+      (label: 'rows', before: 2.0, after: 2000.0),
+      (label: 'time', before: 1.0, after: 1000.0),
+      (label: 'loops', before: 1.0, after: 1000.0),
+    ]);
+  });
+
+  test('the recorded engine decides, not the raw format', () {
+    expect(
+      () => comparePlans(
+        _file(_node('Scan'), engine: 'postgres'),
+        _file(_node('Scan'), engine: 'mysql'),
+      ),
+      throwsA(isA<PlanCompareRefusal>()),
+    );
+    expect(
+      comparePlans(
+        _file(
+          _node('Scan'),
+          engine: 'mysql',
+          format: PlanRawFormat.PLAN_RAW_FORMAT_JSON,
+        ),
+        _file(
+          _node('Scan'),
+          engine: 'mysql',
+          format: PlanRawFormat.PLAN_RAW_FORMAT_TEXT,
+        ),
+      ),
+      hasLength(1),
     );
   });
 }

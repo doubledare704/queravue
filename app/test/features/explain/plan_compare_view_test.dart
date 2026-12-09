@@ -81,4 +81,26 @@ void main() {
     await tester.pump();
     expect(find.text('Node 999'), findsWidgets);
   });
+
+  testWidgets('wrapped delta badges fit at a narrow width', (tester) async {
+    tester.view.physicalSize = const Size(640, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app([
+        ComparedNode(
+          depth: 3,
+          before: _scan('Index Scan', cost: 1),
+          after: _scan('Index Scan', cost: 2),
+          deltas: const [
+            (label: 'cost', before: 1, after: 2),
+            (label: 'rows', before: 10, after: 2000),
+            (label: 'time', before: 1.5, after: 1500),
+            (label: 'loops', before: 1, after: 1000),
+          ],
+        ),
+      ]),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
