@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../connections/application/connections_controller.dart';
 import '../data/job_editor_repository.dart';
 import '../domain/job_draft.dart';
+import '../domain/sync_models.dart';
 import '../domain/task_models.dart';
+import 'sync_capability.dart';
 
 const supportedEditorKinds = [
   JobKind.script,
@@ -58,6 +60,7 @@ class JobEditorState {
     this.channels = const [],
     this.roots = const [],
     this.production = false,
+    this.syncAvailable = false,
     this.validation,
     this.validating = false,
     this.preview,
@@ -70,6 +73,7 @@ class JobEditorState {
   final List<ChannelModel> channels;
   final List<OutputRootModel> roots;
   final bool production;
+  final bool syncAvailable;
   final JobValidationModel? validation;
   final bool validating;
   final SchedulePreviewModel? preview;
@@ -80,9 +84,10 @@ class JobEditorState {
   List<JobKind> get offeredKinds => [
     for (final k in supportedEditorKinds)
       if (capabilities.offers(k)) k,
+    if (syncAvailable) JobKind.sync,
   ];
 
-  bool get kindOffered => capabilities.offers(draft.kind);
+  bool get kindOffered => offeredKinds.contains(draft.kind);
 
   List<String> get problems => [
     if (phase != EditorPhase.loading && !kindOffered)
@@ -106,6 +111,7 @@ class JobEditorState {
     List<ChannelModel>? channels,
     List<OutputRootModel>? roots,
     bool? production,
+    bool? syncAvailable,
     JobValidationModel? validation,
     bool clearValidation = false,
     bool? validating,
@@ -120,12 +126,26 @@ class JobEditorState {
     channels: channels ?? this.channels,
     roots: roots ?? this.roots,
     production: production ?? this.production,
+    syncAvailable: syncAvailable ?? this.syncAvailable,
     validation: clearValidation ? null : (validation ?? this.validation),
     validating: validating ?? this.validating,
     preview: clearPreview ? null : (preview ?? this.preview),
     failure: clearFailure ? null : (failure ?? this.failure),
   );
 }
+
+List<String> syncProblems(SyncDraft s) => [
+  if (s.sourceConnectionId.isEmpty) 'Choose the sync source.',
+  if (s.targetConnectionId.isEmpty) 'Choose the sync target.',
+  if (s.sourceConnectionId.isNotEmpty &&
+      s.sourceConnectionId == s.targetConnectionId)
+    'Source and target must be different connections.',
+  if (s.tables.isEmpty) 'Choose the tables to sync.',
+];
+
+bool _notifiesOnSuccess(JobDraft d) => d.notify.any(
+  (r) => r.channelId.isNotEmpty && r.events.contains(NotifyEvent.success),
+);
 
 List<String> jobProblems(
   JobDraft d, {
@@ -134,7 +154,9 @@ List<String> jobProblems(
 }) {
   final problems = <String>[];
   if (d.name.trim().isEmpty) problems.add('Give the job a name.');
-  if (d.connectionId.isEmpty) problems.add('Choose a connection.');
+  if (d.connectionId.isEmpty && d.kind != JobKind.sync) {
+    problems.add('Choose a connection.');
+  }
   switch (d.kind) {
     case JobKind.script:
       if (!d.script.hasSource) {
@@ -163,7 +185,14 @@ List<String> jobProblems(
       if (d.compare.data && d.compare.pairs.isEmpty) {
         problems.add('Set the table pairs in the Compare tab first.');
       }
-    case JobKind.sync || JobKind.unspecified:
+      if (d.compare.notifyOnDrift && !_notifiesOnSuccess(d)) {
+        problems.add(
+          'Notify on drift needs a notification rule with the Success event.',
+        );
+      }
+    case JobKind.sync:
+      problems.addAll(syncProblems(d.sync));
+    case JobKind.unspecified:
       problems.add('This job kind cannot be edited here.');
   }
   if (d.triggers.length > maxTriggerCount) {
@@ -256,6 +285,7 @@ class JobEditorController extends Notifier<JobEditorState> {
           version: 0,
           enabled: false,
           name: '${draft.name} copy',
+          sync: draft.sync.copyWith(sourceHandle: ''),
         );
       }
     }
@@ -275,6 +305,7 @@ class JobEditorController extends Notifier<JobEditorState> {
       channels: channelList,
       roots: roots.value ?? const [],
       production: _isProduction(draft.connectionId),
+      syncAvailable: ref.read(syncAvailableProvider),
     );
     _scheduleRevalidate();
   }
@@ -289,6 +320,7 @@ class JobEditorController extends Notifier<JobEditorState> {
     final offered = [
       for (final k in supportedEditorKinds)
         if (caps.offers(k)) k,
+      if (ref.read(syncAvailableProvider)) JobKind.sync,
     ];
     if (request.prefill == null &&
         offered.isNotEmpty &&
@@ -307,7 +339,11 @@ class JobEditorController extends Notifier<JobEditorState> {
           notify: [
             NotifyRuleDraft(
               channelId: desktop.id,
-              events: const {NotifyEvent.failure},
+              events: {
+                NotifyEvent.failure,
+                if (next.kind == JobKind.compare && next.compare.notifyOnDrift)
+                  NotifyEvent.success,
+              },
             ),
           ],
         );
@@ -374,6 +410,11 @@ class JobEditorController extends Notifier<JobEditorState> {
 
   void setConnection(String id) {
     var draft = state.draft.copyWith(connectionId: id);
+    if (draft.kind == JobKind.compare && id != state.draft.connectionId) {
+      draft = draft.copyWith(
+        compare: draft.compare.copyWith(sourceDatabase: '', pairs: const []),
+      );
+    }
     if (draft.isNew && _isProduction(id)) {
       draft = draft.copyWith(script: draft.script.copyWith(allowWrites: false));
     }
@@ -381,10 +422,19 @@ class JobEditorController extends Notifier<JobEditorState> {
   }
 
   void setKind(JobKind kind) {
-    if (state.offeredKinds.contains(kind)) {
-      _update(state.draft.copyWith(kind: kind));
+    if (!state.offeredKinds.contains(kind)) return;
+    var draft = state.draft.copyWith(kind: kind);
+    if (kind == JobKind.sync && draft.sync.sourceConnectionId.isEmpty) {
+      draft = draft.copyWith(
+        sync: draft.sync.copyWith(sourceConnectionId: draft.connectionId),
+      );
     }
+    _update(draft);
   }
+
+  void updateSync(SyncDraft sync) => _update(
+    state.draft.copyWith(sync: sync, connectionId: sync.sourceConnectionId),
+  );
 
   void updateScript(ScriptDraft script) =>
       _update(state.draft.copyWith(script: script));

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/task_manager_controller.dart';
+import '../application/sync_capability.dart';
 import '../domain/task_models.dart';
+import 'sync_slot_flows.dart';
 
 TaskManagerController _manager(WidgetRef ref) =>
     ref.read(taskManagerControllerProvider.notifier);
@@ -107,6 +109,9 @@ Future<void> deleteJobFlow(
   WidgetRef ref,
   JobModel job,
 ) async {
+  if (job.kind == JobKind.sync && ref.read(syncAvailableProvider)) {
+    return deleteSyncJobFlow(context, ref, job);
+  }
   final ok = await _confirm(
     context,
     title: 'Delete "${job.name}"?',

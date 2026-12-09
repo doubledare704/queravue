@@ -4,6 +4,7 @@ import '../../compare/domain/data_compare_models.dart';
 import '../../schema/domain/schema_models.dart';
 import '../../table_view/domain/table_models.dart';
 import '../../transfer/domain/transfer_models.dart';
+import 'sync_models.dart';
 import 'task_models.dart';
 
 enum OverlapChoice { skip, queue }
@@ -210,17 +211,20 @@ class CompareDraft {
 
   CompareDraft copyWith({
     String? targetConnectionId,
+    String? sourceDatabase,
+    String? targetDatabase,
+    List<TablePairConfig>? pairs,
     bool? schema,
     bool? data,
     int? driftThreshold,
     bool? notifyOnDrift,
   }) => CompareDraft(
     targetConnectionId: targetConnectionId ?? this.targetConnectionId,
-    sourceDatabase: sourceDatabase,
-    targetDatabase: targetDatabase,
+    sourceDatabase: sourceDatabase ?? this.sourceDatabase,
+    targetDatabase: targetDatabase ?? this.targetDatabase,
     schema: schema ?? this.schema,
     data: data ?? this.data,
-    pairs: pairs,
+    pairs: pairs ?? this.pairs,
     driftThreshold: driftThreshold ?? this.driftThreshold,
     notifyOnDrift: notifyOnDrift ?? this.notifyOnDrift,
   );
@@ -282,6 +286,7 @@ class JobDraft {
     this.export = const ExportDraft(),
     this.import = const ImportDraft(),
     this.compare = const CompareDraft(),
+    this.sync = const SyncDraft(),
     this.triggers = const [],
     this.policy = const PolicyDraft(),
     this.notify = const [],
@@ -297,6 +302,7 @@ class JobDraft {
   final ExportDraft export;
   final ImportDraft import;
   final CompareDraft compare;
+  final SyncDraft sync;
   final List<TriggerModel> triggers;
   final PolicyDraft policy;
   final List<NotifyRuleDraft> notify;
@@ -314,6 +320,7 @@ class JobDraft {
     ExportDraft? export,
     ImportDraft? import,
     CompareDraft? compare,
+    SyncDraft? sync,
     List<TriggerModel>? triggers,
     PolicyDraft? policy,
     List<NotifyRuleDraft>? notify,
@@ -328,6 +335,7 @@ class JobDraft {
     export: export ?? this.export,
     import: import ?? this.import,
     compare: compare ?? this.compare,
+    sync: sync ?? this.sync,
     triggers: triggers ?? this.triggers,
     policy: policy ?? this.policy,
     notify: notify ?? this.notify,

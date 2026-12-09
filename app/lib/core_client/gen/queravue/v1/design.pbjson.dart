@@ -416,6 +416,44 @@ const DropIndexChange$json = {
 final $typed_data.Uint8List dropIndexChangeDescriptor = $convert
     .base64Decode('Cg9Ecm9wSW5kZXhDaGFuZ2USEgoEbmFtZRgBIAEoCVIEbmFtZQ==');
 
+@$core.Deprecated('Use createCollectionDescriptor instead')
+const CreateCollection$json = {
+  '1': 'CreateCollection',
+};
+
+/// Descriptor for `CreateCollection`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List createCollectionDescriptor =
+    $convert.base64Decode('ChBDcmVhdGVDb2xsZWN0aW9u');
+
+@$core.Deprecated('Use dropCollectionDescriptor instead')
+const DropCollection$json = {
+  '1': 'DropCollection',
+};
+
+/// Descriptor for `DropCollection`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List dropCollectionDescriptor =
+    $convert.base64Decode('Cg5Ecm9wQ29sbGVjdGlvbg==');
+
+@$core.Deprecated('Use setValidationChangeDescriptor instead')
+const SetValidationChange$json = {
+  '1': 'SetValidationChange',
+  '2': [
+    {
+      '1': 'rule',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.queravue.v1.ValidationRule',
+      '10': 'rule'
+    },
+  ],
+};
+
+/// Descriptor for `SetValidationChange`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setValidationChangeDescriptor = $convert.base64Decode(
+    'ChNTZXRWYWxpZGF0aW9uQ2hhbmdlEi8KBHJ1bGUYASABKAsyGy5xdWVyYXZ1ZS52MS5WYWxpZG'
+    'F0aW9uUnVsZVIEcnVsZQ==');
+
 @$core.Deprecated('Use schemaChangeDescriptor instead')
 const SchemaChange$json = {
   '1': 'SchemaChange',
@@ -537,6 +575,33 @@ const SchemaChange$json = {
       '9': 0,
       '10': 'dropIndex'
     },
+    {
+      '1': 'create_collection',
+      '3': 14,
+      '4': 1,
+      '5': 11,
+      '6': '.queravue.v1.CreateCollection',
+      '9': 0,
+      '10': 'createCollection'
+    },
+    {
+      '1': 'drop_collection',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.queravue.v1.DropCollection',
+      '9': 0,
+      '10': 'dropCollection'
+    },
+    {
+      '1': 'set_validation',
+      '3': 16,
+      '4': 1,
+      '5': 11,
+      '6': '.queravue.v1.SetValidationChange',
+      '9': 0,
+      '10': 'setValidation'
+    },
   ],
   '8': [
     {'1': 'change'},
@@ -559,7 +624,11 @@ final $typed_data.Uint8List schemaChangeDescriptor = $convert.base64Decode(
     'NrSABSCGFkZENoZWNrEkYKD2Ryb3BfY29uc3RyYWludBgLIAEoCzIbLnF1ZXJhdnVlLnYxLkRy'
     'b3BDb25zdHJhaW50SABSDmRyb3BDb25zdHJhaW50EjQKCWFkZF9pbmRleBgMIAEoCzIVLnF1ZX'
     'JhdnVlLnYxLkFkZEluZGV4SABSCGFkZEluZGV4Ej0KCmRyb3BfaW5kZXgYDSABKAsyHC5xdWVy'
-    'YXZ1ZS52MS5Ecm9wSW5kZXhDaGFuZ2VIAFIJZHJvcEluZGV4QggKBmNoYW5nZQ==');
+    'YXZ1ZS52MS5Ecm9wSW5kZXhDaGFuZ2VIAFIJZHJvcEluZGV4EkwKEWNyZWF0ZV9jb2xsZWN0aW'
+    '9uGA4gASgLMh0ucXVlcmF2dWUudjEuQ3JlYXRlQ29sbGVjdGlvbkgAUhBjcmVhdGVDb2xsZWN0'
+    'aW9uEkYKD2Ryb3BfY29sbGVjdGlvbhgPIAEoCzIbLnF1ZXJhdnVlLnYxLkRyb3BDb2xsZWN0aW'
+    '9uSABSDmRyb3BDb2xsZWN0aW9uEkkKDnNldF92YWxpZGF0aW9uGBAgASgLMiAucXVlcmF2dWUu'
+    'djEuU2V0VmFsaWRhdGlvbkNoYW5nZUgAUg1zZXRWYWxpZGF0aW9uQggKBmNoYW5nZQ==');
 
 @$core.Deprecated('Use ddlStatementDescriptor instead')
 const DdlStatement$json = {

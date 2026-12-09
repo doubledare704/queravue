@@ -127,6 +127,8 @@ abstract interface class CoreConnection {
   /// Client for schema and data comparison.
   CompareServiceClient get compareService;
 
+  SyncServiceClient get syncService;
+
   Future<UploadResponse> uploadGridFsFile(
     Stream<UploadRequest> requests,
     CancellationToken cancel,
@@ -178,6 +180,7 @@ class GrpcCoreConnection implements CoreConnection {
     taskService = TaskServiceClient(_channel, options: _auth);
     agentService = AgentServiceClient(_channel, options: _auth);
     compareService = CompareServiceClient(_channel, options: _auth);
+    syncService = SyncServiceClient(_channel, options: _auth);
   }
 
   /// Connects to [handle]'s socket. The connection is lazy; the first RPC
@@ -329,6 +332,9 @@ class GrpcCoreConnection implements CoreConnection {
 
   @override
   late final CompareServiceClient compareService;
+
+  @override
+  late final SyncServiceClient syncService;
 
   @override
   Future<UploadResponse> uploadGridFsFile(

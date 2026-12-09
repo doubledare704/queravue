@@ -54,6 +54,8 @@ const (
 	CapSlowQueries Capability = "slow_queries"
 	// CapTopology: TopologyInspector (Iteration 14, ADR 0027).
 	CapTopology Capability = "topology"
+	// CapCollectionManager: CollectionManager (Iteration 16, ADR 0034).
+	CapCollectionManager Capability = "collection_manager"
 )
 
 // CapabilitiesWithoutInterface lists capabilities that core implements on its
@@ -64,23 +66,24 @@ var CapabilitiesWithoutInterface = map[Capability]bool{CapFormat: true}
 // them. Registry tests use it to check that declared capabilities match what a
 // Conn implements.
 var CapabilityInterfaces = map[Capability]reflect.Type{
-	CapExecute:         reflect.TypeFor[Executor](),
-	CapSchemaInspector: reflect.TypeFor[SchemaInspector](),
-	CapDocumentStore:   reflect.TypeFor[DocumentStore](),
-	CapShell:           reflect.TypeFor[ShellBackend](),
-	CapIndexManager:    reflect.TypeFor[IndexManager](),
-	CapStats:           reflect.TypeFor[StatsProvider](),
-	CapValidation:      reflect.TypeFor[ValidationManager](),
-	CapCompletion:      reflect.TypeFor[ColumnLister](),
-	CapSchemaGraph:     reflect.TypeFor[RelationLister](),
-	CapKeyValueStore:   reflect.TypeFor[KeyValueStore](),
-	CapGridFS:          reflect.TypeFor[GridFS](),
-	CapBulkLoad:        reflect.TypeFor[RowLoader](),
-	CapDocumentLoad:    reflect.TypeFor[DocumentLoader](),
-	CapExplain:         reflect.TypeFor[Explainer](),
-	CapMonitor:         reflect.TypeFor[Monitor](),
-	CapSlowQueries:     reflect.TypeFor[SlowQueryLister](),
-	CapTopology:        reflect.TypeFor[TopologyInspector](),
+	CapExecute:           reflect.TypeFor[Executor](),
+	CapSchemaInspector:   reflect.TypeFor[SchemaInspector](),
+	CapDocumentStore:     reflect.TypeFor[DocumentStore](),
+	CapShell:             reflect.TypeFor[ShellBackend](),
+	CapIndexManager:      reflect.TypeFor[IndexManager](),
+	CapStats:             reflect.TypeFor[StatsProvider](),
+	CapValidation:        reflect.TypeFor[ValidationManager](),
+	CapCompletion:        reflect.TypeFor[ColumnLister](),
+	CapSchemaGraph:       reflect.TypeFor[RelationLister](),
+	CapKeyValueStore:     reflect.TypeFor[KeyValueStore](),
+	CapGridFS:            reflect.TypeFor[GridFS](),
+	CapBulkLoad:          reflect.TypeFor[RowLoader](),
+	CapDocumentLoad:      reflect.TypeFor[DocumentLoader](),
+	CapExplain:           reflect.TypeFor[Explainer](),
+	CapMonitor:           reflect.TypeFor[Monitor](),
+	CapSlowQueries:       reflect.TypeFor[SlowQueryLister](),
+	CapTopology:          reflect.TypeFor[TopologyInspector](),
+	CapCollectionManager: reflect.TypeFor[CollectionManager](),
 }
 
 // CapabilityAlternatives lists further Conn interfaces that provide a

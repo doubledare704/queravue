@@ -33,8 +33,13 @@ bool compareWithSide(WidgetRef ref, CompareSideRef side) {
       .read(editorTabsProvider.notifier)
       .openCompare(side.connectionId);
   ref.read(selectedConnectionProvider.notifier).select(tab.connectionId);
+  final state = ref.read(compareControllerProvider(tab.id));
+  if (state.applying ||
+      ref.read(dataCompareControllerProvider(tab.id)).applying) {
+    return false;
+  }
   final controller = ref.read(compareControllerProvider(tab.id).notifier);
-  if (ref.read(compareControllerProvider(tab.id)).source == null) {
+  if (state.source == null || state.source!.connectionId.isEmpty) {
     controller.setSource(side);
   } else {
     controller.setTarget(side);

@@ -419,8 +419,8 @@ class CompareHarness {
   late ProviderContainer container;
 
   List<Override> get overrides => [
-    compareRepositoryProvider.overrideWithValue(repo),
     if (extraOverrides == null) ...[
+      compareRepositoryProvider.overrideWithValue(repo),
       coreStatusProvider.overrideWith(TaskStatusStub.new),
       connectionsRepositoryProvider.overrideWithValue(
         fakeConnections(production: production),

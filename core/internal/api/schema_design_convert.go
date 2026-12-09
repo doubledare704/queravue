@@ -35,6 +35,8 @@ func changeFromProto(c *queravuev1.SchemaChange) (sqldialect.Change, error) {
 		return sqldialect.AddIndex{Index: indexSpecFromProto(v.AddIndex.GetIndex())}, nil
 	case *queravuev1.SchemaChange_DropIndex:
 		return sqldialect.DropIndex{Name: v.DropIndex.GetName()}, nil
+	case *queravuev1.SchemaChange_CreateCollection, *queravuev1.SchemaChange_DropCollection, *queravuev1.SchemaChange_SetValidation:
+		return nil, errors.New("collection and validation changes apply to document stores only")
 	}
 	return nil, errors.New("a change must set one of its steps")
 }

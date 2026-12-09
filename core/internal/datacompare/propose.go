@@ -33,8 +33,11 @@ type Proposal struct {
 // Propose matches the tables of two sides by name and picks each pair's key.
 // A pair is proposed only if StartDataDiff would accept it.
 func Propose(ctx context.Context, source, target Side, limit int) (Proposal, error) {
+	if source.Dialect == nil && target.Dialect == nil {
+		return proposeCollections(ctx, source, target, limit)
+	}
 	if source.Dialect == nil || target.Dialect == nil {
-		return Proposal{}, fmt.Errorf("%w: add collection pairs by name, tables cannot be matched on a document store", errUnsupported)
+		return Proposal{}, fmt.Errorf("%w: add collection pairs by name, tables cannot be matched across SQL and document stores", errUnsupported)
 	}
 	sourceNames, err := listTables(ctx, source)
 	if err != nil {
@@ -59,6 +62,61 @@ func Propose(ctx context.Context, source, target Side, limit int) (Proposal, err
 		proposal.Pairs = append(proposal.Pairs, spec)
 	}
 	return proposal, nil
+}
+
+func proposeCollections(ctx context.Context, source, target Side, limit int) (Proposal, error) {
+	sourceNames, err := listCollections(ctx, source)
+	if err != nil {
+		return Proposal{}, err
+	}
+	targetNames, err := listCollections(ctx, target)
+	if err != nil {
+		return Proposal{}, err
+	}
+	var proposal Proposal
+	var matched []string
+	for _, name := range sourceNames {
+		if slices.Contains(targetNames, name) {
+			matched = append(matched, name)
+		}
+	}
+	if len(matched) > limit {
+		proposal.Refused = append(proposal.Refused, Refusal{Err: fmt.Errorf("%w: %d more matching collections were not proposed", datadiff.ErrInvalid, len(matched)-limit)})
+		matched = matched[:limit]
+	}
+	for _, name := range matched {
+		proposal.Pairs = append(proposal.Pairs, &pb.TablePair{
+			Source:     &pb.TableRef{Table: name},
+			Target:     &pb.TableRef{Table: name},
+			KeyColumns: []string{"_id"},
+		})
+	}
+	return proposal, nil
+}
+
+func listCollections(ctx context.Context, side Side) ([]string, error) {
+	cm, ok := engine.As[engine.CollectionManager](side.Conn)
+	if !ok {
+		return nil, fmt.Errorf("%w: add collection pairs by name, engine cannot list collections", errUnsupported)
+	}
+	ctx, finish, err := side.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+	specs, err := cm.ListCollections(ctx, side.Database)
+	if err != nil {
+		return nil, fmt.Errorf("%w: cannot list collections", datadiff.ErrInvalid)
+	}
+	var names []string
+	for _, spec := range specs {
+		if spec.Type == engine.ObjectTypeView || strings.HasPrefix(spec.Name, "system.") {
+			continue
+		}
+		names = append(names, spec.Name)
+	}
+	slices.Sort(names)
+	return names, nil
 }
 
 type tableMatch struct{ source, target string }

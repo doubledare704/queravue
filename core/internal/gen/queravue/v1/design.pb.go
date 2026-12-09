@@ -1020,6 +1020,126 @@ func (x *DropIndexChange) GetName() string {
 	return ""
 }
 
+// CreateCollection creates the collection named by the request's table_ref.
+type CreateCollection struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateCollection) Reset() {
+	*x = CreateCollection{}
+	mi := &file_queravue_v1_design_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCollection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCollection) ProtoMessage() {}
+
+func (x *CreateCollection) ProtoReflect() protoreflect.Message {
+	mi := &file_queravue_v1_design_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCollection.ProtoReflect.Descriptor instead.
+func (*CreateCollection) Descriptor() ([]byte, []int) {
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{18}
+}
+
+// DropCollection drops the collection named by the request's table_ref.
+type DropCollection struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DropCollection) Reset() {
+	*x = DropCollection{}
+	mi := &file_queravue_v1_design_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DropCollection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DropCollection) ProtoMessage() {}
+
+func (x *DropCollection) ProtoReflect() protoreflect.Message {
+	mi := &file_queravue_v1_design_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DropCollection.ProtoReflect.Descriptor instead.
+func (*DropCollection) Descriptor() ([]byte, []int) {
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{19}
+}
+
+// SetValidationChange sets or removes the collection validator.
+type SetValidationChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Validation rule; an empty validator removes it.
+	Rule          *ValidationRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetValidationChange) Reset() {
+	*x = SetValidationChange{}
+	mi := &file_queravue_v1_design_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetValidationChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetValidationChange) ProtoMessage() {}
+
+func (x *SetValidationChange) ProtoReflect() protoreflect.Message {
+	mi := &file_queravue_v1_design_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetValidationChange.ProtoReflect.Descriptor instead.
+func (*SetValidationChange) Descriptor() ([]byte, []int) {
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *SetValidationChange) GetRule() *ValidationRule {
+	if x != nil {
+		return x.Rule
+	}
+	return nil
+}
+
 // SchemaChange is one step of a design, applied in the order sent.
 type SchemaChange struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1040,6 +1160,9 @@ type SchemaChange struct {
 	//	*SchemaChange_DropConstraint
 	//	*SchemaChange_AddIndex
 	//	*SchemaChange_DropIndex
+	//	*SchemaChange_CreateCollection
+	//	*SchemaChange_DropCollection
+	//	*SchemaChange_SetValidation
 	Change        isSchemaChange_Change `protobuf_oneof:"change"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1047,7 +1170,7 @@ type SchemaChange struct {
 
 func (x *SchemaChange) Reset() {
 	*x = SchemaChange{}
-	mi := &file_queravue_v1_design_proto_msgTypes[18]
+	mi := &file_queravue_v1_design_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1059,7 +1182,7 @@ func (x *SchemaChange) String() string {
 func (*SchemaChange) ProtoMessage() {}
 
 func (x *SchemaChange) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_design_proto_msgTypes[18]
+	mi := &file_queravue_v1_design_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1072,7 +1195,7 @@ func (x *SchemaChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchemaChange.ProtoReflect.Descriptor instead.
 func (*SchemaChange) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_design_proto_rawDescGZIP(), []int{18}
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SchemaChange) GetChange() isSchemaChange_Change {
@@ -1199,6 +1322,33 @@ func (x *SchemaChange) GetDropIndex() *DropIndexChange {
 	return nil
 }
 
+func (x *SchemaChange) GetCreateCollection() *CreateCollection {
+	if x != nil {
+		if x, ok := x.Change.(*SchemaChange_CreateCollection); ok {
+			return x.CreateCollection
+		}
+	}
+	return nil
+}
+
+func (x *SchemaChange) GetDropCollection() *DropCollection {
+	if x != nil {
+		if x, ok := x.Change.(*SchemaChange_DropCollection); ok {
+			return x.DropCollection
+		}
+	}
+	return nil
+}
+
+func (x *SchemaChange) GetSetValidation() *SetValidationChange {
+	if x != nil {
+		if x, ok := x.Change.(*SchemaChange_SetValidation); ok {
+			return x.SetValidation
+		}
+	}
+	return nil
+}
+
 type isSchemaChange_Change interface {
 	isSchemaChange_Change()
 }
@@ -1268,6 +1418,21 @@ type SchemaChange_DropIndex struct {
 	DropIndex *DropIndexChange `protobuf:"bytes,13,opt,name=drop_index,json=dropIndex,proto3,oneof"`
 }
 
+type SchemaChange_CreateCollection struct {
+	// Create a collection.
+	CreateCollection *CreateCollection `protobuf:"bytes,14,opt,name=create_collection,json=createCollection,proto3,oneof"`
+}
+
+type SchemaChange_DropCollection struct {
+	// Drop a collection.
+	DropCollection *DropCollection `protobuf:"bytes,15,opt,name=drop_collection,json=dropCollection,proto3,oneof"`
+}
+
+type SchemaChange_SetValidation struct {
+	// Set or remove a collection validator.
+	SetValidation *SetValidationChange `protobuf:"bytes,16,opt,name=set_validation,json=setValidation,proto3,oneof"`
+}
+
 func (*SchemaChange_CreateTable) isSchemaChange_Change() {}
 
 func (*SchemaChange_DropTable) isSchemaChange_Change() {}
@@ -1294,6 +1459,12 @@ func (*SchemaChange_AddIndex) isSchemaChange_Change() {}
 
 func (*SchemaChange_DropIndex) isSchemaChange_Change() {}
 
+func (*SchemaChange_CreateCollection) isSchemaChange_Change() {}
+
+func (*SchemaChange_DropCollection) isSchemaChange_Change() {}
+
+func (*SchemaChange_SetValidation) isSchemaChange_Change() {}
+
 // DdlStatement is one statement of the generated script.
 type DdlStatement struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1309,7 +1480,7 @@ type DdlStatement struct {
 
 func (x *DdlStatement) Reset() {
 	*x = DdlStatement{}
-	mi := &file_queravue_v1_design_proto_msgTypes[19]
+	mi := &file_queravue_v1_design_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1321,7 +1492,7 @@ func (x *DdlStatement) String() string {
 func (*DdlStatement) ProtoMessage() {}
 
 func (x *DdlStatement) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_design_proto_msgTypes[19]
+	mi := &file_queravue_v1_design_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1334,7 +1505,7 @@ func (x *DdlStatement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DdlStatement.ProtoReflect.Descriptor instead.
 func (*DdlStatement) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_design_proto_rawDescGZIP(), []int{19}
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DdlStatement) GetSql() string {
@@ -1373,7 +1544,7 @@ type PreviewDDLRequest struct {
 
 func (x *PreviewDDLRequest) Reset() {
 	*x = PreviewDDLRequest{}
-	mi := &file_queravue_v1_design_proto_msgTypes[20]
+	mi := &file_queravue_v1_design_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1385,7 +1556,7 @@ func (x *PreviewDDLRequest) String() string {
 func (*PreviewDDLRequest) ProtoMessage() {}
 
 func (x *PreviewDDLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_design_proto_msgTypes[20]
+	mi := &file_queravue_v1_design_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1398,7 +1569,7 @@ func (x *PreviewDDLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewDDLRequest.ProtoReflect.Descriptor instead.
 func (*PreviewDDLRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_design_proto_rawDescGZIP(), []int{20}
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PreviewDDLRequest) GetSessionId() string {
@@ -1439,7 +1610,7 @@ type PreviewDDLResponse struct {
 
 func (x *PreviewDDLResponse) Reset() {
 	*x = PreviewDDLResponse{}
-	mi := &file_queravue_v1_design_proto_msgTypes[21]
+	mi := &file_queravue_v1_design_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1451,7 +1622,7 @@ func (x *PreviewDDLResponse) String() string {
 func (*PreviewDDLResponse) ProtoMessage() {}
 
 func (x *PreviewDDLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_design_proto_msgTypes[21]
+	mi := &file_queravue_v1_design_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1464,7 +1635,7 @@ func (x *PreviewDDLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewDDLResponse.ProtoReflect.Descriptor instead.
 func (*PreviewDDLResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_design_proto_rawDescGZIP(), []int{21}
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PreviewDDLResponse) GetStatements() []*DdlStatement {
@@ -1512,7 +1683,7 @@ type ApplyDDLRequest struct {
 
 func (x *ApplyDDLRequest) Reset() {
 	*x = ApplyDDLRequest{}
-	mi := &file_queravue_v1_design_proto_msgTypes[22]
+	mi := &file_queravue_v1_design_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1524,7 +1695,7 @@ func (x *ApplyDDLRequest) String() string {
 func (*ApplyDDLRequest) ProtoMessage() {}
 
 func (x *ApplyDDLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_design_proto_msgTypes[22]
+	mi := &file_queravue_v1_design_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1537,7 +1708,7 @@ func (x *ApplyDDLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyDDLRequest.ProtoReflect.Descriptor instead.
 func (*ApplyDDLRequest) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_design_proto_rawDescGZIP(), []int{22}
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ApplyDDLRequest) GetSessionId() string {
@@ -1585,7 +1756,7 @@ type ApplyDDLResponse struct {
 
 func (x *ApplyDDLResponse) Reset() {
 	*x = ApplyDDLResponse{}
-	mi := &file_queravue_v1_design_proto_msgTypes[23]
+	mi := &file_queravue_v1_design_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +1768,7 @@ func (x *ApplyDDLResponse) String() string {
 func (*ApplyDDLResponse) ProtoMessage() {}
 
 func (x *ApplyDDLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_queravue_v1_design_proto_msgTypes[23]
+	mi := &file_queravue_v1_design_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +1781,7 @@ func (x *ApplyDDLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyDDLResponse.ProtoReflect.Descriptor instead.
 func (*ApplyDDLResponse) Descriptor() ([]byte, []int) {
-	return file_queravue_v1_design_proto_rawDescGZIP(), []int{23}
+	return file_queravue_v1_design_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ApplyDDLResponse) GetStatements() []*DdlStatement {
@@ -1645,7 +1816,7 @@ var File_queravue_v1_design_proto protoreflect.FileDescriptor
 
 const file_queravue_v1_design_proto_rawDesc = "" +
 	"\n" +
-	"\x18queravue/v1/design.proto\x12\vqueravue.v1\x1a\x17queravue/v1/admin.proto\x1a\x17queravue/v1/index.proto\x1a\x18queravue/v1/schema.proto\"\xf1\x01\n" +
+	"\x18queravue/v1/design.proto\x12\vqueravue.v1\x1a\x17queravue/v1/admin.proto\x1a\x17queravue/v1/index.proto\x1a\x18queravue/v1/schema.proto\x1a\x1cqueravue/v1/validation.proto\"\xf1\x01\n" +
 	"\n" +
 	"ColumnSpec\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1b\n" +
@@ -1709,7 +1880,11 @@ const file_queravue_v1_design_proto_rawDesc = "" +
 	"\bAddIndex\x12,\n" +
 	"\x05index\x18\x01 \x01(\v2\x16.queravue.v1.IndexSpecR\x05index\"%\n" +
 	"\x0fDropIndexChange\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"\xb7\x06\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"\x12\n" +
+	"\x10CreateCollection\"\x10\n" +
+	"\x0eDropCollection\"F\n" +
+	"\x13SetValidationChange\x12/\n" +
+	"\x04rule\x18\x01 \x01(\v2\x1b.queravue.v1.ValidationRuleR\x04rule\"\x98\b\n" +
 	"\fSchemaChange\x12=\n" +
 	"\fcreate_table\x18\x01 \x01(\v2\x18.queravue.v1.CreateTableH\x00R\vcreateTable\x127\n" +
 	"\n" +
@@ -1729,7 +1904,10 @@ const file_queravue_v1_design_proto_rawDesc = "" +
 	"\x0fdrop_constraint\x18\v \x01(\v2\x1b.queravue.v1.DropConstraintH\x00R\x0edropConstraint\x124\n" +
 	"\tadd_index\x18\f \x01(\v2\x15.queravue.v1.AddIndexH\x00R\baddIndex\x12=\n" +
 	"\n" +
-	"drop_index\x18\r \x01(\v2\x1c.queravue.v1.DropIndexChangeH\x00R\tdropIndexB\b\n" +
+	"drop_index\x18\r \x01(\v2\x1c.queravue.v1.DropIndexChangeH\x00R\tdropIndex\x12L\n" +
+	"\x11create_collection\x18\x0e \x01(\v2\x1d.queravue.v1.CreateCollectionH\x00R\x10createCollection\x12F\n" +
+	"\x0fdrop_collection\x18\x0f \x01(\v2\x1b.queravue.v1.DropCollectionH\x00R\x0edropCollection\x12I\n" +
+	"\x0eset_validation\x18\x10 \x01(\v2 .queravue.v1.SetValidationChangeH\x00R\rsetValidationB\b\n" +
 	"\x06change\"\\\n" +
 	"\fDdlStatement\x12\x10\n" +
 	"\x03sql\x18\x01 \x01(\tR\x03sql\x12 \n" +
@@ -1778,46 +1956,50 @@ func file_queravue_v1_design_proto_rawDescGZIP() []byte {
 	return file_queravue_v1_design_proto_rawDescData
 }
 
-var file_queravue_v1_design_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_queravue_v1_design_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_queravue_v1_design_proto_goTypes = []any{
-	(*ColumnSpec)(nil),         // 0: queravue.v1.ColumnSpec
-	(*ForeignKeySpec)(nil),     // 1: queravue.v1.ForeignKeySpec
-	(*UniqueSpec)(nil),         // 2: queravue.v1.UniqueSpec
-	(*CheckSpec)(nil),          // 3: queravue.v1.CheckSpec
-	(*TableDesign)(nil),        // 4: queravue.v1.TableDesign
-	(*CreateTable)(nil),        // 5: queravue.v1.CreateTable
-	(*DropTable)(nil),          // 6: queravue.v1.DropTable
-	(*RenameTable)(nil),        // 7: queravue.v1.RenameTable
-	(*AddColumn)(nil),          // 8: queravue.v1.AddColumn
-	(*DropColumn)(nil),         // 9: queravue.v1.DropColumn
-	(*RenameColumn)(nil),       // 10: queravue.v1.RenameColumn
-	(*AlterColumn)(nil),        // 11: queravue.v1.AlterColumn
-	(*AddForeignKey)(nil),      // 12: queravue.v1.AddForeignKey
-	(*AddUnique)(nil),          // 13: queravue.v1.AddUnique
-	(*AddCheck)(nil),           // 14: queravue.v1.AddCheck
-	(*DropConstraint)(nil),     // 15: queravue.v1.DropConstraint
-	(*AddIndex)(nil),           // 16: queravue.v1.AddIndex
-	(*DropIndexChange)(nil),    // 17: queravue.v1.DropIndexChange
-	(*SchemaChange)(nil),       // 18: queravue.v1.SchemaChange
-	(*DdlStatement)(nil),       // 19: queravue.v1.DdlStatement
-	(*PreviewDDLRequest)(nil),  // 20: queravue.v1.PreviewDDLRequest
-	(*PreviewDDLResponse)(nil), // 21: queravue.v1.PreviewDDLResponse
-	(*ApplyDDLRequest)(nil),    // 22: queravue.v1.ApplyDDLRequest
-	(*ApplyDDLResponse)(nil),   // 23: queravue.v1.ApplyDDLResponse
-	(*TableRef)(nil),           // 24: queravue.v1.TableRef
-	(ReferentialAction)(0),     // 25: queravue.v1.ReferentialAction
-	(*IndexSpec)(nil),          // 26: queravue.v1.IndexSpec
-	(*AdminError)(nil),         // 27: queravue.v1.AdminError
+	(*ColumnSpec)(nil),          // 0: queravue.v1.ColumnSpec
+	(*ForeignKeySpec)(nil),      // 1: queravue.v1.ForeignKeySpec
+	(*UniqueSpec)(nil),          // 2: queravue.v1.UniqueSpec
+	(*CheckSpec)(nil),           // 3: queravue.v1.CheckSpec
+	(*TableDesign)(nil),         // 4: queravue.v1.TableDesign
+	(*CreateTable)(nil),         // 5: queravue.v1.CreateTable
+	(*DropTable)(nil),           // 6: queravue.v1.DropTable
+	(*RenameTable)(nil),         // 7: queravue.v1.RenameTable
+	(*AddColumn)(nil),           // 8: queravue.v1.AddColumn
+	(*DropColumn)(nil),          // 9: queravue.v1.DropColumn
+	(*RenameColumn)(nil),        // 10: queravue.v1.RenameColumn
+	(*AlterColumn)(nil),         // 11: queravue.v1.AlterColumn
+	(*AddForeignKey)(nil),       // 12: queravue.v1.AddForeignKey
+	(*AddUnique)(nil),           // 13: queravue.v1.AddUnique
+	(*AddCheck)(nil),            // 14: queravue.v1.AddCheck
+	(*DropConstraint)(nil),      // 15: queravue.v1.DropConstraint
+	(*AddIndex)(nil),            // 16: queravue.v1.AddIndex
+	(*DropIndexChange)(nil),     // 17: queravue.v1.DropIndexChange
+	(*CreateCollection)(nil),    // 18: queravue.v1.CreateCollection
+	(*DropCollection)(nil),      // 19: queravue.v1.DropCollection
+	(*SetValidationChange)(nil), // 20: queravue.v1.SetValidationChange
+	(*SchemaChange)(nil),        // 21: queravue.v1.SchemaChange
+	(*DdlStatement)(nil),        // 22: queravue.v1.DdlStatement
+	(*PreviewDDLRequest)(nil),   // 23: queravue.v1.PreviewDDLRequest
+	(*PreviewDDLResponse)(nil),  // 24: queravue.v1.PreviewDDLResponse
+	(*ApplyDDLRequest)(nil),     // 25: queravue.v1.ApplyDDLRequest
+	(*ApplyDDLResponse)(nil),    // 26: queravue.v1.ApplyDDLResponse
+	(*TableRef)(nil),            // 27: queravue.v1.TableRef
+	(ReferentialAction)(0),      // 28: queravue.v1.ReferentialAction
+	(*IndexSpec)(nil),           // 29: queravue.v1.IndexSpec
+	(*ValidationRule)(nil),      // 30: queravue.v1.ValidationRule
+	(*AdminError)(nil),          // 31: queravue.v1.AdminError
 }
 var file_queravue_v1_design_proto_depIdxs = []int32{
-	24, // 0: queravue.v1.ForeignKeySpec.referenced_table:type_name -> queravue.v1.TableRef
-	25, // 1: queravue.v1.ForeignKeySpec.on_delete:type_name -> queravue.v1.ReferentialAction
-	25, // 2: queravue.v1.ForeignKeySpec.on_update:type_name -> queravue.v1.ReferentialAction
+	27, // 0: queravue.v1.ForeignKeySpec.referenced_table:type_name -> queravue.v1.TableRef
+	28, // 1: queravue.v1.ForeignKeySpec.on_delete:type_name -> queravue.v1.ReferentialAction
+	28, // 2: queravue.v1.ForeignKeySpec.on_update:type_name -> queravue.v1.ReferentialAction
 	0,  // 3: queravue.v1.TableDesign.columns:type_name -> queravue.v1.ColumnSpec
 	2,  // 4: queravue.v1.TableDesign.uniques:type_name -> queravue.v1.UniqueSpec
 	3,  // 5: queravue.v1.TableDesign.checks:type_name -> queravue.v1.CheckSpec
 	1,  // 6: queravue.v1.TableDesign.foreign_keys:type_name -> queravue.v1.ForeignKeySpec
-	26, // 7: queravue.v1.TableDesign.indexes:type_name -> queravue.v1.IndexSpec
+	29, // 7: queravue.v1.TableDesign.indexes:type_name -> queravue.v1.IndexSpec
 	4,  // 8: queravue.v1.CreateTable.design:type_name -> queravue.v1.TableDesign
 	0,  // 9: queravue.v1.AddColumn.column:type_name -> queravue.v1.ColumnSpec
 	0,  // 10: queravue.v1.AlterColumn.before:type_name -> queravue.v1.ColumnSpec
@@ -1825,37 +2007,41 @@ var file_queravue_v1_design_proto_depIdxs = []int32{
 	1,  // 12: queravue.v1.AddForeignKey.foreign_key:type_name -> queravue.v1.ForeignKeySpec
 	2,  // 13: queravue.v1.AddUnique.unique:type_name -> queravue.v1.UniqueSpec
 	3,  // 14: queravue.v1.AddCheck.check:type_name -> queravue.v1.CheckSpec
-	26, // 15: queravue.v1.AddIndex.index:type_name -> queravue.v1.IndexSpec
-	5,  // 16: queravue.v1.SchemaChange.create_table:type_name -> queravue.v1.CreateTable
-	6,  // 17: queravue.v1.SchemaChange.drop_table:type_name -> queravue.v1.DropTable
-	7,  // 18: queravue.v1.SchemaChange.rename_table:type_name -> queravue.v1.RenameTable
-	8,  // 19: queravue.v1.SchemaChange.add_column:type_name -> queravue.v1.AddColumn
-	9,  // 20: queravue.v1.SchemaChange.drop_column:type_name -> queravue.v1.DropColumn
-	10, // 21: queravue.v1.SchemaChange.rename_column:type_name -> queravue.v1.RenameColumn
-	11, // 22: queravue.v1.SchemaChange.alter_column:type_name -> queravue.v1.AlterColumn
-	12, // 23: queravue.v1.SchemaChange.add_foreign_key:type_name -> queravue.v1.AddForeignKey
-	13, // 24: queravue.v1.SchemaChange.add_unique:type_name -> queravue.v1.AddUnique
-	14, // 25: queravue.v1.SchemaChange.add_check:type_name -> queravue.v1.AddCheck
-	15, // 26: queravue.v1.SchemaChange.drop_constraint:type_name -> queravue.v1.DropConstraint
-	16, // 27: queravue.v1.SchemaChange.add_index:type_name -> queravue.v1.AddIndex
-	17, // 28: queravue.v1.SchemaChange.drop_index:type_name -> queravue.v1.DropIndexChange
-	24, // 29: queravue.v1.PreviewDDLRequest.table_ref:type_name -> queravue.v1.TableRef
-	18, // 30: queravue.v1.PreviewDDLRequest.changes:type_name -> queravue.v1.SchemaChange
-	19, // 31: queravue.v1.PreviewDDLResponse.statements:type_name -> queravue.v1.DdlStatement
-	27, // 32: queravue.v1.PreviewDDLResponse.error:type_name -> queravue.v1.AdminError
-	24, // 33: queravue.v1.ApplyDDLRequest.table_ref:type_name -> queravue.v1.TableRef
-	18, // 34: queravue.v1.ApplyDDLRequest.changes:type_name -> queravue.v1.SchemaChange
-	19, // 35: queravue.v1.ApplyDDLResponse.statements:type_name -> queravue.v1.DdlStatement
-	27, // 36: queravue.v1.ApplyDDLResponse.error:type_name -> queravue.v1.AdminError
-	20, // 37: queravue.v1.SchemaDesignService.PreviewDDL:input_type -> queravue.v1.PreviewDDLRequest
-	22, // 38: queravue.v1.SchemaDesignService.ApplyDDL:input_type -> queravue.v1.ApplyDDLRequest
-	21, // 39: queravue.v1.SchemaDesignService.PreviewDDL:output_type -> queravue.v1.PreviewDDLResponse
-	23, // 40: queravue.v1.SchemaDesignService.ApplyDDL:output_type -> queravue.v1.ApplyDDLResponse
-	39, // [39:41] is the sub-list for method output_type
-	37, // [37:39] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	29, // 15: queravue.v1.AddIndex.index:type_name -> queravue.v1.IndexSpec
+	30, // 16: queravue.v1.SetValidationChange.rule:type_name -> queravue.v1.ValidationRule
+	5,  // 17: queravue.v1.SchemaChange.create_table:type_name -> queravue.v1.CreateTable
+	6,  // 18: queravue.v1.SchemaChange.drop_table:type_name -> queravue.v1.DropTable
+	7,  // 19: queravue.v1.SchemaChange.rename_table:type_name -> queravue.v1.RenameTable
+	8,  // 20: queravue.v1.SchemaChange.add_column:type_name -> queravue.v1.AddColumn
+	9,  // 21: queravue.v1.SchemaChange.drop_column:type_name -> queravue.v1.DropColumn
+	10, // 22: queravue.v1.SchemaChange.rename_column:type_name -> queravue.v1.RenameColumn
+	11, // 23: queravue.v1.SchemaChange.alter_column:type_name -> queravue.v1.AlterColumn
+	12, // 24: queravue.v1.SchemaChange.add_foreign_key:type_name -> queravue.v1.AddForeignKey
+	13, // 25: queravue.v1.SchemaChange.add_unique:type_name -> queravue.v1.AddUnique
+	14, // 26: queravue.v1.SchemaChange.add_check:type_name -> queravue.v1.AddCheck
+	15, // 27: queravue.v1.SchemaChange.drop_constraint:type_name -> queravue.v1.DropConstraint
+	16, // 28: queravue.v1.SchemaChange.add_index:type_name -> queravue.v1.AddIndex
+	17, // 29: queravue.v1.SchemaChange.drop_index:type_name -> queravue.v1.DropIndexChange
+	18, // 30: queravue.v1.SchemaChange.create_collection:type_name -> queravue.v1.CreateCollection
+	19, // 31: queravue.v1.SchemaChange.drop_collection:type_name -> queravue.v1.DropCollection
+	20, // 32: queravue.v1.SchemaChange.set_validation:type_name -> queravue.v1.SetValidationChange
+	27, // 33: queravue.v1.PreviewDDLRequest.table_ref:type_name -> queravue.v1.TableRef
+	21, // 34: queravue.v1.PreviewDDLRequest.changes:type_name -> queravue.v1.SchemaChange
+	22, // 35: queravue.v1.PreviewDDLResponse.statements:type_name -> queravue.v1.DdlStatement
+	31, // 36: queravue.v1.PreviewDDLResponse.error:type_name -> queravue.v1.AdminError
+	27, // 37: queravue.v1.ApplyDDLRequest.table_ref:type_name -> queravue.v1.TableRef
+	21, // 38: queravue.v1.ApplyDDLRequest.changes:type_name -> queravue.v1.SchemaChange
+	22, // 39: queravue.v1.ApplyDDLResponse.statements:type_name -> queravue.v1.DdlStatement
+	31, // 40: queravue.v1.ApplyDDLResponse.error:type_name -> queravue.v1.AdminError
+	23, // 41: queravue.v1.SchemaDesignService.PreviewDDL:input_type -> queravue.v1.PreviewDDLRequest
+	25, // 42: queravue.v1.SchemaDesignService.ApplyDDL:input_type -> queravue.v1.ApplyDDLRequest
+	24, // 43: queravue.v1.SchemaDesignService.PreviewDDL:output_type -> queravue.v1.PreviewDDLResponse
+	26, // 44: queravue.v1.SchemaDesignService.ApplyDDL:output_type -> queravue.v1.ApplyDDLResponse
+	43, // [43:45] is the sub-list for method output_type
+	41, // [41:43] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_queravue_v1_design_proto_init() }
@@ -1866,8 +2052,9 @@ func file_queravue_v1_design_proto_init() {
 	file_queravue_v1_admin_proto_init()
 	file_queravue_v1_index_proto_init()
 	file_queravue_v1_schema_proto_init()
+	file_queravue_v1_validation_proto_init()
 	file_queravue_v1_design_proto_msgTypes[0].OneofWrappers = []any{}
-	file_queravue_v1_design_proto_msgTypes[18].OneofWrappers = []any{
+	file_queravue_v1_design_proto_msgTypes[21].OneofWrappers = []any{
 		(*SchemaChange_CreateTable)(nil),
 		(*SchemaChange_DropTable)(nil),
 		(*SchemaChange_RenameTable)(nil),
@@ -1881,6 +2068,9 @@ func file_queravue_v1_design_proto_init() {
 		(*SchemaChange_DropConstraint)(nil),
 		(*SchemaChange_AddIndex)(nil),
 		(*SchemaChange_DropIndex)(nil),
+		(*SchemaChange_CreateCollection)(nil),
+		(*SchemaChange_DropCollection)(nil),
+		(*SchemaChange_SetValidation)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1888,7 +2078,7 @@ func file_queravue_v1_design_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_queravue_v1_design_proto_rawDesc), len(file_queravue_v1_design_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

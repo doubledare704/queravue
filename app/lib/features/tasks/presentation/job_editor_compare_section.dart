@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -47,7 +49,13 @@ class CompareSection extends ConsumerWidget {
             onChanged: (id) {
               if (id != null) {
                 controller.updateCompare(
-                  compare.copyWith(targetConnectionId: id),
+                  id == compare.targetConnectionId
+                      ? compare
+                      : compare.copyWith(
+                          targetConnectionId: id,
+                          targetDatabase: '',
+                          pairs: const [],
+                        ),
                 );
               }
             },
@@ -83,7 +91,7 @@ class CompareSection extends ConsumerWidget {
                   keyboardType: TextInputType.number,
                   onChanged: (v) => controller.updateCompare(
                     compare.copyWith(
-                      driftThreshold: int.tryParse(v.trim()) ?? 0,
+                      driftThreshold: max(0, int.tryParse(v.trim()) ?? 0),
                     ),
                   ),
                 ),

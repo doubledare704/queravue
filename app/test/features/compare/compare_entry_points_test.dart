@@ -11,8 +11,9 @@ import 'package:queravue/features/connections/domain/models.dart';
 import 'package:queravue/features/connections/presentation/connection_sidebar.dart';
 import 'package:queravue/features/diagram/presentation/diagram_tab_view.dart';
 import 'package:queravue/features/editor/application/editor_tabs.dart';
-import 'package:queravue/features/tasks/application/schedule_prefill.dart';
 import 'package:queravue/features/tasks/application/job_editor_controller.dart';
+import 'package:queravue/features/tasks/application/schedule_prefill.dart';
+import 'package:queravue/features/tasks/data/job_draft_mapper.dart';
 import 'package:queravue/features/tasks/domain/job_draft.dart';
 import 'package:queravue/features/tasks/domain/task_models.dart';
 
@@ -29,6 +30,16 @@ const _pair = TablePairConfig(
   keyColumns: ['id'],
 );
 
+JobDraft _prefilled({List<TablePairConfig> pairs = const []}) =>
+    compareDraftFromSides(
+      name: 'Compare drift',
+      source: const CompareSideRef(connectionId: 'c2', database: 'a'),
+      target: const CompareSideRef(connectionId: 'c1', database: 'b'),
+      schema: true,
+      data: pairs.isNotEmpty,
+      pairs: pairs,
+    );
+
 JobEditorHarness _editorWithCompareKind() {
   final h = JobEditorHarness();
   h.editor.capabilitiesValue = const TaskCapabilitiesModel(
@@ -44,7 +55,10 @@ void main() {
       'the compare tab opens a COMPARE job prefilled from its sides',
       (tester) async {
         final editor = _editorWithCompareKind();
-        final h = CompareHarness(extraOverrides: editor.overrides);
+        final h = CompareHarness(
+          repo: editor.compare,
+          extraOverrides: editor.overrides,
+        );
         await h.pump(
           tester,
           capabilities: {'compare_schema', 'compare_data', 'tasks'},
@@ -88,9 +102,9 @@ void main() {
     testWidgets('the shortcut schedules and data pairs ride along', (
       tester,
     ) async {
-      final editor = _editorWithCompareKind();
+      final editor = _editorWithCompareKind()..compare.proposedPairs = [_pair];
       final h = CompareHarness(
-        repo: FakeCompareRepository(proposedPairs: [_pair]),
+        repo: editor.compare,
         extraOverrides: editor.overrides,
       );
       await h.pump(
@@ -115,6 +129,81 @@ void main() {
       expect(draft.compare.data, isTrue);
       expect(draft.compare.pairs, hasLength(1));
       expect(find.text('Data (1 table pairs)'), findsOneWidget);
+    });
+
+    testWidgets(
+      'a new compare job notifies on success so the core accepts it',
+      (tester) async {
+        final editor = _editorWithCompareKind();
+        await editor.pumpEditor(
+          tester,
+          request: JobEditorRequest(prefill: _prefilled()),
+        );
+        await tester.tap(find.byKey(const Key('job-editor-save')));
+        await editor.settle(tester);
+        final rule = editor.editor.saves.single.draft.notify.single;
+        expect(rule.events, contains(NotifyEvent.success));
+      },
+    );
+
+    test('notify on drift without a success rule is a problem', () {
+      final draft = _prefilled().copyWith(notify: const []);
+      expect(
+        jobProblems(draft),
+        contains(
+          'Notify on drift needs a notification rule with the Success event.',
+        ),
+      );
+    });
+
+    testWidgets('a negative threshold is clamped to zero', (tester) async {
+      final editor = _editorWithCompareKind();
+      await editor.pumpEditor(
+        tester,
+        request: JobEditorRequest(prefill: _prefilled()),
+      );
+      await tester.enterText(
+        find.byKey(const Key('compare-job-threshold')),
+        '-5',
+      );
+      await tester.tap(find.byKey(const Key('job-editor-save')));
+      await editor.settle(tester);
+      expect(editor.editor.saves.single.draft.compare.driftThreshold, 0);
+    });
+
+    testWidgets(
+      'changing the source connection drops stale pairs and database',
+      (tester) async {
+        final editor = _editorWithCompareKind();
+        await editor.pumpEditor(
+          tester,
+          request: JobEditorRequest(prefill: _prefilled(pairs: const [_pair])),
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byKey(const Key('job-editor'))),
+        );
+        container
+            .read(
+              jobEditorControllerProvider(
+                JobEditorRequest(prefill: _prefilled(pairs: const [_pair])),
+              ).notifier,
+            )
+            .setConnection('c1');
+        final draft = container
+            .read(
+              jobEditorControllerProvider(
+                JobEditorRequest(prefill: _prefilled(pairs: const [_pair])),
+              ),
+            )
+            .draft;
+        expect(draft.compare.pairs, isEmpty);
+        expect(draft.compare.sourceDatabase, '');
+      },
+    );
+
+    test('a compare job without a top-level connection keeps its source', () {
+      final job = draftToProto(_prefilled())..connectionId = '';
+      expect(draftFromProto(job).connectionId, 'c2');
     });
 
     testWidgets('the editor shows a prefilled COMPARE job and saves it', (
@@ -164,6 +253,21 @@ void main() {
       expect(state.source?.connectionId, 'c2');
       expect(state.target?.connectionId, 'c1');
     });
+
+    testWidgets(
+      'a half-typed side without a connection does not take the target',
+      (tester) async {
+        final h = CompareHarness();
+        await h.pump(tester);
+        h.container
+            .read(compareControllerProvider(compareTabId).notifier)
+            .setSource(const CompareSideRef(connectionId: '', database: 'x'));
+        await _chord(tester, LogicalKeyboardKey.keyL);
+        final state = h.container.read(compareControllerProvider(compareTabId));
+        expect(state.source?.connectionId, 'c1');
+        expect(state.target, isNull);
+      },
+    );
 
     testWidgets('the connection menu opens the compare tab with that source', (
       tester,
