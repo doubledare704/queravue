@@ -1,7 +1,7 @@
 // Frame times while scrolling a 1,000,000-row data diff in the row view, against a fake repository (no core).
 //
 //   cd app && flutter drive --profile -d macos \
-//     --driver=test_driver/perf_driver.dart \
+//     --driver=test_driver/compare_perf_driver.dart \
 //     --target=integration_test/compare_rowview_perf_test.dart
 // or `make test-perf-compare-rowview`. Thresholds are asserted in profile mode only.
 import 'package:flutter/foundation.dart';
@@ -30,7 +30,7 @@ Future<void> _scroll(WidgetTester tester, Finder list) async {
     kind: PointerDeviceKind.touch,
   );
   for (var i = 0; i < 240; i++) {
-    await gesture.moveBy(Offset(0, i < 120 ? -14 : 14));
+    await gesture.moveBy(Offset(0, i < 120 ? -60 : 60));
     await tester.pump();
   }
   await gesture.up();
@@ -42,12 +42,11 @@ void main() {
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets('a 1,000,000-row diff scrolls within budget', (tester) async {
-    final h = CompareHarness(
-      repo: FakeCompareRepository(
-        proposedPairs: [_pair],
-        virtualRowCount: _rows,
-      ),
+    final repo = FakeCompareRepository(
+      proposedPairs: [_pair],
+      virtualRowCount: _rows,
     );
+    final h = CompareHarness(repo: repo);
     await h.pump(tester);
     h.container.read(compareControllerProvider(compareTabId).notifier)
       ..setSource(_src)
@@ -61,9 +60,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final list = find.byKey(const Key('data-diff-list'));
+    final pagesBefore = repo.listRowsCalls.length;
     await binding.watchPerformance(
       () => _scroll(tester, list),
       reportKey: 'row_view_scroll',
+    );
+    expect(
+      repo.listRowsCalls.length,
+      greaterThan(pagesBefore),
+      reason: 'the timed scroll must load another page of rows',
     );
     binding.reportData = {
       ...?binding.reportData,

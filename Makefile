@@ -130,7 +130,7 @@ perf-db-down: ## Remove the perf compose project and its volumes
 	dev/perf-compare-db.sh down
 
 test-perf-compare-rowview: ## Iteration 16: scroll a 1M-row data diff in the row view (profile build, fake repository, no core)
-	cd app && flutter drive --profile -d macos --driver=test_driver/perf_driver.dart --target=integration_test/compare_rowview_perf_test.dart
+	cd app && flutter drive --profile -d macos --driver=test_driver/compare_perf_driver.dart --target=integration_test/compare_rowview_perf_test.dart
 
 perf-idle-release: ## App memory on a macOS release build with the real core and docker Mongo (seeded)
 	dev/perf-release-app.sh

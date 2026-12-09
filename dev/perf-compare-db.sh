@@ -12,7 +12,7 @@ compose=(docker compose -f "$root/dev/docker-compose.yml" --profile postgres-log
 case "${1:-}" in
 up)
 	"${compose[@]}" up -d --wait postgres postgres-logical
-	"${compose[@]}" up postgres-large-seed
+	"${compose[@]}" up --exit-code-from postgres-large-seed postgres-large-seed
 	;;
 down) "${compose[@]}" down -v ;;
 *) echo "usage: $0 up|down" >&2; exit 2 ;;

@@ -40,7 +40,7 @@ func perfConn(t *testing.T) engine.Conn {
 	t.Helper()
 	port := os.Getenv(perfPortEnv)
 	if port == "" {
-		port = "5432"
+		t.Fatalf("set %s to the dedicated perf database (make perf-compare); the dev database is never used", perfPortEnv)
 	}
 	conn, err := postgres.New(postgres.VariantPostgres).Connect(t.Context(), engine.Config{EngineID: postgres.IDPostgres, Params: map[string]string{
 		postgres.ParamHost: "127.0.0.1", postgres.ParamPort: port, postgres.ParamUser: "queravue", postgres.ParamDatabase: "queravue",
@@ -58,7 +58,10 @@ func TestIntegrationPerfDataDiffPostgres(t *testing.T) {
 	}
 	rows := perfRowsDefault
 	if v := os.Getenv(perfRowsEnv); v != "" {
-		rows, _ = strconv.Atoi(v)
+		var err error
+		if rows, err = strconv.Atoi(v); err != nil || rows < 1000 {
+			t.Fatalf("%s=%q must be an integer of at least 1000", perfRowsEnv, v)
+		}
 	}
 	source, target := perfConn(t), perfConn(t)
 	ns := fmt.Sprintf("qv_perf_%d", time.Now().UnixNano()%1_000_000)
@@ -94,6 +97,11 @@ func TestIntegrationPerfDataDiffPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	spill := spillBytes(t, stateDir)
+	wantOnlySource, wantChanged, wantOnlyTarget := uint64(rows/20), uint64(rows/25-rows/100), uint64((rows+49)/50)
+	want := datadiff.Counts{OnlySource: wantOnlySource, OnlyTarget: wantOnlyTarget, Changed: wantChanged, Same: uint64(rows) - wantOnlySource - wantChanged}
+	if got != want {
+		t.Fatalf("counts %+v, generated %+v", got, want)
+	}
 	t.Logf("PERF counts %+v", got)
 	t.Logf("PERF diff rows=%d wall=%.1fs rss_baseline=%.1fMiB rss_peak=%.1fMiB rss_growth=%.1fMiB spill=%.1fMiB spill_per_row=%.1fB",
 		rows, elapsed.Seconds(), baseline, peak, peak-baseline, float64(spill)/(1<<20), float64(spill)/float64(rows))

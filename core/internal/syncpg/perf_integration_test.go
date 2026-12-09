@@ -45,6 +45,7 @@ type syncRig struct {
 	dstCfg  func() *pgx.Conn
 	cancel  context.CancelFunc
 	done    chan error
+	running bool
 }
 
 func newSyncRig(t *testing.T) *syncRig {
@@ -95,11 +96,13 @@ func newSyncRig(t *testing.T) *syncRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &syncRig{
+	rig := &syncRig{
 		t: t, src: src, spec: spec, applier: applier, cp: cp,
 		srcCfg: func() *pgx.Conn { return connectDB(t, srcCfg, sec) },
 		dstCfg: func() *pgx.Conn { return connectDB(t, dstCfg, sec) },
 	}
+	t.Cleanup(rig.pause)
+	return rig
 }
 
 func (r *syncRig) start() {
@@ -108,14 +111,18 @@ func (r *syncRig) start() {
 		r.t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r.cancel, r.done = cancel, make(chan error, 1)
+	r.cancel, r.done, r.running = cancel, make(chan error, 1), true
 	go func() { r.done <- r.applier.Run(ctx, r.src, r.spec, from) }()
 }
 
 func (r *syncRig) pause() {
+	if !r.running {
+		return
+	}
+	r.running = false
 	r.cancel()
 	if err := <-r.done; err != nil && !errors.Is(err, context.Canceled) {
-		r.t.Fatalf("applier: %v", err)
+		r.t.Errorf("applier: %v", err)
 	}
 }
 
@@ -156,14 +163,16 @@ func (p *paced) write(t *testing.T, conn *pgx.Conn, d time.Duration) {
 }
 
 // lags polls the target and returns, per batch, the delay between source commit and first sight on the target.
-func (p *paced) lags(t *testing.T, conn *pgx.Conn, stop <-chan struct{}) []time.Duration {
+func (p *paced) lags(ctx context.Context, t *testing.T, conn *pgx.Conn, stop <-chan struct{}) []time.Duration {
 	t.Helper()
 	per := p.rate / 10
 	var out []time.Duration
 	for {
 		var maxID int
-		if err := conn.QueryRow(context.Background(), "SELECT COALESCE(max(id), 0) FROM public.items").Scan(&maxID); err != nil {
-			t.Error(err)
+		if err := conn.QueryRow(ctx, "SELECT COALESCE(max(id), 0) FROM public.items").Scan(&maxID); err != nil {
+			if ctx.Err() == nil {
+				t.Error(err)
+			}
 			return out
 		}
 		seen := time.Now()
@@ -194,10 +203,15 @@ func TestIntegrationPerfSyncPaced(t *testing.T) {
 	p := &paced{rate: rate}
 	stop := make(chan struct{})
 	lagCh := make(chan []time.Duration, 1)
-	go func() { lagCh <- p.lags(t, reader, stop) }()
+	pollCtx, stopPolling := context.WithCancel(context.Background())
+	var polled sync.WaitGroup
+	polled.Add(1)
+	go func() { defer polled.Done(); lagCh <- p.lags(pollCtx, t, reader, stop) }()
+	t.Cleanup(func() { stopPolling(); polled.Wait() })
 	start := time.Now()
 	p.write(t, writer, time.Duration(seconds)*time.Second)
 	writeEnd := time.Since(start)
+	appliedAtStop := int(rig.applier.Stats().Applied)
 	close(stop)
 	var lags []time.Duration
 	select {
@@ -208,6 +222,13 @@ func TestIntegrationPerfSyncPaced(t *testing.T) {
 	rig.pause()
 	baseline, peak := sampler.Stop()
 	slices.Sort(lags)
+	commitRate := float64(p.committed) / writeEnd.Seconds()
+	applyRate := float64(appliedAtStop) / writeEnd.Seconds()
+	backlogAtStop := p.committed - appliedAtStop
+	t.Logf("PERF sync observed commit_rate=%.0f/s apply_rate=%.0f/s backlog_at_writer_stop=%d changes", commitRate, applyRate, backlogAtStop)
+	if commitRate < 0.95*float64(rate) || applyRate < 0.95*float64(rate) || backlogAtStop > rate {
+		t.Errorf("did not sustain %d/s: committed %.0f/s, applied %.0f/s, backlog %d at writer stop", rate, commitRate, applyRate, backlogAtStop)
+	}
 	t.Logf("PERF sync paced rate=%d/s duration=%.0fs changes=%d lag_p50=%s lag_p95=%s lag_max=%s rss_baseline=%.1fMiB rss_peak=%.1fMiB rss_growth=%.1fMiB",
 		rate, writeEnd.Seconds(), p.committed, percentile(lags, 0.5).Round(time.Millisecond), percentile(lags, 0.95).Round(time.Millisecond),
 		lags[len(lags)-1].Round(time.Millisecond), baseline, peak, peak-baseline)

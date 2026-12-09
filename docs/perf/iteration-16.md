@@ -16,28 +16,33 @@ Rerun with `make perf-compare`, `make perf-compare-10m`, `make perf-sync`, `make
 | Data diff, 10M keys per side: completes inside the 2 GiB disk cap, time reported | 231.9 s; spill 783.5 MiB (82.2 B per row); RSS +35.9 MiB | pass |
 | Schema diff, 500-table seed: under 3 s | 87 to 101 ms (two reads and the diff, 505 changes) | pass |
 | Same: catalog queries independent of table count | 8 per side at 500 tables and at 50 tables | pass |
-| Sync PG to PG: 5,000 changes/s sustained | 5,000/s for 120 s, p95 lag 145 ms, no backlog; backlog drain 180,000 changes/s (500,000 changes in 2.8 s) | pass |
+| Sync PG to PG: 5,000 changes/s sustained | 120 s run: p95 lag 145 ms, backlog drain 180,000 changes/s (500,000 changes in 2.8 s). After review the test also records the observed rates and fails below 95% of the requested rate or with more than 1 s of backlog at writer stop; a 30 s rerun at 5,000/s read commit 4,983/s, apply 4,983/s, backlog 0 | pass |
 | Sync: p95 lag under 2 s at 1,000 changes/s | 271 ms over 600 s (p50 167 ms, max 693 ms) | pass |
-| Sync: core RSS at most +30 MiB while streaming | +7.1 MiB at 1,000/s over 600 s; +8.7 MiB at 5,000/s; +21.8 MiB draining a 500,000-change backlog | pass |
+| Sync: core RSS at most +30 MiB while streaming, 1,000-change source transactions | +7.1 MiB at 1,000/s over 600 s; +8.7 MiB at 5,000/s; +21.8 MiB draining a 500,000-change backlog | pass |
+| Sync: same budget, one 200,000-change source transaction | +269 to +311 MiB | **fail** (finding 1) |
 | Sync: retained WAL during a paused target | 3.6 MiB at the pause, 19.7 MiB after 120 s at 1,000 changes/s (about 141 bytes per change, 8 to 9 MiB per minute) | measured, no number budgeted |
-| Row view: page of rows under 200 ms | 500 keys plus both full rows: 7.5, 18.7 and 24.8 ms (first, middle, last page) at 1M; 28, 66 and 101 ms at 10M | pass |
-| Row view: 60 fps scrolling a 1M-row diff | UI-thread frame build p90 0.42 ms, p99 1.07 ms, worst 1.17 ms over 235 frames; no missed frames | pass, see caveats |
-| Idle core memory unchanged against main | 36.0 MiB at `7d8a132` (before iteration 16) and 36.7 MiB at `fb3ca8f` after 60 s | +0.7 MiB (2%) |
+| Core part of the row page: `Store.ListDiff` plus `Pair.Rows` on both sides for 500 keys, in process | 17, 22 and 26 ms (first, middle, last page) at 1M; 28, 66 and 101 ms at 10M | pass (core only) |
+| Row view: a page of rows under 200 ms end to end (`ListDiffRows`, `GetRowPairs`, gRPC, Dart decoding) | not measured | open |
+| Row view: UI-thread frame build time while scrolling a 1M-row diff (fake repository, profile build, loads further pages) | p90 1.8 ms, p99 2.6 ms, worst 10.1 ms over 239 frames | measured, well under 16.7 ms |
+| Row view: 60 fps frame delivery | raster and presentation times unusable | open |
+| Idle core memory unchanged against main | 36.0 MiB at `7d8a132` (before iteration 16); 36.7 MiB at `fb3ca8f` and 37.2 MiB at the current head, after 60 s | +0.7 to +1.2 MiB (2 to 3%) |
 | Idle app (UI plus core) memory unchanged | not measured | open |
 
 ## Method and caveats
 
 **Data diff.** `TestIntegrationPerfDataDiffPostgres` (`core/internal/datacompare`) seeds both sides with `generate_series` (bigint key plus nine columns: text, int, numeric, timestamptz, boolean, double, varchar), removes every 20th row from the target, changes one column on every 25th and adds extras, then runs `datacompare.Run` into a real spill store. Counts at 1M: 50,000 only in source, 20,000 only in target, 30,000 changed, 920,000 same. RSS is the process RSS sampled every 100 ms against a baseline taken after a GC. The spill figure is the SQLite file size divided by rows per side. The 10M run took 232 s, 28 times the 1M time for 10 times the rows: the spill B-tree outgrows its 8 MiB cache. Not examined further.
 
-**Row page.** A page is `ListDiff` for 500 keys plus `Pair.Rows` on both sides for those keys, the work of `ListDiffRows` and `GetRowPairs`, measured in core without gRPC.
+**Row page.** This is an in-process timing, not the user-facing page latency: it leaves out the CompareService value conversion and differing-column work, gRPC and Dart decoding. A page is `ListDiff` for 500 keys plus `Pair.Rows` on both sides for those keys, the work of `ListDiffRows` and `GetRowPairs`, measured in core without gRPC.
 
 **Schema diff.** `TestIntegrationPerfSchemaDiff500Tables` reads schema `large` and a copy with 25 added columns through the engine connection (`FromExecutor`), counting catalog queries.
 
 **Sync.** `core/internal/syncpg/perf_integration_test.go`. The test process hosts the logical source and the applier, so its RSS is the core's. Lag is the time from the source commit (host clock) to the first poll (every 20 ms) that sees the batch on the target, so it carries up to 20 ms of polling error. Changes are inserts committed in 100 ms transactions. The backlog run commits 1,000-change transactions (60% inserts, 20% updates, 20% deletes). Retained WAL is `pg_current_wal_lsn() - restart_lsn`; after the target resumed it read 31.4 MiB because `restart_lsn` advances on the next keepalive, not at once. The "checkpoint after every target commit" rule is not measured here.
 
-**Row view frames.** `integration_test/compare_rowview_perf_test.dart` scrolls a fake repository with 1,000,000 differing rows (the fake has no latency; page latency is the core figure above). It runs as a profile build through `flutter drive`, not a release build, because release builds cannot be driven that way. The rasterizer times it reports are 0 ms and are not usable, so only UI-thread frame times are claimed. The app window must be in front or the run stalls (the first attempt hung 12 minutes while another app held focus; the numbers above are from the second run).
+**Row view frames.** The first run scrolled about 49 rows and never left the first page; after review the scroll is longer and the test asserts the fake received another page request. The numbers above are from that second version. `integration_test/compare_rowview_perf_test.dart` scrolls a fake repository with 1,000,000 differing rows (the fake has no latency; page latency is the core figure above). It runs as a profile build through `flutter drive` (report in `app/build/perf/compare_rowview_perf.json`, separate from the grid report), not a release build, because release builds cannot be driven that way. The rasterizer times it reports are 0 ms and are not usable, so only UI-thread frame times are claimed and 60 fps delivery stays open. The app window must be in front or the run stalls (the first attempt hung 12 minutes while another app held focus; the numbers above are from the second run).
 
-**Idle core.** `dev/perf-idle-core.sh` builds the core from a git ref and reads RSS at 5, 30 and 60 s with no client attached: 35.9, 35.9, 36.0 MiB at `7d8a132`; 36.7, 36.7, 36.7 MiB at HEAD.
+**Fixtures are checked.** The tests refuse to run without `COMPARE_PERF_PG_PORT` (so never against the dev database), use run-owned scratch schemas, assert 500 and 50 tables and the expected row and diff counts, and the seed service's exit status fails the script.
+
+**Idle core.** `dev/perf-idle-core.sh` builds the core from a git ref and reads RSS at 5, 30 and 60 s with no client attached: 35.9, 35.9, 36.0 MiB at `7d8a132`; 36.7, 36.7, 36.7 MiB at HEAD (a later run at the current head read 37.1 to 37.2 MiB; the script now fails if the core is not up or RSS cannot be read).
 
 ## Findings
 

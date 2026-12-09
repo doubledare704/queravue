@@ -13,8 +13,14 @@ git -C "$root" worktree add --detach "$work/src" "$ref" >/dev/null
 QUERAVUE_TOKEN=perf "$work/queravued" --socket "$work/core.sock" --state-dir "$work/state" --config-dir "$work/config" >/dev/null 2>&1 &
 pid=$!
 printf '%s %s\n' "$ref" "$(git -C "$root" rev-parse --short "$ref")"
+for _ in $(seq 1 50); do [ -S "$work/core.sock" ] && break; sleep 0.2; done
+[ -S "$work/core.sock" ] || { echo "core did not start" >&2; exit 1; }
+last=0
 for at in 5 30 60; do
-	sleep $((at - ${last:-0}))
+	sleep $((at - last))
 	last=$at
-	printf '  %3ds %.1f MiB\n' "$at" "$(echo "$(ps -o rss= -p "$pid") / 1024" | bc -l)"
+	kill -0 "$pid" 2>/dev/null || { echo "core exited after ${last}s" >&2; exit 1; }
+	kib="$(ps -o rss= -p "$pid" | tr -d ' ')"
+	[[ "$kib" =~ ^[0-9]+$ && "$kib" -gt 0 ]] || { echo "no RSS reading for pid $pid" >&2; exit 1; }
+	awk -v at="$at" -v kib="$kib" 'BEGIN { printf "  %3ds %.1f MiB\n", at, kib / 1024 }'
 done
