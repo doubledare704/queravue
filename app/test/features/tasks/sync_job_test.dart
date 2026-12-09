@@ -134,6 +134,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.compare.proposeCalls.single.$1.schema, 'sales');
     expect(h.compare.proposeCalls.single.$2.schema, '');
+    expect(find.text('sales.orders → public.orders'), findsOneWidget);
   });
 
   testWidgets(
