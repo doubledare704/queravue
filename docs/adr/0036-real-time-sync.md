@@ -1,6 +1,6 @@
 # ADR 0036 — Real-time sync
 
-**Status:** Accepted · 2026-12-05
+**Status:** Accepted · 2026-12-05 · Implemented in iteration 16 ([sync](../sync.md), exit test `make test-e2e-sync`). Behaviour that differs from the text below is under "Deviations".
 
 ## Context
 Continuous replication from a source to a target needs a job kind, a change source, checkpoints and slot hygiene. Related: ADR 0018, 0029, 0030, 0031, 0033, `docs/compare-spike.md`.
@@ -21,3 +21,7 @@ Continuous replication from a source to a target needs a job kind, a change sour
 
 ## Deviations from the proposal
 - None yet; S1 findings are already folded into the decisions above.
+- Saving or enabling a SYNC job always needs the confirmation and pin (§10), not only when a side is flagged production.
+- Orphan slots and publications are listed by preflight, with retained size; nothing drops them for you. A disabled job's status does not show the WAL its slot holds.
+- The lag limit is fixed at 30 minutes and is not a job setting; the retained WAL limit is (default 1 GiB). Both stop the job in `NEEDS_ATTENTION` and disable it.
+- A PostgreSQL source transaction is buffered whole up to 250,000 changes, and a larger one stops the job in `NEEDS_ATTENTION`. A 200,000-change transaction raised core RSS by 269 to 311 MiB, over the +30 MiB budget; a bound by size or streamed apply is open ([Iteration 16 performance](../perf/iteration-16.md)).

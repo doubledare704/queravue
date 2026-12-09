@@ -160,7 +160,7 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 
 **Known gaps (carry forward):**
 
-- **Plan compare.** `*.plan.json` files can be saved and opened read-only (follow-up to PR 6b); side-by-side compare of two plans is still open and belongs to It. 16.
+- **Plan compare.** `*.plan.json` files can be saved and opened read-only (follow-up to PR 6b); side-by-side compare of two plans was built in It. 16 (PR #158, see [explain](docs/explain.md)).
 - **DuckDB, ClickHouse and Oracle explain** came after close-out (PR 3). ClickHouse and Oracle are estimate only, and DuckDB and ClickHouse plans carry no costs, so their estimates have no hottest node.
 - **Normalised slow-query text.** A PostgreSQL `pg_stat_statements` row (only `$n`) opens the SQL editor, not a plan; `GetExplainOptions` has no generic-plan flag. A contract change is needed.
 - **Estimate-mode hottest node follows each node's own cost,** so a parent such as a Gather Merge can win. The exit test analyses; in an analysed SQL Server sort the hottest node is `Parallelism (Gather Streams)` and `SORT_SPILL` sits on the sort below it. An unindexed Mongo `$lookup` gets no `NO_INDEX_FOR_FILTER`.
@@ -182,13 +182,30 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 - Registration was run for real only on macOS; the systemd unit and the Windows logon task are golden and CI-task tested. Real logon, logged-out and lingering runs, a Linux Secret Service prompter and a locked login keychain are unverified (ADR 0029).
 - Parquet import runs only with the `duckdb` build tag and was not part of the default run; the Docker-backed PR 6 tests need Docker.
 - The launcher reports a taken agent lock by retrying up to three times, not with a typed exception.
-- COMPARE jobs are reserved, not implemented (Iteration 16). Slack was never sent to a real workspace; Linux and Windows desktop notifications were not run on those systems.
+- COMPARE jobs were reserved here and built in Iteration 16. Slack was never sent to a real workspace; Linux and Windows desktop notifications were not run on those systems.
 
-### It. 16 — Data compare + real-time sync
-- Schema diff (SQL + Mongo validators/indexes) → migration script.
-- Data diff by key with summary + row-level view → sync script.
-- Real-time one-way sync (Postgres logical replication / Mongo change streams → target).
-- **Done when:** two databases diverged by a test script are reconciled exactly.
+### It. 16 — Data compare + real-time sync ✅ done
+- ✅ Schema diff (SQL, plus Mongo validators and indexes) → migration script.
+- ✅ Data diff by key with summary + row-level view → sync script.
+- ✅ Real-time one-way sync (Postgres logical replication / Mongo change streams → target).
+- ✅ **Done when:** two databases diverged by a test script are reconciled exactly. Gate 1 and Gate 2 below.
+
+**Status:** done in PRs #129 to #163 (ADRs 0034 to 0036 accepted, protocol version 16): contract; schema diff and migration (SQL and Mongo); data diff, sync script and apply; PostgreSQL logical replication and Mongo change-stream sync as a continuous `SYNC` job; `COMPARE` drift jobs; Compare tab, data diff row view, job editor sections and sync status panel; plan compare; the two exit tests; perf runs. Plan: `docs/plans/iteration-16.md`. Behaviour: [compare](docs/compare.md), [sync](docs/sync.md), [data sync](docs/engines/data-sync.md). Measurements: [Iteration 16](docs/perf/iteration-16.md).
+
+**Gate 1 (`make test-e2e-compare`, PR #162):** two scratch PostgreSQL databases and two MongoDB databases seeded with 100,000 customers and orders (foreign key, index, an identical view that is not compared), a scripted divergence with recorded counts (4 and 3 schema changes; 500 / 300 / 700 rows). The app flow ran schema diff, migration, an empty re-diff, data diff, sync with deletes and an empty re-diff. Independent hashes (data and schema fingerprint) of both sides were equal afterwards. With the target flagged production, apply without confirmation was refused and the target was verified unchanged. Passed locally on macOS in about 1 minute.
+
+**Gate 2 (`make test-e2e-sync`, PR #162):** `SYNC` jobs PostgreSQL to PostgreSQL and MongoDB to MongoDB on an isolated agent: initial copy, 50,000 mixed changes (update, insert, delete, truncate) with replay deletes on, `kill -9` of the agent at 20,000 changes, restart, equal hashes, retained WAL 2.4 MB against the 64 MiB limit, no duplicate keys, slot and publication gone after deleting the job. Passed locally on macOS in about 3 minutes. Both gates end with a canary check: values carrying `CANARY-<hex>` were not found in process output, config and state files, run history, logs or webhook bodies.
+
+**Performance (PR #163, [details](docs/perf/iteration-16.md)):** every measured budget passed. A 1M-row data diff took 8.4 s and +30.6 MiB RSS at 77.7 bytes of spill per row; a 10M diff took 232 s inside the disk cap. A schema diff of 500 tables took about 0.1 s with 8 catalog queries per side. Sync held 5,000 changes/s with p95 lag 145 ms, and 1,000 changes/s for 10 minutes with p95 lag 271 ms, at +7 to +9 MiB core RSS. The core part of a row page took at most 101 ms; the row view's UI frame build time was p90 1.8 ms and p99 2.6 ms (fake repository, profile build). Idle core memory grew 0.7 MiB.
+
+**Known gaps (carry forward):**
+- **A large source transaction is buffered whole in core.** One 200,000-change PostgreSQL transaction raised RSS by 269 to 311 MiB against the +30 MiB budget; above 250,000 changes the job stops in `NEEDS_ATTENTION`. Needs a size bound or streamed apply and an ADR 0036 note.
+- **Not run:** the 10-minute sync run was not repeated after the perf review changed the test (only a 30 s rerun at 5,000/s); the e2e failure path that cleans up after an aborted run (slot, publication, keychain entries) was never exercised; Linux and Windows; the two Gate 2 engines run one after the other, not at the same time; the e2e runs cover PostgreSQL and MongoDB only (MySQL, MariaDB, SQL Server and SQLite are covered by Go tests, Oracle, DuckDB and CockroachDB sync are unverified against live servers, ClickHouse is compare-only).
+- **Lost history is tested only in opt-in, single runs.** On MongoDB 8.0.34 a 990 MiB oplog rolled past the saved position after about 1,101 MiB of scratch writes; the runner stopped and a reset plus a reconcile with delete replay gave equal hashes. The test changes the server-wide oplog size and needs a disposable replica set (`QV_SYNC_ROLLOVER_MONGO_HOST`). On PostgreSQL 17.11 a dropped slot and a `wal_status=lost` slot both returned the typed re-copy error, but that test does not run the scheduler or the re-copy workflow. See [data sync](docs/engines/data-sync.md#continuous-sync-lost-history).
+- **Open perf items:** a row page measured end to end through gRPC and Dart (under 200 ms) was not measured; 60 fps delivery is open because raster times were unusable (the frame figures come from a profile build with a fake repository); the app's idle memory with the release build was not measured; the 10M diff is 28 times the 1M time for 10 times the rows (spill cache) and was not examined further.
+- **Preflight and tunnels:** managed-service fixes (RDS, Cloud SQL, Azure, Neon, Supabase) and SSH-tunnelled replication are not exercised by the e2e or perf runs.
+- **Not built:** a "possible rename" hint (a rename is a drop plus an add); migrating target to source (swap the sides); one-click removal of orphan slots (preflight lists them, you drop them on the source); a lag limit setting (fixed at 30 minutes); WAL held by a disabled job in the status panel; view definition compare; a database-side checksum fast path; MySQL binlog and other real-time sources; a scheduled diff-and-apply option on `COMPARE` jobs.
+- Gate 2 keeps four scratch connection passwords in the login keychain while it runs (the agent is killed and must find them again); the test and its failure cleanup delete them.
 
 ## Phase E — Pro & 1.0 (it. 17–19)
 

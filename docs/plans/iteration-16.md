@@ -1,6 +1,6 @@
 # Iteration 16 plan — Data compare + real-time sync
 
-**Status:** Approved · 2026-12-05 · Protocol version 16 · ADRs 0034 to 0036. Owner signed off D1 to D6 on 2026-12-05 (D5 as amended in ADR 0036 §8; D6 `pglogrepl` stops at PR 6 if the S1 spike finds a blocker). ADR 0036 changes the security model (replication privileges, slots on source servers) and adds a dependency, which AGENTS.md "Ask before" covered by that sign-off.
+**Status:** Done · 2026-12-09 · Protocol version 16 · ADRs 0034 to 0036 (accepted). Built in PRs #129 to #163; Gate 1 and Gate 2 exit tests are `make test-e2e-compare` and `make test-e2e-sync` ([dev/e2e/README.md](../../dev/e2e/README.md)); measurements in [docs/perf/iteration-16.md](../perf/iteration-16.md); behaviour in [compare](../compare.md) and [sync](../sync.md); known gaps in the ROADMAP entry for iteration 16. Owner signed off D1 to D6 on 2026-12-05 (D5 as amended in ADR 0036 §8; D6 `pglogrepl` stops at PR 6 if the S1 spike finds a blocker). ADR 0036 changes the security model (replication privileges, slots on source servers) and adds a dependency, which AGENTS.md "Ask before" covered by that sign-off.
 
 ## Goal (from ROADMAP)
 - Schema diff (SQL, plus Mongo validators and indexes) → migration script.
