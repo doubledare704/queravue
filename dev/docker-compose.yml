@@ -1,7 +1,12 @@
 # Local test databases for Queravue development and integration tests.
 # Dev-only credentials; ports bind to 127.0.0.1. Override values via dev/.env
 # (see .env.example). Seeds live in dev/seed/<engine>/; mysql and mariadb load
-# theirs on first start (drop the volume to reload).
+# theirs on first start. Volumes created before the utf8mb4 seed fix may contain
+# garbled names: run `make db-reset-mysql` or `make db-reset-mariadb` once to
+# reload the affected engine. This deletes all data in that engine's volume.
+# TiDB is ephemeral; load its seed from the repository root with:
+#   docker compose -f dev/docker-compose.yml exec -T mysql mysql --default-character-set=utf8mb4 -h tidb -P 4000 -uroot < dev/seed/tidb/01_schema.sql
+# `make test-seed-utf8` checks running MySQL, MariaDB, and seeded TiDB services.
 #
 #   docker compose -f dev/docker-compose.yml up -d --wait
 #
