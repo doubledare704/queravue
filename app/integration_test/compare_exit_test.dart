@@ -73,21 +73,21 @@ void main() {
           want.schemaChanges,
           reason: state.changes.map((x) => x.summary).join('; '),
         );
-        c.selectAllVisible();
-        await real(tester, c.buildPreview);
-        for (final id
-            in container
-                .read(compareControllerProvider(tab))
-                .unacknowledgedBreaks) {
-          c.acknowledge(id, value: true);
+        // Only safe changes, so production is the one reason to ask for confirmation.
+        for (final change in state.changes) {
+          if (change.risk == ChangeRisk.safe) c.toggle(change.id);
         }
+        await real(tester, c.buildPreview);
+        state = container.read(compareControllerProvider(tab));
+        expect(state.preview?.statements, isNotEmpty, reason: '${state.error}');
+        expect(state.unacknowledgedBreaks, isEmpty);
         await real(tester, () => c.apply(confirmed: false));
         state = container.read(compareControllerProvider(tab));
         expect(state.outcome, isNull);
         expect(
           state.error,
-          isNotNull,
-          reason: 'production apply must be refused',
+          contains('production'),
+          reason: 'the production guard must refuse the apply',
         );
         await handshake(tester, tab);
 
@@ -115,8 +115,9 @@ void main() {
 
         Future<DataCompareController> dataRun(
           String tab,
-          ConnectionProfile to,
-        ) async {
+          ConnectionProfile to, {
+          required bool includeDeletes,
+        }) async {
           final base = container.read(compareControllerProvider(tab).notifier);
           container.listen(compareControllerProvider(tab), (_, _) {});
           base.setSource(src);
@@ -139,26 +140,26 @@ void main() {
             want.onlyTarget,
           );
           expect(counts.fold<int>(0, (a, x) => a + x.changed), want.changed);
-          d.setIncludeDeletes(true);
+          d.setIncludeDeletes(includeDeletes);
           return d;
         }
 
         // Production variant, data.
         tab = 'prod-data-$engine';
-        var d = await dataRun(tab, productionTarget);
+        var d = await dataRun(tab, productionTarget, includeDeletes: false);
         await real(tester, () => d.applySync(dryRun: false, confirmed: false));
         var ds = container.read(dataCompareControllerProvider(tab));
         expect(ds.applyOutcome, isNull);
         expect(
           ds.error,
-          isNotNull,
-          reason: 'production data apply must be refused',
+          contains('production'),
+          reason: 'the production guard must refuse the apply',
         );
         await handshake(tester, tab);
 
         // Data: 500 / 300 / 700, apply with deletes, the re-diff is empty.
         tab = 'data-$engine';
-        d = await dataRun(tab, target);
+        d = await dataRun(tab, target, includeDeletes: true);
         await real(tester, () => d.applySync(dryRun: false, confirmed: true));
         ds = container.read(dataCompareControllerProvider(tab));
         expect(ds.error, isNull);

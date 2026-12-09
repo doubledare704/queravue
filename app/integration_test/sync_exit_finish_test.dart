@@ -77,6 +77,14 @@ void main() {
         );
       }
 
+      // A job event the webhook must deliver before anything is deleted.
+      final disabled = await real(
+        tester,
+        () => tasks.setJobEnabled(jobs['postgres'] as String, enabled: false),
+      );
+      expect(disabled.error, isNull, reason: '${disabled.error?.message}');
+      await handshake(tester, 'delivered');
+
       for (final engine in ['postgres', 'mongodb']) {
         final failure = await real(
           tester,

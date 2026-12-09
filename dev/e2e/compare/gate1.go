@@ -43,8 +43,9 @@ func runCompare(e *testEnv) error {
 	if err := sh(filepath.Join(e.repo, "core"), nil, "go", "build", "-o", bin, "./cmd/queravued"); err != nil {
 		return fmt.Errorf("build core: %w", err)
 	}
-	env := append(os.Environ(),
+	env := cleanEnv(
 		"QUERAVUE_CONFIG_DIR="+cfg,
+		"QUERAVUE_STATE_DIR="+cfg,
 		"QUERAVUE_SECRETS=memory",
 		"QUERAVUE_AGENT=off",
 		"QUERAVUE_CORE_BIN="+bin,

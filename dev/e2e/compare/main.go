@@ -19,26 +19,43 @@ func main() {
 	flag.Parse()
 	root, err := os.MkdirTemp("", "qv-iter16-e2e-")
 	if err != nil {
-		fail(err)
+		fmt.Fprintln(os.Stderr, "FAIL:", err)
+		os.Exit(1)
 	}
 	env := &testEnv{repo: *repo, root: root, canary: newCanary()}
-	switch *gate {
-	case "compare":
-		err = runCompare(env)
-	case "sync":
-		err = runSync(env)
-	default:
-		err = fmt.Errorf("-gate must be compare or sync")
-	}
+	err = protect(func() error {
+		switch *gate {
+		case "compare":
+			return runCompare(env)
+		case "sync":
+			return runSync(env)
+		}
+		return fmt.Errorf("-gate must be compare or sync")
+	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		*keep = true
 		fmt.Fprintln(os.Stderr, "kept", root)
 		os.Exit(1)
 	}
+	if !*keep {
+		_ = os.RemoveAll(root)
+	}
 }
 
-func fail(err error) {
-	fmt.Fprintln(os.Stderr, "FAIL:", err)
-	os.Exit(1)
+type gateFailure struct{ err error }
+
+// fail unwinds through the gate's deferred cleanup (agent, slots, keychain); protect turns it back into an error.
+func fail(err error) { panic(gateFailure{err}) }
+
+func protect(run func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			failure, ok := r.(gateFailure)
+			if !ok {
+				panic(r)
+			}
+			err = failure.err
+		}
+	}()
+	return run()
 }

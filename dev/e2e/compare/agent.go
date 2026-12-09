@@ -99,18 +99,26 @@ func (r *webhookReceiver) all() string {
 
 func (r *webhookReceiver) Close() { _ = r.server.Close() }
 
-var secretRefPattern = regexp.MustCompile(`"secretRef":\s*"([^"]+)"`)
+var (
+	secretRefPattern = regexp.MustCompile(`"secretRef":\s*"([^"]+)"`)
+	channelIDPattern = regexp.MustCompile(`"id":\s*"([^"]+)"`)
+)
 
-// removeKeychainSecrets deletes the scratch connections' keychain items that a failed
+// removeKeychainSecrets deletes the scratch connections' and webhook channel's keychain items that a failed
 // run left behind; a clean run deletes the connections in the app, so this finds none.
 func removeKeychainSecrets(cfg string) {
-	for _, name := range []string{"connections.json", "channels.json"} {
-		data, err := os.ReadFile(filepath.Join(cfg, name))
-		if err != nil {
-			continue
-		}
+	remove := func(account string) {
+		_ = exec.Command("/usr/bin/security", "delete-generic-password", "-s", "Queravue", "-a", account).Run()
+	}
+	if data, err := os.ReadFile(filepath.Join(cfg, "connections.json")); err == nil {
 		for _, m := range secretRefPattern.FindAllStringSubmatch(string(data), -1) {
-			_ = exec.Command("/usr/bin/security", "delete-generic-password", "-s", "Queravue", "-a", m[1]).Run()
+			remove(m[1])
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(cfg, "channels.json")); err == nil {
+		for _, m := range channelIDPattern.FindAllStringSubmatch(string(data), -1) {
+			remove("task-channel:" + m[1] + ":url")
+			remove("task-channel:" + m[1] + ":signing")
 		}
 	}
 }

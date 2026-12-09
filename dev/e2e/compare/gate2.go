@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -49,6 +48,7 @@ func runSync(e *testEnv) error {
 	}
 	// The keychain, not the memory store: the agent is killed and must find the passwords again.
 	agent := &agentProc{bin: bin, args: []string{"--config-dir", cfg}, env: cleanEnv("QUERAVUE_SECRETS=keychain")}
+	defer dropSyncLeftovers(e)
 	defer removeKeychainSecrets(cfg)
 	defer agent.stop()
 	if err := agent.run("agent", "install", "--mode=process"); err != nil {
@@ -116,6 +116,16 @@ func runSync(e *testEnv) error {
 
 	finish := startFlutter(appDir, flutterEnv, "integration_test/sync_exit_finish_test.dart")
 	defer finish.kill()
+	delivered := filepath.Join(shared, "delivered")
+	if err := waitFile(delivered+".ready", finish, 10*time.Minute); err != nil {
+		return err
+	}
+	if err := waitUntil("a webhook delivery for the job event", time.Minute, func() bool { return hook.all() != "" }); err != nil {
+		return err
+	}
+	if err := touch(delivered + ".go"); err != nil {
+		return err
+	}
 	if err := finish.wait(10 * time.Minute); err != nil {
 		return fmt.Errorf("finish: %w", err)
 	}
@@ -139,6 +149,14 @@ const (
 	slotCountSQL = `SELECT count(*) FROM pg_replication_slots WHERE database = '` + syncDB + `'`
 	retainedSQL  = `SELECT coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)), 0)::bigint FROM pg_replication_slots WHERE database = '` + syncDB + `'`
 )
+
+// dropSyncLeftovers removes the job's slot and publication if the gate aborted before the job was deleted.
+func dropSyncLeftovers(e *testEnv) {
+	_, _ = e.psql(syncPGService, "postgres", `SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = '`+syncDB+`' AND active_pid IS NOT NULL;
+SELECT pg_sleep(1);
+SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = '`+syncDB+`';`)
+	_, _ = e.psql(syncPGService, syncDB, `DO $$ DECLARE p text; BEGIN FOR p IN SELECT pubname FROM pg_publication LOOP EXECUTE format('DROP PUBLICATION %I', p); END LOOP; END $$;`)
+}
 
 func waitUntil(what string, within time.Duration, ok func() bool) error {
 	deadline := time.Now().Add(within)
@@ -184,8 +202,35 @@ print('ok');`, syncSeedRows, e.canary))
 	return nil
 }
 
-// idSpace tracks which item ids the load may touch.
-type idSpace struct{ next int }
+// idSpace tracks the item ids that exist, so every update and delete changes a row.
+type idSpace struct {
+	live []int
+	next int
+}
+
+func newIDSpace() *idSpace {
+	s := &idSpace{next: syncSeedRows + 1}
+	for id := 1; id <= syncSeedRows; id++ {
+		s.live = append(s.live, id)
+	}
+	return s
+}
+
+func (s *idSpace) pick(r *rand.Rand) int { return s.live[r.Intn(len(s.live))] }
+
+func (s *idSpace) take(r *rand.Rand) int {
+	i, last := r.Intn(len(s.live)), len(s.live)-1
+	id := s.live[i]
+	s.live[i], s.live = s.live[last], s.live[:last]
+	return id
+}
+
+func (s *idSpace) add() int {
+	id := s.next
+	s.next++
+	s.live = append(s.live, id)
+	return id
+}
 
 func pgBatchSQL(r *rand.Rand, first int, ids *idSpace, canary string) string {
 	var b strings.Builder
@@ -194,12 +239,11 @@ func pgBatchSQL(r *rand.Rand, first int, ids *idSpace, canary string) string {
 		case op == 10000 || op == 30000:
 			b.WriteString("TRUNCATE scratch;\n")
 		case x < 50:
-			fmt.Fprintf(&b, "UPDATE items SET qty = qty + 1, note = '%s' WHERE id = %d;\n", canary, 1+r.Intn(ids.next-1))
+			fmt.Fprintf(&b, "UPDATE items SET qty = qty + 1, note = '%s' WHERE id = %d;\n", canary, ids.pick(r))
 		case x < 75:
-			fmt.Fprintf(&b, "INSERT INTO items VALUES (%d, 'new %[1]d', 1, NULL);\n", ids.next)
-			ids.next++
+			fmt.Fprintf(&b, "INSERT INTO items VALUES (%d, 'new %[1]d', 1, NULL);\n", ids.add())
 		case x < 95:
-			fmt.Fprintf(&b, "DELETE FROM items WHERE id = %d;\n", 1+r.Intn(ids.next-1))
+			fmt.Fprintf(&b, "DELETE FROM items WHERE id = %d;\n", ids.take(r))
 		default:
 			fmt.Fprintf(&b, "INSERT INTO scratch VALUES (%d, 'x') ON CONFLICT DO NOTHING;\n", op)
 		}
@@ -214,12 +258,11 @@ func mongoBatchJS(r *rand.Rand, first int, ids *idSpace, canary string) string {
 		case op == 10000 || op == 30000:
 			scratch.WriteString("db.scratch.deleteMany({});\n")
 		case x < 50:
-			fmt.Fprintf(&items, "{updateOne: {filter: {_id: %d}, update: {$inc: {qty: 1}, $set: {note: '%s'}}}},", 1+r.Intn(ids.next-1), canary)
+			fmt.Fprintf(&items, "{updateOne: {filter: {_id: %d}, update: {$inc: {qty: 1}, $set: {note: '%s'}}}},", ids.pick(r), canary)
 		case x < 75:
-			fmt.Fprintf(&items, "{insertOne: {document: {_id: %d, label: 'new %[1]d', qty: 1}}},", ids.next)
-			ids.next++
+			fmt.Fprintf(&items, "{insertOne: {document: {_id: %d, label: 'new %[1]d', qty: 1}}},", ids.add())
 		case x < 95:
-			fmt.Fprintf(&items, "{deleteOne: {filter: {_id: %d}}},", 1+r.Intn(ids.next-1))
+			fmt.Fprintf(&items, "{deleteOne: {filter: {_id: %d}}},", ids.take(r))
 		default:
 			fmt.Fprintf(&scratch, "db.scratch.updateOne({_id: %d}, {$set: {v: 'x'}}, {upsert: true});\n", op)
 		}
@@ -238,53 +281,47 @@ type scenario struct {
 }
 
 func (s scenario) run() error {
-	var done atomic.Int64
+	reached, release := make(chan struct{}), make(chan struct{})
 	loadErr := make(chan error, 1)
 	go func() {
-		r, ids := rand.New(rand.NewSource(16)), &idSpace{next: syncSeedRows + 1}
+		r, ids := rand.New(rand.NewSource(16)), newIDSpace()
 		for first := 0; first < syncChanges; first += syncBatch {
+			if first == killAfterChanges {
+				close(reached)
+				<-release
+			}
 			if err := s.batch(r, first, ids); err != nil {
 				loadErr <- fmt.Errorf("%s load: %w", s.name, err)
 				return
 			}
-			done.Add(syncBatch)
 		}
 		loadErr <- nil
 	}()
 
-	killed := false
-	var loadDone bool
-	for !loadDone {
-		select {
-		case err := <-loadErr:
-			if err != nil {
-				return err
-			}
-			loadDone = true
-		case <-time.After(100 * time.Millisecond):
-			if !killed && done.Load() >= killAfterChanges {
-				pid, err := s.agent.waitRunning(5 * time.Second)
-				if err != nil {
-					return err
-				}
-				fmt.Println(s.name, "kill -9 agent pid", pid, "after", done.Load(), "changes")
-				if err := s.agent.kill9(pid); err != nil {
-					return err
-				}
-				time.Sleep(3 * time.Second)
-				newPid, err := s.agent.start()
-				if err != nil {
-					return fmt.Errorf("restart agent: %w", err)
-				}
-				if newPid == pid {
-					return errors.New("agent pid did not change after kill -9")
-				}
-				killed = true
-			}
-		}
+	select {
+	case <-reached:
+	case err := <-loadErr:
+		return fmt.Errorf("%s: the load ended before the crash point: %v", s.name, err)
 	}
-	if !killed {
-		return fmt.Errorf("%s: the load finished before the agent could be killed", s.name)
+	pid, err := s.agent.waitRunning(10 * time.Second)
+	if err != nil {
+		return err
+	}
+	fmt.Println(s.name, "kill -9 agent pid", pid, "after", killAfterChanges, "changes; the remaining load runs while it is down")
+	if err := s.agent.kill9(pid); err != nil {
+		return err
+	}
+	close(release)
+	time.Sleep(3 * time.Second)
+	newPid, err := s.agent.start()
+	if err != nil {
+		return fmt.Errorf("restart agent: %w", err)
+	}
+	if newPid == pid {
+		return errors.New("agent pid did not change after kill -9")
+	}
+	if err := <-loadErr; err != nil {
+		return err
 	}
 	return waitUntil(s.name+" source and target hashes to match", 5*time.Minute, s.converged)
 }
