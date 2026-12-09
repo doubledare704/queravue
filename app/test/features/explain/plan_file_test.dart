@@ -22,6 +22,18 @@ void main() {
     expect(decoded.plan.findings.first.message, contains('fetching'));
   });
 
+  test('the engine id survives encode and decode and is optional', () {
+    final original = sqlPlanFile();
+    expect(PlanFile.decode(original.encode()).engine, isNull);
+    final withEngine = PlanFile(
+      target: original.target,
+      mode: original.mode,
+      plan: original.plan,
+      engine: 'postgres',
+    );
+    expect(PlanFile.decode(withEngine.encode()).engine, 'postgres');
+  });
+
   test('a Mongo target survives encode and decode unchanged', () {
     final original = PlanFile(
       target: ExplainTarget(

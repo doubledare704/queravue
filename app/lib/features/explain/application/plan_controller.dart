@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
 import '../../../core_client/gen/queravue/v1/explain.pb.dart';
+import '../../connections/application/connections_controller.dart';
 import '../../connections/domain/cancellation.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../editor/data/query_repository.dart';
@@ -50,6 +51,7 @@ class PlanController extends Notifier<PlanState> {
   final String tabId;
   late QueryRepository _queries;
   ExplainTarget? _target;
+  String? _engine;
   String? _session;
   CancellationToken? _running;
   Timer? _cancelDelay;
@@ -90,6 +92,12 @@ class PlanController extends Notifier<PlanState> {
   Future<void> load(PlanSource source, ExplainMode preferred) async {
     if (_target != null) return;
     _target = source.target.deepCopy()..freeze();
+    _engine = ref
+        .read(connectionsControllerProvider)
+        .value
+        ?.where((profile) => profile.id == source.connectionId)
+        .firstOrNull
+        ?.engineId;
     state = const PlanState(busy: true);
     try {
       final session = await _queries.openSession(source.connectionId);
@@ -126,6 +134,7 @@ class PlanController extends Notifier<PlanState> {
   void showFile(FilePath file, PlanFile saved) {
     if (_target != null) return;
     _target = saved.target;
+    _engine = saved.engine;
     state = PlanState(
       mode: saved.mode,
       plan: PlanScene(saved.plan),
@@ -141,6 +150,7 @@ class PlanController extends Notifier<PlanState> {
       target: target,
       mode: state.mode ?? scene.plan.mode,
       plan: scene.plan,
+      engine: _engine,
     );
   }
 
