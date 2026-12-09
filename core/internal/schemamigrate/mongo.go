@@ -12,7 +12,7 @@ import (
 
 const mongoNonTransactionalWarning = "MongoDB does not run schema changes in a transaction, so statements run one at a time. If one fails, the earlier ones stay applied."
 
-// MongoTarget provides the native Mongo interfaces needed to preview and apply a migration.
+// MongoTarget holds the native capability interfaces used to preview and apply a MongoDB migration.
 type MongoTarget struct {
 	Collections engine.CollectionManager
 	Indexes     engine.IndexWriter
@@ -20,20 +20,20 @@ type MongoTarget struct {
 	Database    string
 }
 
-// MongoStep is one validated Mongo migration step with its dry-run statement.
+// MongoStep pairs a schema change with the dry-run shell statement that previewed it.
 type MongoStep struct {
 	Item       *pb.SchemaChangeItem
 	Collection string
 	Statement  sqldialect.Statement
 }
 
-// MongoMigration is the built preview and executable step list for a Mongo migration.
+// MongoMigration carries the non-transactional preview script and its ordered execution steps.
 type MongoMigration struct {
 	Script sqldialect.Script
 	Steps  []MongoStep
 }
 
-// BuildMongo turns selected Mongo schema changes into shell statements via dryRun without mutating the target.
+// BuildMongo previews selected changes via dryRun without mutating the target.
 func BuildMongo(ctx context.Context, target MongoTarget, sel *Selection) (*MongoMigration, error) {
 	mig := &MongoMigration{
 		Script: sqldialect.Script{
@@ -54,7 +54,7 @@ func BuildMongo(ctx context.Context, target MongoTarget, sel *Selection) (*Mongo
 	return mig, nil
 }
 
-// ApplyMongo runs each migration step sequentially and calls onStep after each attempt.
+// ApplyMongo executes steps sequentially and invokes onStep after each attempt for history recording.
 func ApplyMongo(ctx context.Context, target MongoTarget, steps []MongoStep, onStep func(stmt string, started time.Time, err error)) (uint32, error) {
 	var done uint32
 	for _, st := range steps {

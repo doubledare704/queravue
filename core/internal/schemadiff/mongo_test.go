@@ -2,7 +2,9 @@ package schemadiff_test
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
@@ -111,6 +113,47 @@ func TestReadMongoSnapshotAndNormalization(t *testing.T) {
 	}
 	if snap2.Unsupported["validators"] != 1 {
 		t.Errorf("Unsupported = %v, want validators=1", snap2.Unsupported)
+	}
+	if !slices.Equal(snap2.TimeSeries, []string{"metrics"}) {
+		t.Errorf("TimeSeries = %v, want [metrics]", snap2.TimeSeries)
+	}
+}
+
+type countingMongoReader struct {
+	fakeMongoReader
+	getValidationCalls atomic.Int32
+}
+
+func (c *countingMongoReader) GetValidation(ctx context.Context, db, coll string) (engine.ValidationRule, error) {
+	c.getValidationCalls.Add(1)
+	return c.fakeMongoReader.GetValidation(ctx, db, coll)
+}
+
+func TestReadMongoUsesSpecValidationAndCancels(t *testing.T) {
+	rule := engine.ValidationRule{Validator: `{"$jsonSchema":{"bsonType":"object"}}`, Level: "strict", Action: "error"}
+	r := &countingMongoReader{
+		fakeMongoReader: fakeMongoReader{
+			collections: []engine.CollectionSpec{
+				{Name: "a", Type: engine.ObjectTypeCollection, Validation: &rule},
+				{Name: "b", Type: engine.ObjectTypeCollection, Validation: &rule},
+			},
+		},
+	}
+	snap, err := schemadiff.ReadMongo(context.Background(), r, r, r, "appdb")
+	if err != nil {
+		t.Fatalf("ReadMongo: %v", err)
+	}
+	if got := r.getValidationCalls.Load(); got != 0 {
+		t.Errorf("GetValidation called %d times, want 0 when CollectionSpec.Validation is set", got)
+	}
+	if len(snap.Collections) != 2 || snap.Collections[0].Validation.Validator == "" {
+		t.Fatalf("Collections = %+v", snap.Collections)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := schemadiff.ReadMongo(ctx, r, r, r, "appdb"); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled ReadMongo err = %v, want context.Canceled", err)
 	}
 }
 
@@ -247,6 +290,54 @@ func TestDiffMongoRisksAndDependencies(t *testing.T) {
 					t.Errorf("change[%d] = (id=%q, risk=%v, deps=%v), want (id=%q, risk=%v, deps=%v)",
 						i, got.GetId(), got.GetRisk(), got.GetDependsOn(), w.id, w.risk, w.deps)
 				}
+			}
+		})
+	}
+}
+
+func TestDiffMongoShadowedViewAndTimeSeries(t *testing.T) {
+	tests := []struct {
+		name      string
+		src, tgt  schemadiff.Snapshot
+		wantID    string
+		wantRisk  pb.ChangeRisk
+		wantCount int
+	}{
+		{
+			name:   "source view vs target collection is UNSUPPORTED instead of drop",
+			src:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", Views: []string{"foo"}},
+			tgt:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", Collections: []schemadiff.Collection{{Name: "foo"}}},
+			wantID: "drop_collection:foo", wantRisk: pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, wantCount: 1,
+		},
+		{
+			name:   "source collection vs target view is UNSUPPORTED instead of create",
+			src:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", Collections: []schemadiff.Collection{{Name: "bar"}}},
+			tgt:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", Views: []string{"bar"}},
+			wantID: "create_collection:bar", wantRisk: pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, wantCount: 1,
+		},
+		{
+			name:   "source time-series vs target collection is UNSUPPORTED",
+			src:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", TimeSeries: []string{"metrics"}},
+			tgt:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", Collections: []schemadiff.Collection{{Name: "metrics"}}},
+			wantID: "drop_collection:metrics", wantRisk: pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, wantCount: 1,
+		},
+		{
+			name:   "source collection vs target time-series is UNSUPPORTED",
+			src:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", Collections: []schemadiff.Collection{{Name: "metrics"}}},
+			tgt:    schemadiff.Snapshot{Family: schemadiff.Mongo, Database: "app", TimeSeries: []string{"metrics"}},
+			wantID: "create_collection:metrics", wantRisk: pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, wantCount: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			res := schemadiff.Diff(&tc.src, &tc.tgt)
+			if len(res.Changes) != tc.wantCount {
+				t.Fatalf("got %d changes %+v, want %d", len(res.Changes), res.Changes, tc.wantCount)
+			}
+			got := res.Changes[0]
+			if got.GetId() != tc.wantID || got.GetRisk() != tc.wantRisk {
+				t.Errorf("got (id=%q, risk=%v), want (id=%q, risk=%v)", got.GetId(), got.GetRisk(), tc.wantID, tc.wantRisk)
 			}
 		})
 	}

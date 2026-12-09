@@ -28,6 +28,7 @@ type Snapshot struct {
 	Tables      []Table
 	Collections []Collection
 	Views       []string
+	TimeSeries  []string
 	ViewDeps    []ViewDependency
 	// Unsupported counts objects that are not compared, per kind.
 	Unsupported map[string]uint64

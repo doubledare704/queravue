@@ -4,9 +4,10 @@ import "context"
 
 // CollectionSpec describes a collection or view in a document database.
 type CollectionSpec struct {
-	Name   string
-	Type   ObjectType
-	Capped bool
+	Name       string
+	Type       ObjectType
+	Capped     bool
+	Validation *ValidationRule
 }
 
 // CollectionManager is implemented by Conns with CapCollectionManager.

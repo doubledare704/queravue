@@ -11,13 +11,37 @@ import (
 func (d *differ) diffMongo() {
 	src := indexCollections(d.source.Collections)
 	tgt := indexCollections(d.target.Collections)
+	srcViews := nameSet(d.source.Views)
+	tgtViews := nameSet(d.target.Views)
+	srcTS := nameSet(d.source.TimeSeries)
+	tgtTS := nameSet(d.target.TimeSeries)
 	for _, s := range d.source.Collections {
-		if _, ok := tgt[s.Name]; !ok {
+		if _, ok := tgt[s.Name]; ok {
+			continue
+		}
+		switch {
+		case tgtViews[s.Name]:
+			d.add(phaseUnsupported, changeID("create_collection", s.Name), s.Name, nil,
+				pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, "target already has a view with this name")
+		case tgtTS[s.Name]:
+			d.add(phaseUnsupported, changeID("create_collection", s.Name), s.Name, nil,
+				pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, "target already has a time-series collection with this name")
+		default:
 			d.createCollection(s)
 		}
 	}
 	for _, t := range d.target.Collections {
-		if _, ok := src[t.Name]; !ok {
+		if _, ok := src[t.Name]; ok {
+			continue
+		}
+		switch {
+		case srcViews[t.Name]:
+			d.add(phaseUnsupported, changeID("drop_collection", t.Name), t.Name, nil,
+				pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, "source has a view with this name")
+		case srcTS[t.Name]:
+			d.add(phaseUnsupported, changeID("drop_collection", t.Name), t.Name, nil,
+				pb.ChangeRisk_CHANGE_RISK_UNSUPPORTED, "source has a time-series collection with this name")
+		default:
 			d.add(phaseDropTable, changeID("drop_collection", t.Name), t.Name,
 				&pb.SchemaChange{Change: &pb.SchemaChange_DropCollection{DropCollection: &pb.DropCollection{}}},
 				pb.ChangeRisk_CHANGE_RISK_DESTRUCTIVE, "drops the collection and its documents")
@@ -28,6 +52,14 @@ func (d *differ) diffMongo() {
 			d.diffCollection(s, *t)
 		}
 	}
+}
+
+func nameSet(names []string) map[string]bool {
+	m := make(map[string]bool, len(names))
+	for _, n := range names {
+		m[n] = true
+	}
+	return m
 }
 
 func indexCollections(colls []Collection) map[string]*Collection {
