@@ -397,6 +397,26 @@ void main() {
       },
     );
 
+    testWidgets('a lost checkpoint shows the re-copy instruction', (
+      tester,
+    ) async {
+      await openSyncJob(tester);
+      sync
+          .statusOf('abc-1')
+          .add(
+            const SyncStatusModel(
+              phase: SyncPhaseModel.needsAttention,
+              error: CompareFailure(
+                CompareErrorKind.preflightFailed,
+                'checkpoint unavailable or sync mapping changed; re-copy required',
+              ),
+            ),
+          );
+      await tester.pump();
+      expect(find.text('Needs attention'), findsOneWidget);
+      expect(find.textContaining('re-copy required'), findsOneWidget);
+    });
+
     testWidgets(
       'a stream error after a status keeps the metrics and shows the error',
       (tester) async {
