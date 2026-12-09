@@ -1,5 +1,8 @@
 // Row-page latency of a 1,000,000-row data diff through the real core: gRPC plus Dart decoding.
-// Needs a PostgreSQL with the schemas rv_src.orders and rv_tgt.orders (1,000,000 rows each, every row changed).
+// Needs a PostgreSQL with the schemas rv_src.orders and rv_tgt.orders (1,000,000 rows each, every row changed), e.g.
+//   create table rv_src.orders as select g id, 'cust'||g customer, 'open' status from generate_series(1,1000000) g;
+//   create table rv_tgt.orders as select g id, 'cust'||g customer, 'closed' status from generate_series(1,1000000) g;
+//   alter table rv_src.orders add primary key (id); alter table rv_tgt.orders add primary key (id);
 //
 //   cd app && QUERAVUE_E2E=1 QUERAVUE_CONFIG_DIR=$(mktemp -d) QV_PERF_PG_PORT=5432 flutter drive --profile -d macos \
 //     --driver=test_driver/compare_page_perf_driver.dart --target=integration_test/compare_page_perf_test.dart
