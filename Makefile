@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: test-e2e-compare test-e2e-sync db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-rowview test-e2e-compare test-e2e-sync db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -113,6 +113,24 @@ workload: ## Run the slow-query workload until Ctrl-C: make workload ENGINE=post
 
 test-perf: db-up core ## Grid perf budget: 1M rows through the real core and Postgres (profile build)
 	cd app && QUERAVUE_E2E=1 flutter drive --profile -d macos --driver=test_driver/perf_driver.dart --target=integration_test/grid_perf_test.dart
+
+perf-compare: ## Iteration 16: schema diff on the 500-table seed and a 1M-row data diff (own compose project, ports 25432/25434)
+	dev/perf-compare.sh
+
+perf-compare-10m: ## Iteration 16: data diff at 10,000,000 keys per side (several minutes, about 2 GiB of docker disk)
+	COMPARE_PERF_ROWS=10000000 QUERAVUE_PERF_OUT=app/build/perf/compare-10m.txt dev/perf-compare.sh
+
+perf-sync: ## Iteration 16: sync throughput, lag, RSS, retained WAL (about 20 minutes)
+	dev/perf-sync.sh
+
+perf-idle-core: ## Idle core RSS for REF (default HEAD); run for two refs to compare, e.g. make perf-idle-core REF=7d8a132
+	dev/perf-idle-core.sh $(REF)
+
+perf-db-down: ## Remove the perf compose project and its volumes
+	dev/perf-compare-db.sh down
+
+test-perf-compare-rowview: ## Iteration 16: scroll a 1M-row data diff in the row view (profile build, fake repository, no core)
+	cd app && flutter drive --profile -d macos --driver=test_driver/compare_perf_driver.dart --target=integration_test/compare_rowview_perf_test.dart
 
 perf-idle-release: ## App memory on a macOS release build with the real core and docker Mongo (seeded)
 	dev/perf-release-app.sh
