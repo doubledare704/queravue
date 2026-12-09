@@ -127,7 +127,10 @@ class _PairEditorPanelState extends ConsumerState<PairEditorPanel> {
         ? 'No key'
         : 'Key: ${pair.keyColumns.join(', ')}';
     if (counts != null) {
-      return '$keyLabel · +${counts.onlySource} / -${counts.onlyTarget} / ~${counts.changed} / =${counts.same} · equal on ${counts.columnsCompared} of ${counts.columnsTotal} columns';
+      final columns = counts.columnsTotal > 0
+          ? ' · equal on ${counts.columnsCompared} of ${counts.columnsTotal} columns'
+          : '';
+      return '$keyLabel · +${counts.onlySource} / -${counts.onlyTarget} / ~${counts.changed} / =${counts.same}$columns';
     }
     if (progress != null) {
       return '$keyLabel · read ${progress.$1} src / ${progress.$2} tgt';

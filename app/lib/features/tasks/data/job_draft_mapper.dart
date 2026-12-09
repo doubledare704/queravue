@@ -64,15 +64,17 @@ pb.Job draftToProto(JobDraft d) {
   return job;
 }
 
+JobKind jobKindFromProto(pbenum.JobKind kind) => switch (kind) {
+  pbenum.JobKind.JOB_KIND_SCRIPT => JobKind.script,
+  pbenum.JobKind.JOB_KIND_EXPORT => JobKind.export,
+  pbenum.JobKind.JOB_KIND_IMPORT => JobKind.import,
+  pbenum.JobKind.JOB_KIND_COMPARE => JobKind.compare,
+  pbenum.JobKind.JOB_KIND_SYNC => JobKind.sync,
+  _ => JobKind.unspecified,
+};
+
 JobDraft draftFromProto(pb.Job j) {
-  final kind = switch (j.kind) {
-    pbenum.JobKind.JOB_KIND_SCRIPT => JobKind.script,
-    pbenum.JobKind.JOB_KIND_EXPORT => JobKind.export,
-    pbenum.JobKind.JOB_KIND_IMPORT => JobKind.import,
-    pbenum.JobKind.JOB_KIND_COMPARE => JobKind.compare,
-    pbenum.JobKind.JOB_KIND_SYNC => JobKind.sync,
-    _ => JobKind.unspecified,
-  };
+  final kind = jobKindFromProto(j.kind);
   return JobDraft(
     id: j.id,
     version: j.version.toInt(),

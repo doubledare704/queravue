@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'compare_models.dart';
@@ -173,7 +175,7 @@ class DiffRowKey {
     for (final v in values) '${v.length}:$v',
   ].join('|');
 
-  String get displayLabel => values.join(', ');
+  String get displayLabel => values.map(readableDocumentValue).join(', ');
 
   @override
   bool operator ==(Object other) =>
@@ -296,4 +298,21 @@ final class ApplySyncDoneEvent extends ApplySyncEvent {
   const ApplySyncDoneEvent(this.result);
 
   final ApplySyncOutcome result;
+}
+
+const _extendedJsonNumbers = {r'$numberInt', r'$numberLong', r'$numberDouble', r'$numberDecimal'};
+
+String readableDocumentValue(String text) {
+  if (!text.startsWith('{"\$')) return text;
+  try {
+    final decoded = jsonDecode(text);
+    if (decoded is! Map || decoded.length != 1) return text;
+    final tag = decoded.keys.single as String;
+    final inner = decoded[tag];
+    if (_extendedJsonNumbers.contains(tag)) return '$inner';
+    if (tag == r'$oid') return 'ObjectId("$inner")';
+  } on FormatException {
+    return text;
+  }
+  return text;
 }

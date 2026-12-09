@@ -55,7 +55,12 @@ class SyncPreflightPanel extends ConsumerWidget {
             'The sync changed since the last preflight. Run it again.',
             key: Key('sync-preflight-stale'),
           ),
-        if (result != null) ...[
+        if (result != null)
+          _RevealOnMount(
+            key: ValueKey(result),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           if (result.error != null)
             NoteText(
               result.error.toString(),
@@ -91,10 +96,34 @@ class SyncPreflightPanel extends ConsumerWidget {
                       child: const Text('Accept the failures and continue'),
                     ),
                   ),
-        ],
+              ],
+            ),
+          ),
       ],
     );
   }
+}
+
+class _RevealOnMount extends StatefulWidget {
+  const _RevealOnMount({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RevealOnMount> createState() => _RevealOnMountState();
+}
+
+class _RevealOnMountState extends State<_RevealOnMount> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, duration: Duration.zero);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _CheckTile extends StatelessWidget {

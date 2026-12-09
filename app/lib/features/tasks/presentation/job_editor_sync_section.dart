@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../compare/domain/data_compare_models.dart';
 import '../../connections/application/connections_controller.dart';
+import '../../connections/domain/models.dart';
 import '../application/job_editor_controller.dart';
 import '../application/sync_preflight_controller.dart';
+import '../domain/sync_engines.dart';
 import '../domain/sync_models.dart';
 import '../domain/task_format.dart';
 import 'job_editor_sync_preflight.dart';
@@ -28,23 +30,38 @@ class SyncSection extends ConsumerWidget {
     final connections =
         ref.watch(connectionsControllerProvider).value ?? const [];
 
+    String? engineOf(String id) {
+      for (final c in connections) {
+        if (c.id == id) return c.engineId;
+      }
+      return null;
+    }
+
+    final sourceEngine = engineOf(sync.sourceConnectionId);
+    final targetChoices = syncTargetChoices(
+      connections,
+      sync.sourceConnectionId,
+    );
+    final sourceChoices = syncSourceChoices(connections);
+
     Widget picker(
       Key key,
       String label,
       String value,
+      List<ConnectionProfile> choices,
       ValueChanged<String> onChanged,
     ) => Expanded(
       child: DropdownButtonFormField<String>(
         isExpanded: true,
         key: key,
-        initialValue: connections.any((c) => c.id == value) ? value : null,
+        initialValue: choices.any((c) => c.id == value) ? value : null,
         decoration: InputDecoration(
           labelText: label,
           isDense: true,
           border: const OutlineInputBorder(),
         ),
         items: [
-          for (final c in connections)
+          for (final c in choices)
             DropdownMenuItem(
               value: c.id,
               child: Text(c.production ? '${c.name} · production' : c.name),
@@ -67,8 +84,16 @@ class SyncSection extends ConsumerWidget {
                 const Key('sync-source'),
                 'Source',
                 sync.sourceConnectionId,
+                sourceChoices,
                 (id) => editor.updateSync(
-                  sync.copyWith(sourceConnectionId: id, tables: const []),
+                  sync.copyWith(
+                    sourceConnectionId: id,
+                    targetConnectionId:
+                        engineOf(sync.targetConnectionId) == engineOf(id)
+                        ? sync.targetConnectionId
+                        : '',
+                    tables: const [],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -76,12 +101,41 @@ class SyncSection extends ConsumerWidget {
                 const Key('sync-target'),
                 'Target (written to)',
                 sync.targetConnectionId,
+                targetChoices,
                 (id) => editor.updateSync(
                   sync.copyWith(targetConnectionId: id, tables: const []),
                 ),
               ),
             ],
           ),
+          if (sourceEngine == 'postgres') ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: CommitTextField(
+                    key: const Key('sync-source-schema'),
+                    value: preflight.sourceNamespace,
+                    label: 'Source schema (default: the connection\'s)',
+                    onChanged: (v) => ref
+                        .read(syncPreflightControllerProvider(request).notifier)
+                        .setNamespaces(source: v.trim()),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: CommitTextField(
+                    key: const Key('sync-target-schema'),
+                    value: preflight.targetNamespace,
+                    label: 'Target schema (default: the connection\'s)',
+                    onChanged: (v) => ref
+                        .read(syncPreflightControllerProvider(request).notifier)
+                        .setNamespaces(target: v.trim()),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
@@ -119,7 +173,12 @@ class SyncSection extends ConsumerWidget {
           for (final refused in preflight.refused)
             NoteText('Not synced: $refused'),
           if (sync.tables.isEmpty)
-            const NoteText('Match the source tables to target tables.')
+            NoteText(
+              preflight.proposedOnce && preflight.refused.isEmpty
+                  ? 'No tables with the same name were found. Check the schemas above, or create the tables on the target first.'
+                  : 'Match the source tables to target tables.',
+              key: const Key('sync-no-matches'),
+            )
           else
             for (var i = 0; i < sync.tables.length; i++)
               _TableRow(
