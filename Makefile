@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -135,6 +135,16 @@ db-up: ## Start test databases and wait until healthy
 
 db-down: ## Stop test databases (data volumes are kept)
 	$(COMPOSE) down
+
+db-reset-mysql db-reset-mariadb: ## Delete this engine's data volume and recreate its seeded database
+	@engine=$(@:db-reset-%=%); \
+	volume=$$($(COMPOSE) config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["volumes"][sys.argv[1]]["name"])' "$$engine") && \
+	$(COMPOSE) rm -sf "$$engine" && \
+	if docker volume inspect "$$volume" >/dev/null 2>&1; then docker volume rm "$$volume"; fi && \
+	$(COMPOSE) up -d --wait --wait-timeout 600 "$$engine"
+
+test-seed-utf8: ## Check UTF-8 seed values in running mysql, mariadb and seeded tidb
+	dev/check-mysql-seed-utf8.sh
 
 # Free memory while working on one engine: stop every compose service, then
 # start only the named one (dependencies come along). Volumes are kept.
