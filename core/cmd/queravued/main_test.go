@@ -54,7 +54,7 @@ func TestRunExitsOnStdinEOF(t *testing.T) {
 	stdinR, stdinW := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- run([]string{"--exit-on-stdin-eof"}, env(map[string]string{
+		done <- run([]string{"--exit-on-stdin-eof", "--state-dir", dir, "--config-dir", dir}, env(map[string]string{
 			"QUERAVUE_SOCKET": sock, "QUERAVUE_TOKEN": "tok",
 		}), stdinR, io.Discard)
 	}()
@@ -89,7 +89,7 @@ func TestBinarySIGTERM(t *testing.T) {
 	const token = "never-log-me-123"
 
 	var logs bytes.Buffer
-	cmd := exec.Command(bin, "--socket", sock, "--log-level", "debug")
+	cmd := exec.Command(bin, "--socket", sock, "--state-dir", dir, "--config-dir", dir, "--log-level", "debug")
 	cmd.Env = append(os.Environ(), "QUERAVUE_TOKEN="+token)
 	cmd.Stderr = &logs
 	if err := cmd.Start(); err != nil {
