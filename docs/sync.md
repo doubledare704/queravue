@@ -2,7 +2,7 @@
 
 One-way, continuous replication from a source to a target: PostgreSQL logical replication to PostgreSQL, and MongoDB change streams to MongoDB. Nothing else is supported as a source or target; mixed engines are refused ("sync requires two PostgreSQL or two MongoDB connections").
 
-Decisions: [ADR 0036](adr/0036-real-time-sync.md), [plan](plans/iteration-16.md). Spike findings: [compare spike](compare-spike.md). Lost history and the opt-in rollover tests: [data sync](engines/data-sync.md#continuous-sync-lost-history). Measurements: [Iteration 16](perf/iteration-16.md). The one-off row reconciliation that sync can use for its initial copy is described in [compare](compare.md).
+Decisions: [ADR 0036](adr/0036-real-time-sync.md), [plan](plans/iteration-16.md). Spike findings: [compare spike](compare-spike.md). Lost history and the rollover tests: [data sync](engines/data-sync.md#continuous-sync-lost-history). Measurements: [Iteration 16](perf/iteration-16.md). The one-off row reconciliation that sync can use for its initial copy is described in [compare](compare.md).
 
 ## How it runs
 
@@ -100,5 +100,5 @@ Saving or enabling any SYNC job needs confirmation, production or not: the dialo
 ## Verification and limits
 
 - **End to end:** `make test-e2e-sync` ([dev/e2e/README.md](../dev/e2e/README.md)) runs PostgreSQL and MongoDB sync jobs on an isolated agent: initial copy, 50,000 mixed changes (update, insert, delete, truncate) with replay on, `kill -9` of the agent at 20,000 changes, restart, equal hashes, retained WAL under 64 MiB, no duplicate keys, and the slot and publication gone after the job is deleted. It runs the two engines one after the other, only on macOS, and needs `make db-postgres-logical-up` (the `postgres-logical` compose service with `wal_level=logical`, port 5434).
-- **Opt-in tests** for a lost PostgreSQL slot and a Mongo oplog rollover are in [data sync](engines/data-sync.md#continuous-sync-lost-history); the lost-slot test checks the typed error, not the full re-copy workflow.
+- **Lost-history tests**: the Mongo oplog rollover test starts its own disposable replica set and runs in CI; the opt-in lost PostgreSQL slot test is in [data sync](engines/data-sync.md#continuous-sync-lost-history); the lost-slot test checks the typed error, not the full re-copy workflow.
 - **Not covered:** MySQL binlog, SQL Server, Oracle and other sources; row filters; mirroring DDL; the e2e and perf runs use docker PostgreSQL and MongoDB only, so the managed-service preflight fixes and SSH-tunnelled replication are not exercised there.

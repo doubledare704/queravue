@@ -155,6 +155,23 @@ jobs:
           QV_COSMOS_URI: ${{ secrets.QV_COSMOS_URI }}
         run: go test -count=1 -v -tags integration -run '^TestSmokeCosmosDB$' ./internal/engine/mongo
 
+  mongo-oplog-rollover:
+    name: MongoDB oplog rollover
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Same kernel constraint as the integration job (SERVER-121912).
+      QV_SYNC_ROLLOVER_MONGO_IMAGE: mongo:7.0.45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Lost-history test on a disposable replica set (about 1 minute; the test starts and removes its own container)
+        working-directory: core
+        run: go test -count=1 -timeout 15m -tags=integration -run '^TestIntegrationMongoSyncOplogRollover$' -v ./internal/tasks/
+
   integration:
     name: Integration (${{ matrix.name }})
     runs-on: ubuntu-latest
