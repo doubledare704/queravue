@@ -6,7 +6,6 @@ import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart';
 import '../../../core_client/core_connection.dart';
 import '../../../core_client/core_providers.dart';
 import '../../../core_client/gen/queravue/v1/tasks.pb.dart' as pb;
-import '../../../core_client/gen/queravue/v1/tasks.pbenum.dart' as pbenum;
 import '../../../core_client/gen/queravue/v1/tasks.pbgrpc.dart'
     show TaskServiceClient;
 import '../domain/job_draft.dart';
@@ -72,14 +71,8 @@ class GrpcJobEditorRepository implements JobEditorRepository {
       TaskCapabilitiesModel(
         jobKinds: [
           for (final k in r.jobKinds)
-            switch (k) {
-              pbenum.JobKind.JOB_KIND_SCRIPT => JobKind.script,
-              pbenum.JobKind.JOB_KIND_EXPORT => JobKind.export,
-              pbenum.JobKind.JOB_KIND_IMPORT => JobKind.import,
-              pbenum.JobKind.JOB_KIND_SYNC => JobKind.sync,
-              _ => null,
-            },
-        ].nonNulls.toList(),
+            if (jobKindFromProto(k) != JobKind.unspecified) jobKindFromProto(k),
+        ],
         channelTypes: [for (final k in r.channelKinds) channelTypeFromProto(k)],
         suggestedTimeZone: r.suggestedTimeZone,
         maxTriggers: r.limits.maxTriggers == 0 ? 8 : r.limits.maxTriggers,

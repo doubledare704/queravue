@@ -62,7 +62,7 @@ Future<void> _withConfirmation(
         : '${failure.message}\n\n${failure.hint}';
     final ok = await _confirm(
       context,
-      title: 'Confirm on a production connection',
+      title: 'Confirmation required',
       body: body,
       action: action,
     );

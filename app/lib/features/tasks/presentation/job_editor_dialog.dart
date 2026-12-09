@@ -34,7 +34,7 @@ Future<bool> _confirmWrites(
     context: context,
     builder: (context) => AlertDialog(
       key: const Key('job-confirm-dialog'),
-      title: const Text('Confirm on a production connection'),
+      title: const Text('Confirm before saving'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

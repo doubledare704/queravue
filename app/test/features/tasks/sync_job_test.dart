@@ -87,6 +87,55 @@ void main() {
     expect(find.text('public.orders → public.orders'), findsOneWidget);
   });
 
+  testWidgets('match tables says so when nothing matches', (tester) async {
+    final h = JobEditorHarness(
+      capabilities: _syncCaps,
+      compare: FakeCompareRepository(),
+    );
+    await h.pumpEditor(
+      tester,
+      request: const JobEditorRequest(
+        prefill: JobDraft(
+          name: 'S',
+          kind: JobKind.sync,
+          sync: SyncDraft(sourceConnectionId: 'c2', targetConnectionId: 'c1'),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const Key('sync-load-tables')));
+    await tester.tap(find.byKey(const Key('sync-load-tables')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sync-no-matches')), findsOneWidget);
+    expect(find.textContaining('No tables with the same name'), findsOneWidget);
+  });
+
+  testWidgets('a schema typed for the source is sent to the proposal', (
+    tester,
+  ) async {
+    final h = JobEditorHarness(
+      capabilities: _syncCaps,
+      compare: FakeCompareRepository(proposedPairs: [_pair]),
+    );
+    await h.pumpEditor(
+      tester,
+      request: const JobEditorRequest(
+        prefill: JobDraft(
+          name: 'S',
+          kind: JobKind.sync,
+          sync: SyncDraft(sourceConnectionId: 'c2', targetConnectionId: 'c1'),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const Key('sync-source-schema')));
+    await tester.enterText(find.byKey(const Key('sync-source-schema')), 'sales');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.ensureVisible(find.byKey(const Key('sync-load-tables')));
+    await tester.tap(find.byKey(const Key('sync-load-tables')));
+    await tester.pumpAndSettle();
+    expect(h.compare.proposeCalls.single.$1.schema, 'sales');
+    expect(h.compare.proposeCalls.single.$2.schema, '');
+  });
+
   testWidgets(
     'save waits for a preflight; failures show fixes and need accepting',
     (tester) async {

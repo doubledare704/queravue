@@ -18,6 +18,9 @@ class SyncPreflightState {
     this.result,
     this.acceptedSpec,
     this.refused = const [],
+    this.proposedOnce = false,
+    this.sourceNamespace = '',
+    this.targetNamespace = '',
     this.errorText,
   });
 
@@ -27,6 +30,9 @@ class SyncPreflightState {
   final PreflightModel? result;
   final SyncDraft? acceptedSpec;
   final List<CompareFailure> refused;
+  final bool proposedOnce;
+  final String sourceNamespace;
+  final String targetNamespace;
   final String? errorText;
 
   SyncPreflightState copyWith({
@@ -36,6 +42,9 @@ class SyncPreflightState {
     PreflightModel? result,
     SyncDraft? acceptedSpec,
     List<CompareFailure>? refused,
+    bool? proposedOnce,
+    String? sourceNamespace,
+    String? targetNamespace,
     String? errorText,
     bool clearError = false,
   }) => SyncPreflightState(
@@ -45,6 +54,9 @@ class SyncPreflightState {
     result: result ?? this.result,
     acceptedSpec: acceptedSpec ?? this.acceptedSpec,
     refused: refused ?? this.refused,
+    proposedOnce: proposedOnce ?? this.proposedOnce,
+    sourceNamespace: sourceNamespace ?? this.sourceNamespace,
+    targetNamespace: targetNamespace ?? this.targetNamespace,
     errorText: clearError ? null : (errorText ?? this.errorText),
   );
 
@@ -100,17 +112,27 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
 
   void accept(SyncDraft spec) => state = state.copyWith(acceptedSpec: spec);
 
+  void setNamespaces({String? source, String? target}) => state = state.copyWith(
+    sourceNamespace: source,
+    targetNamespace: target,
+    proposedOnce: false,
+  );
+
   Future<List<TablePairConfig>?> proposeTables(SyncDraft spec) async {
     state = state.copyWith(loadingTables: true, clearError: true);
     try {
       final result = await ref
           .read(compareRepositoryProvider)
           .proposePairs(
-            CompareSideRef(connectionId: spec.sourceConnectionId),
-            CompareSideRef(connectionId: spec.targetConnectionId),
+            _side(spec.sourceConnectionId, state.sourceNamespace),
+            _side(spec.targetConnectionId, state.targetNamespace),
           );
       if (!ref.mounted) return null;
-      state = state.copyWith(loadingTables: false, refused: result.refused);
+      state = state.copyWith(
+        loadingTables: false,
+        refused: result.refused,
+        proposedOnce: true,
+      );
       return result.pairs;
     } on CompareFailure catch (e) {
       if (!ref.mounted) return null;
@@ -131,3 +153,6 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
     return null;
   }
 }
+
+CompareSideRef _side(String connectionId, String namespace) =>
+    CompareSideRef(connectionId: connectionId, schema: namespace);

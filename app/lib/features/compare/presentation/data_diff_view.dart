@@ -212,7 +212,8 @@ class _CountsStrip extends StatelessWidget {
           Text('Removed (target only): ${c.onlyTarget}'),
           Text('Changed: ${c.changed}'),
           Text('Same: ${c.same}'),
-          Text('Equal on ${c.columnsCompared} of ${c.columnsTotal} columns'),
+          if (c.columnsTotal > 0)
+            Text('Equal on ${c.columnsCompared} of ${c.columnsTotal} columns'),
           if (c.warnings.isNotEmpty)
             Text(
               c.warnings.join('; '),

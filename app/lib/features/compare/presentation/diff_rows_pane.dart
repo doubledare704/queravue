@@ -397,7 +397,7 @@ class _RowSidePane extends StatelessWidget {
                           ),
                           Expanded(
                             child: Text(
-                              val,
+                              readableDocumentValue(val),
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: 'monospace',
