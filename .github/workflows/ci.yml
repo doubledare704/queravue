@@ -1,6 +1,6 @@
 name: CI
 
-# What runs on which trigger, and what stays local: dev/e2e/README.md ("CI").
+# What runs on which trigger, and what stays local: docs/testing.md ("CI").
 on:
   pull_request:
   push:
@@ -13,8 +13,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push replaces a PR's older run; runs on main never queue behind or replace each other.
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: true
 
 jobs:
   changes:
@@ -40,7 +41,7 @@ jobs:
           files="$(git diff --name-only "$BASE_SHA"...HEAD)"
           touched() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           {
-            echo "proto=$(touched '^(proto/|\.github/workflows/)')"
+            echo "proto=$(touched '^(proto/|core/internal/gen/|app/lib/core_client/gen/|\.github/workflows/)')"
             echo "core=$(touched '^(core/|dev/|proto/|Makefile$|\.github/workflows/)')"
             echo "app=$(touched '^(app/|proto/|\.github/workflows/)')"
           } | tee -a "$GITHUB_OUTPUT"
@@ -87,6 +88,8 @@ jobs:
           cache-dependency-path: core/go.sum
       - run: go build ./...
       - run: go test -race ./...
+      - name: The macOS build compiles and vets
+        run: GOOS=darwin CGO_ENABLED=0 go vet ./...
       - name: The default build does not link DuckDB
         run: "! go list -deps ./cmd/queravued | grep -q duckdb"
       - uses: golangci/golangci-lint-action@v8
@@ -478,3 +481,16 @@ jobs:
           export COMPLETION_BUDGET_MS=150
           flutter drive --profile -d macos --driver=test_driver/perf_driver.dart \
             --target=integration_test/completion_perf_test.dart
+
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, proto, core, core-duckdb, agent-windows, connectivity, cosmos, mongo-oplog-rollover, integration, compare-sync, app, shell-e2e, completion-perf]
+    runs-on: ubuntu-latest
+    steps:
+      - name: No job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          if grep -qE 'failure|cancelled' <<<"$RESULTS"; then exit 1; fi
