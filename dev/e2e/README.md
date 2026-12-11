@@ -27,3 +27,39 @@ bodies.
   agent is killed and must find them again, so the memory store cannot be used). They are
   deleted at the end of the run, also after a failure.
 - The temp dir of a failed run is kept and its path printed.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request, on every push to `main`, nightly at
+00:23 UTC, and by hand (Actions → CI → Run workflow). On a pull request the `changes` job
+skips the jobs whose area the PR does not touch: `proto/`, core (`core/`, `dev/`, `Makefile`,
+`proto/`) and app (`app/`, `proto/`); a change to the workflow runs everything. A skipped
+job counts as passed.
+
+| Jobs | Pull request, push to `main` | Nightly | Manual |
+|---|---|---|---|
+| `proto`, `core`, `core-duckdb` on Linux, `integration` matrix, `compare-sync`, `mongo-oplog-rollover`, `app` (macOS) | yes | yes | yes |
+| `core-duckdb` on Windows, `agent-windows`, `connectivity` (engines × direct / TLS / SSH) | | yes | yes |
+| `core-duckdb` on macOS, `shell-e2e`, `completion-perf`, `cosmos` | | | yes |
+
+`app` is the only macOS job that starts on its own: its golden images are rendered on macOS
+and differ by 1-2% of pixels on Linux. A free account runs at most 5 macOS jobs at a time.
+GitHub turns the nightly schedule off after 60 days without activity in the repository;
+turn it back on in the Actions tab.
+
+`compare-sync` starts `postgres`, `postgres-logical`, `mysql`, `mariadb`, `mssql` and `mongo`
+together, because the cross-engine diff and sync tests need two engines at once, and runs
+`dev/run-compare-sync-tests.sh`: compare schema in `internal/api`, `datacompare`, `datasync`,
+`schemadiff`, `syncmongo`, `syncpg` and the compare task runner. These tests skip when their
+database is down, so the script fails on any skip. Locally: `make test-integration-compare-sync`.
+
+Local only, run before an iteration closes and recorded in `docs/perf/`:
+
+- Gate 1 and Gate 2 (`make test-e2e-compare`, `make test-e2e-sync`) and
+  `make test-e2e-sync-abort`: they start the real app, and Gate 2 keeps scratch passwords in
+  the macOS keychain.
+- UI end-to-end tests (`make test-e2e-*`) and every perf target (`make perf-*`,
+  `make test-perf*`, `COMPARE_PERF=1`, `SYNC_PERF=1`).
+- `internal/synctunnel` integration tests.
+- `TestIntegrationLostSlotsRequireRecopy` (`QV_SYNC_WAL_LOSS_TEST=1`): it needs a disposable
+  PostgreSQL server with `max_slot_wal_keep_size=32MB`.

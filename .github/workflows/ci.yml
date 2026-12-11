@@ -1,6 +1,12 @@
 name: CI
 
+# What runs on which trigger, and what stays local: dev/e2e/README.md ("CI").
 on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -8,12 +14,42 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      proto: ${{ steps.diff.outputs.proto }}
+      core: ${{ steps.diff.outputs.core }}
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            printf 'proto=true\ncore=true\napp=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          touched() { grep -qE "$1" <<<"$files" && echo true || echo false; }
+          {
+            echo "proto=$(touched '^(proto/|\.github/workflows/)')"
+            echo "core=$(touched '^(core/|dev/|proto/|Makefile$|\.github/workflows/)')"
+            echo "app=$(touched '^(app/|proto/|\.github/workflows/)')"
+          } | tee -a "$GITHUB_OUTPUT"
+
   proto:
     name: Proto (buf)
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.proto == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +73,9 @@ jobs:
 
   core:
     name: Core (Go)
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: core
@@ -58,16 +96,18 @@ jobs:
 
   core-duckdb:
     name: Core + DuckDB (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: macos-latest, race: -race, packages: ./...}
-          - {os: ubuntu-latest, race: -race, packages: ./...}
-          - {os: windows-latest, race: "", packages: ./internal/engine/duckdb/... ./internal/engine/engines/... ./internal/sqldialect/... ./internal/sqlsplit/...}
+        # macOS only on a manual run, Windows also nightly, Linux on every trigger.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || github.event_name == 'schedule' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     env:
       CGO_ENABLED: "1"
+      RACE: ${{ matrix.os != 'windows-latest' && '-race' || '' }}
+      PACKAGES: ${{ matrix.os == 'windows-latest' && './internal/engine/duckdb/... ./internal/engine/engines/... ./internal/sqldialect/... ./internal/sqlsplit/...' || './...' }}
     defaults:
       run:
         working-directory: core
@@ -78,7 +118,8 @@ jobs:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
       - run: go build -tags duckdb ./...
-      - run: go test ${{ matrix.race }} -tags duckdb ${{ matrix.packages }}
+      - run: go test $RACE -tags duckdb $PACKAGES
+        shell: bash
       - if: runner.os == 'Linux'
         uses: golangci/golangci-lint-action@v8
         with:
@@ -88,6 +129,7 @@ jobs:
 
   agent-windows:
     name: Agent service (Task Scheduler)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     defaults:
       run:
@@ -121,6 +163,7 @@ jobs:
 
   connectivity:
     name: Connectivity (${{ matrix.engine }} / ${{ matrix.path }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     strategy:
@@ -157,6 +200,8 @@ jobs:
 
   mongo-oplog-rollover:
     name: MongoDB oplog rollover
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -174,6 +219,8 @@ jobs:
 
   integration:
     name: Integration (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -272,8 +319,35 @@ jobs:
           QV_DOCDB_URI: mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true
         run: go test -count=1 -tags=integration -run TestSmokeShellDocumentDB ./internal/shell/...
 
+  compare-sync:
+    name: Compare and sync (PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Same kernel constraint as the integration job (SERVER-121912).
+      MONGO_IMAGE: mongo:7.0.45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Start databases
+        run: |
+          make db-compare-sync-up || {
+            docker compose -f dev/docker-compose.yml --profile postgres-logical logs --tail 100
+            exit 1
+          }
+      - name: Compare and sync integration tests
+        run: dev/run-compare-sync-tests.sh
+
   app:
     name: App (Flutter)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    # The golden PNGs are rendered on macOS; on Linux about 50 golden tests differ by 1-2% of pixels.
     runs-on: macos-latest
     defaults:
       run:
@@ -293,6 +367,7 @@ jobs:
 
   shell-e2e:
     name: Shell + workspace (real app and core)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -359,6 +434,7 @@ jobs:
 
   completion-perf:
     name: Completion budget (keystroke to popup)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 30
     env:
