@@ -111,7 +111,7 @@ The criterion (new primary in the view within 10 s of `rs.stepDown()`) holds for
 | PostgreSQL | 2 | 4.7 s, 4.8 s |
 | MongoDB | 2 | 8.7 s, 12.8 s |
 
-Both are far inside the 60 s limit. The core API exit test (`make test-integration-workload`) passes on PostgreSQL, MySQL, SQL Server and MongoDB. The join culprit may be the join or the scan under it (`JOIN|SCAN`): SQL Server picked either between runs. MySQL 8.4 runs the inequality join as a hash join with a `Filter` on top, so its culprit may also be that filter (`JOIN|SCAN|FILTER`). SQL Server sorts in parallel on a machine with many cores (`EXCHANGE` hottest) and serially on a 4-core CI runner (`SORT` hottest), so the sort accepts either.
+Both are far inside the 60 s limit. The core API exit test (`make test-integration-workload`) passes on PostgreSQL, MySQL, SQL Server and MongoDB. The join culprit may be the join or the scan under it (`JOIN|SCAN`): SQL Server picked either between runs. MySQL 8.4 runs the inequality join as a hash join with a `Filter` on top, so its culprit may also be that filter (`JOIN|SCAN|FILTER`). Its sort and the table scan under it take about the same time, and a CI run had the scan as the hottest node, so the MySQL sort accepts `SORT|SCAN`; the `SORT_SPILL` finding is still required. SQL Server sorts in parallel on a machine with many cores (`EXCHANGE` hottest) and serially on a 4-core CI runner (`SORT` hottest), so the sort accepts either.
 
 ```bash
 make perf-monitor-release
