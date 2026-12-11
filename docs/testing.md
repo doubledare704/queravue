@@ -44,5 +44,48 @@ A plain `make db-up` (`docker compose -f dev/docker-compose.yml up -d --wait`) s
 
 MySQL and PostgreSQL init scripts (`dev/seed/mysql/`, `dev/seed/postgres/init/`) run only on a fresh volume; drop and recreate `queravue-dev_mysql` or `queravue-dev_postgres` if upgrading an existing local volume to pick up new grants or extensions. The same applies to the non-ASCII table names in the MySQL and MariaDB seeds: volumes created before they were loaded as utf8mb4 keep double-encoded names (`cafÃ©`) until `queravue-dev_mysql` / `queravue-dev_mariadb` are recreated.
 
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request, on every push to `main`, nightly at
+00:23 UTC, and by hand (Actions → CI → Run workflow). On a pull request the `changes` job
+skips the jobs whose area the PR does not touch: proto (`proto/` and the generated code in
+`core/internal/gen/` and `app/lib/core_client/gen/`), core (`core/`, `dev/`, `Makefile`,
+`proto/`) and app (`app/`, `proto/`); a change to the workflow runs everything. A skipped
+job counts as passed, so the required check is `CI result`: it fails when any job failed or
+was cancelled, including `changes` itself. A new push to a pull request cancels its older
+run; runs on `main` (push, nightly, manual) never cancel or wait for each other.
+
+The `core` job runs on Linux and also vets the macOS build (`GOOS=darwin go vet ./...`), so
+the darwin-only files (keychain, peer credentials, launchd) are checked on every pull request.
+
+| Jobs | Pull request, push to `main` | Nightly | Manual |
+|---|---|---|---|
+| `proto`, `core`, `core-duckdb` on Linux, `integration` matrix, `compare-sync`, `mongo-oplog-rollover`, `app` (macOS) | yes | yes | yes |
+| `core-duckdb` on Windows, `agent-windows`, `connectivity` (engines × direct / TLS / SSH) | | yes | yes |
+| `core-duckdb` on macOS, `shell-e2e`, `completion-perf`, `cosmos` | | | yes |
+
+`app` is the only macOS job that starts on its own: its golden images are rendered on macOS
+and differ by 1-2% of pixels on Linux. A free account runs at most 5 macOS jobs at a time.
+GitHub turns the nightly schedule off after 60 days without activity in the repository;
+turn it back on in the Actions tab.
+
+`compare-sync` starts `postgres`, `postgres-logical`, `mysql`, `mariadb`, `mssql` and `mongo`
+together, because the cross-engine diff and sync tests need two engines at once, and runs
+`dev/run-compare-sync-tests.sh`: compare schema in `internal/api`, `datacompare`, `datasync`,
+`schemadiff`, `syncmongo`, `syncpg` and the compare task runner. These tests skip when their
+database is down, so the script fails on any skip; it runs every package even after a failure and
+fails at the end. Locally: `make test-integration-compare-sync`.
+
+Local only, run before an iteration closes and recorded in `docs/perf/`:
+
+- Gate 1 and Gate 2 (`make test-e2e-compare`, `make test-e2e-sync`) and
+  `make test-e2e-sync-abort`: they start the real app, and Gate 2 keeps scratch passwords in
+  the macOS keychain.
+- UI end-to-end tests (`make test-e2e-*`) and every perf target (`make perf-*`,
+  `make test-perf*`, `COMPARE_PERF=1`, `SYNC_PERF=1`).
+- `internal/synctunnel` integration tests.
+- `TestIntegrationLostSlotsRequireRecopy` (`QV_SYNC_WAL_LOSS_TEST=1`): it needs a disposable
+  PostgreSQL server with `max_slot_wal_keep_size=32MB`.
+
 ## Release-build memory
 `make perf-idle-release` builds the macOS release app with `app/perf/release_memory_main.dart`, runs a scripted scenario against the real core and the seeded docker Mongo (idle, connection, GridFS preview and transfers, SQL mode tab) and prints app and core RSS and footprint per checkpoint. Read footprint, not RSS: see `docs/perf/iteration-12.md`.
