@@ -140,10 +140,7 @@ class DataCompareState {
         SyncSelectionSpec(pair: activePairIndex, kinds: selectedKinds),
       ],
       SyncSelectionMode.checkedRows => [
-        SyncSelectionSpec(
-          pair: activePairIndex,
-          keys: checkedKeys.toList(),
-        ),
+        SyncSelectionSpec(pair: activePairIndex, keys: checkedKeys.toList()),
       ],
     };
   }
@@ -542,9 +539,7 @@ class DataCompareController extends Notifier<DataCompareState> {
         rows: capped,
         nextPageToken: nextToken,
         loadingRows: false,
-        focusedIndex: reset
-            ? (capped.isEmpty ? -1 : 0)
-            : state.focusedIndex,
+        focusedIndex: reset ? (capped.isEmpty ? -1 : 0) : state.focusedIndex,
       );
       if (reset && capped.isNotEmpty) {
         await _ensureRowPair(capped.first.key);
@@ -640,10 +635,7 @@ class DataCompareController extends Notifier<DataCompareState> {
   }
 
   void clearSelection() {
-    state = state.copyWith(
-      checkedKeys: const {},
-      clearScriptPreview: true,
-    );
+    state = state.copyWith(checkedKeys: const {}, clearScriptPreview: true);
   }
 
   void setDirection(SyncDirection direction) {
@@ -655,10 +647,7 @@ class DataCompareController extends Notifier<DataCompareState> {
   }
 
   void setIncludeDeletes(bool value) {
-    state = state.copyWith(
-      includeDeletes: value,
-      clearScriptPreview: true,
-    );
+    state = state.copyWith(includeDeletes: value, clearScriptPreview: true);
   }
 
   Future<void> buildSyncScript() async {

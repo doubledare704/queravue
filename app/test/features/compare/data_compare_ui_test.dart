@@ -103,45 +103,49 @@ void main() {
   });
 
   group('row view, script preview, and apply confirmations', () {
-    testWidgets('aligned row view highlights changed cells and previews script', (
-      t,
-    ) async {
-      final repo = FakeCompareRepository(
-        proposedPairs: [_pair],
-        dataRuns: [
-          [
-            const PairCountsModel(
-              pair: 0,
-              onlySource: 1,
-              changed: 1,
-              same: 10,
-              columnsCompared: 3,
-              columnsTotal: 3,
-            ),
+    testWidgets(
+      'aligned row view highlights changed cells and previews script',
+      (t) async {
+        final repo = FakeCompareRepository(
+          proposedPairs: [_pair],
+          dataRuns: [
+            [
+              const PairCountsModel(
+                pair: 0,
+                onlySource: 1,
+                changed: 1,
+                same: 10,
+                columnsCompared: 3,
+                columnsTotal: 3,
+              ),
+            ],
           ],
-        ],
-        diffRowsByPair: {
-          0: const [
-            DiffRowRefModel(key: DiffRowKey(['101']), kind: DiffRowKind.changed),
-          ],
-        },
-      );
-      await _openDataTab(t, repo: repo);
-      await t.tap(find.byKey(const Key('propose-pairs')));
-      await t.pump();
-      await t.tap(find.byKey(const Key('start-data-diff')));
-      await t.pumpAndSettle();
+          diffRowsByPair: {
+            0: const [
+              DiffRowRefModel(
+                key: DiffRowKey(['101']),
+                kind: DiffRowKind.changed,
+              ),
+            ],
+          },
+        );
+        await _openDataTab(t, repo: repo);
+        await t.tap(find.byKey(const Key('propose-pairs')));
+        await t.pump();
+        await t.tap(find.byKey(const Key('start-data-diff')));
+        await t.pumpAndSettle();
 
-      expect(find.byKey(const Key('source-row-pane')), findsOneWidget);
-      expect(find.byKey(const Key('target-row-pane')), findsOneWidget);
-      expect(find.byKey(const Key('cell-name-diff')), findsNWidgets(2));
-      expect(find.byKey(const Key('cell-status-same')), findsNWidgets(2));
+        expect(find.byKey(const Key('source-row-pane')), findsOneWidget);
+        expect(find.byKey(const Key('target-row-pane')), findsOneWidget);
+        expect(find.byKey(const Key('cell-name-diff')), findsNWidgets(2));
+        expect(find.byKey(const Key('cell-status-same')), findsNWidgets(2));
 
-      await t.tap(find.byKey(const Key('preview-sync-script')));
-      await t.pump();
-      expect(find.text('Values as read at 14:35'), findsOneWidget);
-      expect(find.byKey(const Key('sync-script-text')), findsOneWidget);
-    });
+        await t.tap(find.byKey(const Key('preview-sync-script')));
+        await t.pump();
+        expect(find.text('Values as read at 14:35'), findsOneWidget);
+        expect(find.byKey(const Key('sync-script-text')), findsOneWidget);
+      },
+    );
 
     testWidgets('refusals read as information, not as errors', (t) async {
       final repo = FakeCompareRepository(
@@ -273,75 +277,84 @@ void main() {
       expect(repo.startDataCalls, isEmpty);
     });
 
-    testWidgets('keyboard chords start, cancel, navigate, toggle, preview, apply', (
-      t,
-    ) async {
-      final repo = FakeCompareRepository(
-        proposedPairs: [_pair],
-        dataRuns: [
-          [
-            const PairCountsModel(
-              pair: 0,
-              changed: 2,
-              columnsCompared: 3,
-              columnsTotal: 3,
-            ),
+    testWidgets(
+      'keyboard chords start, cancel, navigate, toggle, preview, apply',
+      (t) async {
+        final repo = FakeCompareRepository(
+          proposedPairs: [_pair],
+          dataRuns: [
+            [
+              const PairCountsModel(
+                pair: 0,
+                changed: 2,
+                columnsCompared: 3,
+                columnsTotal: 3,
+              ),
+            ],
           ],
-        ],
-        diffRowsByPair: {
-          0: const [
-            DiffRowRefModel(key: DiffRowKey(['1']), kind: DiffRowKind.changed),
-            DiffRowRefModel(key: DiffRowKey(['2']), kind: DiffRowKind.changed),
-          ],
-        },
-      );
-      final h = await _openDataTab(t, repo: repo);
-      await t.tap(find.byKey(const Key('propose-pairs')));
-      await t.pump();
+          diffRowsByPair: {
+            0: const [
+              DiffRowRefModel(
+                key: DiffRowKey(['1']),
+                kind: DiffRowKind.changed,
+              ),
+              DiffRowRefModel(
+                key: DiffRowKey(['2']),
+                kind: DiffRowKind.changed,
+              ),
+            ],
+          },
+        );
+        final h = await _openDataTab(t, repo: repo);
+        await t.tap(find.byKey(const Key('propose-pairs')));
+        await t.pump();
 
-      repo.holdDataDiff = Completer<void>();
-      await _chord(t, LogicalKeyboardKey.keyG);
-      expect(
-        h.container.read(dataCompareControllerProvider(compareTabId)).phase,
-        DiffPhase.running,
-      );
-      await _chord(t, LogicalKeyboardKey.keyX);
-      repo.holdDataDiff!.complete();
-      repo.holdDataDiff = null;
-      await t.pumpAndSettle();
-      expect(
-        h.container.read(dataCompareControllerProvider(compareTabId)).phase,
-        DiffPhase.idle,
-      );
+        repo.holdDataDiff = Completer<void>();
+        await _chord(t, LogicalKeyboardKey.keyG);
+        expect(
+          h.container.read(dataCompareControllerProvider(compareTabId)).phase,
+          DiffPhase.running,
+        );
+        await _chord(t, LogicalKeyboardKey.keyX);
+        repo.holdDataDiff!.complete();
+        repo.holdDataDiff = null;
+        await t.pumpAndSettle();
+        expect(
+          h.container.read(dataCompareControllerProvider(compareTabId)).phase,
+          DiffPhase.idle,
+        );
 
-      await _chord(t, LogicalKeyboardKey.keyG);
-      expect(
-        h.container.read(dataCompareControllerProvider(compareTabId)).phase,
-        DiffPhase.ready,
-      );
+        await _chord(t, LogicalKeyboardKey.keyG);
+        expect(
+          h.container.read(dataCompareControllerProvider(compareTabId)).phase,
+          DiffPhase.ready,
+        );
 
-      await _chord(t, LogicalKeyboardKey.bracketRight);
-      expect(
-        h.container
-            .read(dataCompareControllerProvider(compareTabId))
-            .focusedIndex,
-        1,
-      );
+        await _chord(t, LogicalKeyboardKey.bracketRight);
+        expect(
+          h.container
+              .read(dataCompareControllerProvider(compareTabId))
+              .focusedIndex,
+          1,
+        );
 
-      await _chord(t, LogicalKeyboardKey.keyT);
-      expect(
-        h.container
-            .read(dataCompareControllerProvider(compareTabId))
-            .checkedKeys,
-        {const DiffRowKey(['2'])},
-      );
+        await _chord(t, LogicalKeyboardKey.keyT);
+        expect(
+          h.container
+              .read(dataCompareControllerProvider(compareTabId))
+              .checkedKeys,
+          {
+            const DiffRowKey(['2']),
+          },
+        );
 
-      await _chord(t, LogicalKeyboardKey.keyV);
-      expect(repo.buildSyncCalls, hasLength(1));
+        await _chord(t, LogicalKeyboardKey.keyV);
+        expect(repo.buildSyncCalls, hasLength(1));
 
-      await _chord(t, LogicalKeyboardKey.keyB);
-      expect(repo.applySyncCalls, hasLength(1));
-    });
+        await _chord(t, LogicalKeyboardKey.keyB);
+        expect(repo.applySyncCalls, hasLength(1));
+      },
+    );
 
     testWidgets('swap chord is disabled while data diff or apply is running', (
       t,

@@ -101,7 +101,7 @@ Read these with care:
 | `replSetStepDown: 15` (as `rs.stepDown()`), 3 runs | 260 to 280 ms | 5.3 s |
 | same with `force: true` | 1.3 s in one run; 9.3 to 10.7 s in three earlier runs | up to 15.7 s |
 
-The criterion (new primary in the view within 10 s of `rs.stepDown()`) holds for the unforced step-down. A forced step-down skips the hand-over to a caught-up secondary, so the others wait for the 10 s election timeout, and the view can take longer than 10 s. The existing test `TestIntegrationTopologySeesNewPrimaryAfterStepDown` uses `force: true` with a 10 s deadline, so it can fail on that timing; it passed in PR 5.
+The criterion (new primary in the view within 10 s of `rs.stepDown()`) holds for the unforced step-down. A forced step-down skips the hand-over to a caught-up secondary, so the others wait for the 10 s election timeout, and the view can take longer than 10 s. `TestIntegrationTopologySeesNewPrimaryAfterStepDown` steps down without `force`, as `rs.stepDown()` does, so its 10 s deadline checks this criterion.
 
 ### Time from workload start to all planted queries in the top 5
 `make test-e2e-workload`: the clock starts when the workload process starts, after its build and `-setup-only` reset. The test refreshes the slow-queries list every 2 s; the monitor tab itself loads it on open and on manual refresh.
@@ -111,7 +111,7 @@ The criterion (new primary in the view within 10 s of `rs.stepDown()`) holds for
 | PostgreSQL | 2 | 4.7 s, 4.8 s |
 | MongoDB | 2 | 8.7 s, 12.8 s |
 
-Both are far inside the 60 s limit. The core API exit test (`make test-integration-workload`) passes on PostgreSQL, MySQL, SQL Server and MongoDB. The join culprit may be the join or the scan under it (`JOIN|SCAN`): SQL Server picked either between runs.
+Both are far inside the 60 s limit. The core API exit test (`make test-integration-workload`) passes on PostgreSQL, MySQL, SQL Server and MongoDB. The join culprit may be the join or the scan under it (`JOIN|SCAN`): SQL Server picked either between runs. MySQL 8.4 runs the inequality join as a hash join with a `Filter` on top, so its culprit may also be that filter (`JOIN|SCAN|FILTER`). SQL Server sorts in parallel on a machine with many cores (`EXCHANGE` hottest) and serially on a 4-core CI runner (`SORT` hottest), so the sort accepts either.
 
 ```bash
 make perf-monitor-release
