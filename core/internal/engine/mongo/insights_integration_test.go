@@ -163,15 +163,16 @@ func TestIntegrationTopologySeesNewPrimaryAfterStepDown(t *testing.T) {
 	t.Cleanup(func() {
 		time.Sleep(6 * time.Second)
 	})
-	_ = c.client.Database("admin").RunCommand(ctx, bson.D{{Key: "replSetStepDown", Value: 20}, {Key: "force", Value: true}}).Err()
-	deadline := time.Now().Add(10 * time.Second)
+	_ = c.client.Database("admin").RunCommand(ctx, bson.D{{Key: "replSetStepDown", Value: 20}}).Err()
+	const electionWait = 10 * time.Second
+	deadline := time.Now().Add(electionWait)
 	for time.Now().Before(deadline) {
 		if now, err := primaryOf(); err == nil && now != "" && now != before {
 			return
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	t.Fatalf("no new primary within 10s of stepping down %s", before)
+	t.Fatalf("no new primary within %s of stepping down %s", electionWait, before)
 }
 
 func TestIntegrationTopologyOfShardedCluster(t *testing.T) {

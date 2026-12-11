@@ -177,6 +177,17 @@ func jsonError(start position, data []byte, err error) error {
 	return start.failure(err)
 }
 
+// objectSyntaxError decodes the record again on the error path, because the
+// streaming decoder counts offsets from the call that failed, not from the
+// start of the record.
+func objectSyntaxError(start position, data []byte, err error) error {
+	var raw json.RawMessage
+	if full := json.Unmarshal(data, &raw); full != nil {
+		err = full
+	}
+	return jsonError(start, data, fmt.Errorf("decode JSON object: %w", err))
+}
+
 type objectReader struct {
 	frames    jsonFrames
 	reader    *Reader
@@ -230,7 +241,7 @@ func decodeObject(data []byte, start position, limit int) (map[string]json.RawMe
 	dec := json.NewDecoder(bytes.NewReader(data))
 	openTok, err := dec.Token()
 	if err != nil {
-		return nil, jsonError(start, data, fmt.Errorf("decode JSON object: %w", err))
+		return nil, objectSyntaxError(start, data, err)
 	}
 	if openTok != json.Delim('{') {
 		return nil, start.failure(errors.New("expected JSON object"))
@@ -240,7 +251,7 @@ func decodeObject(data []byte, start position, limit int) (map[string]json.RawMe
 		offset := dec.InputOffset()
 		key, err := dec.Token()
 		if err != nil {
-			return nil, jsonError(start, data, fmt.Errorf("decode JSON key: %w", err))
+			return nil, objectSyntaxError(start, data, err)
 		}
 		name, ok := key.(string)
 		_, duplicate := obj[name]
@@ -252,13 +263,13 @@ func decodeObject(data []byte, start position, limit int) (map[string]json.RawMe
 		}
 		var value json.RawMessage
 		if err := dec.Decode(&value); err != nil {
-			return nil, jsonError(start, data, fmt.Errorf("decode JSON value: %w", err))
+			return nil, objectSyntaxError(start, data, err)
 		}
 		obj[name] = value
 	}
 	closeTok, err := dec.Token()
 	if err != nil {
-		return nil, jsonError(start, data, fmt.Errorf("decode JSON object: %w", err))
+		return nil, objectSyntaxError(start, data, err)
 	}
 	if closeTok != json.Delim('}') {
 		return nil, start.failure(errors.New("decode JSON object: expected '}'"))
@@ -266,7 +277,7 @@ func decodeObject(data []byte, start position, limit int) (map[string]json.RawMe
 	offset := dec.InputOffset()
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return nil, jsonError(start, data, fmt.Errorf("decode JSON object: %w", err))
+			return nil, objectSyntaxError(start, data, err)
 		}
 		return nil, relativePosition(start, data[:min(int64(len(data)), offset)]).failure(errors.New("decode JSON object: unexpected trailing data"))
 	}

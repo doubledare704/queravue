@@ -138,8 +138,7 @@ class _DiffRowsPaneState extends ConsumerState<DiffRowsPane> {
                           _listFocus.requestFocus();
                           _controller.focusRow(index);
                         },
-                        onToggle: () =>
-                            _controller.toggleRowSelection(row.key),
+                        onToggle: () => _controller.toggleRowSelection(row.key),
                       );
                     },
                   ),
@@ -266,10 +265,7 @@ class _DiffRowTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
           children: [
-            Checkbox(
-              value: checked,
-              onChanged: (_) => onToggle(),
-            ),
+            Checkbox(value: checked, onChanged: (_) => onToggle()),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
@@ -318,7 +314,9 @@ class RowPairView extends StatelessWidget {
     if (p == null) {
       return const Center(
         key: Key('row-pair-empty'),
-        child: Text('Select a differing row to inspect source and target values.'),
+        child: Text(
+          'Select a differing row to inspect source and target values.',
+        ),
       );
     }
     return Row(

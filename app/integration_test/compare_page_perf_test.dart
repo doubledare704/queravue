@@ -49,10 +49,7 @@ void main() {
       port: port,
     );
     final repo = container.read(compareRepositoryProvider);
-    final side = CompareSideRef(
-      connectionId: profile.id,
-      database: 'queravue',
-    );
+    final side = CompareSideRef(connectionId: profile.id, database: 'queravue');
     const pair = TablePairConfig(
       source: TableRefModel(table: 'orders', schema: 'rv_src'),
       target: TableRefModel(table: 'orders', schema: 'rv_tgt'),

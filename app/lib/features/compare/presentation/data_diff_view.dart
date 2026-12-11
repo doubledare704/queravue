@@ -33,8 +33,7 @@ class DataDiffView extends ConsumerWidget {
         if (state.zeroDifferenceProof)
           _DataBanner(
             key: const Key('data-proof-banner'),
-            text:
-                'Re-diff found zero differences: the target data now matches the source.',
+            text: 'Re-diff found zero differences: the target data now matches the source.',
             icon: Icons.verified_outlined,
             color: cs.secondaryContainer,
           ),
@@ -57,10 +56,7 @@ class DataDiffView extends ConsumerWidget {
         Expanded(
           child: Row(
             children: [
-              SizedBox(
-                width: 320,
-                child: PairEditorPanel(tabId: tabId),
-              ),
+              SizedBox(width: 320, child: PairEditorPanel(tabId: tabId)),
               const VerticalDivider(width: 1),
               if (state.phase == DiffPhase.ready) ...[
                 Expanded(

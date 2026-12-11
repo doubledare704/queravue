@@ -55,8 +55,13 @@ class _PairEditorPanelState extends ConsumerState<PairEditorPanel> {
                 final editing = _editingIndex == index;
                 return Card(
                   key: Key('pair-card-$index'),
-                  margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  color: selected ? cs.primaryContainer.withValues(alpha: 0.35) : null,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  color: selected
+                      ? cs.primaryContainer.withValues(alpha: 0.35)
+                      : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -82,7 +87,9 @@ class _PairEditorPanelState extends ConsumerState<PairEditorPanel> {
                                       state.applying
                                   ? null
                                   : () => setState(
-                                      () => _editingIndex = editing ? null : index,
+                                      () => _editingIndex = editing
+                                          ? null
+                                          : index,
                                     ),
                             ),
                             IconButton(

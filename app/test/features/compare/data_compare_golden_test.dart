@@ -125,7 +125,9 @@ void main() {
 
   testWidgets('apply result with conflicts', (t) async {
     final h = await _openData(t);
-    h.repo.conflictKeys = const [DiffRowKey(['101'])];
+    h.repo.conflictKeys = const [
+      DiffRowKey(['101']),
+    ];
     await t.tap(find.byKey(const Key('propose-pairs')));
     await t.pump();
     await t.tap(find.byKey(const Key('start-data-diff')));

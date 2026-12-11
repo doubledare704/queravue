@@ -552,10 +552,7 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
       if ((node is SchemaNamespaceNode || node is DatabaseNode) &&
           ref.read(compareAvailableProvider)) {
         items.add(
-          const PopupMenuItem(
-            value: 'compare',
-            child: Text('Compare with…'),
-          ),
+          const PopupMenuItem(value: 'compare', child: Text('Compare with…')),
         );
       }
       if (mockData && (node is SchemaNamespaceNode || node is DatabaseNode)) {
@@ -640,20 +637,17 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
               .openDiagram(widget.connectionId, database: node.label);
         }
       case 'compare':
-        compareWithSide(
-          ref,
-          switch (node) {
-            SchemaNamespaceNode() => CompareSideRef(
-              connectionId: widget.connectionId,
-              database: node.database,
-              schema: node.label,
-            ),
-            _ => CompareSideRef(
-              connectionId: widget.connectionId,
-              database: node.label,
-            ),
-          },
-        );
+        compareWithSide(ref, switch (node) {
+          SchemaNamespaceNode() => CompareSideRef(
+            connectionId: widget.connectionId,
+            database: node.database,
+            schema: node.label,
+          ),
+          _ => CompareSideRef(
+            connectionId: widget.connectionId,
+            database: node.label,
+          ),
+        });
       case 'new-table':
         if (node is SchemaNamespaceNode) {
           ref
