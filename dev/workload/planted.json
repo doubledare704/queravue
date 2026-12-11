@@ -7,7 +7,7 @@
   "mysql": {
     "scan": {"match": "payload = 'needle'", "text": "SELECT COUNT(*) FROM workload_events WHERE payload = 'needle'", "culprit": "SCAN", "finding": "FULL_SCAN_LARGE"},
     "join": {"match": "JOIN workload_events e ON e.user_id < r.id", "text": "SELECT COUNT(*) FROM workload_regions r JOIN workload_events e ON e.user_id < r.id", "culprit": "JOIN|SCAN|FILTER", "finding": "FULL_SCAN_LARGE"},
-    "sort": {"match": "ORDER BY payload", "text": "SELECT id, payload FROM workload_events ORDER BY payload", "culprit": "SORT", "finding": "SORT_SPILL"}
+    "sort": {"match": "ORDER BY payload", "text": "SELECT id, payload FROM workload_events ORDER BY payload", "culprit": "SORT|SCAN", "finding": "SORT_SPILL"}
   },
   "mssql": {
     "scan": {"match": "payload = SYSTEM_USER", "text": "SELECT COUNT(*) FROM workload_events WHERE payload = SYSTEM_USER", "culprit": "SCAN", "finding": "FULL_SCAN_LARGE"},

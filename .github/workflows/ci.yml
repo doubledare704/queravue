@@ -1,19 +1,56 @@
 name: CI
 
+# What runs on which trigger, and what stays local: docs/testing.md ("CI").
 on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 0 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A new push replaces a PR's older run; runs on main never queue behind or replace each other.
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      proto: ${{ steps.diff.outputs.proto }}
+      core: ${{ steps.diff.outputs.core }}
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            printf 'proto=true\ncore=true\napp=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          touched() { grep -qE "$1" <<<"$files" && echo true || echo false; }
+          {
+            echo "proto=$(touched '^(proto/|core/internal/gen/|app/lib/core_client/gen/|\.github/workflows/)')"
+            echo "core=$(touched '^(core/|dev/|proto/|Makefile$|\.github/workflows/)')"
+            echo "app=$(touched '^(app/|proto/|\.github/workflows/)')"
+          } | tee -a "$GITHUB_OUTPUT"
+
   proto:
     name: Proto (buf)
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.proto == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +74,9 @@ jobs:
 
   core:
     name: Core (Go)
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: core
@@ -49,6 +88,8 @@ jobs:
           cache-dependency-path: core/go.sum
       - run: go build ./...
       - run: go test -race ./...
+      - name: The macOS build compiles and vets
+        run: GOOS=darwin CGO_ENABLED=0 go vet ./...
       - name: The default build does not link DuckDB
         run: "! go list -deps ./cmd/queravued | grep -q duckdb"
       - uses: golangci/golangci-lint-action@v8
@@ -58,16 +99,18 @@ jobs:
 
   core-duckdb:
     name: Core + DuckDB (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: macos-latest, race: -race, packages: ./...}
-          - {os: ubuntu-latest, race: -race, packages: ./...}
-          - {os: windows-latest, race: "", packages: ./internal/engine/duckdb/... ./internal/engine/engines/... ./internal/sqldialect/... ./internal/sqlsplit/...}
+        # macOS only on a manual run, Windows also nightly, Linux on every trigger.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || github.event_name == 'schedule' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     env:
       CGO_ENABLED: "1"
+      RACE: ${{ matrix.os != 'windows-latest' && '-race' || '' }}
+      PACKAGES: ${{ matrix.os == 'windows-latest' && './internal/engine/duckdb/... ./internal/engine/engines/... ./internal/sqldialect/... ./internal/sqlsplit/...' || './...' }}
     defaults:
       run:
         working-directory: core
@@ -78,7 +121,8 @@ jobs:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
       - run: go build -tags duckdb ./...
-      - run: go test ${{ matrix.race }} -tags duckdb ${{ matrix.packages }}
+      - run: go test $RACE -tags duckdb $PACKAGES
+        shell: bash
       - if: runner.os == 'Linux'
         uses: golangci/golangci-lint-action@v8
         with:
@@ -88,6 +132,7 @@ jobs:
 
   agent-windows:
     name: Agent service (Task Scheduler)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     defaults:
       run:
@@ -121,6 +166,7 @@ jobs:
 
   connectivity:
     name: Connectivity (${{ matrix.engine }} / ${{ matrix.path }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     strategy:
@@ -157,6 +203,8 @@ jobs:
 
   mongo-oplog-rollover:
     name: MongoDB oplog rollover
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -174,6 +222,8 @@ jobs:
 
   integration:
     name: Integration (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -225,6 +275,9 @@ jobs:
       - name: Seed MongoDB (users, orders, 1M events)
         if: matrix.service == 'mongo'
         run: docker compose -f dev/docker-compose.yml --profile seed up mongo-seed
+      - name: Start the 3-member replica set and the sharded cluster (topology and sharded explain tests)
+        if: matrix.service == 'mongo'
+        run: make db-mongo-rs3-up db-mongo-sharded-up
       - name: Seed CockroachDB (no init directory)
         if: matrix.service == 'cockroachdb'
         run: |
@@ -242,8 +295,8 @@ jobs:
       - name: Integration tests
         working-directory: core
         env:
-          # Read only by TestSmokeDocumentDB; dev-only credentials from compose.
-          QV_DOCDB_URI: mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true
+          # Only the DocumentDB cell starts DocumentDB; elsewhere the DocumentDB tests skip. Dev-only credentials from compose.
+          QV_DOCDB_URI: ${{ matrix.service == 'documentdb' && 'mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true' || '' }}
         run: go test -tags=integration -run '^${{ matrix.test }}$' ./internal/engine/${{ matrix.pkg }}/...
       - name: Lost sync history recovery (disposable PostgreSQL, wal_status=lost)
         if: matrix.service == 'postgres'
@@ -272,8 +325,35 @@ jobs:
           QV_DOCDB_URI: mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true
         run: go test -count=1 -tags=integration -run TestSmokeShellDocumentDB ./internal/shell/...
 
+  compare-sync:
+    name: Compare and sync (PostgreSQL, MySQL, MariaDB, SQL Server, MongoDB)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Same kernel constraint as the integration job (SERVER-121912).
+      MONGO_IMAGE: mongo:7.0.45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Start databases
+        run: |
+          make db-compare-sync-up || {
+            docker compose -f dev/docker-compose.yml --profile postgres-logical logs --tail 100
+            exit 1
+          }
+      - name: Compare and sync integration tests
+        run: dev/run-compare-sync-tests.sh
+
   app:
     name: App (Flutter)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    # The golden PNGs are rendered on macOS; on Linux about 50 golden tests differ by 1-2% of pixels.
     runs-on: macos-latest
     defaults:
       run:
@@ -290,9 +370,17 @@ jobs:
       - name: dart format
         run: dart format --output=none --set-exit-if-changed $(find lib test integration_test -name '*.dart' -not -path '*/gen/*')
       - run: flutter test
+      - name: Keep the runner's images of failed golden tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: app/test/**/failures/
+          if-no-files-found: ignore
 
   shell-e2e:
     name: Shell + workspace (real app and core)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -359,6 +447,7 @@ jobs:
 
   completion-perf:
     name: Completion budget (keystroke to popup)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -399,3 +488,16 @@ jobs:
           export COMPLETION_BUDGET_MS=150
           flutter drive --profile -d macos --driver=test_driver/perf_driver.dart \
             --target=integration_test/completion_perf_test.dart
+
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, proto, core, core-duckdb, agent-windows, connectivity, cosmos, mongo-oplog-rollover, integration, compare-sync, app, shell-e2e, completion-perf]
+    runs-on: ubuntu-latest
+    steps:
+      - name: No job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          if grep -qE 'failure|cancelled' <<<"$RESULTS"; then exit 1; fi

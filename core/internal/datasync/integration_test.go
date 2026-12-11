@@ -305,14 +305,14 @@ func TestIntegrationMongoRoundTripAndOracle(t *testing.T) {
 	})
 	docs, _ := engine.As[engine.DocumentStore](conn)
 	if _, err := docs.Insert(ctx, database, "src", []engine.Document{
-		`{"_id":1,"name":"a","qty":10}`,
-		`{"_id":2,"name":"b","qty":20}`,
+		`{"_id":{"$numberInt":"1"},"name":"a","qty":{"$numberInt":"10"}}`,
+		`{"_id":{"$numberInt":"2"},"name":"b","qty":{"$numberInt":"20"}}`,
 	}, engine.WriteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := docs.Insert(ctx, database, "dst", []engine.Document{
-		`{"_id":1,"name":"a","qty":99}`,
-		`{"_id":3,"name":"c","qty":30}`,
+		`{"_id":{"$numberInt":"1"},"name":"a","qty":{"$numberInt":"99"}}`,
+		`{"_id":{"$numberInt":"3"},"name":"c","qty":{"$numberInt":"30"}}`,
 	}, engine.WriteOptions{}); err != nil {
 		t.Fatal(err)
 	}

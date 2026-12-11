@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: test-integration-compare-sync db-compare-sync-up perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -64,6 +64,13 @@ test-app:
 
 test-integration: db-up ## Run core integration tests against the docker DBs (QUERAVUE_IT_KEYCHAIN=1 uses the real keychain)
 	cd core && go test -count=1 -tags=integration ./...
+
+db-compare-sync-up: ## Start the databases the compare and sync integration tests need (as in CI)
+	$(COMPOSE) --profile postgres-logical up -d --wait --wait-timeout 600 postgres postgres-logical mysql mariadb mssql mongo
+	$(COMPOSE) --profile seed run --rm --no-deps mssql-seed
+
+test-integration-compare-sync: db-compare-sync-up ## Compare and sync integration tests (schema/data diff, data sync, PostgreSQL and MongoDB sync); fails on any skip
+	dev/run-compare-sync-tests.sh
 
 test-e2e: core ## Run the macOS integration test (real app + core, kill -9 recovery)
 	cd app && QUERAVUE_E2E=1 flutter test integration_test/core_lifecycle_test.dart -d macos

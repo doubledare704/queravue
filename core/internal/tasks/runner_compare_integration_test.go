@@ -33,7 +33,7 @@ func TestIntegrationPostgresCompareDrift(t *testing.T) {
 	if err != nil {
 		t.Fatalf("connect admin: %v", err)
 	}
-	defer func() { _ = adminConn.Close() }()
+	t.Cleanup(func() { _ = adminConn.Close() })
 
 	srcDB := "qv_cmp_src"
 	tgtDB := "qv_cmp_tgt"
