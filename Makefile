@@ -67,7 +67,7 @@ test-integration: db-up ## Run core integration tests against the docker DBs (QU
 
 db-compare-sync-up: ## Start the databases the compare and sync integration tests need (as in CI)
 	$(COMPOSE) --profile postgres-logical up -d --wait --wait-timeout 600 postgres postgres-logical mysql mariadb mssql mongo
-	$(COMPOSE) --profile seed up mssql-seed
+	$(COMPOSE) --profile seed run --rm --no-deps mssql-seed
 
 test-integration-compare-sync: db-compare-sync-up ## Compare and sync integration tests (schema/data diff, data sync, PostgreSQL and MongoDB sync); fails on any skip
 	dev/run-compare-sync-tests.sh
