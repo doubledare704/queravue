@@ -370,9 +370,6 @@ jobs:
       - name: dart format
         run: dart format --output=none --set-exit-if-changed $(find lib test integration_test -name '*.dart' -not -path '*/gen/*')
       - run: flutter test
-      - name: Print the runner's images of failed golden tests (temporary)
-        if: failure()
-        run: for f in $(find test -path '*/failures/*_testImage.png'); do echo "QV-GOLDEN-BEGIN $f"; base64 -b 76 -i "$f"; echo "QV-GOLDEN-END $f"; done
       - name: Keep the runner's images of failed golden tests
         if: failure()
         uses: actions/upload-artifact@v4
