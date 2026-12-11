@@ -370,6 +370,13 @@ jobs:
       - name: dart format
         run: dart format --output=none --set-exit-if-changed $(find lib test integration_test -name '*.dart' -not -path '*/gen/*')
       - run: flutter test
+      - name: Keep the runner's images of failed golden tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: app/test/**/failures/
+          if-no-files-found: ignore
 
   shell-e2e:
     name: Shell + workspace (real app and core)

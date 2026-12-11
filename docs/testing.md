@@ -65,7 +65,9 @@ the darwin-only files (keychain, peer credentials, launchd) are checked on every
 | `core-duckdb` on macOS, `shell-e2e`, `completion-perf`, `cosmos` | | | yes |
 
 `app` is the only macOS job that starts on its own: its golden images are rendered on macOS
-and differ by 1-2% of pixels on Linux. A free account runs at most 5 macOS jobs at a time.
+and differ by 1-2% of pixels on Linux. When a golden test fails, the job uploads the `failures/`
+folders as the `golden-failures` artifact; `<name>_testImage.png` there is the runner's
+rendering, and copying it over `goldens/<name>.png` makes the runner the reference. A free account runs at most 5 macOS jobs at a time.
 GitHub turns the nightly schedule off after 60 days without activity in the repository;
 turn it back on in the Actions tab.
 
