@@ -96,8 +96,15 @@ func validateJSON(text string, rejectNumbers bool, input engine.Input) error {
 func exactSyntaxErr(text string, input engine.Input) error {
 	var v json.RawMessage
 	var se *json.SyntaxError
-	if err := json.NewDecoder(bytesReader(text)).Decode(&v); errors.As(err, &se) {
+	dec := json.NewDecoder(bytesReader(text))
+	err := dec.Decode(&v)
+	if errors.As(err, &se) {
 		return syntaxErr(text, int(se.Offset)-1, se.Error(), input)
+	}
+	if err == nil {
+		if rest := strings.TrimLeft(text[dec.InputOffset():], " \t\r\n"); rest != "" {
+			return syntaxErr(text, len(text)-len(rest), "unexpected data after value", input)
+		}
 	}
 	return syntaxErr(text, len(text), "unexpected end of input", input)
 }

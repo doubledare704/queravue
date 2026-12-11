@@ -92,7 +92,8 @@ func TestParseErrors(t *testing.T) {
 		{"unterminated", `{"a": 1`, false, -1},
 		{"bad token", `{"a": ]}`, false, 6},
 		{"bad token after emoji", `{"😀": ]}`, false, 7}, // emoji is 2 UTF-16 units
-		{"trailing data", `{"a":1} x`, false, -1},
+		{"trailing data", `{"a":1} x`, false, 8},
+		{"trailing closer", `{"a":1} ]`, false, 8},
 		{"bare number in document", `{"a": 1}`, true, -1},
 		{"nested bare number", `{"a": {"b": [1]}}`, true, -1},
 		{"bad wrapper", `{"a": {"$numberLong": "x"}}`, true, -1},

@@ -142,7 +142,7 @@ func TestIntegrationTopologyOfReplicaSet(t *testing.T) {
 
 func TestIntegrationTopologySeesNewPrimaryAfterStepDown(t *testing.T) {
 	c := connectCluster(t, rs3Params())
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	primaryOf := func() (string, error) {
 		got, err := c.Topology(ctx)
@@ -163,11 +163,8 @@ func TestIntegrationTopologySeesNewPrimaryAfterStepDown(t *testing.T) {
 	t.Cleanup(func() {
 		time.Sleep(6 * time.Second)
 	})
-	_ = c.client.Database("admin").RunCommand(ctx, bson.D{{Key: "replSetStepDown", Value: 20}, {Key: "force", Value: true}}).Err()
-	// When election handoff fails, the other electable member waits out the
-	// election timeout (10 s by default, plus jitter) before it runs, and a
-	// first round can fail too; locally the new primary took up to 21 s.
-	const electionWait = 45 * time.Second
+	_ = c.client.Database("admin").RunCommand(ctx, bson.D{{Key: "replSetStepDown", Value: 20}}).Err()
+	const electionWait = 10 * time.Second
 	deadline := time.Now().Add(electionWait)
 	for time.Now().Before(deadline) {
 		if now, err := primaryOf(); err == nil && now != "" && now != before {
