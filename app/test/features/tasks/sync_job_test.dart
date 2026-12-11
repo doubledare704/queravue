@@ -127,7 +127,10 @@ void main() {
       ),
     );
     await tester.ensureVisible(find.byKey(const Key('sync-source-schema')));
-    await tester.enterText(find.byKey(const Key('sync-source-schema')), 'sales');
+    await tester.enterText(
+      find.byKey(const Key('sync-source-schema')),
+      'sales',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.ensureVisible(find.byKey(const Key('sync-load-tables')));
     await tester.tap(find.byKey(const Key('sync-load-tables')));

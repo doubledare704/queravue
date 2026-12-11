@@ -61,41 +61,43 @@ class SyncPreflightPanel extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-          if (result.error != null)
-            NoteText(
-              result.error.toString(),
-              key: const Key('sync-preflight-failure'),
-              isError: true,
-            ),
-          for (final check in result.checks) _CheckTile(check: check),
-          if (result.willCreate.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            const Text('On the source this will create:'),
-            for (final item in result.willCreate) Text('• $item'),
-          ],
-          if (result.orphans.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            const Text('Slots that no job owns:'),
-            for (final orphan in result.orphans)
-              Text(
-                '• ${orphan.name}'
-                '${orphan.retainedBytes > 0 ? ' (${formatBytes(orphan.retainedBytes)} retained)' : ''}',
-              ),
-          ],
-          if (result.hasFailures)
-            state.acceptedSpec == sync
-                ? const NoteText(
-                    'Failed checks accepted. The sync may not start.',
-                    key: Key('sync-preflight-accepted'),
-                  )
-                : Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      key: const Key('sync-accept-failures'),
-                      onPressed: () => controller.accept(sync),
-                      child: const Text('Accept the failures and continue'),
-                    ),
+                if (result.error != null)
+                  NoteText(
+                    result.error.toString(),
+                    key: const Key('sync-preflight-failure'),
+                    isError: true,
                   ),
+                for (final check in result.checks) _CheckTile(check: check),
+                if (result.willCreate.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  const Text('On the source this will create:'),
+                  for (final item in result.willCreate) Text('• $item'),
+                ],
+                if (result.orphans.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  const Text('Slots that no job owns:'),
+                  for (final orphan in result.orphans)
+                    Text(
+                      '• ${orphan.name}'
+                      '${orphan.retainedBytes > 0 ? ' (${formatBytes(orphan.retainedBytes)} retained)' : ''}',
+                    ),
+                ],
+                if (result.hasFailures)
+                  state.acceptedSpec == sync
+                      ? const NoteText(
+                          'Failed checks accepted. The sync may not start.',
+                          key: Key('sync-preflight-accepted'),
+                        )
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            key: const Key('sync-accept-failures'),
+                            onPressed: () => controller.accept(sync),
+                            child: const Text(
+                              'Accept the failures and continue',
+                            ),
+                          ),
+                        ),
               ],
             ),
           ),

@@ -11,9 +11,7 @@ Future<String> typeCharByChar(WidgetTester tester, String text) async {
   addTearDown(controller.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(
-        body: CodeEditor(controller: controller, autofocus: true),
-      ),
+      home: Scaffold(body: CodeEditor(controller: controller, autofocus: true)),
     ),
   );
   await tester.pump();

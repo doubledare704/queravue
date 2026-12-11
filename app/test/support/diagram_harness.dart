@@ -36,7 +36,11 @@ const shopConnection = ConnectionProfile(
 class _Connected extends CoreStatusController {
   @override
   CoreStatus build() => const CoreConnected(
-    CoreInfo(version: '0.1.0-dev', protocolVersion: 9, capabilities: {'query', 'compare_schema'}),
+    CoreInfo(
+      version: '0.1.0-dev',
+      protocolVersion: 9,
+      capabilities: {'query', 'compare_schema'},
+    ),
   );
 }
 

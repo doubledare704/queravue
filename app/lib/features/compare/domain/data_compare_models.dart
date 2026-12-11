@@ -83,19 +83,20 @@ class TablePairConfig {
     source,
     target,
     Object.hashAll(keyColumns),
-    Object.hashAllUnordered(columnMap.entries.map((e) => Object.hash(e.key, e.value))),
+    Object.hashAllUnordered(
+      columnMap.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
     Object.hashAll(ignoredColumns),
     Object.hashAll(ignoredTargetColumns),
-    Object.hashAllUnordered(tolerances.entries.map((e) => Object.hash(e.key, e.value))),
+    Object.hashAllUnordered(
+      tolerances.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
   );
 }
 
 @immutable
 class ProposedPairsResult {
-  const ProposedPairsResult({
-    this.pairs = const [],
-    this.refused = const [],
-  });
+  const ProposedPairsResult({this.pairs = const [], this.refused = const []});
 
   final List<TablePairConfig> pairs;
   final List<CompareFailure> refused;
@@ -171,9 +172,7 @@ class DiffRowKey {
   final List<String> values;
 
   /// Length-prefixed canonical key for in-memory Set/Map identity only.
-  String get canonical => [
-    for (final v in values) '${v.length}:$v',
-  ].join('|');
+  String get canonical => [for (final v in values) '${v.length}:$v'].join('|');
 
   String get displayLabel => values.map(readableDocumentValue).join(', ');
 
@@ -300,7 +299,12 @@ final class ApplySyncDoneEvent extends ApplySyncEvent {
   final ApplySyncOutcome result;
 }
 
-const _extendedJsonNumbers = {r'$numberInt', r'$numberLong', r'$numberDouble', r'$numberDecimal'};
+const _extendedJsonNumbers = {
+  r'$numberInt',
+  r'$numberLong',
+  r'$numberDouble',
+  r'$numberDecimal',
+};
 
 String readableDocumentValue(String text) {
   if (!text.startsWith('{"\$')) return text;

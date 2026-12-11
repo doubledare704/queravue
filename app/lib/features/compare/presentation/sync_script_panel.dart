@@ -177,11 +177,7 @@ class SyncScriptPanel extends ConsumerWidget {
 }
 
 class _OutcomeCard extends StatelessWidget {
-  const _OutcomeCard({
-    super.key,
-    required this.title,
-    required this.outcome,
-  });
+  const _OutcomeCard({super.key, required this.title, required this.outcome});
 
   final String title;
   final ApplySyncOutcome outcome;
