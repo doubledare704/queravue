@@ -79,11 +79,7 @@ func parseValue(text string, input engine.Input) (bson.RawValue, error) {
 func validateJSON(text string, rejectNumbers bool, input engine.Input) error {
 	bare, trailingOff, err := scanJSON(bytesReader(text), rejectNumbers)
 	if err != nil {
-		var se *json.SyntaxError
-		if errors.As(err, &se) {
-			return syntaxErr(text, int(se.Offset)-1, se.Error(), input)
-		}
-		return syntaxErr(text, len(text), "unexpected end of input", input)
+		return exactSyntaxErr(text, input)
 	}
 	if trailingOff >= 0 {
 		return syntaxErr(text, trailingOff, "unexpected data after value", input)
@@ -93,6 +89,17 @@ func validateJSON(text string, rejectNumbers bool, input engine.Input) error {
 			Msg: fmt.Sprintf("number %s has no type; use {\"$numberInt\":\"…\"}, {\"$numberLong\":\"…\"} or {\"$numberDouble\":\"…\"}", bare)}
 	}
 	return nil
+}
+
+// exactSyntaxErr decodes text again on the error path, because the token
+// scanner reports an offset one byte before the bad character.
+func exactSyntaxErr(text string, input engine.Input) error {
+	var v json.RawMessage
+	var se *json.SyntaxError
+	if err := json.NewDecoder(bytesReader(text)).Decode(&v); errors.As(err, &se) {
+		return syntaxErr(text, int(se.Offset)-1, se.Error(), input)
+	}
+	return syntaxErr(text, len(text), "unexpected end of input", input)
 }
 
 func syntaxErr(text string, byteOff int, msg string, input engine.Input) *engine.Error {
