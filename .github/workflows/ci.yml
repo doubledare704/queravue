@@ -272,6 +272,9 @@ jobs:
       - name: Seed MongoDB (users, orders, 1M events)
         if: matrix.service == 'mongo'
         run: docker compose -f dev/docker-compose.yml --profile seed up mongo-seed
+      - name: Start the 3-member replica set and the sharded cluster (topology and sharded explain tests)
+        if: matrix.service == 'mongo'
+        run: make db-mongo-rs3-up db-mongo-sharded-up
       - name: Seed CockroachDB (no init directory)
         if: matrix.service == 'cockroachdb'
         run: |
@@ -289,8 +292,8 @@ jobs:
       - name: Integration tests
         working-directory: core
         env:
-          # Read only by TestSmokeDocumentDB; dev-only credentials from compose.
-          QV_DOCDB_URI: mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true
+          # Only the DocumentDB cell starts DocumentDB; elsewhere the DocumentDB tests skip. Dev-only credentials from compose.
+          QV_DOCDB_URI: ${{ matrix.service == 'documentdb' && 'mongodb://queravue:Queravue_dev1@127.0.0.1:10260/?tls=true&tlsAllowInvalidCertificates=true&directConnection=true' || '' }}
         run: go test -tags=integration -run '^${{ matrix.test }}$' ./internal/engine/${{ matrix.pkg }}/...
       - name: Lost sync history recovery (disposable PostgreSQL, wal_status=lost)
         if: matrix.service == 'postgres'
