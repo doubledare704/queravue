@@ -72,6 +72,12 @@ class DashboardErrorKind extends $pb.ProtobufEnum {
       DashboardErrorKind._(
           10, _omitEnumNames ? '' : 'DASHBOARD_ERROR_KIND_QUERY_FAILED');
 
+  /// The tile is on a production connection whose engine cannot enforce a
+  /// read-only context and whose account is not verified read-only.
+  static const DashboardErrorKind DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE =
+      DashboardErrorKind._(11,
+          _omitEnumNames ? '' : 'DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE');
+
   static const $core.List<DashboardErrorKind> values = <DashboardErrorKind>[
     DASHBOARD_ERROR_KIND_UNSPECIFIED,
     DASHBOARD_ERROR_KIND_NOT_READ_ONLY,
@@ -84,10 +90,11 @@ class DashboardErrorKind extends $pb.ProtobufEnum {
     DASHBOARD_ERROR_KIND_NOT_FOUND,
     DASHBOARD_ERROR_KIND_TIMEOUT,
     DASHBOARD_ERROR_KIND_QUERY_FAILED,
+    DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE,
   ];
 
   static final $core.List<DashboardErrorKind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 10);
+      $pb.ProtobufEnum.$_initByValueList(values, 11);
   static DashboardErrorKind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

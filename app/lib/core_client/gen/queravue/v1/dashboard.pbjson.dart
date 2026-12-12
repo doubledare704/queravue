@@ -30,6 +30,7 @@ const DashboardErrorKind$json = {
     {'1': 'DASHBOARD_ERROR_KIND_NOT_FOUND', '2': 8},
     {'1': 'DASHBOARD_ERROR_KIND_TIMEOUT', '2': 9},
     {'1': 'DASHBOARD_ERROR_KIND_QUERY_FAILED', '2': 10},
+    {'1': 'DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE', '2': 11},
   ],
 };
 
@@ -43,7 +44,7 @@ final $typed_data.Uint8List dashboardErrorKindDescriptor = $convert.base64Decode
     'JPUl9LSU5EX1VOU1VQUE9SVEVEX1ZFUlNJT04QBhIgChxEQVNIQk9BUkRfRVJST1JfS0lORF9J'
     'TlZBTElEEAcSIgoeREFTSEJPQVJEX0VSUk9SX0tJTkRfTk9UX0ZPVU5EEAgSIAocREFTSEJPQV'
     'JEX0VSUk9SX0tJTkRfVElNRU9VVBAJEiUKIURBU0hCT0FSRF9FUlJPUl9LSU5EX1FVRVJZX0ZB'
-    'SUxFRBAK');
+    'SUxFRBAKEi4KKkRBU0hCT0FSRF9FUlJPUl9LSU5EX1JFQURfT05MWV9VTkFWQUlMQUJMRRAL');
 
 @$core.Deprecated('Use barOrientationDescriptor instead')
 const BarOrientation$json = {
@@ -667,6 +668,7 @@ const RunTileRequest$json = {
     },
     {'1': 'limit_rows', '3': 4, '4': 1, '5': 13, '10': 'limitRows'},
     {'1': 'timeout_ms', '3': 5, '4': 1, '5': 13, '10': 'timeoutMs'},
+    {'1': 'tile_id', '3': 6, '4': 1, '5': 9, '10': 'tileId'},
   ],
 };
 
@@ -675,7 +677,7 @@ final $typed_data.Uint8List runTileRequestDescriptor = $convert.base64Decode(
     'Cg5SdW5UaWxlUmVxdWVzdBIdCgpzZXNzaW9uX2lkGAEgASgJUglzZXNzaW9uSWQSFwoHcm9vdF'
     '9pZBgCIAEoCVIGcm9vdElkEi8KBnNvdXJjZRgDIAEoCzIXLnF1ZXJhdnVlLnYxLlRpbGVTb3Vy'
     'Y2VSBnNvdXJjZRIdCgpsaW1pdF9yb3dzGAQgASgNUglsaW1pdFJvd3MSHQoKdGltZW91dF9tcx'
-    'gFIAEoDVIJdGltZW91dE1z');
+    'gFIAEoDVIJdGltZW91dE1zEhcKB3RpbGVfaWQYBiABKAlSBnRpbGVJZA==');
 
 @$core.Deprecated('Use runTileResponseDescriptor instead')
 const RunTileResponse$json = {

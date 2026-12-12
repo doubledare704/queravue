@@ -810,6 +810,8 @@ class Layout extends $pb.GeneratedMessage {
 enum ChartSpec_Kind { line, bar, pie, kpi, table, notSet }
 
 /// ChartSpec is the chart type with its column mapping and options.
+/// Column fields name result columns by label (Column.name). A mapped label
+/// must occur once in the result; ADR 0037 §12 covers duplicates.
 class ChartSpec extends $pb.GeneratedMessage {
   factory ChartSpec({
     LineChart? line,
@@ -1954,6 +1956,7 @@ class RunTileRequest extends $pb.GeneratedMessage {
     TileSource? source,
     $core.int? limitRows,
     $core.int? timeoutMs,
+    $core.String? tileId,
   }) {
     final result = create();
     if (sessionId != null) result.sessionId = sessionId;
@@ -1961,6 +1964,7 @@ class RunTileRequest extends $pb.GeneratedMessage {
     if (source != null) result.source = source;
     if (limitRows != null) result.limitRows = limitRows;
     if (timeoutMs != null) result.timeoutMs = timeoutMs;
+    if (tileId != null) result.tileId = tileId;
     return result;
   }
 
@@ -1983,6 +1987,7 @@ class RunTileRequest extends $pb.GeneratedMessage {
         subBuilder: TileSource.create)
     ..aI(4, _omitFieldNames ? '' : 'limitRows', fieldType: $pb.PbFieldType.OU3)
     ..aI(5, _omitFieldNames ? '' : 'timeoutMs', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(6, _omitFieldNames ? '' : 'tileId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2056,6 +2061,16 @@ class RunTileRequest extends $pb.GeneratedMessage {
   $core.bool hasTimeoutMs() => $_has(4);
   @$pb.TagNumber(5)
   void clearTimeoutMs() => $_clearField(5);
+
+  /// The tile's id, for core's log line (ADR 0038 §8). Never interpreted.
+  @$pb.TagNumber(6)
+  $core.String get tileId => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set tileId($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTileId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTileId() => $_clearField(6);
 }
 
 /// RunTileResponse holds the data or the failure.

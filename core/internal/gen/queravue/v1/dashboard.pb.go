@@ -49,6 +49,9 @@ const (
 	DashboardErrorKind_DASHBOARD_ERROR_KIND_TIMEOUT DashboardErrorKind = 9
 	// The database rejected the tile query.
 	DashboardErrorKind_DASHBOARD_ERROR_KIND_QUERY_FAILED DashboardErrorKind = 10
+	// The tile is on a production connection whose engine cannot enforce a
+	// read-only context and whose account is not verified read-only.
+	DashboardErrorKind_DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE DashboardErrorKind = 11
 )
 
 // Enum value maps for DashboardErrorKind.
@@ -65,19 +68,21 @@ var (
 		8:  "DASHBOARD_ERROR_KIND_NOT_FOUND",
 		9:  "DASHBOARD_ERROR_KIND_TIMEOUT",
 		10: "DASHBOARD_ERROR_KIND_QUERY_FAILED",
+		11: "DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE",
 	}
 	DashboardErrorKind_value = map[string]int32{
-		"DASHBOARD_ERROR_KIND_UNSPECIFIED":          0,
-		"DASHBOARD_ERROR_KIND_NOT_READ_ONLY":        1,
-		"DASHBOARD_ERROR_KIND_TOO_LARGE":            2,
-		"DASHBOARD_ERROR_KIND_CONFLICT":             3,
-		"DASHBOARD_ERROR_KIND_UNSUPPORTED_ENGINE":   4,
-		"DASHBOARD_ERROR_KIND_CONNECTION_NOT_FOUND": 5,
-		"DASHBOARD_ERROR_KIND_UNSUPPORTED_VERSION":  6,
-		"DASHBOARD_ERROR_KIND_INVALID":              7,
-		"DASHBOARD_ERROR_KIND_NOT_FOUND":            8,
-		"DASHBOARD_ERROR_KIND_TIMEOUT":              9,
-		"DASHBOARD_ERROR_KIND_QUERY_FAILED":         10,
+		"DASHBOARD_ERROR_KIND_UNSPECIFIED":           0,
+		"DASHBOARD_ERROR_KIND_NOT_READ_ONLY":         1,
+		"DASHBOARD_ERROR_KIND_TOO_LARGE":             2,
+		"DASHBOARD_ERROR_KIND_CONFLICT":              3,
+		"DASHBOARD_ERROR_KIND_UNSUPPORTED_ENGINE":    4,
+		"DASHBOARD_ERROR_KIND_CONNECTION_NOT_FOUND":  5,
+		"DASHBOARD_ERROR_KIND_UNSUPPORTED_VERSION":   6,
+		"DASHBOARD_ERROR_KIND_INVALID":               7,
+		"DASHBOARD_ERROR_KIND_NOT_FOUND":             8,
+		"DASHBOARD_ERROR_KIND_TIMEOUT":               9,
+		"DASHBOARD_ERROR_KIND_QUERY_FAILED":          10,
+		"DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE": 11,
 	}
 )
 
@@ -890,6 +895,8 @@ func (x *Layout) GetH() uint32 {
 }
 
 // ChartSpec is the chart type with its column mapping and options.
+// Column fields name result columns by label (Column.name). A mapped label
+// must occur once in the result; ADR 0037 §12 covers duplicates.
 type ChartSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The chart type.
@@ -1816,7 +1823,9 @@ type RunTileRequest struct {
 	LimitRows uint32 `protobuf:"varint,4,opt,name=limit_rows,json=limitRows,proto3" json:"limit_rows,omitempty"`
 	// Timeout in milliseconds. 0 means the default; at least 1,000, never
 	// above the default (30 s, 10 s on production).
-	TimeoutMs     uint32 `protobuf:"varint,5,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	TimeoutMs uint32 `protobuf:"varint,5,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	// The tile's id, for core's log line (ADR 0038 §8). Never interpreted.
+	TileId        string `protobuf:"bytes,6,opt,name=tile_id,json=tileId,proto3" json:"tile_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1884,6 +1893,13 @@ func (x *RunTileRequest) GetTimeoutMs() uint32 {
 		return x.TimeoutMs
 	}
 	return 0
+}
+
+func (x *RunTileRequest) GetTileId() string {
+	if x != nil {
+		return x.TileId
+	}
+	return ""
 }
 
 // RunTileResponse holds the data or the failure.
@@ -2348,7 +2364,7 @@ const file_queravue_v1_dashboard_proto_rawDesc = "" +
 	"\x15SaveDashboardResponse\x12\x12\n" +
 	"\x04hash\x18\x01 \x01(\tR\x04hash\x120\n" +
 	"\x05mtime\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05mtime\x121\n" +
-	"\x05error\x18\x03 \x01(\v2\x1b.queravue.v1.DashboardErrorR\x05error\"\xb7\x01\n" +
+	"\x05error\x18\x03 \x01(\v2\x1b.queravue.v1.DashboardErrorR\x05error\"\xd0\x01\n" +
 	"\x0eRunTileRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
@@ -2357,7 +2373,8 @@ const file_queravue_v1_dashboard_proto_rawDesc = "" +
 	"\n" +
 	"limit_rows\x18\x04 \x01(\rR\tlimitRows\x12\x1d\n" +
 	"\n" +
-	"timeout_ms\x18\x05 \x01(\rR\ttimeoutMs\"p\n" +
+	"timeout_ms\x18\x05 \x01(\rR\ttimeoutMs\x12\x17\n" +
+	"\atile_id\x18\x06 \x01(\tR\x06tileId\"p\n" +
 	"\x0fRunTileResponse\x12*\n" +
 	"\x04data\x18\x01 \x01(\v2\x16.queravue.v1.ChartDataR\x04data\x121\n" +
 	"\x05error\x18\x02 \x01(\v2\x1b.queravue.v1.DashboardErrorR\x05error\"k\n" +
@@ -2379,7 +2396,7 @@ const file_queravue_v1_dashboard_proto_rawDesc = "" +
 	"\x0edashboard_path\x18\x01 \x01(\tR\rdashboardPath\x12\x1f\n" +
 	"\vquery_paths\x18\x02 \x03(\tR\n" +
 	"queryPaths\x121\n" +
-	"\x05error\x18\x03 \x01(\v2\x1b.queravue.v1.DashboardErrorR\x05error*\xc2\x03\n" +
+	"\x05error\x18\x03 \x01(\v2\x1b.queravue.v1.DashboardErrorR\x05error*\xf2\x03\n" +
 	"\x12DashboardErrorKind\x12$\n" +
 	" DASHBOARD_ERROR_KIND_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"DASHBOARD_ERROR_KIND_NOT_READ_ONLY\x10\x01\x12\"\n" +
@@ -2392,7 +2409,8 @@ const file_queravue_v1_dashboard_proto_rawDesc = "" +
 	"\x1eDASHBOARD_ERROR_KIND_NOT_FOUND\x10\b\x12 \n" +
 	"\x1cDASHBOARD_ERROR_KIND_TIMEOUT\x10\t\x12%\n" +
 	"!DASHBOARD_ERROR_KIND_QUERY_FAILED\x10\n" +
-	"*o\n" +
+	"\x12.\n" +
+	"*DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE\x10\v*o\n" +
 	"\x0eBarOrientation\x12\x1f\n" +
 	"\x1bBAR_ORIENTATION_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18BAR_ORIENTATION_VERTICAL\x10\x01\x12\x1e\n" +
