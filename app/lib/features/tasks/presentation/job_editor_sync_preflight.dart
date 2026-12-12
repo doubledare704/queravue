@@ -6,6 +6,7 @@ import '../application/sync_preflight_controller.dart';
 import '../domain/sync_models.dart';
 import '../domain/task_format.dart';
 import 'job_editor_widgets.dart';
+import 'sync_slot_flows.dart';
 
 class SyncPreflightPanel extends ConsumerWidget {
   const SyncPreflightPanel({
@@ -78,9 +79,28 @@ class SyncPreflightPanel extends ConsumerWidget {
                   const SizedBox(height: 6),
                   const Text('Slots that no job owns:'),
                   for (final orphan in result.orphans)
-                    Text(
-                      '• ${orphan.name}'
-                      '${orphan.retainedBytes > 0 ? ' (${formatBytes(orphan.retainedBytes)} retained)' : ''}',
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '• ${orphan.name}'
+                            '${orphan.retainedBytes > 0 ? ' (${formatBytes(orphan.retainedBytes)} retained)' : ''}',
+                          ),
+                        ),
+                        TextButton(
+                          key: Key('sync-drop-orphan-${orphan.name}'),
+                          onPressed: () async {
+                            final dropped = await dropOrphanFlow(
+                              context,
+                              ref,
+                              sourceConnectionId: sync.sourceConnectionId,
+                              name: orphan.name,
+                            );
+                            if (dropped) controller.forgetOrphan(orphan.name);
+                          },
+                          child: const Text('Drop…'),
+                        ),
+                      ],
                     ),
                 ],
                 if (result.unboundedWal)

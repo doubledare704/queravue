@@ -7,6 +7,7 @@ import '../data/job_editor_repository.dart';
 import '../data/sync_repository.dart';
 import '../domain/sync_format.dart';
 import '../domain/sync_models.dart';
+import '../domain/task_format.dart';
 import '../domain/task_models.dart';
 
 Future<bool> _ask(
@@ -173,4 +174,78 @@ Future<void> deleteSyncJobFlow(
   if (context.mounted && outcome is ActionFailed) {
     _snack(context, outcome.failure.message);
   }
+}
+
+String _failureText(DropOrphanResult result) {
+  final failure = result.failure;
+  if (failure == null) return 'The slot could not be dropped.';
+  return failure.hint.isEmpty
+      ? failure.message
+      : '${failure.message} ${failure.hint}';
+}
+
+/// Returns true when the orphan is gone from the source.
+Future<bool> dropOrphanFlow(
+  BuildContext context,
+  WidgetRef ref, {
+  required String sourceConnectionId,
+  required String name,
+}) async {
+  final repo = ref.read(syncRepositoryProvider);
+  Future<DropOrphanResult?> call({
+    required bool confirmed,
+    bool productionConfirmed = false,
+  }) async {
+    try {
+      return await repo.dropOrphan(
+        sourceConnectionId,
+        name,
+        confirmed: confirmed,
+        productionConfirmed: productionConfirmed,
+      );
+    } on Object catch (e) {
+      if (context.mounted) _snack(context, _errorText(e));
+      return null;
+    }
+  }
+
+  var result = await call(confirmed: false);
+  if (result == null) return false;
+  if (result.needsConfirmation) {
+    if (!context.mounted) return false;
+    final retained = result.retainedBytes > 0
+        ? ' It retains ${formatBytes(result.retainedBytes)} of WAL.'
+        : '';
+    final ok = await _ask(
+      context,
+      title: 'Drop the orphan slot "$name"?',
+      body:
+          'Slot and publication "$name" on the source will be dropped.'
+          '$retained\n\n${result.failure!.hint}',
+      action: 'Drop slot',
+    );
+    if (!ok) return false;
+    result = await call(confirmed: true);
+    if (result == null) return false;
+  }
+  if (result.needsConfirmation && result.production) {
+    if (!context.mounted) return false;
+    final ok = await _ask(
+      context,
+      title: 'Drop "$name" in production?',
+      body:
+          'The source connection is flagged production. Slot and publication '
+          '"$name" will be dropped there.',
+      action: 'Drop in production',
+    );
+    if (!ok) return false;
+    result = await call(confirmed: true, productionConfirmed: true);
+    if (result == null) return false;
+  }
+  if (!context.mounted) return result.dropped;
+  _snack(
+    context,
+    result.dropped ? 'The orphan slot was dropped.' : _failureText(result),
+  );
+  return result.dropped;
 }

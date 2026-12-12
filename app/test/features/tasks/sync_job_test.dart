@@ -191,6 +191,130 @@ void main() {
     },
   );
 
+  group('orphan slots', () {
+    const orphanPreflight = PreflightModel(
+      orphans: [OrphanSlotModel(name: 'queravue_old', retainedBytes: 2048)],
+    );
+
+    Future<JobEditorHarness> showOrphan(
+      WidgetTester tester, {
+      DropOrphanResult Function(bool confirmed, bool productionConfirmed)?
+      orphanDrop,
+    }) async {
+      final h = JobEditorHarness(capabilities: _syncCaps);
+      if (orphanDrop != null) h.sync.orphanDrop = orphanDrop;
+      h.sync.preflightResult = orphanPreflight;
+      await h.pumpEditor(tester, request: _prefill);
+      await tester.ensureVisible(find.byKey(const Key('sync-run-preflight')));
+      await tester.tap(find.byKey(const Key('sync-run-preflight')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('sync-drop-orphan-queravue_old')),
+      );
+      await tester.tap(find.byKey(const Key('sync-drop-orphan-queravue_old')));
+      await tester.pumpAndSettle();
+      return h;
+    }
+
+    Future<void> answer(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a confirmed drop removes the orphan from the list', (
+      tester,
+    ) async {
+      final h = await showOrphan(tester);
+      expect(find.text('Drop the orphan slot "queravue_old"?'), findsOneWidget);
+      await answer(tester, 'confirm-accept');
+
+      expect(
+        h.sync.orphanDrops.map((d) => (d.confirmed, d.production)).toList(),
+        [(false, false), (true, false)],
+      );
+      expect(h.sync.orphanDrops.first.source, 'c2');
+      expect(find.text('• queravue_old (2.0 KiB retained)'), findsNothing);
+      expect(find.text('The orphan slot was dropped.'), findsOneWidget);
+    });
+
+    testWidgets('cancelling drops nothing', (tester) async {
+      final h = await showOrphan(tester);
+      await answer(tester, 'confirm-cancel');
+
+      expect(h.sync.orphanDrops.single.confirmed, isFalse);
+      expect(find.text('• queravue_old (2.0 KiB retained)'), findsOneWidget);
+    });
+
+    testWidgets('a production source asks a second time', (tester) async {
+      final h = await showOrphan(
+        tester,
+        orphanDrop: (confirmed, productionConfirmed) =>
+            switch ((confirmed, productionConfirmed)) {
+              (true, true) => const DropOrphanResult(
+                dropped: true,
+                production: true,
+              ),
+              (true, false) => const DropOrphanResult(
+                production: true,
+                failure: CompareFailure(
+                  CompareErrorKind.confirmationRequired,
+                  'the source connection is flagged production',
+                ),
+              ),
+              _ => const DropOrphanResult(
+                production: true,
+                failure: CompareFailure(
+                  CompareErrorKind.confirmationRequired,
+                  'dropping an orphan slot requires confirmation',
+                  hint: 'No job here owns this slot.',
+                ),
+              ),
+            },
+      );
+      await answer(tester, 'confirm-accept');
+
+      expect(find.text('Drop "queravue_old" in production?'), findsOneWidget);
+      await answer(tester, 'confirm-accept');
+
+      expect(
+        h.sync.orphanDrops.map((d) => (d.confirmed, d.production)).toList(),
+        [(false, false), (true, false), (true, true)],
+      );
+      expect(find.text('• queravue_old (2.0 KiB retained)'), findsNothing);
+    });
+
+    testWidgets('a slot in use stays listed with the reason', (tester) async {
+      await showOrphan(
+        tester,
+        orphanDrop: (confirmed, _) => confirmed
+            ? const DropOrphanResult(
+                failure: CompareFailure(
+                  CompareErrorKind.conflict,
+                  'the slot is in use by another connection',
+                  hint: 'Stop whatever reads it, then try again.',
+                ),
+              )
+            : const DropOrphanResult(
+                failure: CompareFailure(
+                  CompareErrorKind.confirmationRequired,
+                  'dropping an orphan slot requires confirmation',
+                  hint: 'No job here owns this slot.',
+                ),
+              ),
+      );
+      await answer(tester, 'confirm-accept');
+
+      expect(
+        find.text(
+          'the slot is in use by another connection '
+          'Stop whatever reads it, then try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('• queravue_old (2.0 KiB retained)'), findsOneWidget);
+    });
+  });
+
   testWidgets(
     'a passing preflight enables save; editing the spec invalidates it',
     (tester) async {

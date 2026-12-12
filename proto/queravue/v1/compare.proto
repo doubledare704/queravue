@@ -56,6 +56,9 @@ service SyncService {
 
   // DropSlot drops the job's slot and publication on the source.
   rpc DropSlot(DropSlotRequest) returns (DropSlotResponse);
+
+  // DropOrphan drops a queravue_* slot and publication that no job owns.
+  rpc DropOrphan(DropOrphanRequest) returns (DropOrphanResponse);
 }
 
 // CompareErrorKind classifies a failure of a compare or sync call.
@@ -699,4 +702,28 @@ message DropSlotResponse {
   bool dropped = 1;
   // Set on failure.
   CompareError error = 2;
+}
+
+// DropOrphanRequest names an orphan that Preflight listed.
+message DropOrphanRequest {
+  // Source connection the orphan was listed for.
+  string source_connection_id = 1;
+  // Slot or publication name, starting with queravue_.
+  string name = 2;
+  // Confirms the drop.
+  bool confirmed = 3;
+  // Confirms the drop on a connection flagged production; needed after confirmed.
+  bool production_confirmed = 4;
+}
+
+// DropOrphanResponse reports the drop, or what the next confirmation is about.
+message DropOrphanResponse {
+  // True when the slot and publication are gone.
+  bool dropped = 1;
+  // Set on failure or when a confirmation is required.
+  CompareError error = 2;
+  // WAL the slot retains, read before the drop.
+  uint64 retained_bytes = 3;
+  // The source connection is flagged production.
+  bool production = 4;
 }

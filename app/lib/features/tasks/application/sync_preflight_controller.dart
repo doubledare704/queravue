@@ -121,6 +121,22 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
 
   void accept(SyncDraft spec) => state = state.copyWith(acceptedSpec: spec);
 
+  void forgetOrphan(String name) {
+    final result = state.result;
+    if (result == null) return;
+    state = state.copyWith(
+      result: PreflightModel(
+        checks: result.checks,
+        orphans: [
+          for (final o in result.orphans)
+            if (o.name != name) o,
+        ],
+        willCreate: result.willCreate,
+        error: result.error,
+      ),
+    );
+  }
+
   void setNamespaces({String? source, String? target}) =>
       state = state.copyWith(
         sourceNamespace: source,

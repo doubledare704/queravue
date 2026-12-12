@@ -16,6 +16,13 @@ abstract interface class SyncRepository {
   Stream<SyncStatusModel> watchStatus(String jobId);
 
   Future<DropSlotResult> dropSlot(String jobId, {required bool confirmed});
+
+  Future<DropOrphanResult> dropOrphan(
+    String sourceConnectionId,
+    String name, {
+    required bool confirmed,
+    bool productionConfirmed = false,
+  });
 }
 
 final syncRepositoryProvider = Provider<SyncRepository>((ref) {
@@ -66,6 +73,30 @@ class GrpcSyncRepository implements SyncRepository {
     return DropSlotResult(
       dropped: r.dropped,
       failure: r.hasError() ? failureFromProto(r.error) : null,
+    );
+  }
+
+  @override
+  Future<DropOrphanResult> dropOrphan(
+    String sourceConnectionId,
+    String name, {
+    required bool confirmed,
+    bool productionConfirmed = false,
+  }) async {
+    final r = await _client.dropOrphan(
+      pb.DropOrphanRequest(
+        sourceConnectionId: sourceConnectionId,
+        name: name,
+        confirmed: confirmed,
+        productionConfirmed: productionConfirmed,
+      ),
+      options: _options,
+    );
+    return DropOrphanResult(
+      dropped: r.dropped,
+      failure: r.hasError() ? failureFromProto(r.error) : null,
+      retainedBytes: r.retainedBytes.toInt(),
+      production: r.production,
     );
   }
 }

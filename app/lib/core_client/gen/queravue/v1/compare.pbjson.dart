@@ -1597,3 +1597,58 @@ const DropSlotResponse$json = {
 final $typed_data.Uint8List dropSlotResponseDescriptor = $convert.base64Decode(
     'ChBEcm9wU2xvdFJlc3BvbnNlEhgKB2Ryb3BwZWQYASABKAhSB2Ryb3BwZWQSLwoFZXJyb3IYAi'
     'ABKAsyGS5xdWVyYXZ1ZS52MS5Db21wYXJlRXJyb3JSBWVycm9y');
+
+@$core.Deprecated('Use dropOrphanRequestDescriptor instead')
+const DropOrphanRequest$json = {
+  '1': 'DropOrphanRequest',
+  '2': [
+    {
+      '1': 'source_connection_id',
+      '3': 1,
+      '4': 1,
+      '5': 9,
+      '10': 'sourceConnectionId'
+    },
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'confirmed', '3': 3, '4': 1, '5': 8, '10': 'confirmed'},
+    {
+      '1': 'production_confirmed',
+      '3': 4,
+      '4': 1,
+      '5': 8,
+      '10': 'productionConfirmed'
+    },
+  ],
+};
+
+/// Descriptor for `DropOrphanRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List dropOrphanRequestDescriptor = $convert.base64Decode(
+    'ChFEcm9wT3JwaGFuUmVxdWVzdBIwChRzb3VyY2VfY29ubmVjdGlvbl9pZBgBIAEoCVISc291cm'
+    'NlQ29ubmVjdGlvbklkEhIKBG5hbWUYAiABKAlSBG5hbWUSHAoJY29uZmlybWVkGAMgASgIUglj'
+    'b25maXJtZWQSMQoUcHJvZHVjdGlvbl9jb25maXJtZWQYBCABKAhSE3Byb2R1Y3Rpb25Db25maX'
+    'JtZWQ=');
+
+@$core.Deprecated('Use dropOrphanResponseDescriptor instead')
+const DropOrphanResponse$json = {
+  '1': 'DropOrphanResponse',
+  '2': [
+    {'1': 'dropped', '3': 1, '4': 1, '5': 8, '10': 'dropped'},
+    {
+      '1': 'error',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.queravue.v1.CompareError',
+      '10': 'error'
+    },
+    {'1': 'retained_bytes', '3': 3, '4': 1, '5': 4, '10': 'retainedBytes'},
+    {'1': 'production', '3': 4, '4': 1, '5': 8, '10': 'production'},
+  ],
+};
+
+/// Descriptor for `DropOrphanResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List dropOrphanResponseDescriptor = $convert.base64Decode(
+    'ChJEcm9wT3JwaGFuUmVzcG9uc2USGAoHZHJvcHBlZBgBIAEoCFIHZHJvcHBlZBIvCgVlcnJvch'
+    'gCIAEoCzIZLnF1ZXJhdnVlLnYxLkNvbXBhcmVFcnJvclIFZXJyb3ISJQoOcmV0YWluZWRfYnl0'
+    'ZXMYAyABKARSDXJldGFpbmVkQnl0ZXMSHgoKcHJvZHVjdGlvbhgEIAEoCFIKcHJvZHVjdGlvbg'
+    '==');
