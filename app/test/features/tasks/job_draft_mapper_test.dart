@@ -6,6 +6,7 @@ import 'package:queravue/features/schema/domain/schema_models.dart';
 import 'package:queravue/features/table_view/domain/table_models.dart';
 import 'package:queravue/features/tasks/data/job_draft_mapper.dart';
 import 'package:queravue/features/tasks/domain/job_draft.dart';
+import 'package:queravue/features/tasks/domain/sync_models.dart';
 import 'package:queravue/features/tasks/domain/task_models.dart';
 import 'package:queravue/features/transfer/domain/transfer_models.dart';
 
@@ -199,4 +200,45 @@ void main() {
     expect(proto.hasExport(), isTrue);
     expect(proto.hasScript(), isFalse);
   });
+
+  test('a sync job keeps its lag limit', () {
+    final back = roundTrip(
+      const JobDraft(
+        name: 'Orders sync',
+        kind: JobKind.sync,
+        sync: SyncDraft(
+          sourceConnectionId: 'c2',
+          targetConnectionId: 'c1',
+          lagLimitSeconds: 5400,
+        ),
+      ),
+    );
+    expect(back.sync.lagLimitSeconds, 5400);
+  });
+
+  test(
+    'the lag limit field parses minutes or m:ss within 1 minute to 24 h',
+    () {
+      expect(parseLagLimit(''), 0);
+      expect(parseLagLimit(' 90 '), 5400);
+      expect(parseLagLimit('1:59'), 119);
+      expect(parseLagLimit('1440'), 86400);
+      for (final bad in [
+        '14400',
+        '0',
+        '0:59',
+        '1.5',
+        '90s',
+        '1:5',
+        '1:60',
+        '-1',
+      ]) {
+        expect(parseLagLimit(bad), isNull, reason: bad);
+      }
+      expect(formatLagLimit(0), '');
+      expect(formatLagLimit(5400), '90');
+      expect(formatLagLimit(119), '1:59');
+      expect(formatLagLimit(3605), '60:05');
+    },
+  );
 }

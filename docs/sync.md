@@ -62,7 +62,7 @@ An idle slot makes the source keep WAL until its disk fills. This is the most da
 
 - **Ownership.** Core records the slot before creating it (`sync_slots` in `tasks.db`); a slot belongs to one job and one source connection.
 - **Threshold.** The guard samples retained WAL once a second and compares it with the job's limit, 1 GiB when unset. Above it the job stops in `NEEDS_ATTENTION` ("retained WAL exceeded the limit; drop the slot and re-copy"), is disabled and the job's failure notification goes out. The same limit applies during the initial copy. The guard runs only while the hosting process runs, which is why preflight also warns about a missing `max_slot_wal_keep_size`.
-- **Lag.** If the oldest change waiting on the target is more than 30 minutes old (fixed, not a setting) the job stops in `NEEDS_ATTENTION` ("target lag exceeded the limit").
+- **Lag.** If the oldest change waiting on the target is older than the job's lag limit (default 30 minutes, from 1 minute to 24 hours; changing it keeps the checkpoint) the job stops in `NEEDS_ATTENTION` ("target lag exceeded the limit; check the target and resume sync") and keeps its checkpoint.
 - **Disabled jobs** keep their slot; it still holds WAL until you drop it or delete the job. The status panel shows that WAL ("Slot holds 3.0 GiB of WAL on the source, read …"), read from the source at most every 30 seconds with a 3-second timeout; when the source cannot be read it shows Unknown, never 0. The job list marks such a job with a slot icon.
 - **Reminders.** Every 5 minutes core reads the slots of disabled jobs. Above the job's limit it sends a failure notification ("slot still holds WAL") the first time, then again each time the slot has grown by another limit or a day has passed, never more than once an hour. The guard's own stop counts as the first notice. Editing the job starts the reminders over.
 - **Delete.** Deleting a job drops its slot and publication first, after a confirmation that says so. If the source cannot be reached the app asks "Delete anyway?"; the job is then deleted, the slot is recorded as an orphan and a warning is logged, and the slot stays on the source until you drop it there.
@@ -74,7 +74,7 @@ An idle slot makes the source keep WAL until its disk fills. This is the most da
 | Setting | Value |
 |---|---|
 | Retained WAL limit | job setting, default 1 GiB |
-| Lag limit | 30 minutes, fixed |
+| Lag limit | job setting, default 30 minutes, 1 minute to 24 hours; the editor takes minutes or `m:ss` |
 | Batch | 1,000 changes or 250 ms |
 | Source transaction buffer | Raw messages, in memory up to 4 MiB, then a temporary file; 4 GiB per transaction, a larger one stops the job in `NEEDS_ATTENTION` ("sync mapping or transaction requires attention; run preflight") |
 
@@ -86,7 +86,8 @@ From [Iteration 16 performance](perf/iteration-16.md), PostgreSQL to PostgreSQL 
 |---|---|---|
 | `NEEDS_ATTENTION`, `recopy_required` | MongoDB resume token rolled off the oplog, or a PostgreSQL slot is missing or invalidated (`wal_status=lost`), or the mapping changed since the checkpoint | **Drop slot…**, then choose Reconcile with replay deletes on if the target must match exactly, then enable the job. Message: "checkpoint unavailable or sync mapping changed; re-copy required" |
 | `NEEDS_ATTENTION`, `schema_drift` | DDL on the source, or a Mongo drop or rename | Run a schema diff, apply it to the target, then re-copy as above |
-| `NEEDS_ATTENTION`, `retained_wal_limit`, `lag_limit` | thresholds above | Fix the target or source, then drop the slot and re-copy; raise the limit only if the source disk fits it |
+| `NEEDS_ATTENTION`, `retained_wal_limit` | retained WAL threshold above | Fix the target or source, then drop the slot and re-copy; raise the limit only if the source disk fits it |
+| `NEEDS_ATTENTION`, `lag_limit` | the oldest change waiting on the target passed the lag limit | Fix what blocks the target (a lock, a full disk, an unreachable server), or raise the job's lag limit, then enable the job: it resumes from its checkpoint while the slot is valid. Re-copy only if the job then reports `recopy_required` |
 | `NEEDS_ATTENTION`, `unique_violation_replay_off` | a skipped delete left a row whose unique value the source reused | Turn on replay deletes, or run a data diff with deletes |
 | `NEEDS_ATTENTION`, no reason code | source transaction over 4 GiB, or a mapping that no longer validates; message "sync mapping or transaction requires attention; run preflight" | Run preflight; for a transaction over 4 GiB, re-copy after the bulk write completes |
 | `NEEDS_ATTENTION` after an interrupted PostgreSQL initial copy with replay deletes on | the copy was cut part-way | Drop the slot and re-copy in Reconcile mode |

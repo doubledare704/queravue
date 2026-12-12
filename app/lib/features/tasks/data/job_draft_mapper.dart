@@ -117,6 +117,7 @@ pb.SyncSpec _syncToProto(SyncDraft s) => pb.SyncSpec(
   replayDeletes: s.replayDeletes,
   sourceHandle: s.sourceHandle,
   allowUnboundedWal: s.allowUnboundedWal,
+  lagLimitSeconds: s.lagLimitSeconds,
 );
 
 SyncDraft _syncFromProto(pb.SyncSpec s) => SyncDraft(
@@ -133,6 +134,7 @@ SyncDraft _syncFromProto(pb.SyncSpec s) => SyncDraft(
   replayDeletes: s.replayDeletes,
   sourceHandle: s.sourceHandle,
   allowUnboundedWal: s.allowUnboundedWal,
+  lagLimitSeconds: s.lagLimitSeconds,
 );
 
 pb.Trigger triggerToProto(TriggerModel t) {

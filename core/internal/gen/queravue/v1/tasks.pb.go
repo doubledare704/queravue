@@ -2558,8 +2558,10 @@ type SyncSpec struct {
 	SourceHandle string `protobuf:"bytes,7,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`
 	// The user accepted a source with no max_slot_wal_keep_size limit.
 	AllowUnboundedWal bool `protobuf:"varint,8,opt,name=allow_unbounded_wal,json=allowUnboundedWal,proto3" json:"allow_unbounded_wal,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Stop the job and notify when target lag exceeds this many seconds; 0 uses the default of 30 minutes.
+	LagLimitSeconds uint32 `protobuf:"varint,9,opt,name=lag_limit_seconds,json=lagLimitSeconds,proto3" json:"lag_limit_seconds,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SyncSpec) Reset() {
@@ -2646,6 +2648,13 @@ func (x *SyncSpec) GetAllowUnboundedWal() bool {
 		return x.AllowUnboundedWal
 	}
 	return false
+}
+
+func (x *SyncSpec) GetLagLimitSeconds() uint32 {
+	if x != nil {
+		return x.LagLimitSeconds
+	}
+	return 0
 }
 
 // RunSummary holds counts of a finished or running run. Never row data.
@@ -6115,7 +6124,7 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x04data\x18\x06 \x01(\bR\x04data\x12,\n" +
 	"\x05pairs\x18\a \x03(\v2\x16.queravue.v1.TablePairR\x05pairs\x12'\n" +
 	"\x0fdrift_threshold\x18\b \x01(\x04R\x0edriftThreshold\x12&\n" +
-	"\x0fnotify_on_drift\x18\t \x01(\bR\rnotifyOnDrift\"\x8d\x03\n" +
+	"\x0fnotify_on_drift\x18\t \x01(\bR\rnotifyOnDrift\"\xb9\x03\n" +
 	"\bSyncSpec\x120\n" +
 	"\x14source_connection_id\x18\x01 \x01(\tR\x12sourceConnectionId\x120\n" +
 	"\x14target_connection_id\x18\x02 \x01(\tR\x12targetConnectionId\x12.\n" +
@@ -6124,7 +6133,8 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x14retained_bytes_limit\x18\x05 \x01(\x04R\x12retainedBytesLimit\x12%\n" +
 	"\x0ereplay_deletes\x18\x06 \x01(\bR\rreplayDeletes\x12#\n" +
 	"\rsource_handle\x18\a \x01(\tR\fsourceHandle\x12.\n" +
-	"\x13allow_unbounded_wal\x18\b \x01(\bR\x11allowUnboundedWal\"\x9a\x01\n" +
+	"\x13allow_unbounded_wal\x18\b \x01(\bR\x11allowUnboundedWal\x12*\n" +
+	"\x11lag_limit_seconds\x18\t \x01(\rR\x0flagLimitSeconds\"\x9a\x01\n" +
 	"\n" +
 	"RunSummary\x12\x12\n" +
 	"\x04rows\x18\x01 \x01(\x04R\x04rows\x12\x14\n" +

@@ -14,6 +14,7 @@ import 'job_editor_widgets.dart';
 
 const _mebibyte = 1024 * 1024;
 const _maxMebibytes = 1 << 30;
+const _maxLagMinutes = maxLagLimitSeconds ~/ 60;
 
 class SyncSection extends ConsumerWidget {
   const SyncSection({super.key, required this.request});
@@ -227,6 +228,15 @@ class SyncSection extends ConsumerWidget {
                     _mebibyte,
               ),
             ),
+          ),
+          CommitTextField(
+            key: const Key('sync-lag-limit'),
+            value: sync.lagLimitText ?? formatLagLimit(sync.lagLimitSeconds),
+            label: 'Stop when target lag exceeds (minutes, or m:ss)',
+            hint: 'Default 30, from 1 to $_maxLagMinutes',
+            keyboardType: TextInputType.text,
+            errorText: sync.lagLimitInvalid ? lagLimitProblem : null,
+            onChanged: (v) => editor.updateSync(sync.withLagLimitText(v)),
           ),
           SwitchListTile(
             key: const Key('sync-replay-deletes'),

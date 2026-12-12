@@ -437,6 +437,115 @@ void main() {
     },
   );
 
+  group('lag limit', () {
+    Finder lagField() => find.descendant(
+      of: find.byKey(const Key('sync-lag-limit')),
+      matching: find.byType(TextField),
+    );
+    String lagText(WidgetTester tester) =>
+        tester.widget<TextField>(lagField()).controller!.text;
+    FilledButton save(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.byKey(const Key('job-editor-save')));
+    String problem(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('job-editor-problem'))).data!;
+
+    Future<void> type(WidgetTester tester, String text) async {
+      await tester.ensureVisible(lagField());
+      await tester.enterText(lagField(), text);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> preflightAndSave(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('sync-run-preflight')));
+      await tester.tap(find.byKey(const Key('sync-run-preflight')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('job-editor-save')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a value past 24 hours is shown as an error, not capped', (
+      tester,
+    ) async {
+      final h = JobEditorHarness(capabilities: _syncCaps);
+      h.sync.preflightResult = const PreflightModel();
+      await h.pumpEditor(tester, request: _prefill);
+
+      await type(tester, '1440');
+      expect(find.text(lagLimitProblem), findsNothing);
+      await type(tester, '14400');
+      expect(lagText(tester), '14400');
+      expect(find.text(lagLimitProblem), findsNWidgets(2));
+      expect(problem(tester), lagLimitProblem);
+      expect(save(tester).onPressed, isNull);
+
+      await type(tester, '90');
+      expect(find.text(lagLimitProblem), findsNothing);
+      await preflightAndSave(tester);
+      expect(h.editor.saves.single.draft.sync.lagLimitSeconds, 90 * 60);
+    });
+
+    testWidgets('malformed or zero input blocks saving; blank is the default', (
+      tester,
+    ) async {
+      final h = JobEditorHarness(capabilities: _syncCaps);
+      h.sync.preflightResult = const PreflightModel();
+      await h.pumpEditor(tester, request: _prefill);
+      await tester.ensureVisible(find.byKey(const Key('sync-run-preflight')));
+      await tester.tap(find.byKey(const Key('sync-run-preflight')));
+      await tester.pumpAndSettle();
+      expect(save(tester).onPressed, isNotNull);
+
+      for (final bad in ['1.5', '90s', '0', '1:60', '-5']) {
+        await type(tester, bad);
+        expect(lagText(tester), bad);
+        expect(problem(tester), lagLimitProblem, reason: bad);
+        expect(save(tester).onPressed, isNull, reason: bad);
+      }
+
+      await type(tester, '');
+      expect(find.text(lagLimitProblem), findsNothing);
+      await preflightAndSave(tester);
+      expect(h.editor.saves.single.draft.sync.lagLimitSeconds, 0);
+    });
+
+    testWidgets('a 119-second job opens as 1:59 and keeps its seconds', (
+      tester,
+    ) async {
+      final h = JobEditorHarness(capabilities: _syncCaps);
+      h.sync.preflightResult = const PreflightModel();
+      final job = _prefill.prefill!;
+      h.editor.stored = job.copyWith(
+        id: 'j9',
+        version: 3,
+        sync: job.sync.copyWith(lagLimitSeconds: 119),
+      );
+      await h.pumpEditor(tester, request: const JobEditorRequest(jobId: 'j9'));
+      expect(lagText(tester), '1:59');
+
+      await preflightAndSave(tester);
+      expect(h.editor.saves.single.draft.sync.lagLimitSeconds, 119);
+    });
+
+    testWidgets('editing a 119-second job saves the exact new duration', (
+      tester,
+    ) async {
+      final h = JobEditorHarness(capabilities: _syncCaps);
+      h.sync.preflightResult = const PreflightModel();
+      final job = _prefill.prefill!;
+      h.editor.stored = job.copyWith(
+        id: 'j9',
+        version: 3,
+        sync: job.sync.copyWith(lagLimitSeconds: 119),
+      );
+      await h.pumpEditor(tester, request: const JobEditorRequest(jobId: 'j9'));
+      expect(lagText(tester), '1:59');
+      await type(tester, '2:05');
+      expect(find.text(lagLimitProblem), findsNothing);
+      await preflightAndSave(tester);
+      expect(h.editor.saves.single.draft.sync.lagLimitSeconds, 125);
+    });
+  });
+
   testWidgets('a core error from the preflight is shown and blocks saving', (
     tester,
   ) async {

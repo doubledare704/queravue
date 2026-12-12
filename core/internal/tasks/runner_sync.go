@@ -39,7 +39,28 @@ func checkpointHash(spec *v1.SyncSpec) string {
 	identity := proto.Clone(spec).(*v1.SyncSpec)
 	identity.RetainedBytesLimit = 0
 	identity.AllowUnboundedWal = false
+	identity.LagLimitSeconds = 0
 	return syncSpecHash(identity)
+}
+
+const (
+	defaultSyncLagLimit = 30 * time.Minute
+	minSyncLagLimit     = time.Minute
+	maxSyncLagLimit     = 24 * time.Hour
+)
+
+func syncLagLimit(spec *v1.SyncSpec) time.Duration {
+	if seconds := spec.GetLagLimitSeconds(); seconds > 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	return defaultSyncLagLimit
+}
+
+func validateSyncLagLimit(spec *v1.SyncSpec) error {
+	if limit := syncLagLimit(spec); limit < minSyncLagLimit || limit > maxSyncLagLimit {
+		return &RunError{Kind: ErrorMapping, Message: "set the lag limit between 1 minute and 24 hours"}
+	}
+	return nil
 }
 
 func (r *syncRunner) Validate(ctx context.Context, job Job) error {
@@ -52,6 +73,9 @@ func (r *syncRunner) Validate(ctx context.Context, job Job) error {
 	}
 	if spec.GetSourceHandle() != "" {
 		return &RunError{Kind: ErrorMapping, Message: "the replication handle belongs to core"}
+	}
+	if err := validateSyncLagLimit(spec); err != nil {
+		return err
 	}
 	switch spec.GetInitialCopy() {
 	case v1.InitialCopyMode_INITIAL_COPY_MODE_UNSPECIFIED, v1.InitialCopyMode_INITIAL_COPY_MODE_COPY, v1.InitialCopyMode_INITIAL_COPY_MODE_RECONCILE, v1.InitialCopyMode_INITIAL_COPY_MODE_SKIP:
@@ -211,7 +235,7 @@ func (r *syncRunner) Run(ctx context.Context, job Job, env *RunEnv) (result RunR
 	if copying {
 		progress.phase(v1.SyncPhase_SYNC_PHASE_COPYING)
 	}
-	pipe := syncPipeline{session: sess, spec: sourceSpec, store: cp, progress: progress, walLimit: wal, lagLimit: 30 * time.Minute, guardInterval: time.Second}
+	pipe := syncPipeline{session: sess, spec: sourceSpec, store: cp, progress: progress, walLimit: wal, lagLimit: syncLagLimit(spec), guardInterval: time.Second}
 	guarded, cancel := context.WithCancelCause(ctx)
 	done := make(chan struct{})
 	go pipe.monitor(guarded, cancel, done)

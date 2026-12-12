@@ -141,6 +141,7 @@ List<String> syncProblems(SyncDraft s) => [
       s.sourceConnectionId == s.targetConnectionId)
     'Source and target must be different connections.',
   if (s.tables.isEmpty) 'Choose the tables to sync.',
+  if (s.lagLimitInvalid) lagLimitProblem,
 ];
 
 bool _notifiesOnSuccess(JobDraft d) => d.notify.any(
