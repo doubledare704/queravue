@@ -3660,9 +3660,15 @@ type GetSyncStatusResponse struct {
 	// Rows to copy; 0 when unknown.
 	CopyTotalRows uint64 `protobuf:"varint,9,opt,name=copy_total_rows,json=copyTotalRows,proto3" json:"copy_total_rows,omitempty"`
 	// Why the job needs attention or failed.
-	Error         *CompareError `protobuf:"bytes,10,opt,name=error,proto3" json:"error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Error *CompareError `protobuf:"bytes,10,opt,name=error,proto3" json:"error,omitempty"`
+	// The job is stopped and its PostgreSQL slot still exists.
+	HoldsSlot bool `protobuf:"varint,11,opt,name=holds_slot,json=holdsSlot,proto3" json:"holds_slot,omitempty"`
+	// retained_bytes of a stopped job could not be read; unknown, not 0.
+	RetainedUnknown bool `protobuf:"varint,12,opt,name=retained_unknown,json=retainedUnknown,proto3" json:"retained_unknown,omitempty"`
+	// When retained_bytes of a stopped job was read from the source.
+	RetainedReadAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=retained_read_at,json=retainedReadAt,proto3" json:"retained_read_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetSyncStatusResponse) Reset() {
@@ -3761,6 +3767,27 @@ func (x *GetSyncStatusResponse) GetCopyTotalRows() uint64 {
 func (x *GetSyncStatusResponse) GetError() *CompareError {
 	if x != nil {
 		return x.Error
+	}
+	return nil
+}
+
+func (x *GetSyncStatusResponse) GetHoldsSlot() bool {
+	if x != nil {
+		return x.HoldsSlot
+	}
+	return false
+}
+
+func (x *GetSyncStatusResponse) GetRetainedUnknown() bool {
+	if x != nil {
+		return x.RetainedUnknown
+	}
+	return false
+}
+
+func (x *GetSyncStatusResponse) GetRetainedReadAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RetainedReadAt
 	}
 	return nil
 }
@@ -4117,7 +4144,7 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"willCreate\x12/\n" +
 	"\x05error\x18\x04 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\"-\n" +
 	"\x14GetSyncStatusRequest\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\xbf\x03\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\xcf\x04\n" +
 	"\x15GetSyncStatusResponse\x12,\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x16.queravue.v1.SyncPhaseR\x05phase\x12,\n" +
 	"\x12changes_per_second\x18\x02 \x01(\x01R\x10changesPerSecond\x12\x1f\n" +
@@ -4133,7 +4160,11 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"copiedRows\x12&\n" +
 	"\x0fcopy_total_rows\x18\t \x01(\x04R\rcopyTotalRows\x12/\n" +
 	"\x05error\x18\n" +
-	" \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\"F\n" +
+	" \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\x12\x1d\n" +
+	"\n" +
+	"holds_slot\x18\v \x01(\bR\tholdsSlot\x12)\n" +
+	"\x10retained_unknown\x18\f \x01(\bR\x0fretainedUnknown\x12D\n" +
+	"\x10retained_read_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0eretainedReadAt\"F\n" +
 	"\x0fDropSlotRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x1c\n" +
 	"\tconfirmed\x18\x02 \x01(\bR\tconfirmed\"]\n" +
@@ -4352,40 +4383,41 @@ var file_queravue_v1_compare_proto_depIdxs = []int32{
 	6,  // 68: queravue.v1.GetSyncStatusResponse.phase:type_name -> queravue.v1.SyncPhase
 	62, // 69: queravue.v1.GetSyncStatusResponse.checkpoint_at:type_name -> google.protobuf.Timestamp
 	7,  // 70: queravue.v1.GetSyncStatusResponse.error:type_name -> queravue.v1.CompareError
-	7,  // 71: queravue.v1.DropSlotResponse.error:type_name -> queravue.v1.CompareError
-	10, // 72: queravue.v1.CompareService.StartSchemaDiff:input_type -> queravue.v1.StartSchemaDiffRequest
-	15, // 73: queravue.v1.CompareService.GetSchemaDiff:input_type -> queravue.v1.GetSchemaDiffRequest
-	17, // 74: queravue.v1.CompareService.BuildMigration:input_type -> queravue.v1.BuildMigrationRequest
-	19, // 75: queravue.v1.CompareService.ApplyMigration:input_type -> queravue.v1.ApplyMigrationRequest
-	22, // 76: queravue.v1.CompareService.ProposeTablePairs:input_type -> queravue.v1.ProposeTablePairsRequest
-	25, // 77: queravue.v1.CompareService.StartDataDiff:input_type -> queravue.v1.StartDataDiffRequest
-	31, // 78: queravue.v1.CompareService.ListDiffRows:input_type -> queravue.v1.ListDiffRowsRequest
-	34, // 79: queravue.v1.CompareService.GetRowPairs:input_type -> queravue.v1.GetRowPairsRequest
-	39, // 80: queravue.v1.CompareService.BuildSyncScript:input_type -> queravue.v1.BuildSyncScriptRequest
-	41, // 81: queravue.v1.CompareService.ApplySync:input_type -> queravue.v1.ApplySyncRequest
-	45, // 82: queravue.v1.CompareService.CloseDiff:input_type -> queravue.v1.CloseDiffRequest
-	47, // 83: queravue.v1.SyncService.Preflight:input_type -> queravue.v1.PreflightRequest
-	51, // 84: queravue.v1.SyncService.GetSyncStatus:input_type -> queravue.v1.GetSyncStatusRequest
-	53, // 85: queravue.v1.SyncService.DropSlot:input_type -> queravue.v1.DropSlotRequest
-	11, // 86: queravue.v1.CompareService.StartSchemaDiff:output_type -> queravue.v1.StartSchemaDiffResponse
-	16, // 87: queravue.v1.CompareService.GetSchemaDiff:output_type -> queravue.v1.GetSchemaDiffResponse
-	18, // 88: queravue.v1.CompareService.BuildMigration:output_type -> queravue.v1.BuildMigrationResponse
-	20, // 89: queravue.v1.CompareService.ApplyMigration:output_type -> queravue.v1.ApplyMigrationResponse
-	23, // 90: queravue.v1.CompareService.ProposeTablePairs:output_type -> queravue.v1.ProposeTablePairsResponse
-	27, // 91: queravue.v1.CompareService.StartDataDiff:output_type -> queravue.v1.StartDataDiffResponse
-	33, // 92: queravue.v1.CompareService.ListDiffRows:output_type -> queravue.v1.ListDiffRowsResponse
-	37, // 93: queravue.v1.CompareService.GetRowPairs:output_type -> queravue.v1.GetRowPairsResponse
-	40, // 94: queravue.v1.CompareService.BuildSyncScript:output_type -> queravue.v1.BuildSyncScriptResponse
-	42, // 95: queravue.v1.CompareService.ApplySync:output_type -> queravue.v1.ApplySyncResponse
-	46, // 96: queravue.v1.CompareService.CloseDiff:output_type -> queravue.v1.CloseDiffResponse
-	50, // 97: queravue.v1.SyncService.Preflight:output_type -> queravue.v1.PreflightResponse
-	52, // 98: queravue.v1.SyncService.GetSyncStatus:output_type -> queravue.v1.GetSyncStatusResponse
-	54, // 99: queravue.v1.SyncService.DropSlot:output_type -> queravue.v1.DropSlotResponse
-	86, // [86:100] is the sub-list for method output_type
-	72, // [72:86] is the sub-list for method input_type
-	72, // [72:72] is the sub-list for extension type_name
-	72, // [72:72] is the sub-list for extension extendee
-	0,  // [0:72] is the sub-list for field type_name
+	62, // 71: queravue.v1.GetSyncStatusResponse.retained_read_at:type_name -> google.protobuf.Timestamp
+	7,  // 72: queravue.v1.DropSlotResponse.error:type_name -> queravue.v1.CompareError
+	10, // 73: queravue.v1.CompareService.StartSchemaDiff:input_type -> queravue.v1.StartSchemaDiffRequest
+	15, // 74: queravue.v1.CompareService.GetSchemaDiff:input_type -> queravue.v1.GetSchemaDiffRequest
+	17, // 75: queravue.v1.CompareService.BuildMigration:input_type -> queravue.v1.BuildMigrationRequest
+	19, // 76: queravue.v1.CompareService.ApplyMigration:input_type -> queravue.v1.ApplyMigrationRequest
+	22, // 77: queravue.v1.CompareService.ProposeTablePairs:input_type -> queravue.v1.ProposeTablePairsRequest
+	25, // 78: queravue.v1.CompareService.StartDataDiff:input_type -> queravue.v1.StartDataDiffRequest
+	31, // 79: queravue.v1.CompareService.ListDiffRows:input_type -> queravue.v1.ListDiffRowsRequest
+	34, // 80: queravue.v1.CompareService.GetRowPairs:input_type -> queravue.v1.GetRowPairsRequest
+	39, // 81: queravue.v1.CompareService.BuildSyncScript:input_type -> queravue.v1.BuildSyncScriptRequest
+	41, // 82: queravue.v1.CompareService.ApplySync:input_type -> queravue.v1.ApplySyncRequest
+	45, // 83: queravue.v1.CompareService.CloseDiff:input_type -> queravue.v1.CloseDiffRequest
+	47, // 84: queravue.v1.SyncService.Preflight:input_type -> queravue.v1.PreflightRequest
+	51, // 85: queravue.v1.SyncService.GetSyncStatus:input_type -> queravue.v1.GetSyncStatusRequest
+	53, // 86: queravue.v1.SyncService.DropSlot:input_type -> queravue.v1.DropSlotRequest
+	11, // 87: queravue.v1.CompareService.StartSchemaDiff:output_type -> queravue.v1.StartSchemaDiffResponse
+	16, // 88: queravue.v1.CompareService.GetSchemaDiff:output_type -> queravue.v1.GetSchemaDiffResponse
+	18, // 89: queravue.v1.CompareService.BuildMigration:output_type -> queravue.v1.BuildMigrationResponse
+	20, // 90: queravue.v1.CompareService.ApplyMigration:output_type -> queravue.v1.ApplyMigrationResponse
+	23, // 91: queravue.v1.CompareService.ProposeTablePairs:output_type -> queravue.v1.ProposeTablePairsResponse
+	27, // 92: queravue.v1.CompareService.StartDataDiff:output_type -> queravue.v1.StartDataDiffResponse
+	33, // 93: queravue.v1.CompareService.ListDiffRows:output_type -> queravue.v1.ListDiffRowsResponse
+	37, // 94: queravue.v1.CompareService.GetRowPairs:output_type -> queravue.v1.GetRowPairsResponse
+	40, // 95: queravue.v1.CompareService.BuildSyncScript:output_type -> queravue.v1.BuildSyncScriptResponse
+	42, // 96: queravue.v1.CompareService.ApplySync:output_type -> queravue.v1.ApplySyncResponse
+	46, // 97: queravue.v1.CompareService.CloseDiff:output_type -> queravue.v1.CloseDiffResponse
+	50, // 98: queravue.v1.SyncService.Preflight:output_type -> queravue.v1.PreflightResponse
+	52, // 99: queravue.v1.SyncService.GetSyncStatus:output_type -> queravue.v1.GetSyncStatusResponse
+	54, // 100: queravue.v1.SyncService.DropSlot:output_type -> queravue.v1.DropSlotResponse
+	87, // [87:101] is the sub-list for method output_type
+	73, // [73:87] is the sub-list for method input_type
+	73, // [73:73] is the sub-list for extension type_name
+	73, // [73:73] is the sub-list for extension extendee
+	0,  // [0:73] is the sub-list for field type_name
 }
 
 func init() { file_queravue_v1_compare_proto_init() }

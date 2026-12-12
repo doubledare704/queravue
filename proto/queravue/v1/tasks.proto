@@ -584,6 +584,8 @@ message SyncSpec {
   bool replay_deletes = 6;
   // Opaque source-specific name of the slot or resume point, set by core.
   string source_handle = 7;
+  // The user accepted a source with no max_slot_wal_keep_size limit.
+  bool allow_unbounded_wal = 8;
 }
 
 // RunSummary holds counts of a finished or running run. Never row data.

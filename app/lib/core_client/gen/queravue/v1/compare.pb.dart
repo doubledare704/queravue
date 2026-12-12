@@ -4021,6 +4021,9 @@ class GetSyncStatusResponse extends $pb.GeneratedMessage {
     $fixnum.Int64? copiedRows,
     $fixnum.Int64? copyTotalRows,
     CompareError? error,
+    $core.bool? holdsSlot,
+    $core.bool? retainedUnknown,
+    $3.Timestamp? retainedReadAt,
   }) {
     final result = create();
     if (phase != null) result.phase = phase;
@@ -4033,6 +4036,9 @@ class GetSyncStatusResponse extends $pb.GeneratedMessage {
     if (copiedRows != null) result.copiedRows = copiedRows;
     if (copyTotalRows != null) result.copyTotalRows = copyTotalRows;
     if (error != null) result.error = error;
+    if (holdsSlot != null) result.holdsSlot = holdsSlot;
+    if (retainedUnknown != null) result.retainedUnknown = retainedUnknown;
+    if (retainedReadAt != null) result.retainedReadAt = retainedReadAt;
     return result;
   }
 
@@ -4070,6 +4076,10 @@ class GetSyncStatusResponse extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOM<CompareError>(10, _omitFieldNames ? '' : 'error',
         subBuilder: CompareError.create)
+    ..aOB(11, _omitFieldNames ? '' : 'holdsSlot')
+    ..aOB(12, _omitFieldNames ? '' : 'retainedUnknown')
+    ..aOM<$3.Timestamp>(13, _omitFieldNames ? '' : 'retainedReadAt',
+        subBuilder: $3.Timestamp.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4195,6 +4205,38 @@ class GetSyncStatusResponse extends $pb.GeneratedMessage {
   void clearError() => $_clearField(10);
   @$pb.TagNumber(10)
   CompareError ensureError() => $_ensure(9);
+
+  /// The job is stopped and its PostgreSQL slot still exists.
+  @$pb.TagNumber(11)
+  $core.bool get holdsSlot => $_getBF(10);
+  @$pb.TagNumber(11)
+  set holdsSlot($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasHoldsSlot() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearHoldsSlot() => $_clearField(11);
+
+  /// retained_bytes of a stopped job could not be read; unknown, not 0.
+  @$pb.TagNumber(12)
+  $core.bool get retainedUnknown => $_getBF(11);
+  @$pb.TagNumber(12)
+  set retainedUnknown($core.bool value) => $_setBool(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasRetainedUnknown() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearRetainedUnknown() => $_clearField(12);
+
+  /// When retained_bytes of a stopped job was read from the source.
+  @$pb.TagNumber(13)
+  $3.Timestamp get retainedReadAt => $_getN(12);
+  @$pb.TagNumber(13)
+  set retainedReadAt($3.Timestamp value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasRetainedReadAt() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearRetainedReadAt() => $_clearField(13);
+  @$pb.TagNumber(13)
+  $3.Timestamp ensureRetainedReadAt() => $_ensure(12);
 }
 
 /// DropSlotRequest names a job.

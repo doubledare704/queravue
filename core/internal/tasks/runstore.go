@@ -137,6 +137,12 @@ CREATE TABLE IF NOT EXISTS sync_attention (
     paused_version INTEGER NOT NULL,
     message TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sync_slot_reminders (
+    job_id TEXT PRIMARY KEY,
+    job_version INTEGER NOT NULL,
+    notified_ms INTEGER NOT NULL,
+    notified_bytes INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     delivery_id TEXT NOT NULL UNIQUE,

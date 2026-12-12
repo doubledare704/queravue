@@ -87,6 +87,7 @@ void main() {
                 tables: tables,
                 retainedBytesLimit: retainedBytesLimit,
                 replayDeletes: true,
+                allowUnboundedWal: true,
               ),
               notify: [
                 NotifyRuleDraft(

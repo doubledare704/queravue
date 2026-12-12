@@ -1040,6 +1040,13 @@ const SyncSpec$json = {
     },
     {'1': 'replay_deletes', '3': 6, '4': 1, '5': 8, '10': 'replayDeletes'},
     {'1': 'source_handle', '3': 7, '4': 1, '5': 9, '10': 'sourceHandle'},
+    {
+      '1': 'allow_unbounded_wal',
+      '3': 8,
+      '4': 1,
+      '5': 8,
+      '10': 'allowUnboundedWal'
+    },
   ],
 };
 
@@ -1051,7 +1058,8 @@ final $typed_data.Uint8List syncSpecDescriptor = $convert.base64Decode(
     'lhbF9jb3B5GAQgASgOMhwucXVlcmF2dWUudjEuSW5pdGlhbENvcHlNb2RlUgtpbml0aWFsQ29w'
     'eRIwChRyZXRhaW5lZF9ieXRlc19saW1pdBgFIAEoBFIScmV0YWluZWRCeXRlc0xpbWl0EiUKDn'
     'JlcGxheV9kZWxldGVzGAYgASgIUg1yZXBsYXlEZWxldGVzEiMKDXNvdXJjZV9oYW5kbGUYByAB'
-    'KAlSDHNvdXJjZUhhbmRsZQ==');
+    'KAlSDHNvdXJjZUhhbmRsZRIuChNhbGxvd191bmJvdW5kZWRfd2FsGAggASgIUhFhbGxvd1VuYm'
+    '91bmRlZFdhbA==');
 
 @$core.Deprecated('Use runSummaryDescriptor instead')
 const RunSummary$json = {

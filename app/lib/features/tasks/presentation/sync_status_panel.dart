@@ -17,6 +17,7 @@ class SyncStatusPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(syncStatusControllerProvider(job.id));
     final status = state.status;
+    final slotNote = status == null ? null : stoppedSlotNote(status);
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
@@ -59,7 +60,10 @@ class SyncStatusPanel extends ConsumerWidget {
                 _Stat(
                   'sync-retained',
                   'Retained WAL',
-                  formatBytes(status.retainedBytes),
+                  status.retainedUnknown
+                      ? 'Unknown'
+                      : formatBytes(status.retainedBytes),
+                  emphasize: status.holdsSlot,
                 ),
                 _Stat(
                   'sync-checkpoint',
@@ -82,6 +86,12 @@ class SyncStatusPanel extends ConsumerWidget {
               ),
             ],
           ),
+          if (slotNote != null)
+            Padding(
+              key: const Key('sync-stopped-slot'),
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(slotNote, style: TextStyle(color: cs.error)),
+            ),
           if (state.streamError case final streamError? when status != null)
             Padding(
               key: const Key('sync-stream-error'),

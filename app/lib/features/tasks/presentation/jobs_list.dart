@@ -5,8 +5,11 @@ import '../../connections/application/connections_controller.dart';
 import '../../connections/domain/models.dart';
 import '../../connections/presentation/connection_actions.dart';
 import '../application/job_editor_opener.dart';
+import '../application/sync_capability.dart';
+import '../application/sync_status_controller.dart';
 import '../application/task_manager_controller.dart';
 import '../application/tasks_controller.dart';
+import '../domain/sync_format.dart';
 import '../domain/task_format.dart';
 import '../domain/task_models.dart';
 import 'task_manager_flows.dart';
@@ -190,6 +193,10 @@ class JobTile extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (job.kind == JobKind.sync &&
+                  !job.enabled &&
+                  ref.watch(syncAvailableProvider))
+                _StoppedSlotBadge(jobId: job.id),
               if (status != null)
                 Tooltip(
                   message: runStatusLabel(status),
@@ -214,6 +221,32 @@ class JobTile extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StoppedSlotBadge extends ConsumerWidget {
+  const _StoppedSlotBadge({required this.jobId});
+
+  final String jobId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(syncStatusControllerProvider(jobId)).status;
+    final label = status == null ? null : stoppedSlotLabel(status);
+    if (label == null) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: '$label on the source. Open the job to drop the slot.',
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Icon(
+          Icons.storage,
+          key: Key('job-slot-$jobId'),
+          size: 16,
+          color: cs.error,
         ),
       ),
     );

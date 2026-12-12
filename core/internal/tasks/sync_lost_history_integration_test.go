@@ -31,33 +31,45 @@ var lostHistoryServer struct{ port string }
 // Disposable server with its own anonymous volume (removed with --rm / rm -v); never the dev compose services.
 func startDisposablePostgres(t *testing.T) {
 	t.Helper()
-	{
-		label := "queravue-test=lost-history"
-		_ = exec.Command("sh", "-c", "docker rm -fv $(docker ps -aq --filter label="+label+") 2>/dev/null").Run()
-		name := fmt.Sprintf("qv-lost-history-%d", os.Getpid())
-		out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "--label", label,
-			"-e", "POSTGRES_USER=queravue", "-e", "POSTGRES_PASSWORD=queravue", "-e", "POSTGRES_DB=queravue",
-			"-p", "127.0.0.1::5432", lostHistoryImage, "postgres",
-			"-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10",
-			"-c", "max_slot_wal_keep_size=32MB", "-c", "max_wal_size=64MB", "-c", "min_wal_size=32MB").CombinedOutput()
-		if err != nil {
-			t.Fatalf("docker run: %v: %s", err, out)
-		}
-		t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
-		for i := 0; i < 60; i++ {
-			if exec.Command("docker", "exec", name, "pg_isready", "-U", "queravue", "-d", "queravue", "-h", "127.0.0.1").Run() == nil {
-				time.Sleep(time.Second)
-				break
-			}
-			time.Sleep(time.Second)
-		}
-		portOut, err := exec.Command("docker", "port", name, "5432/tcp").Output()
-		if err != nil {
-			t.Fatalf("docker port: %v", err)
-		}
-		line := strings.SplitN(strings.TrimSpace(string(portOut)), "\n", 2)[0]
-		lostHistoryServer.port = line[strings.LastIndex(line, ":")+1:]
+	runDisposablePostgres(t, "lost-history", "max_slot_wal_keep_size=32MB")
+}
+
+// runDisposablePostgres uses QV_DISPOSABLE_PG_PORT instead when set: a local server started with the same settings.
+func runDisposablePostgres(t *testing.T, label string, settings ...string) {
+	t.Helper()
+	if port := os.Getenv("QV_DISPOSABLE_PG_PORT"); port != "" {
+		lostHistoryServer.port = port
+		return
 	}
+	label = "queravue-test=" + label
+	_ = exec.Command("sh", "-c", "docker rm -fv $(docker ps -aq --filter label="+label+") 2>/dev/null").Run()
+	name := fmt.Sprintf("qv-%s-%d", strings.TrimPrefix(label, "queravue-test="), os.Getpid())
+	args := []string{"run", "-d", "--rm", "--name", name, "--label", label,
+		"-e", "POSTGRES_USER=queravue", "-e", "POSTGRES_PASSWORD=queravue", "-e", "POSTGRES_DB=queravue",
+		"-p", "127.0.0.1::5432", lostHistoryImage, "postgres",
+		"-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10",
+		"-c", "max_wal_size=64MB", "-c", "min_wal_size=32MB"}
+	for _, setting := range settings {
+		args = append(args, "-c", setting)
+	}
+	out, err := exec.Command("docker", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker run: %v: %s", err, out)
+	}
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
+	for i := 0; i < 60; i++ {
+		if exec.Command("docker", "exec", name, "pg_isready", "-U", "queravue", "-d", "queravue", "-h", "127.0.0.1").Run() == nil {
+			time.Sleep(time.Second)
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	portOut, err := exec.Command("docker", "port", name, "5432/tcp").Output()
+	if err != nil {
+		t.Fatalf("docker port: %v", err)
+	}
+	line := strings.SplitN(strings.TrimSpace(string(portOut)), "\n", 2)[0]
+	lostHistoryServer.port = line[strings.LastIndex(line, ":")+1:]
 }
 
 func lostHistoryParams(db string) map[string]string {

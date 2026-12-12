@@ -2161,6 +2161,7 @@ class SyncSpec extends $pb.GeneratedMessage {
     $fixnum.Int64? retainedBytesLimit,
     $core.bool? replayDeletes,
     $core.String? sourceHandle,
+    $core.bool? allowUnboundedWal,
   }) {
     final result = create();
     if (sourceConnectionId != null)
@@ -2173,6 +2174,7 @@ class SyncSpec extends $pb.GeneratedMessage {
       result.retainedBytesLimit = retainedBytesLimit;
     if (replayDeletes != null) result.replayDeletes = replayDeletes;
     if (sourceHandle != null) result.sourceHandle = sourceHandle;
+    if (allowUnboundedWal != null) result.allowUnboundedWal = allowUnboundedWal;
     return result;
   }
 
@@ -2200,6 +2202,7 @@ class SyncSpec extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOB(6, _omitFieldNames ? '' : 'replayDeletes')
     ..aOS(7, _omitFieldNames ? '' : 'sourceHandle')
+    ..aOB(8, _omitFieldNames ? '' : 'allowUnboundedWal')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2283,6 +2286,16 @@ class SyncSpec extends $pb.GeneratedMessage {
   $core.bool hasSourceHandle() => $_has(6);
   @$pb.TagNumber(7)
   void clearSourceHandle() => $_clearField(7);
+
+  /// The user accepted a source with no max_slot_wal_keep_size limit.
+  @$pb.TagNumber(8)
+  $core.bool get allowUnboundedWal => $_getBF(7);
+  @$pb.TagNumber(8)
+  set allowUnboundedWal($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasAllowUnboundedWal() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearAllowUnboundedWal() => $_clearField(8);
 }
 
 /// RunSummary holds counts of a finished or running run. Never row data.

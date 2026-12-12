@@ -60,17 +60,26 @@ class SyncPreflightState {
     errorText: clearError ? null : (errorText ?? this.errorText),
   );
 
+  // Accepting unlimited WAL answers the preflight; it does not make it stale.
   PreflightModel? resultFor(SyncDraft spec) =>
-      checkedSpec == spec ? result : null;
+      _sameChecks(checkedSpec, spec) ? result : null;
+
+  bool accepted(SyncDraft spec) => _sameChecks(acceptedSpec, spec);
 
   String? blockerFor(SyncDraft spec) {
     final current = resultFor(spec);
     if (current == null) return 'Run the preflight before saving.';
-    if (current.hasFailures && acceptedSpec != spec) {
+    if (current.hasFailures && !accepted(spec)) {
       return 'Fix the failed checks or accept them to save.';
+    }
+    if (current.unboundedWal && !spec.allowUnboundedWal) {
+      return 'Accept unlimited WAL or limit it on the source to save.';
     }
     return null;
   }
+
+  static bool _sameChecks(SyncDraft? checked, SyncDraft spec) =>
+      checked?.copyWith(allowUnboundedWal: spec.allowUnboundedWal) == spec;
 }
 
 final syncPreflightControllerProvider = NotifierProvider.autoDispose

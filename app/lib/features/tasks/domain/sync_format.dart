@@ -1,5 +1,6 @@
 import '../../compare/domain/compare_models.dart';
 import 'sync_models.dart';
+import 'task_format.dart';
 
 String syncPhaseLabel(SyncPhaseModel phase) => switch (phase) {
   SyncPhaseModel.preflight => 'Checking',
@@ -30,3 +31,20 @@ String syncErrorTitle(CompareErrorKind kind) => switch (kind) {
   CompareErrorKind.unsupported => 'The source cannot continue',
   _ => 'The sync stopped',
 };
+
+/// What a stopped job's slot keeps on the source; null when it keeps none.
+String? stoppedSlotLabel(SyncStatusModel s) {
+  if (!s.holdsSlot) return null;
+  return s.retainedUnknown
+      ? 'Slot holds WAL of unknown size'
+      : 'Slot holds ${formatBytes(s.retainedBytes)} of WAL';
+}
+
+String? stoppedSlotNote(SyncStatusModel s) {
+  final label = stoppedSlotLabel(s);
+  if (label == null) return null;
+  final readAt = s.retainedReadAt;
+  final readNote = readAt == null ? '' : ', read ${formatInstant(readAt)}';
+  return '$label on the source$readNote. '
+      'Drop the slot to free it, or resume the job.';
+}

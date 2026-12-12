@@ -114,4 +114,9 @@ SyncStatusModel syncStatusFromProto(pb.GetSyncStatusResponse r) =>
       copiedRows: r.copiedRows.toInt(),
       copyTotalRows: r.copyTotalRows.toInt(),
       error: r.hasError() ? failureFromProto(r.error) : null,
+      holdsSlot: r.holdsSlot,
+      retainedUnknown: r.retainedUnknown,
+      retainedReadAt: r.hasRetainedReadAt()
+          ? r.retainedReadAt.toDateTime()
+          : null,
     );

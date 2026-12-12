@@ -2555,9 +2555,11 @@ type SyncSpec struct {
 	// Replay deletes and truncates on the target; off by default.
 	ReplayDeletes bool `protobuf:"varint,6,opt,name=replay_deletes,json=replayDeletes,proto3" json:"replay_deletes,omitempty"`
 	// Opaque source-specific name of the slot or resume point, set by core.
-	SourceHandle  string `protobuf:"bytes,7,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SourceHandle string `protobuf:"bytes,7,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`
+	// The user accepted a source with no max_slot_wal_keep_size limit.
+	AllowUnboundedWal bool `protobuf:"varint,8,opt,name=allow_unbounded_wal,json=allowUnboundedWal,proto3" json:"allow_unbounded_wal,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *SyncSpec) Reset() {
@@ -2637,6 +2639,13 @@ func (x *SyncSpec) GetSourceHandle() string {
 		return x.SourceHandle
 	}
 	return ""
+}
+
+func (x *SyncSpec) GetAllowUnboundedWal() bool {
+	if x != nil {
+		return x.AllowUnboundedWal
+	}
+	return false
 }
 
 // RunSummary holds counts of a finished or running run. Never row data.
@@ -6106,7 +6115,7 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\x04data\x18\x06 \x01(\bR\x04data\x12,\n" +
 	"\x05pairs\x18\a \x03(\v2\x16.queravue.v1.TablePairR\x05pairs\x12'\n" +
 	"\x0fdrift_threshold\x18\b \x01(\x04R\x0edriftThreshold\x12&\n" +
-	"\x0fnotify_on_drift\x18\t \x01(\bR\rnotifyOnDrift\"\xdd\x02\n" +
+	"\x0fnotify_on_drift\x18\t \x01(\bR\rnotifyOnDrift\"\x8d\x03\n" +
 	"\bSyncSpec\x120\n" +
 	"\x14source_connection_id\x18\x01 \x01(\tR\x12sourceConnectionId\x120\n" +
 	"\x14target_connection_id\x18\x02 \x01(\tR\x12targetConnectionId\x12.\n" +
@@ -6114,7 +6123,8 @@ const file_queravue_v1_tasks_proto_rawDesc = "" +
 	"\finitial_copy\x18\x04 \x01(\x0e2\x1c.queravue.v1.InitialCopyModeR\vinitialCopy\x120\n" +
 	"\x14retained_bytes_limit\x18\x05 \x01(\x04R\x12retainedBytesLimit\x12%\n" +
 	"\x0ereplay_deletes\x18\x06 \x01(\bR\rreplayDeletes\x12#\n" +
-	"\rsource_handle\x18\a \x01(\tR\fsourceHandle\"\x9a\x01\n" +
+	"\rsource_handle\x18\a \x01(\tR\fsourceHandle\x12.\n" +
+	"\x13allow_unbounded_wal\x18\b \x01(\bR\x11allowUnboundedWal\"\x9a\x01\n" +
 	"\n" +
 	"RunSummary\x12\x12\n" +
 	"\x04rows\x18\x01 \x01(\x04R\x04rows\x12\x14\n" +

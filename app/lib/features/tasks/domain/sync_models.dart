@@ -15,6 +15,7 @@ class SyncDraft {
     this.retainedBytesLimit = 0,
     this.replayDeletes = false,
     this.sourceHandle = '',
+    this.allowUnboundedWal = false,
   });
 
   final String sourceConnectionId;
@@ -24,6 +25,7 @@ class SyncDraft {
   final int retainedBytesLimit;
   final bool replayDeletes;
   final String sourceHandle;
+  final bool allowUnboundedWal;
 
   SyncDraft copyWith({
     String? sourceConnectionId,
@@ -33,6 +35,7 @@ class SyncDraft {
     int? retainedBytesLimit,
     bool? replayDeletes,
     String? sourceHandle,
+    bool? allowUnboundedWal,
   }) => SyncDraft(
     sourceConnectionId: sourceConnectionId ?? this.sourceConnectionId,
     targetConnectionId: targetConnectionId ?? this.targetConnectionId,
@@ -41,6 +44,7 @@ class SyncDraft {
     retainedBytesLimit: retainedBytesLimit ?? this.retainedBytesLimit,
     replayDeletes: replayDeletes ?? this.replayDeletes,
     sourceHandle: sourceHandle ?? this.sourceHandle,
+    allowUnboundedWal: allowUnboundedWal ?? this.allowUnboundedWal,
   );
 
   @override
@@ -52,7 +56,8 @@ class SyncDraft {
       other.initialCopy == initialCopy &&
       other.retainedBytesLimit == retainedBytesLimit &&
       other.replayDeletes == replayDeletes &&
-      other.sourceHandle == sourceHandle;
+      other.sourceHandle == sourceHandle &&
+      other.allowUnboundedWal == allowUnboundedWal;
 
   @override
   int get hashCode => Object.hash(
@@ -63,6 +68,7 @@ class SyncDraft {
     retainedBytesLimit,
     replayDeletes,
     sourceHandle,
+    allowUnboundedWal,
   );
 }
 
@@ -108,6 +114,13 @@ class PreflightModel {
   bool get hasFailures =>
       error != null ||
       checks.any((c) => c.severity == PreflightSeverityModel.failed);
+
+  /// The source sets no max_slot_wal_keep_size, or it could not be read.
+  bool get unboundedWal => checks.any(
+    (c) =>
+        c.name == 'max_slot_wal_keep_size' &&
+        c.severity == PreflightSeverityModel.warning,
+  );
 }
 
 enum SyncPhaseModel {
@@ -132,6 +145,9 @@ class SyncStatusModel {
     this.copiedRows = 0,
     this.copyTotalRows = 0,
     this.error,
+    this.holdsSlot = false,
+    this.retainedUnknown = false,
+    this.retainedReadAt,
   });
 
   final SyncPhaseModel phase;
@@ -144,6 +160,11 @@ class SyncStatusModel {
   final int copiedRows;
   final int copyTotalRows;
   final CompareFailure? error;
+
+  /// The job is stopped and its PostgreSQL slot still keeps WAL on the source.
+  final bool holdsSlot;
+  final bool retainedUnknown;
+  final DateTime? retainedReadAt;
 }
 
 @immutable
