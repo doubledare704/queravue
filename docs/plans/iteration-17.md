@@ -1,6 +1,6 @@
 # Iteration 17 plan — Charts & dashboards
 
-**Status:** Proposed · 2026-12-05 · Protocol version 17 (after It. 16, see D0) · Needs owner sign-off on D0 to D5 before PR 0 (AGENTS.md "Ask before": new contract, new dependency question).
+**Status:** Proposed · 2026-12-05, updated 2026-12-12 · Protocol version 17 · Needs owner sign-off on D1 to D5 before PR 0 (AGENTS.md "Ask before": new contract, new dependency question).
 
 ## Goal (from ROADMAP)
 - Charts from saved queries (line, bar, pie, table, KPI); dashboard grid layout; auto-refresh.
@@ -18,7 +18,7 @@ Added exit criteria:
 - Budgets hold (see "Budgets").
 
 ## What the code says today (it shapes the plan)
-- **It. 16 (compare and sync) is planned but not built.** See `iteration-16.md`. Charts do not depend on it.
+- **It. 16 (compare and sync) is done** (2026-12-09, PRs #129 to #163, follow-ups to #172; see `iteration-16.md`). Gap plan follow-ups landed on 2026-12-12: CI on every PR, push to main and nightly (#173, #174), WAL held by a stopped sync (#175), orphan slot drop (#177), per-job lag limit (#176). Charts do not depend on it.
 - No charting exists. The only painters are `features/monitor/presentation/sparkline_painter.dart` (163 lines) and the ER canvas in `features/diagram`. `app/pubspec.yaml` has no chart package.
 - Saved queries are plain files in workspace roots, owned by core (`WorkspaceService`, ADR 0011): `.sql` and `.mongo.js`, header keys `title`, `description`, `connection`, `tags`, atomic writes, hash conflict check, fsnotify `Watch`. A dashboard file fits this model unchanged and stays Git-friendly.
 - `QueryService.Execute` streams batches into a spool for the grid (ADR 0006); `FetchRows` pages it. A tile does not want a spool: it wants a small bounded result in one reply. Rows and `Value` are already in `query.proto`.
@@ -26,7 +26,7 @@ Added exit criteria:
 - `internal/monitor` and the monitor tab already poll on an interval with a per-source budget (ADR 0027). Tile refresh follows the same rules (visibility, backoff).
 - Redis has no SQL; Mongo has SQL Mode (ADR 0022), which is `SELECT`-only by construction. Raw `.mongo.js` can write, so it is not a tile source in v1 (D3).
 - Idle app memory is already over budget (It. 12 gap). Charts must not worsen it: nothing is created until a dashboard opens.
-- Protocol is 15 and the last ADR is 0033; Iteration 16 (planned first) takes protocol 16 and ADRs 0034 to 0036, so this plan uses ADRs 0037 to 0039.
+- Protocol is 16 and the last ADR is 0036, so this plan takes protocol 17 and ADRs 0037 to 0039.
 
 Carry-forward gaps this iteration meets:
 | Gap | What it means here |
@@ -38,7 +38,7 @@ Carry-forward gaps this iteration meets:
 ## Decisions that need the owner
 | # | Decision | Recommendation |
 |---|---|---|
-| D0 | Order. It. 16 is planned first (`iteration-16.md`) and this plan assumes it lands first: protocol 17, ADRs 0037 to 0039 | If It. 17 starts before It. 16 closes, the two renumber at merge; they share nothing else. |
+| D0 | Order of It. 16 and It. 17 | Resolved: It. 16 landed first, so protocol 17 and ADRs 0037 to 0039 stand. |
 | D1 | Where dashboards live | Workspace files `*.qvdash.json` beside the saved queries (shared and versioned with them, PRD §6.3 "shared saved queries, dashboards"), not in the config dir. Core validates and writes them through a typed `DashboardService`, so the MCP server (It. 18) can read them. ADR 0037. |
 | D2 | Chart rendering | Own `CustomPainter` charts on shared scale/axis/legend primitives, no new dependency (AGENTS.md "Don't add dependencies without a reason"; memory budget; the sparkline and diagram painters set the precedent). Spike S1 builds line and bar first and compares against `fl_chart` (MIT) on 5,000 points and hover. If S1 says own painters cost more than they save, ADR 0039 switches to `fl_chart`. |
 | D3 | Tile data sources | SQL queries on SQL engines, and SQL Mode on Mongo (read-only by construction). Raw `.mongo.js` and Redis are out of v1. A tile references a saved query by (root, path) so editing the query updates the tile; an inline SQL tile is allowed for one-offs. |
@@ -123,7 +123,7 @@ S1 and PR 0 first. Then lanes run in parallel: **C** (core), **A** (app). PR 9 c
 | PR | Lane | Scope | Done when |
 |---|---|---|---|
 | S1 | A | Spike, findings only (`dev/spikes/charts/`): own line and bar painters with tooltip against `fl_chart` on 5,000 points, hover, theme switch, memory | `docs/perf/iteration-17.md` has the numbers; ADR 0039 records the choice |
-| 0 | — | ADRs 0037 to 0039, `dashboard.proto`, workspace enum, Go interfaces and stubs, protocol version 17 | owner signed off D0 to D5; `buf lint` and `buf breaking` clean; generated code committed; Hello reports 17 and `dashboards` |
+| 0 | — | ADRs 0037 to 0039, `dashboard.proto`, workspace enum, Go interfaces and stubs, protocol version 17 | owner signed off D1 to D5; `buf lint` and `buf breaking` clean; generated code committed; Hello reports 17 and `dashboards` |
 | 1 | C | `internal/dashboard/tilerun`: read-only guard (shared classifier moved to a neutral package if needed), read-only transactions per engine, row and byte caps, timeout, cancel; `RunTile` | guard matrix table test (CTE writes, `SELECT INTO`, `CALL`, multi-statement, comments hiding keywords); caps and cancel tests; `-race`; Postgres, MySQL, SQLite, SQL Server and Mongo SQL Mode integration |
 | 2 | C | `internal/dashboard` model, JSON codec with stable ordering and unknown-key preservation, `LoadDashboard` and `SaveDashboard` through `workspace`, conflict handling, starters | golden files; round trip is byte-stable; future version opens read-only; conflict test; 64-tile and 256 KiB limits; fuzz on the decoder |
 | 3 | A | Chart foundation: `ChartScale`, ticks, `ChartFormat`, `Palette`, `Legend`, `Tooltip`, LTTB; line and bar painters | golden tests (light and dark); LTTB and tick tables; 5,000-point hover stays under 16 ms |
@@ -162,7 +162,6 @@ S1 comparison; the 12-tile 10-minute run (app and core RSS, goroutines, heap, fr
 - **Layout editor complexity.** Drag, resize and collision have many edge cases. Mitigation: a pure, property-tested layout engine kept apart from widgets.
 - **Snapshot queries make poor time series.** Without persistence, accumulating tiles lose history on close. Accepted for v1 and said in the tile editor.
 - **Memory.** Many tiles holding 5,000 rows each. Mitigation: caps, one `ChartData` per tile released on close, the budget gate above.
-- **ADR and protocol numbers** assume It. 16 lands first; renumber at merge if not (D0).
 
 ## Open questions
 - Q1. Should a tile on production run at all without a per-dashboard opt-in? The plan allows it (D5); the alternative is a first-open prompt "this dashboard runs queries on a production connection every N s".
