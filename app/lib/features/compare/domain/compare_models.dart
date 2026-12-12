@@ -70,6 +70,8 @@ class SchemaChangeRow {
     this.breaksViews = const [],
     this.dependsOn = const [],
     this.possibleRenameWith = '',
+    this.column = '',
+    this.dropsColumn = false,
   });
 
   final String id;
@@ -80,6 +82,8 @@ class SchemaChangeRow {
   final List<String> breaksViews;
   final List<String> dependsOn;
   final String possibleRenameWith;
+  final String column;
+  final bool dropsColumn;
 
   bool get breaksAnyView => breaksViews.isNotEmpty;
   bool get isPossibleRename => possibleRenameWith.isNotEmpty;

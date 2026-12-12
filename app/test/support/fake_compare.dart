@@ -28,6 +28,8 @@ SchemaChangeRow fakeChange(
   List<String> breaksViews = const [],
   String reason = '',
   String possibleRenameWith = '',
+  String column = '',
+  bool dropsColumn = false,
 }) => SchemaChangeRow(
   id: id,
   table: table,
@@ -37,6 +39,8 @@ SchemaChangeRow fakeChange(
   breaksViews: breaksViews,
   reason: reason,
   possibleRenameWith: possibleRenameWith,
+  column: column,
+  dropsColumn: dropsColumn,
 );
 
 class ApplyCall {

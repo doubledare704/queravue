@@ -39,6 +39,7 @@ List<_Item> _grouped(List<SchemaChangeRow> rows) {
 }
 
 const _rowHeight = 34.0;
+const _detailMaxHeight = 160.0;
 
 class SchemaDiffView extends ConsumerStatefulWidget {
   const SchemaDiffView({super.key, required this.tabId});
@@ -51,6 +52,8 @@ class SchemaDiffView extends ConsumerStatefulWidget {
 
 class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
   String? _focusedId;
+  List<SchemaChangeRow>? _indexedChanges;
+  Map<String, SchemaChangeRow> _changesById = const {};
   final _listFocus = FocusNode(debugLabel: 'compare-change-list');
 
   @override
@@ -169,7 +172,8 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
                   if (focused != null)
                     _Detail(
                       row: focused,
-                      renamePartner: state.changes.renamePartnerOf(focused),
+                      renamePair: _renamePair(state.changes, focused),
+                      selected: state.selected,
                     ),
                   Expanded(child: MigrationPanel(tabId: widget.tabId)),
                 ],
@@ -199,7 +203,7 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
           _TableHeader(:final table, :final count) => _HeaderRow(table, count),
           _ChangeItem(:final row) => _ChangeRow(
             row: row,
-            renamePartner: state.changes.renamePartnerOf(row),
+            renamePair: _renamePair(state.changes, row),
             selected: state.selected.contains(row.id),
             focused: row.id == _focusedId,
             onTap: () {
@@ -212,14 +216,20 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
       ),
     );
   }
+
+  RenamePair? _renamePair(List<SchemaChangeRow> changes, SchemaChangeRow row) {
+    if (!row.isPossibleRename) return null;
+    if (!identical(changes, _indexedChanges)) {
+      _indexedChanges = changes;
+      _changesById = {for (final c in changes) c.id: c};
+    }
+    final partner = _changesById[row.possibleRenameWith];
+    return partner == null ? null : RenamePair(row, partner);
+  }
 }
 
 extension on List<SchemaChangeRow> {
   int indexOfId(String? id) => indexWhere((c) => c.id == id);
-
-  SchemaChangeRow? renamePartnerOf(SchemaChangeRow row) => row.isPossibleRename
-      ? where((c) => c.id == row.possibleRenameWith).firstOrNull
-      : null;
 }
 
 class _NotCompared extends StatelessWidget {
@@ -267,7 +277,7 @@ class _HeaderRow extends StatelessWidget {
 class _ChangeRow extends StatelessWidget {
   const _ChangeRow({
     required this.row,
-    required this.renamePartner,
+    required this.renamePair,
     required this.selected,
     required this.focused,
     required this.onTap,
@@ -275,7 +285,7 @@ class _ChangeRow extends StatelessWidget {
   });
 
   final SchemaChangeRow row;
-  final SchemaChangeRow? renamePartner;
+  final RenamePair? renamePair;
   final bool selected;
   final bool focused;
   final VoidCallback onTap;
@@ -300,11 +310,8 @@ class _ChangeRow extends StatelessWidget {
             RiskBadge(row.risk),
             const SizedBox(width: 8),
             Expanded(child: Text(row.summary, overflow: TextOverflow.ellipsis)),
-            if (renamePartner case final partner?)
-              RenameHintBadge(
-                key: Key('rename-hint-${row.id}'),
-                partner: partner,
-              ),
+            if (renamePair case final pair?)
+              RenameHintBadge(key: Key('rename-hint-${row.id}'), pair: pair),
             if (row.breaksAnyView)
               Tooltip(
                 message: 'Breaks ${row.breaksViews.join(', ')}',
@@ -323,30 +330,43 @@ class _ChangeRow extends StatelessWidget {
 }
 
 class _Detail extends StatelessWidget {
-  const _Detail({required this.row, required this.renamePartner});
+  const _Detail({
+    required this.row,
+    required this.renamePair,
+    required this.selected,
+  });
 
   final SchemaChangeRow row;
-  final SchemaChangeRow? renamePartner;
+  final RenamePair? renamePair;
+  final Set<String> selected;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => ConstrainedBox(
     key: const Key('change-detail'),
-    width: double.infinity,
-    padding: const EdgeInsets.all(12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(row.summary, style: Theme.of(context).textTheme.titleSmall),
-        if (row.reason.isNotEmpty && row.reason != row.summary)
-          Text(row.reason),
-        if (row.breaksAnyView)
-          Text('Breaks views: ${row.breaksViews.join(', ')}'),
-        if (row.dependsOn.isNotEmpty)
-          Text('Depends on: ${row.dependsOn.join(', ')}'),
-        if (renamePartner case final partner?)
-          Text(renameHintText(partner), key: const Key('rename-hint-detail')),
-      ],
+    constraints: const BoxConstraints(maxHeight: _detailMaxHeight),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(12),
+      child: SizedBox(width: double.infinity, child: _content(context)),
     ),
+  );
+
+  Widget _content(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(row.summary, style: Theme.of(context).textTheme.titleSmall),
+      if (row.reason.isNotEmpty && row.reason != row.summary) Text(row.reason),
+      if (row.breaksAnyView)
+        Text('Breaks views: ${row.breaksViews.join(', ')}'),
+      if (row.dependsOn.isNotEmpty)
+        Text('Depends on: ${row.dependsOn.join(', ')}'),
+      if (renamePair case final pair?) ...[
+        Text(pair.summary, key: const Key('rename-hint-detail')),
+        Text(
+          pair.selectionText(selected),
+          key: const Key('rename-hint-selection'),
+        ),
+      ],
+    ],
   );
 }
 

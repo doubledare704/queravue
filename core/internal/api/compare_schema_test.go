@@ -275,21 +275,33 @@ func TestCompareSchemaReportsPossibleRenameButMigratesDropAndAdd(t *testing.T) {
 	for _, c := range resp.GetChanges() {
 		pairs[c.GetId()] = c.GetPossibleRenameWith()
 	}
-	if pairs["drop_column:people.name"] != "add_column:people.full_name" || pairs["add_column:people.full_name"] != "drop_column:people.name" {
+	const drop, add = "drop_column:people.name", "add_column:people.full_name"
+	if pairs[drop] != add || pairs[add] != drop {
 		t.Fatalf("pairs = %v", pairs)
 	}
-	build, _ := e.svc.BuildMigration(context.Background(), &pb.BuildMigrationRequest{
-		DiffId: summary.GetDiffId(), SelectedChangeIds: []string{"drop_column:people.name", "add_column:people.full_name"},
-	})
-	if build.GetError() != nil {
-		t.Fatalf("build: %v", build.GetError())
+	cases := []struct {
+		name              string
+		selected          []string
+		wantDrop, wantAdd bool
+	}{
+		{"add only", []string{add}, false, true},
+		{"drop only", []string{drop}, true, false},
+		{"both", []string{drop, add}, true, true},
 	}
-	var sqlText []string
-	for _, s := range build.GetStatements() {
-		sqlText = append(sqlText, s.GetSql())
-	}
-	joined := strings.ToUpper(strings.Join(sqlText, "\n"))
-	if strings.Contains(joined, "RENAME") || !strings.Contains(joined, "DROP COLUMN") || !strings.Contains(joined, "ADD COLUMN") {
-		t.Errorf("statements = %v", sqlText)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			build, _ := e.svc.BuildMigration(context.Background(), &pb.BuildMigrationRequest{DiffId: summary.GetDiffId(), SelectedChangeIds: c.selected})
+			if build.GetError() != nil {
+				t.Fatalf("build: %v", build.GetError())
+			}
+			var sqlText []string
+			for _, s := range build.GetStatements() {
+				sqlText = append(sqlText, s.GetSql())
+			}
+			joined := strings.ToUpper(strings.Join(sqlText, "\n"))
+			if strings.Contains(joined, "RENAME") || strings.Contains(joined, "DROP COLUMN") != c.wantDrop || strings.Contains(joined, "ADD COLUMN") != c.wantAdd {
+				t.Errorf("statements = %v", sqlText)
+			}
+		})
 	}
 }

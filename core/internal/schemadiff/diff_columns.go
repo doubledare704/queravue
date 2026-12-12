@@ -39,9 +39,9 @@ func (d *differ) diffColumns(s, t Table) {
 	}
 }
 
-// markPossibleRename pairs a dropped column with the column added at the same position when both have the same type.
+// markPossibleRename pairs a dropped column with the column added at the same position when both have the same normalised type.
 func markPossibleRename(dropped *pb.SchemaChangeItem, droppedColumn engine.ColumnDef, added *pb.SchemaChangeItem) {
-	if added == nil || !strings.EqualFold(droppedColumn.TypeName, added.GetChange().GetAddColumn().GetColumn().GetTypeName()) {
+	if added == nil || droppedColumn.TypeName != added.GetChange().GetAddColumn().GetColumn().GetTypeName() {
 		return
 	}
 	dropped.PossibleRenameWith = added.Id
