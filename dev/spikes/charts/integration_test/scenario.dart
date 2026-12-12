@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -14,9 +15,13 @@ typedef Traced = Future<void> Function(String key, Future<void> Function() actio
 class StepTimes {
   final _ms = <String, List<double>>{};
 
+  /// Pumps the frame that applies [step]'s change, inside a `qv_step` timeline
+  /// span so frame_stats.py can tell these frames from settle frames.
   Future<void> pump(WidgetTester t, String step) async {
     final sw = Stopwatch()..start();
+    developer.Timeline.startSync('qv_step', arguments: {'step': step});
     await t.pump();
+    developer.Timeline.finishSync();
     (_ms[step] ??= []).add(sw.elapsedMicroseconds / 1000);
   }
 
@@ -69,6 +74,10 @@ Future<Map<String, Object?>> runChartScenario(WidgetTester t, SpikeController c,
   m['rss_open_mb'] = rssMb();
 
   final rect = t.getRect(find.byKey(const ValueKey('chart')));
+  m['chart_size'] = '${rect.width.round()}x${rect.height.round()}';
+  if (rect.size != chartSize) {
+    throw StateError('chart is ${rect.size}, expected $chartSize: enlarge the window');
+  }
   final mouse = TestPointer(1, PointerDeviceKind.mouse);
   await t.sendEventToBinding(mouse.hover(rect.centerLeft + const Offset(60, 0)));
   await traced('hover', () async {

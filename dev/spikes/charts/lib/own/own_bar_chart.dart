@@ -33,7 +33,7 @@ class BarGeometry {
     final inner = band * 0.8;
     final w = inner / n;
     final left = plot.left + category * band + band * 0.1 + series * w;
-    return Rect.fromLTRB(left, y.map(data.series[series].ys[category]), left + math.max(w, 0.5), plot.bottom);
+    return Rect.fromLTRB(left, y.map(data.series[series].ys[category]), left + w, plot.bottom);
   }
 
   int? categoryAt(Offset p) {

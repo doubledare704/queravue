@@ -7,44 +7,49 @@ Spike in `dev/spikes/charts` ([README](../../dev/spikes/charts/README.md)). Both
 - Own painters (`lib/own/`, 478 lines for line and bar with axes, ticks, number and time formatting, tooltip, LTTB): the series are drawn on their own `RepaintBoundary`, hover is a separate painter on a `ValueNotifier`, and lines are reduced with LTTB to 2× the plot width for drawing only.
 - `fl_chart` 1.3.2 (`lib/flchart/`, 106 lines): `LineChart` and `BarChart` with their built-in touch tooltips, `duration: Duration.zero`, all 5,000 points passed in.
 
-Machine: cloud Linux VM, 4 vCPU Intel Xeon 2.3 GHz, 15 GiB, Flutter 3.47.9 profile build (`flutter drive --profile -d linux`) under Xvfb with Mesa llvmpipe, so **raster ran on the CPU**. UI-thread times are representative of a desktop; raster times are not and only the ratio between variants means something. Each variant and kind ran in its own process, once traced and once untraced (RSS comes from the untraced run). One run each. Not yet measured on Apple Silicon: `tool/run_all.sh` does it on a Mac.
+Machine: cloud Linux VM, 4 vCPU Intel Xeon 2.3 GHz, 15 GiB, Flutter 3.47.9 profile build (`flutter drive --profile -d linux`) under Xvfb with Mesa llvmpipe, so **raster ran on the CPU**. UI-thread times carry over to a desktop; raster times do not, and only the ratio between variants means something. Each variant and kind ran in its own process, once traced and once untraced (RSS comes from the untraced run). One run each, rerun on 2026-12-12 after review. Every run checked that the chart measured 960×420 before it started; the scenario refuses any other size. Not yet measured on Apple Silicon: `tool/run_all.sh` does it on a Mac.
+
+Bars at this size are 0.14 logical pixels wide (2,500 categories in 904 pixels, two series): both variants draw them at their computed fractional width, so each bar stays inside its category band and nothing is aggregated.
 
 ### Frame times (ms, from the timelines)
 
-| | UI p50 | UI p90 | UI worst | Raster p90 | Frames over 16.7 ms UI |
-|---|---|---|---|---|---|
-| **Line, hover** own | 0.39 | 0.51 | 1.37 | 5.0 | 0 of 401 |
-| Line, hover fl | 3.17 | 3.57 | 5.27 | 16.6 | 0 of 400 |
-| **Line, refresh** own | 2.0 | 2.5 | 4.0 | 5.3 | 0 of 40 |
-| Line, refresh fl | 4.9 | 6.5 | 12.8 | 16.0 | 0 of 40 |
-| **Line, theme** own | 0.99 | 1.23 | 2.15 | 5.2 | 0 |
-| Line, theme fl | 4.9 | 6.6 | 9.8 | 14.5 | 0 |
-| **Bar, hover** own | 0.47 | 0.58 | 1.07 | 18.3 | 0 of 400 |
-| Bar, hover fl | 81.9 | 108.5 | 134.9 | 149.9 | 399 of 400 |
-| **Bar, refresh** own | 2.5 | 3.6 | 4.2 | 14.3 | 0 of 40 |
-| Bar, refresh fl | 66.6 | 93.3 | 110.9 | 141.5 | 20 of 40 |
-| **Bar, theme** own | 2.1 | 2.4 | 2.7 | 18.1 | 0 |
-| Bar, theme fl | 218.9 | 249.6 | 269.4 | 178.5 | 13 of 13 |
+Hover and refresh count only the frames that apply a change: the scenario pumps each of them inside a `qv_step` timeline span, and `tool/frame_stats.py` reports frames begun inside a span apart from the rest. The extra frame after each refresh does no new work (UI p90 0.2 ms in every variant) and is left out. Theme counts every frame, because the theme cross-fade animates over the frames after each switch. Raster is the GPU-thread draw of those frames, attributed to the UI frame that preceded it.
 
-First frame of the chart (wall time of the `pumpWidget` that shows it): line own 18.9 ms, fl 38.6 ms; bar own 17.6 ms, fl 482.7 ms.
+| | Frames | UI p50 | UI p90 | UI worst | Raster p90 | Frames over 16.7 ms UI |
+|---|---|---|---|---|---|---|
+| **Line, hover** own | 400 | 0.34 | 0.43 | 3.04 | 5.1 | 0 |
+| Line, hover fl | 400 | 2.76 | 3.69 | 8.57 | 13.8 | 0 |
+| **Line, refresh** own | 20 | 3.00 | 3.55 | 5.43 | 5.7 | 0 |
+| Line, refresh fl | 20 | 6.06 | 6.99 | 9.02 | 16.2 | 0 |
+| **Line, theme** own | 89 | 0.90 | 1.21 | 2.23 | 5.3 | 0 |
+| Line, theme fl | 68 | 4.63 | 6.60 | 7.73 | 14.5 | 0 |
+| **Bar, hover** own | 400 | 0.38 | 0.50 | 1.90 | 16.7 | 0 |
+| Bar, hover fl | 400 | 72.7 | 103.2 | 136.1 | 145.7 | 400 |
+| **Bar, refresh** own | 20 | 2.53 | 2.97 | 10.0 | 9.0 | 0 |
+| Bar, refresh fl | 20 | 81.4 | 107.3 | 116.8 | 155.5 | 20 |
+| **Bar, theme** own | 69 | 1.56 | 2.25 | 3.24 | 16.1 | 0 |
+| Bar, theme fl | 17 | 159.3 | 199.3 | 227.7 | 175.0 | 17 |
+
+First frame of the chart (wall time of the `pumpWidget` that shows it): line own 18.7 ms, fl 42.9 ms; bar own 17.0 ms, fl 475.5 ms.
 
 ### Memory (process RSS, MiB, untraced run)
 
 | | Blank screen | After open | After 20 refreshes | End (after theme switches and snapshots) |
 |---|---|---|---|---|
-| Line own | 271 | 281 (+10) | 292 (+21) | 307 (+36) |
-| Line fl | 257 | 278 (+21) | 309 (+52) | 334 (+77) |
-| Bar own | 265 | 276 (+11) | 286 (+21) | 319 (+54) |
-| Bar fl | 268 | 546 (+278) | 670 (+402) | 672 (+404) |
+| Line own | 261 | 270 (+9) | 293 (+32) | 307 (+46) |
+| Line fl | 264 | 285 (+21) | 308 (+44) | 331 (+67) |
+| Bar own | 257 | 268 (+11) | 285 (+28) | 317 (+60) |
+| Bar fl | 271 | 590 (+319) | 695 (+424) | 742 (+471) |
 
 ### Findings
 
-1. On 5,000-point lines `fl_chart` works but costs about 8× the UI time on hover and 3× the raster time, mostly because every hover rebuilds and repaints the whole chart and all 5,000 points are stroked. Feeding it LTTB-reduced data would narrow the raster gap, but then we write the downsampling anyway.
-2. On 5,000 bars `fl_chart` does not hold 60 fps: hover frames take 80 to 135 ms on the UI thread and opening the chart adds 278 MiB. It builds per-rod objects for every bar. Real tiles will usually have far fewer bars, but the tile cap is 5,000 rows, so the case is reachable.
-3. Own painters stay under 1.4 ms UI per hover frame and under 4.2 ms per refresh for both kinds, because hover repaints only its own layer and refresh repaints only the series layer.
-4. Own painters cost code: 478 lines for two chart types without legends, animation or accessibility text. ADR 0039's primitives (`ChartScale`, `AxisTicks`, `ChartFormat`, `Legend`, `Tooltip`, `Palette`) are what this code already has in rough form; pie, KPI and table are simpler than line and bar.
-5. Headless debug-mode run (`flutter test test/headless_bench_test.dart`, no rasterization) shows the same order: line hover p50 0.68 ms own against 5.16 ms fl, bar hover 0.70 ms against 126 ms.
+1. On 5,000-point lines `fl_chart` works but costs about 8× the UI time on hover and 2× on refresh, and about 3× the raster time, mostly because every hover rebuilds and repaints the whole chart and all 5,000 points are stroked. Feeding it LTTB-reduced data would narrow the raster gap, but then we write the downsampling anyway.
+2. On 5,000 bars `fl_chart` does not hold 60 fps on the UI thread: hover frames take 70 to 136 ms and opening the chart adds 319 MiB. It builds per-rod objects for every bar. Real tiles will usually have far fewer bars, but the tile cap is 5,000 rows, so the case is reachable.
+3. Own painters stay under 3.1 ms UI per hover frame and under 10.1 ms per refresh frame for both kinds, because hover repaints only its own layer and refresh repaints only the series layer.
+4. The raster numbers do not settle the frame budget. With the CPU rasterizer, own bar hover is at 16.7 ms raster p90 and theme at 16.1 ms, right at a 60 Hz frame; the UI thread is far below it. Whether own bars hold 16 ms end to end on a real GPU is open until the Apple Silicon run.
+5. Own painters cost code: 478 lines for two chart types without legends, animation or accessibility text. ADR 0039's primitives (`ChartScale`, `AxisTicks`, `ChartFormat`, `Legend`, `Tooltip`, `Palette`) are what this code already has in rough form; pie, KPI and table are simpler than line and bar.
+6. Headless debug-mode run (`flutter test test/headless_bench_test.dart`, no rasterization) shows the same order: line hover p50 0.68 ms own against 5.16 ms fl, bar hover 0.70 ms against 126 ms (first run, before the review fixes).
 
-**Recommendation:** keep D2 (own `CustomPainter` charts, no new dependency). S1 does not show own painters costing more than they save; `fl_chart` stays the documented fallback in ADR 0039.
+**Recommendation:** keep D2 (own `CustomPainter` charts, no new dependency). On the UI thread, which these runs measure faithfully, S1 does not show own painters costing more than they save; `fl_chart` stays the documented fallback in ADR 0039.
 
-Open: Apple Silicon numbers (raster on the GPU, app RSS against the It. 12 idle method). The macOS runner is in the spike; `tool/run_all.sh` writes `build/perf_summary.json`.
+Open: Apple Silicon numbers (raster on the GPU against a 16 ms frame, app RSS against the It. 12 idle method). The macOS runner is in the spike; `tool/run_all.sh` writes `build/perf_summary.json`.

@@ -5,6 +5,9 @@ import 'flchart/fl_variants.dart';
 import 'own/own_bar_chart.dart';
 import 'own/own_line_chart.dart';
 
+/// Size every run must measure at; the scenario refuses any other.
+const chartSize = Size(960, 420);
+
 enum Variant { own, fl }
 
 enum ChartKind { line, bar }
@@ -46,10 +49,9 @@ class SpikeApp extends StatelessWidget {
         themeMode: controller.dark ? ThemeMode.dark : ThemeMode.light,
         home: Scaffold(
           body: Center(
-            child: SizedBox(
+            child: SizedBox.fromSize(
               key: const ValueKey('chart'),
-              width: 960,
-              height: 420,
+              size: chartSize,
               child: RepaintBoundary(child: _chart()),
             ),
           ),

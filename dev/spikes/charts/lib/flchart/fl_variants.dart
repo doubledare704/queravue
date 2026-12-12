@@ -80,7 +80,7 @@ class FlBarVariant extends StatelessWidget {
     final style = ChartStyle.of(context);
     return LayoutBuilder(builder: (context, box) {
       final band = math.max(0.0, box.maxWidth - 56) / data.length;
-      final rod = math.max(0.5, band * 0.8 / data.series.length);
+      final rod = band * 0.8 / data.series.length;
       return Padding(
         padding: const EdgeInsets.fromLTRB(4, 8, 12, 0),
         child: BarChart(
