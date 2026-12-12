@@ -26,6 +26,14 @@ func (m *Manager) SyncStatus(ctx context.Context, jobID string) (*v1.GetSyncStat
 		}
 	}
 	out := &v1.GetSyncStatusResponse{Phase: v1.SyncPhase_SYNC_PHASE_PAUSED}
+	slot, err := m.stoppedSlot(ctx, jobID, false)
+	if err != nil {
+		return nil, err
+	}
+	out.HoldsSlot, out.RetainedBytes, out.RetainedUnknown = slot.holds, slot.retained, slot.holds && !slot.known
+	if slot.holds && slot.known {
+		out.RetainedReadAt = timestamppb.New(slot.readAt)
+	}
 	cp, at, err := m.Runs.Checkpoints(jobID, checkpointHash(job.GetSync())).Read(ctx)
 	if err != nil && !errors.Is(err, changesource.ErrRecopyRequired) {
 		return nil, err

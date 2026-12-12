@@ -58,6 +58,7 @@ func (m *Manager) cleanupSync(ctx context.Context, jobID string, deleting bool) 
 	if err := m.Runs.forgetSync(saveCtx, jobID, orphan); err != nil {
 		return fmt.Errorf("tasks: record slot cleanup: %w", err)
 	}
+	m.slots.forget(jobID)
 	if deleting {
 		if err := m.Jobs.Delete(jobID); err != nil {
 			return err

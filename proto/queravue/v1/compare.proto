@@ -677,6 +677,12 @@ message GetSyncStatusResponse {
   uint64 copy_total_rows = 9;
   // Why the job needs attention or failed.
   CompareError error = 10;
+  // The job is stopped and its PostgreSQL slot still exists.
+  bool holds_slot = 11;
+  // retained_bytes of a stopped job could not be read; unknown, not 0.
+  bool retained_unknown = 12;
+  // When retained_bytes of a stopped job was read from the source.
+  google.protobuf.Timestamp retained_read_at = 13;
 }
 
 // DropSlotRequest names a job.

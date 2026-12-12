@@ -1536,6 +1536,16 @@ const GetSyncStatusResponse$json = {
       '6': '.queravue.v1.CompareError',
       '10': 'error'
     },
+    {'1': 'holds_slot', '3': 11, '4': 1, '5': 8, '10': 'holdsSlot'},
+    {'1': 'retained_unknown', '3': 12, '4': 1, '5': 8, '10': 'retainedUnknown'},
+    {
+      '1': 'retained_read_at',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'retainedReadAt'
+    },
   ],
 };
 
@@ -1549,7 +1559,9 @@ final $typed_data.Uint8List getSyncStatusResponseDescriptor = $convert.base64Dec
     'BvaW50QXQSJwoPc2tpcHBlZF9kZWxldGVzGAcgASgEUg5za2lwcGVkRGVsZXRlcxIfCgtjb3Bp'
     'ZWRfcm93cxgIIAEoBFIKY29waWVkUm93cxImCg9jb3B5X3RvdGFsX3Jvd3MYCSABKARSDWNvcH'
     'lUb3RhbFJvd3MSLwoFZXJyb3IYCiABKAsyGS5xdWVyYXZ1ZS52MS5Db21wYXJlRXJyb3JSBWVy'
-    'cm9y');
+    'cm9yEh0KCmhvbGRzX3Nsb3QYCyABKAhSCWhvbGRzU2xvdBIpChByZXRhaW5lZF91bmtub3duGA'
+    'wgASgIUg9yZXRhaW5lZFVua25vd24SRAoQcmV0YWluZWRfcmVhZF9hdBgNIAEoCzIaLmdvb2ds'
+    'ZS5wcm90b2J1Zi5UaW1lc3RhbXBSDnJldGFpbmVkUmVhZEF0');
 
 @$core.Deprecated('Use dropSlotRequestDescriptor instead')
 const DropSlotRequest$json = {

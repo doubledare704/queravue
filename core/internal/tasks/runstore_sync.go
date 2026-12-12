@@ -138,6 +138,9 @@ func (s *RunStore) forgetSync(ctx context.Context, jobID string, orphan bool) er
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_attention WHERE job_id=?`, jobID); err != nil {
 		return fmt.Errorf("tasks: clear sync attention: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_slot_reminders WHERE job_id=?`, jobID); err != nil {
+		return fmt.Errorf("tasks: clear sync slot reminder: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("tasks: commit sync cleanup: %w", err)
 	}
@@ -181,4 +184,27 @@ func (s *RunStore) syncAttention(ctx context.Context, jobID string, pausedVersio
 		return "", fmt.Errorf("tasks: read sync attention: %w", err)
 	}
 	return message, nil
+}
+
+// slotReminder is the last stopped-slot notice of this job version.
+func (s *RunStore) slotReminder(ctx context.Context, jobID string, version uint64) (slotReminder, error) {
+	var notifiedMS int64
+	var notifiedBytes uint64
+	err := s.db.QueryRowContext(ctx, `SELECT notified_ms,notified_bytes FROM sync_slot_reminders WHERE job_id=? AND job_version=?`, jobID, version).Scan(&notifiedMS, &notifiedBytes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return slotReminder{}, nil
+	}
+	if err != nil {
+		return slotReminder{}, fmt.Errorf("tasks: read sync slot reminder: %w", err)
+	}
+	return slotReminder{at: fromMS(notifiedMS), bytes: notifiedBytes}, nil
+}
+
+func (s *RunStore) saveSlotReminder(ctx context.Context, jobID string, version uint64, at time.Time, retained uint64) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sync_slot_reminders(job_id,job_version,notified_ms,notified_bytes) VALUES(?,?,?,?)
+ON CONFLICT(job_id) DO UPDATE SET job_version=excluded.job_version,notified_ms=excluded.notified_ms,notified_bytes=excluded.notified_bytes`, jobID, version, ms(at), retained)
+	if err != nil {
+		return fmt.Errorf("tasks: save sync slot reminder: %w", err)
+	}
+	return nil
 }

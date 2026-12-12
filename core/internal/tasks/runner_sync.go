@@ -38,6 +38,7 @@ func syncSpecHash(spec *v1.SyncSpec) string {
 func checkpointHash(spec *v1.SyncSpec) string {
 	identity := proto.Clone(spec).(*v1.SyncSpec)
 	identity.RetainedBytesLimit = 0
+	identity.AllowUnboundedWal = false
 	return syncSpecHash(identity)
 }
 
@@ -173,6 +174,9 @@ func (r *syncRunner) Run(ctx context.Context, job Job, env *RunEnv) (result RunR
 		}
 	}
 	fresh := start == ""
+	if fresh && src.EngineID == "postgres" && !spec.GetAllowUnboundedWal() && unboundedSlotWAL(report) {
+		return result, &AttentionError{Reason: reasonUnboundedWAL, Message: "the source has no max_slot_wal_keep_size limit; set it on the source, or accept unlimited WAL in the job editor"}
+	}
 	var snapshot changesource.Snapshot
 	if fresh {
 		copyPosition, copyErr := cp.copyPosition(ctx)
@@ -263,12 +267,16 @@ func (r *syncRunner) probeOwnedSlot(ctx context.Context, jobID string) (uint64, 
 	}
 	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	source, err := logical.Open(probe, r.connections, sourceID, nil, nil)
+	return r.retainedOf(probe, sourceID, handle)
+}
+
+func (r *syncRunner) retainedOf(ctx context.Context, sourceID, handle string) (uint64, error) {
+	source, err := logical.Open(ctx, r.connections, sourceID, nil, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = source.Close(context.WithoutCancel(ctx)) }()
-	return source.RetainedBytes(probe, changesource.Spec{Handle: handle})
+	return source.RetainedBytes(ctx, changesource.Spec{Handle: handle})
 }
 
 func (r *syncRunner) open(ctx context.Context, jobID, engineID string, spec *v1.SyncSpec) (syncSession, changesource.Spec, error) {
@@ -297,6 +305,17 @@ func (r *syncRunner) open(ctx context.Context, jobID, engineID string, spec *v1.
 	}
 	s, err := syncpg.OpenSession(ctx, r.connections, spec.GetSourceConnectionId(), spec.GetTargetConnectionId(), pairs, spec.GetReplayDeletes())
 	return s, ss, err
+}
+
+const reasonUnboundedWAL = "unbounded_wal"
+
+func unboundedSlotWAL(report changesource.Report) bool {
+	for _, c := range report.Checks {
+		if c.Name == "max_slot_wal_keep_size" && c.Warning {
+			return true
+		}
+	}
+	return false
 }
 
 func syncRunError(ctx context.Context, err error) error {

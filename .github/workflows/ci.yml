@@ -302,6 +302,10 @@ jobs:
         if: matrix.service == 'postgres'
         working-directory: core
         run: go test -count=1 -tags=integration -run '^TestIntegrationSyncLostHistoryRecovery$' ./internal/tasks/
+      - name: Stopped sync slot WAL (disposable PostgreSQL, no max_slot_wal_keep_size)
+        if: matrix.service == 'postgres'
+        working-directory: core
+        run: go test -count=1 -tags=integration -run '^TestIntegrationStoppedSyncSlotHoldsWAL$' ./internal/tasks/
       - name: Exit test over the core API (find and explain the planted slow queries)
         if: matrix.workload != ''
         working-directory: core
