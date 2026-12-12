@@ -2162,6 +2162,7 @@ class SyncSpec extends $pb.GeneratedMessage {
     $core.bool? replayDeletes,
     $core.String? sourceHandle,
     $core.bool? allowUnboundedWal,
+    $core.int? lagLimitSeconds,
   }) {
     final result = create();
     if (sourceConnectionId != null)
@@ -2175,6 +2176,7 @@ class SyncSpec extends $pb.GeneratedMessage {
     if (replayDeletes != null) result.replayDeletes = replayDeletes;
     if (sourceHandle != null) result.sourceHandle = sourceHandle;
     if (allowUnboundedWal != null) result.allowUnboundedWal = allowUnboundedWal;
+    if (lagLimitSeconds != null) result.lagLimitSeconds = lagLimitSeconds;
     return result;
   }
 
@@ -2203,6 +2205,8 @@ class SyncSpec extends $pb.GeneratedMessage {
     ..aOB(6, _omitFieldNames ? '' : 'replayDeletes')
     ..aOS(7, _omitFieldNames ? '' : 'sourceHandle')
     ..aOB(8, _omitFieldNames ? '' : 'allowUnboundedWal')
+    ..aI(9, _omitFieldNames ? '' : 'lagLimitSeconds',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2296,6 +2300,16 @@ class SyncSpec extends $pb.GeneratedMessage {
   $core.bool hasAllowUnboundedWal() => $_has(7);
   @$pb.TagNumber(8)
   void clearAllowUnboundedWal() => $_clearField(8);
+
+  /// Stop the job and notify when target lag exceeds this many seconds; 0 uses the default of 30 minutes.
+  @$pb.TagNumber(9)
+  $core.int get lagLimitSeconds => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set lagLimitSeconds($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasLagLimitSeconds() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearLagLimitSeconds() => $_clearField(9);
 }
 
 /// RunSummary holds counts of a finished or running run. Never row data.

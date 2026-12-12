@@ -16,6 +16,7 @@ class SyncDraft {
     this.replayDeletes = false,
     this.sourceHandle = '',
     this.allowUnboundedWal = false,
+    this.lagLimitSeconds = 0,
   });
 
   final String sourceConnectionId;
@@ -26,6 +27,7 @@ class SyncDraft {
   final bool replayDeletes;
   final String sourceHandle;
   final bool allowUnboundedWal;
+  final int lagLimitSeconds;
 
   SyncDraft copyWith({
     String? sourceConnectionId,
@@ -36,6 +38,7 @@ class SyncDraft {
     bool? replayDeletes,
     String? sourceHandle,
     bool? allowUnboundedWal,
+    int? lagLimitSeconds,
   }) => SyncDraft(
     sourceConnectionId: sourceConnectionId ?? this.sourceConnectionId,
     targetConnectionId: targetConnectionId ?? this.targetConnectionId,
@@ -45,6 +48,7 @@ class SyncDraft {
     replayDeletes: replayDeletes ?? this.replayDeletes,
     sourceHandle: sourceHandle ?? this.sourceHandle,
     allowUnboundedWal: allowUnboundedWal ?? this.allowUnboundedWal,
+    lagLimitSeconds: lagLimitSeconds ?? this.lagLimitSeconds,
   );
 
   @override
@@ -57,7 +61,8 @@ class SyncDraft {
       other.retainedBytesLimit == retainedBytesLimit &&
       other.replayDeletes == replayDeletes &&
       other.sourceHandle == sourceHandle &&
-      other.allowUnboundedWal == allowUnboundedWal;
+      other.allowUnboundedWal == allowUnboundedWal &&
+      other.lagLimitSeconds == lagLimitSeconds;
 
   @override
   int get hashCode => Object.hash(
@@ -69,6 +74,7 @@ class SyncDraft {
     replayDeletes,
     sourceHandle,
     allowUnboundedWal,
+    lagLimitSeconds,
   );
 }
 
