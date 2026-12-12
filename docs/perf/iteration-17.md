@@ -85,3 +85,16 @@ Memory (process RSS, MiB, untraced run):
 7. On a real GPU raster is no longer the limit: own bar hover raster p90 is 2.9 ms (16.7 ms on llvmpipe), so own painters hold 60 fps, and 120 Hz, end to end for both kinds. Finding 4 is closed.
 8. `fl_chart` lines are fine on the M4 Pro (about 2× own on hover, close on refresh). `fl_chart` bars still miss every frame at 5,000 bars (UI 23 to 77 ms) and add 144 MiB on open (own: 6 MiB).
 9. The recommendation stands: D2, own painters.
+
+## PR 3 production line and bar painters (2026-12-13)
+
+Apple M4 Pro, Flutter 3.47.9, macOS profile build with Metal. Both charts stayed below 16 ms for every measured hover frame. The production widget retained the original points for hover and cached the paths separately from the overlay.
+
+| Chart | Frames | UI p50 | UI p90 | UI worst | Raster p90 | Raster worst | Frame p95 | Frame worst | Frames ≥16 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Two lines × 5,000 points | 400 | 0.330 | 0.435 | 1.301 | 0.636 | 3.513 | 1.109 | 4.178 | 0 |
+| Two grouped series × 2,500 bars | 400 | 0.314 | 0.421 | 1.267 | 1.001 | 3.479 | 1.424 | 4.075 | 0 |
+
+Times in ms. A temporary copy of the [S1 harness](../../dev/spikes/charts/) imported the app by path. Its own-painter variant used `DashboardChart` with `ChartSpec` and `ChartData` built from the same seeded data, timestamp or category x values and two double columns. The host retained the data across theme changes. Each kind ran in a separate process with the traced `flutter drive --profile -d macos --endless-trace-buffer` invocation from `tool/run_all.sh`. The scenario verified 960×420 logical pixels and pumped 400 mouse moves.
+
+The UI and raster columns use the hover step selection in `tool/frame_stats.py`. Frame time runs from the start of each UI `Frame` inside `qv_step` to the end of its associated `GPURasterizer::Draw`, including the gap between threads. Each trace had 400 UI frames and 400 raster draws. This excludes waiting for vsync and display presentation. The four-tile refresh and twelve-tile memory budgets remain for PR 9.
