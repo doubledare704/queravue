@@ -141,6 +141,13 @@ void main() {
           ),
         ],
       );
+      // The list's status stream is a broadcast; an event sent before the
+      // badge listens is lost.
+      final status = sync.statusOf('abc-1');
+      for (var i = 0; i < 5 && !status.hasListener; i++) {
+        await tester.pump();
+      }
+      expect(status.hasListener, isTrue);
     }
 
     testWidgets('a stopped job that keeps its slot is flagged in the list', (
@@ -159,6 +166,7 @@ void main() {
               retainedReadAt: DateTime.utc(2026, 12, 12, 9),
             ),
           );
+      await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('job-slot-abc-1')), findsOneWidget);
 
