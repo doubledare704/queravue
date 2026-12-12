@@ -546,6 +546,7 @@ const (
 	SyncService_Preflight_FullMethodName     = "/queravue.v1.SyncService/Preflight"
 	SyncService_GetSyncStatus_FullMethodName = "/queravue.v1.SyncService/GetSyncStatus"
 	SyncService_DropSlot_FullMethodName      = "/queravue.v1.SyncService/DropSlot"
+	SyncService_DropOrphan_FullMethodName    = "/queravue.v1.SyncService/DropOrphan"
 )
 
 // SyncServiceClient is the client API for SyncService service.
@@ -561,6 +562,8 @@ type SyncServiceClient interface {
 	GetSyncStatus(ctx context.Context, in *GetSyncStatusRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetSyncStatusResponse], error)
 	// DropSlot drops the job's slot and publication on the source.
 	DropSlot(ctx context.Context, in *DropSlotRequest, opts ...grpc.CallOption) (*DropSlotResponse, error)
+	// DropOrphan drops a queravue_* slot and publication that no job owns.
+	DropOrphan(ctx context.Context, in *DropOrphanRequest, opts ...grpc.CallOption) (*DropOrphanResponse, error)
 }
 
 type syncServiceClient struct {
@@ -610,6 +613,16 @@ func (c *syncServiceClient) DropSlot(ctx context.Context, in *DropSlotRequest, o
 	return out, nil
 }
 
+func (c *syncServiceClient) DropOrphan(ctx context.Context, in *DropOrphanRequest, opts ...grpc.CallOption) (*DropOrphanResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DropOrphanResponse)
+	err := c.cc.Invoke(ctx, SyncService_DropOrphan_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SyncServiceServer is the server API for SyncService service.
 // All implementations must embed UnimplementedSyncServiceServer
 // for forward compatibility.
@@ -623,6 +636,8 @@ type SyncServiceServer interface {
 	GetSyncStatus(*GetSyncStatusRequest, grpc.ServerStreamingServer[GetSyncStatusResponse]) error
 	// DropSlot drops the job's slot and publication on the source.
 	DropSlot(context.Context, *DropSlotRequest) (*DropSlotResponse, error)
+	// DropOrphan drops a queravue_* slot and publication that no job owns.
+	DropOrphan(context.Context, *DropOrphanRequest) (*DropOrphanResponse, error)
 	mustEmbedUnimplementedSyncServiceServer()
 }
 
@@ -641,6 +656,9 @@ func (UnimplementedSyncServiceServer) GetSyncStatus(*GetSyncStatusRequest, grpc.
 }
 func (UnimplementedSyncServiceServer) DropSlot(context.Context, *DropSlotRequest) (*DropSlotResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DropSlot not implemented")
+}
+func (UnimplementedSyncServiceServer) DropOrphan(context.Context, *DropOrphanRequest) (*DropOrphanResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DropOrphan not implemented")
 }
 func (UnimplementedSyncServiceServer) mustEmbedUnimplementedSyncServiceServer() {}
 func (UnimplementedSyncServiceServer) testEmbeddedByValue()                     {}
@@ -710,6 +728,24 @@ func _SyncService_DropSlot_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SyncService_DropOrphan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DropOrphanRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SyncServiceServer).DropOrphan(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SyncService_DropOrphan_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SyncServiceServer).DropOrphan(ctx, req.(*DropOrphanRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SyncService_ServiceDesc is the grpc.ServiceDesc for SyncService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -724,6 +760,10 @@ var SyncService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DropSlot",
 			Handler:    _SyncService_DropSlot_Handler,
+		},
+		{
+			MethodName: "DropOrphan",
+			Handler:    _SyncService_DropOrphan_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

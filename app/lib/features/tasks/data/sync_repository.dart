@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
@@ -16,6 +18,17 @@ abstract interface class SyncRepository {
   Stream<SyncStatusModel> watchStatus(String jobId);
 
   Future<DropSlotResult> dropSlot(String jobId, {required bool confirmed});
+
+  /// Completing [cancelled] cancels the call.
+  Future<DropOrphanResult> dropOrphan(
+    String sourceConnectionId,
+    String name, {
+    bool confirmed = false,
+    bool productionConfirmed = false,
+    String sourceRevision = '',
+    bool forgetMissing = false,
+    Future<void>? cancelled,
+  });
 }
 
 final syncRepositoryProvider = Provider<SyncRepository>((ref) {
@@ -66,6 +79,40 @@ class GrpcSyncRepository implements SyncRepository {
     return DropSlotResult(
       dropped: r.dropped,
       failure: r.hasError() ? failureFromProto(r.error) : null,
+    );
+  }
+
+  @override
+  Future<DropOrphanResult> dropOrphan(
+    String sourceConnectionId,
+    String name, {
+    bool confirmed = false,
+    bool productionConfirmed = false,
+    String sourceRevision = '',
+    bool forgetMissing = false,
+    Future<void>? cancelled,
+  }) async {
+    final call = _client.dropOrphan(
+      pb.DropOrphanRequest(
+        sourceConnectionId: sourceConnectionId,
+        name: name,
+        confirmed: confirmed,
+        productionConfirmed: productionConfirmed,
+        sourceRevision: sourceRevision,
+        forgetMissing: forgetMissing,
+      ),
+      options: _options,
+    );
+    unawaited(cancelled?.then((_) => call.cancel()));
+    final r = await call;
+    return DropOrphanResult(
+      dropped: r.dropped,
+      failure: r.hasError() ? failureFromProto(r.error) : null,
+      retainedBytes: r.retainedBytes.toInt(),
+      production: r.production,
+      sourceRevision: r.sourceRevision,
+      missing: r.missing,
+      forgotten: r.forgotten,
     );
   }
 }

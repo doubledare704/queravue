@@ -99,6 +99,19 @@ func Open(ctx context.Context, conns *connections.Service, connID string, ownedH
 	if err != nil {
 		return nil, err
 	}
+	return newOpened(cfg, sec, release, ownedHandles, log)
+}
+
+// OpenConnection is Open for a connection the caller already read.
+func OpenConnection(ctx context.Context, conns *connections.Service, conn connections.Connection, ownedHandles []string, log *slog.Logger) (*Source, error) {
+	cfg, sec, release, err := conns.OpenConnectionConfig(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	return newOpened(cfg, sec, release, ownedHandles, log)
+}
+
+func newOpened(cfg engine.Config, sec engine.Secret, release func(), ownedHandles []string, log *slog.Logger) (*Source, error) {
 	src, err := New(Config{
 		EngineConfig: cfg,
 		Secret:       sec,

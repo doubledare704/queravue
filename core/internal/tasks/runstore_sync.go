@@ -147,6 +147,14 @@ func (s *RunStore) forgetSync(ctx context.Context, jobID string, orphan bool) er
 	return nil
 }
 
+// ForgetOrphan removes the record of an orphan that is gone from the source.
+func (s *RunStore) ForgetOrphan(ctx context.Context, sourceID, handle string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sync_slots WHERE source_id=? AND handle=? AND job_id IS NULL`, sourceID, handle); err != nil {
+		return fmt.Errorf("tasks: forget orphan: %w", err)
+	}
+	return nil
+}
+
 // ListOrphans includes cleanup failures recorded for the saved source.
 func (s *RunStore) ListOrphans(ctx context.Context, sourceID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT handle FROM sync_slots WHERE source_id=? AND job_id IS NULL ORDER BY handle`, sourceID)

@@ -418,3 +418,30 @@ func TestUpdateWithRollsBackSecretsOnSaveFailure(t *testing.T) {
 		t.Errorf("newly added tls passphrase was not rolled back: err=%v", err)
 	}
 }
+
+func TestRevisionFollowsEndpointAndProduction(t *testing.T) {
+	env := newEnv(t)
+	ctx := t.Context()
+	c, err := env.svc.Create(ctx, Connection{Name: "x", EngineID: "fake", Params: map[string]string{"host": "a"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := env.svc.Get(ctx, c.ID)
+	if err != nil || read.Revision() != c.Revision() {
+		t.Fatalf("revision of the same save differs: %v", err)
+	}
+	seen := map[string]bool{c.Revision(): true}
+	for _, change := range []func(*Connection){
+		func(c *Connection) { c.Params = map[string]string{"host": "b"} },
+		func(c *Connection) { c.Production = true },
+	} {
+		change(&c)
+		if c, err = env.svc.Update(ctx, c, nil, false); err != nil {
+			t.Fatal(err)
+		}
+		if seen[c.Revision()] {
+			t.Fatalf("revision repeated after a change: %+v", c)
+		}
+		seen[c.Revision()] = true
+	}
+}

@@ -428,6 +428,14 @@ class SyncServiceClient extends $grpc.Client {
     return $createUnaryCall(_$dropSlot, request, options: options);
   }
 
+  /// DropOrphan drops a queravue_* slot and publication that no job owns.
+  $grpc.ResponseFuture<$0.DropOrphanResponse> dropOrphan(
+    $0.DropOrphanRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$dropOrphan, request, options: options);
+  }
+
   // method descriptors
 
   static final _$preflight =
@@ -445,6 +453,11 @@ class SyncServiceClient extends $grpc.Client {
           '/queravue.v1.SyncService/DropSlot',
           ($0.DropSlotRequest value) => value.writeToBuffer(),
           $0.DropSlotResponse.fromBuffer);
+  static final _$dropOrphan =
+      $grpc.ClientMethod<$0.DropOrphanRequest, $0.DropOrphanResponse>(
+          '/queravue.v1.SyncService/DropOrphan',
+          ($0.DropOrphanRequest value) => value.writeToBuffer(),
+          $0.DropOrphanResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('queravue.v1.SyncService')
@@ -475,6 +488,13 @@ abstract class SyncServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.DropSlotRequest.fromBuffer(value),
         ($0.DropSlotResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.DropOrphanRequest, $0.DropOrphanResponse>(
+        'DropOrphan',
+        dropOrphan_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.DropOrphanRequest.fromBuffer(value),
+        ($0.DropOrphanResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.PreflightResponse> preflight_Pre($grpc.ServiceCall $call,
@@ -501,4 +521,12 @@ abstract class SyncServiceBase extends $grpc.Service {
 
   $async.Future<$0.DropSlotResponse> dropSlot(
       $grpc.ServiceCall call, $0.DropSlotRequest request);
+
+  $async.Future<$0.DropOrphanResponse> dropOrphan_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.DropOrphanRequest> $request) async {
+    return dropOrphan($call, await $request);
+  }
+
+  $async.Future<$0.DropOrphanResponse> dropOrphan(
+      $grpc.ServiceCall call, $0.DropOrphanRequest request);
 }

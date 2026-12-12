@@ -335,6 +335,12 @@ func (s *Service) OpenConfig(ctx context.Context, id string) (engine.Config, eng
 	if err != nil {
 		return engine.Config{}, engine.Secret{}, nil, err
 	}
+	return s.OpenConnectionConfig(ctx, c)
+}
+
+// OpenConnectionConfig is OpenConfig for a connection the caller already read,
+// so decisions made on c (such as its production flag) apply to what is dialed.
+func (s *Service) OpenConnectionConfig(ctx context.Context, c Connection) (engine.Config, engine.Secret, func(), error) {
 	eng, ok := s.registry.Get(c.EngineID)
 	if !ok {
 		return engine.Config{}, engine.Secret{}, nil, engine.Errorf(engine.KindInvalidConfig, c.EngineID, "open config", "unknown engine %q", c.EngineID)
