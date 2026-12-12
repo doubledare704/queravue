@@ -5,6 +5,7 @@ package tilerun
 import (
 	"context"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -48,14 +49,12 @@ func TestIntegrationPostgresProductionTile(t *testing.T) {
 		postgres.ParamHost: env("PG_HOST", "127.0.0.1"), postgres.ParamPort: env("PG_PORT", "5432"),
 		postgres.ParamUser: env("PG_USER", "queravue"), postgres.ParamDatabase: env("PG_DB", "queravue"), postgres.ParamSSLMode: "disable",
 	}}, env("PG_PASSWORD", "queravue"))
-	mustExecute(t, c, "DROP TABLE IF EXISTS qv_tile_it")
-	mustExecute(t, c, "CREATE TABLE qv_tile_it (n INT)")
-	mustExecute(t, c, `CREATE OR REPLACE FUNCTION qv_tile_it_write() RETURNS int LANGUAGE plpgsql AS $$
-BEGIN INSERT INTO qv_tile_it VALUES (1); RETURN 1; END $$`)
-	t.Cleanup(func() {
-		mustExecute(t, c, "DROP FUNCTION IF EXISTS qv_tile_it_write()")
-		mustExecute(t, c, "DROP TABLE IF EXISTS qv_tile_it")
-	})
+	suffix := strconv.FormatInt(time.Now().UnixNano()%1e9, 36)
+	table, fn := "qv_tile_it_"+suffix, "qv_tile_it_write_"+suffix
+	mustExecute(t, c, "CREATE TABLE "+table+" (n INT)")
+	t.Cleanup(func() { mustExecute(t, c, "DROP TABLE "+table) })
+	mustExecute(t, c, "CREATE FUNCTION "+fn+"() RETURNS int LANGUAGE plpgsql AS $$ BEGIN INSERT INTO "+table+" VALUES (1); RETURN 1; END $$")
+	t.Cleanup(func() { mustExecute(t, c, "DROP FUNCTION "+fn+"()") })
 	tg := Target{Conn: c, Lexer: sqlsplit.Postgres, DialectID: "postgres", Production: true}
 	run := func(sql string, b Bounds) (*queravuev1.ChartData, *queravuev1.DashboardError) {
 		return RunSQL(context.Background(), tg, sql, b)
@@ -64,7 +63,7 @@ BEGIN INSERT INTO qv_tile_it VALUES (1); RETURN 1; END $$`)
 	if data, failure := run("SELECT generate_series(1, 6000) AS n", generous()); failure != nil || len(data.GetRows()) != 5000 || !data.GetTruncated() {
 		t.Fatalf("capped read: %v %v", failure, data.GetTruncated())
 	}
-	if _, failure := run("SELECT qv_tile_it_write()", generous()); failure.GetKind() != queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_QUERY_FAILED {
+	if _, failure := run("SELECT "+fn+"()", generous()); failure.GetKind() != queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_QUERY_FAILED {
 		t.Errorf("writing function: %v", failure)
 	}
 	if _, failure := run("SELECT pg_terminate_backend(pg_backend_pid())", generous()); failure.GetKind() != queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_NOT_READ_ONLY {
@@ -74,11 +73,11 @@ BEGIN INSERT INTO qv_tile_it VALUES (1); RETURN 1; END $$`)
 	if _, failure := run("SELECT pg_sleep(10)", short); failure.GetKind() != queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_TIMEOUT {
 		t.Errorf("timeout: %v", failure)
 	}
-	data, failure := run("SELECT count(*) FROM qv_tile_it", generous())
+	data, failure := run("SELECT count(*) FROM "+table, generous())
 	if failure != nil || data.GetRows()[0].GetValues()[0].GetIntValue() != 0 {
 		t.Fatalf("after the refused writes: %v %v", failure, data.GetRows())
 	}
-	mustExecute(t, c, "INSERT INTO qv_tile_it VALUES (2)")
+	mustExecute(t, c, "INSERT INTO "+table+" VALUES (2)")
 }
 
 func TestIntegrationSQLServerTile(t *testing.T) {

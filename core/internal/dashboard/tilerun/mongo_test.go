@@ -2,6 +2,7 @@ package tilerun
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -103,12 +104,80 @@ func TestRunMongoSQLCapsAndLimits(t *testing.T) {
 func TestRunMongoSQLAggregatesAndRefusesNonSelect(t *testing.T) {
 	b := &fakeBackend{docs: []engine.Document{`{"status":"paid","n":{"$numberLong":"4"}}`}}
 	data, failure := RunMongoSQL(context.Background(), b, "shop", "SELECT status, COUNT(*) AS n FROM orders GROUP BY status", generous())
-	if failure != nil || b.spec.Kind != engine.CursorAggregate || b.spec.Pipeline == "" || len(data.GetRows()) != 1 {
+	if failure != nil || b.spec.Kind != engine.CursorAggregate || b.spec.Pipeline == "" || b.spec.Limit != 5001 || len(data.GetRows()) != 1 {
 		t.Fatalf("aggregate: spec %+v failure %v", b.spec, failure)
 	}
 
 	b = &fakeBackend{}
 	if _, failure := RunMongoSQL(context.Background(), b, "shop", "DELETE FROM orders", generous()); failure == nil || b.spec.Collection != "" {
 		t.Errorf("non-select: failure %v, cursor opened %v", failure, b.spec.Collection != "")
+	}
+}
+
+func TestRunMongoSQLForbidsOperatorsNotLiterals(t *testing.T) {
+	for _, op := range []string{"$out", "$merge", "$function", "$accumulator", "$where"} {
+		b := &fakeBackend{}
+		if _, failure := RunMongoSQL(context.Background(), b, "shop", "SELECT * FROM orders WHERE stage = '"+op+"'", generous()); failure != nil {
+			t.Errorf("literal %s refused: %v", op, failure)
+		}
+		if got := forbiddenOperator(`[{"$match":{}},{"` + op + `":"x"}]`); got != op {
+			t.Errorf("operator %s: got %q", op, got)
+		}
+	}
+}
+
+func TestRunMongoSQLReadsDottedKeysLiterally(t *testing.T) {
+	b := &fakeBackend{docs: []engine.Document{`{"a.b":"literal","a":{"b":"nested"}}`}}
+	data, failure := RunMongoSQL(context.Background(), b, "shop", "SELECT * FROM t", generous())
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	if c := data.GetColumns()[0]; c.GetName() != "a.b" || data.GetRows()[0].GetValues()[0].GetTextValue() != "literal" {
+		t.Errorf("columns %v rows %v", data.GetColumns(), data.GetRows())
+	}
+}
+
+func TestRunMongoSQLInfersColumnsFromKeptRowsOnly(t *testing.T) {
+	docs := []engine.Document{`{"n":{"$numberInt":"1"}}`, `{"n":"text","extra":"x"}`}
+	b := &fakeBackend{docs: docs}
+	data, _ := RunMongoSQL(context.Background(), b, "shop", "SELECT * FROM t", Bounds{Rows: 1, Bytes: 1 << 20, Timeout: time.Second})
+	assertOneIntColumn(t, "row cap", data)
+
+	b = &fakeBackend{docs: docs}
+	data, _ = RunMongoSQL(context.Background(), b, "shop", "SELECT * FROM t", Bounds{Rows: 10, Bytes: 12, Timeout: time.Second})
+	assertOneIntColumn(t, "byte cap", data)
+}
+
+func assertOneIntColumn(t *testing.T, name string, data *queravuev1.ChartData) {
+	t.Helper()
+	cols := data.GetColumns()
+	if len(cols) != 1 || cols[0].GetKind() != queravuev1.ValueKind_VALUE_KIND_INT || len(data.GetRows()) != 1 || !data.GetTruncated() || data.GetRowCountSeen() != 2 {
+		t.Errorf("%s: columns %v rows %d truncated %v seen %d", name, cols, len(data.GetRows()), data.GetTruncated(), data.GetRowCountSeen())
+	}
+}
+
+func TestRunMongoSQLBoundsSparseDocuments(t *testing.T) {
+	docs := make([]engine.Document, 5000)
+	for i := range docs {
+		docs[i] = fmt.Sprintf(`{"k%d":1}`, i)
+	}
+	b := &fakeBackend{docs: docs}
+	data, _ := RunMongoSQL(context.Background(), b, "shop", "SELECT * FROM t", generous())
+	if cells := len(data.GetColumns()) * len(data.GetRows()); len(data.GetColumns()) > maxTileColumns || cells > maxTileCells || !data.GetTruncated() {
+		t.Errorf("columns %d rows %d truncated %v", len(data.GetColumns()), len(data.GetRows()), data.GetTruncated())
+	}
+	if b.read == len(docs) {
+		t.Error("the cursor was drained past the column budget")
+	}
+}
+
+func BenchmarkRunMongoSQLSparseDocuments(b *testing.B) {
+	docs := make([]engine.Document, 5000)
+	for i := range docs {
+		docs[i] = fmt.Sprintf(`{"k%d":1}`, i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _ = RunMongoSQL(context.Background(), &fakeBackend{docs: docs}, "shop", "SELECT * FROM t", generous())
 	}
 }

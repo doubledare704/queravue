@@ -35,3 +35,22 @@ func TestExecuteReadOnlyRefusesWritesAndRestoresTheConnection(t *testing.T) {
 	}
 	mustRun("INSERT INTO t VALUES (3)")
 }
+
+func TestExecuteReadOnlyKeepsAQueryOnlySession(t *testing.T) {
+	ctx := context.Background()
+	c, err := connect(t, map[string]string{ParamPath: filepath.Join(t.TempDir(), "ro.db"), ParamCreateIfMissing: "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := c.(*Conn)
+	if _, err := conn.Execute(ctx, engine.Statement{SQL: "PRAGMA query_only = ON"}, &collectSink{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{"SELECT 1", "CREATE TABLE t (n INTEGER)"} {
+		_, _ = conn.ExecuteReadOnly(ctx, engine.Statement{SQL: sql}, &collectSink{})
+		sink := &collectSink{}
+		if _, err := conn.Execute(ctx, engine.Statement{SQL: "PRAGMA query_only"}, sink); err != nil || len(sink.rows) != 1 || sink.rows[0][0].Int != 1 {
+			t.Fatalf("after %q: query_only = %v (%v)", sql, sink.rows, err)
+		}
+	}
+}

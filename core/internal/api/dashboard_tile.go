@@ -7,6 +7,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/dashboard/tilerun"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
@@ -17,18 +18,24 @@ import (
 // RunTile runs one tile query (ADR 0038). Tile runs are not written to query
 // history, and the log line never carries SQL or values.
 func (s *DashboardService) RunTile(ctx context.Context, req *queravuev1.RunTileRequest) (*queravuev1.RunTileResponse, error) {
-	if s.sessions == nil {
+	if s.sessions == nil || s.connections == nil {
 		return nil, status.Error(codes.Unavailable, "sessions are not available")
 	}
 	sess, err := getSession(s.sessions, req.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
-	text, failure := s.tileText(ctx, sess, req)
+	// One profile read decides both the name match and the production policy;
+	// a profile deleted under an open session fails closed.
+	profile, err := s.connections.Get(ctx, sess.ConnectionID)
+	if err != nil {
+		return s.tileReply(req, nil, tilerun.Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_CONNECTION_NOT_FOUND, "the session's connection profile no longer exists", "")), nil
+	}
+	text, failure := s.tileText(req, profile)
 	if failure != nil {
 		return s.tileReply(req, nil, failure), nil
 	}
-	production := isProduction(ctx, s.connections, sess.ConnectionID)
+	production := profile.Production
 	bounds := tilerun.BoundsFor(req.GetLimitRows(), req.GetTimeoutMs(), production)
 	runCtx, finish, err := beginSession(ctx, sess)
 	if err != nil {
@@ -57,12 +64,12 @@ func runTileOn(ctx context.Context, sess *session.Session, text string, b tileru
 	return tilerun.RunMongoSQL(ctx, backend, database, text, b)
 }
 
-func (s *DashboardService) tileText(ctx context.Context, sess *session.Session, req *queravuev1.RunTileRequest) (string, *queravuev1.DashboardError) {
+func (s *DashboardService) tileText(req *queravuev1.RunTileRequest, profile connections.Connection) (string, *queravuev1.DashboardError) {
 	src := req.GetSource()
 	if src == nil {
 		return "", tilerun.Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID, "the tile has no source", "")
 	}
-	if !s.sameConnection(ctx, src.GetConnection(), sess.ConnectionID) {
+	if ref := src.GetConnection(); ref != "" && ref != profile.ID && ref != profile.Name {
 		return "", tilerun.Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID, "the tile's connection is not the session's connection", "")
 	}
 	switch q := src.GetQuery().(type) {
@@ -72,17 +79,6 @@ func (s *DashboardService) tileText(ctx context.Context, sess *session.Session, 
 		return s.savedQueryText(req.GetRootId(), q.SavedQuery.GetPath())
 	}
 	return "", tilerun.Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID, "the tile has no query", "")
-}
-
-func (s *DashboardService) sameConnection(ctx context.Context, ref, sessionConnID string) bool {
-	if ref == "" || ref == sessionConnID {
-		return true
-	}
-	if s.connections == nil {
-		return false
-	}
-	c, err := s.connections.Get(ctx, sessionConnID)
-	return err == nil && c.Name == ref
 }
 
 func (s *DashboardService) savedQueryText(rootID, path string) (string, *queravuev1.DashboardError) {
@@ -97,8 +93,13 @@ func (s *DashboardService) savedQueryText(rootID, path string) (string, *queravu
 		return f.Content, nil
 	}
 	kind := queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_NOT_FOUND
-	if we, ok := errors.AsType[*workspace.Error](err); ok && we.Kind == workspace.KindPathEscapesRoot {
-		kind = queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID
+	if we, ok := errors.AsType[*workspace.Error](err); ok {
+		switch we.Kind {
+		case workspace.KindPathEscapesRoot:
+			kind = queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID
+		case workspace.KindTooLarge:
+			kind = queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_TOO_LARGE
+		}
 	}
 	return "", tilerun.Failure(kind, err.Error(), "")
 }

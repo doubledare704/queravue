@@ -24,6 +24,7 @@ type tileEnv struct {
 	root  string
 	logs  *bytes.Buffer
 	query func(sql string) int64
+	conns *connections.Service
 }
 
 func setupTileEnv(t *testing.T, production bool) tileEnv {
@@ -59,8 +60,9 @@ func setupTileEnv(t *testing.T, production bool) tileEnv {
 	root := t.TempDir()
 	ws := workspace.NewService(workspace.Options{ConfigDir: t.TempDir(), DefaultRoot: root})
 	logs := &bytes.Buffer{}
-	svc := NewDashboardService(mgr, connections.NewService(reg, store, secrets.NewMemory()), ws, slog.New(slog.NewTextHandler(logs, nil)))
-	return tileEnv{svc: svc, sess: sess, root: root, logs: logs, query: run}
+	conns := connections.NewService(reg, store, secrets.NewMemory())
+	svc := NewDashboardService(mgr, conns, ws, slog.New(slog.NewTextHandler(logs, nil)))
+	return tileEnv{svc: svc, sess: sess, root: root, logs: logs, query: run, conns: conns}
 }
 
 type countSink struct{ n *int64 }
@@ -168,6 +170,12 @@ func TestRunTileChecksTheConnectionAndSession(t *testing.T) {
 	req.Source.Query = nil
 	if got := runTile(t, e, req).GetError().GetKind(); got != queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID {
 		t.Errorf("no query: %v", got)
+	}
+	if err := e.conns.Delete(context.Background(), "conn-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := runTile(t, e, inlineTile(e, "SELECT 1")).GetError().GetKind(); got != queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_CONNECTION_NOT_FOUND {
+		t.Errorf("deleted profile: %v", got)
 	}
 	req = inlineTile(e, "SELECT 1")
 	req.SessionId = "nope"

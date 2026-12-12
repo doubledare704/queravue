@@ -146,6 +146,9 @@ func walkPath(raw json.RawMessage, n *pathNode, emit func(int, json.RawMessage))
 	}
 }
 
+// EJSONScalar converts one canonical EJSON value the way PathExtractor does.
+func EJSONScalar(raw json.RawMessage) engine.Value { return scalarOf(raw) }
+
 func scalarOf(raw json.RawMessage) engine.Value {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {

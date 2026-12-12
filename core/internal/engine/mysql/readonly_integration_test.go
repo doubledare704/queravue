@@ -3,8 +3,12 @@
 package mysql
 
 import (
+	"context"
+	"strconv"
 	"testing"
+	"time"
 
+	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/enginetest"
 )
 
@@ -35,4 +39,46 @@ func TestIntegrationExecuteReadOnlyMySQL(t *testing.T) {
 
 func TestIntegrationExecuteReadOnlyMariaDB(t *testing.T) {
 	enginetest.RunReadOnly(t, target(VariantMariaDB, "MARIADB", "3307", "queravue", "queravue", "MariaDB"), mysqlReadOnlyFixture)
+}
+
+func TestIntegrationExecuteReadOnlyKeepsAnOpenTransaction(t *testing.T) {
+	for _, tg := range []enginetest.Target{
+		target(VariantMySQL, "MYSQL", "3306", "queravue", "queravue", "MySQL"),
+		target(VariantMariaDB, "MARIADB", "3307", "queravue", "queravue", "MariaDB"),
+	} {
+		t.Run(tg.Product, func(t *testing.T) {
+			ctx := context.Background()
+			c, err := tg.Engine.Connect(ctx, tg.Config, tg.Secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = c.Close() }()
+			conn := c.(*Conn)
+			run := func(sql string) {
+				t.Helper()
+				if _, err := conn.Execute(ctx, engine.Statement{SQL: sql}, nopSink{}); err != nil {
+					t.Fatalf("%s: %v", sql, err)
+				}
+			}
+			table := "qv_tile_tx_" + strconv.FormatInt(time.Now().UnixNano()%1e9, 36)
+			run("CREATE TABLE " + table + " (n INT)")
+			defer run("DROP TABLE " + table)
+
+			if _, err := conn.ExecuteReadOnly(ctx, engine.Statement{SQL: "SELECT 1"}, nopSink{}); err != nil {
+				t.Fatalf("no transaction: %v", err)
+			}
+			run("START TRANSACTION")
+			run("INSERT INTO " + table + " VALUES (1)")
+			run("SAVEPOINT pending_edits")
+			if _, err := conn.ExecuteReadOnly(ctx, engine.Statement{SQL: "SELECT 1"}, nopSink{}); err == nil {
+				t.Fatal("a tile ran inside an open transaction")
+			}
+			run("ROLLBACK TO SAVEPOINT pending_edits")
+			run("ROLLBACK")
+			count := &firstValueSink{}
+			if _, err := conn.Execute(ctx, engine.Statement{SQL: "SELECT count(*) FROM " + table}, count); err != nil || count.value != 0 {
+				t.Fatalf("rows after rollback = %d (%v), want 0", count.value, err)
+			}
+		})
+	}
 }

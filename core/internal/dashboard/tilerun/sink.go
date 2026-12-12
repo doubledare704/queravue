@@ -26,19 +26,25 @@ func (s *cappedSink) Columns(cols []engine.Column) error {
 	return nil
 }
 
+// Batch converts row by row, so rows past a cap are never converted.
 func (s *cappedSink) Batch(rows [][]engine.Value) error {
-	for _, row := range results.RowsToProto(rows) {
-		if !s.add(row) {
+	for i := range rows {
+		if !s.add(rows[i : i+1]) {
 			return engine.ErrStop
 		}
 	}
 	return nil
 }
 
-func (s *cappedSink) add(row *queravuev1.Row) bool {
+func (s *cappedSink) add(one [][]engine.Value) bool {
 	s.data.RowCountSeen++
+	if len(s.data.Rows) == s.bounds.Rows {
+		s.data.Truncated = true
+		return false
+	}
+	row := results.RowsToProto(one)[0]
 	size := proto.Size(row)
-	if len(s.data.Rows) == s.bounds.Rows || s.bytes+size > s.bounds.Bytes {
+	if s.bytes+size > s.bounds.Bytes {
 		s.data.Truncated = true
 		return false
 	}

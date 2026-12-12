@@ -4,6 +4,7 @@ package oracle
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -59,12 +60,14 @@ func TestIntegrationAccountIsReadOnlyOracle(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	dropReader := "BEGIN EXECUTE IMMEDIATE 'DROP USER qv_tile_reader CASCADE'; EXCEPTION WHEN OTHERS THEN NULL; END;"
-	run(dropReader)
-	t.Cleanup(func() { _, _ = admin.Execute(ctx, engine.Statement{SQL: dropReader}, discard{}) })
-	run(`CREATE USER qv_tile_reader IDENTIFIED BY "Reader_pw1"`)
-	run("GRANT CREATE SESSION TO qv_tile_reader")
-	run(`GRANT SELECT ON queravue."customers" TO qv_tile_reader`)
+	suffix := strconv.FormatInt(time.Now().UnixNano()%1e9, 36)
+	reader, publicFn := "qv_tile_reader_"+suffix, "qv_tile_public_"+suffix
+	run(`CREATE USER ` + reader + ` IDENTIFIED BY "Reader_pw1"`)
+	t.Cleanup(func() {
+		_, _ = admin.Execute(ctx, engine.Statement{SQL: "DROP USER " + reader + " CASCADE"}, discard{})
+	})
+	run("GRANT CREATE SESSION TO " + reader)
+	run(`GRANT SELECT ON queravue."customers" TO ` + reader)
 
 	check := func(c *Conn, want bool, who string) {
 		t.Helper()
@@ -74,7 +77,16 @@ func TestIntegrationAccountIsReadOnlyOracle(t *testing.T) {
 		}
 	}
 	check(connectAs(t, target().Config.Params[ParamUser], env("ORACLE_APP_PASSWORD", "queravue")), false, "schema owner")
-	check(connectAs(t, "qv_tile_reader", "Reader_pw1"), true, "reader")
-	run(`GRANT INSERT ON queravue."customers" TO qv_tile_reader`)
-	check(connectAs(t, "qv_tile_reader", "Reader_pw1"), false, "reader with INSERT")
+	check(connectAs(t, reader, "Reader_pw1"), true, "reader")
+
+	run("CREATE FUNCTION queravue." + publicFn + " RETURN NUMBER IS BEGIN RETURN 1; END;")
+	t.Cleanup(func() {
+		_, _ = admin.Execute(ctx, engine.Statement{SQL: "DROP FUNCTION queravue." + publicFn}, discard{})
+	})
+	run("GRANT EXECUTE ON queravue." + publicFn + " TO PUBLIC")
+	check(connectAs(t, reader, "Reader_pw1"), false, "reader with EXECUTE through PUBLIC")
+	run("DROP FUNCTION queravue." + publicFn)
+
+	run(`GRANT INSERT ON queravue."customers" TO ` + reader)
+	check(connectAs(t, reader, "Reader_pw1"), false, "reader with INSERT")
 }
