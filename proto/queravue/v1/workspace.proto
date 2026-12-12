@@ -115,6 +115,8 @@ enum FileKind {
   FILE_KIND_SQL = 1;
   // A .mongo.js script.
   FILE_KIND_MONGO = 2;
+  // A .qvdash.json dashboard (ADR 0037). Has no header metadata.
+  FILE_KIND_DASHBOARD = 3;
 }
 
 // FileMeta is the header metadata of a script (ADR 0011).

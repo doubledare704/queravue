@@ -83,14 +83,19 @@ class FileKind extends $pb.ProtobufEnum {
   static const FileKind FILE_KIND_MONGO =
       FileKind._(2, _omitEnumNames ? '' : 'FILE_KIND_MONGO');
 
+  /// A .qvdash.json dashboard (ADR 0037). Has no header metadata.
+  static const FileKind FILE_KIND_DASHBOARD =
+      FileKind._(3, _omitEnumNames ? '' : 'FILE_KIND_DASHBOARD');
+
   static const $core.List<FileKind> values = <FileKind>[
     FILE_KIND_UNSPECIFIED,
     FILE_KIND_SQL,
     FILE_KIND_MONGO,
+    FILE_KIND_DASHBOARD,
   ];
 
   static final $core.List<FileKind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 2);
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
   static FileKind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

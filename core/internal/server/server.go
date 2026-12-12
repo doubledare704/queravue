@@ -207,6 +207,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	if cfg.Workspace != nil {
 		queravuev1.RegisterWorkspaceServiceServer(srv, api.NewWorkspaceService(cfg.Workspace))
+		queravuev1.RegisterDashboardServiceServer(srv, api.NewDashboardService())
 	}
 	if cfg.History != nil {
 		queravuev1.RegisterHistoryServiceServer(srv, api.NewHistoryService(cfg.History))

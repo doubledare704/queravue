@@ -1,6 +1,6 @@
 # Iteration 17 plan — Charts & dashboards
 
-**Status:** Proposed · 2026-12-05, updated 2026-12-12 · Protocol version 17 · Needs owner sign-off on D1 to D5 before PR 0 (AGENTS.md "Ask before": new contract, new dependency question).
+**Status:** Accepted · 2026-12-05, updated 2026-12-12 · Protocol version 17 · Owner signed off D1 to D5 on 2026-12-12, all as recommended (option a). In progress: S1 and PR 0.
 
 ## Goal (from ROADMAP)
 - Charts from saved queries (line, bar, pie, table, KPI); dashboard grid layout; auto-refresh.
@@ -35,7 +35,9 @@ Carry-forward gaps this iteration meets:
 | App idle memory over budget (It. 12) | Not fixed, not worsened: dashboard state exists only while a dashboard tab is open. |
 | No cancel RPC for transfers (It. 13) | Not relevant: `RunTile` is unary and cancelled with its call. |
 
-## Decisions that need the owner
+## Owner decisions
+Signed off by the owner on 2026-12-12: D1 to D5 as recommended below.
+
 | # | Decision | Recommendation |
 |---|---|---|
 | D0 | Order of It. 16 and It. 17 | Resolved: It. 16 landed first, so protocol 17 and ADRs 0037 to 0039 stand. |
@@ -122,8 +124,8 @@ S1 and PR 0 first. Then lanes run in parallel: **C** (core), **A** (app). PR 9 c
 
 | PR | Lane | Scope | Done when |
 |---|---|---|---|
-| S1 | A | Spike, findings only (`dev/spikes/charts/`): own line and bar painters with tooltip against `fl_chart` on 5,000 points, hover, theme switch, memory | `docs/perf/iteration-17.md` has the numbers; ADR 0039 records the choice |
-| 0 | — | ADRs 0037 to 0039, `dashboard.proto`, workspace enum, Go interfaces and stubs, protocol version 17 | owner signed off D1 to D5; `buf lint` and `buf breaking` clean; generated code committed; Hello reports 17 and `dashboards` |
+| S1 | A | Spike, findings only (`dev/spikes/charts/`): own line and bar painters with tooltip against `fl_chart` on 5,000 points, hover, theme switch, memory | `docs/perf/iteration-17.md` has the numbers; ADR 0039 records the choice· **Done:** S1 supports D2: on 5,000 points own painters hover at 0.5 to 0.6 ms UI p90 against 3.6 ms (`fl_chart` line) and 108 ms (`fl_chart` bar), and a 5,000-bar chart opens with 11 MiB against 278 MiB; numbers from a Linux profile build with software raster, Apple Silicon run still open (`dev/spikes/charts/tool/run_all.sh`) |
+| 0 | — | ADRs 0037 to 0039, `dashboard.proto`, workspace enum, Go interfaces and stubs, protocol version 17 | owner signed off D1 to D5; `buf lint` and `buf breaking` clean; generated code committed; Hello reports 17 and `dashboards`· **Done:** ADRs 0037 to 0039 in `docs/adr/`; `dashboard.proto` and `FILE_KIND_DASHBOARD = 3`; `DashboardError` also has `NOT_FOUND`, `TIMEOUT` and `QUERY_FAILED` and carries `current_hash` for conflicts; stubs answer `Unimplemented`; limits in `core/internal/dashboard/limits.go`; Hello reports 17, and `dashboards` is defined but reported only once PR 1 and PR 2 implement the service (as in It. 16); `ListTree` reports `.qvdash.json` files from PR 2; tile runs are not written to query history (ADR 0038) |
 | 1 | C | `internal/dashboard/tilerun`: read-only guard (shared classifier moved to a neutral package if needed), read-only transactions per engine, row and byte caps, timeout, cancel; `RunTile` | guard matrix table test (CTE writes, `SELECT INTO`, `CALL`, multi-statement, comments hiding keywords); caps and cancel tests; `-race`; Postgres, MySQL, SQLite, SQL Server and Mongo SQL Mode integration |
 | 2 | C | `internal/dashboard` model, JSON codec with stable ordering and unknown-key preservation, `LoadDashboard` and `SaveDashboard` through `workspace`, conflict handling, starters | golden files; round trip is byte-stable; future version opens read-only; conflict test; 64-tile and 256 KiB limits; fuzz on the decoder |
 | 3 | A | Chart foundation: `ChartScale`, ticks, `ChartFormat`, `Palette`, `Legend`, `Tooltip`, LTTB; line and bar painters | golden tests (light and dark); LTTB and tick tables; 5,000-point hover stays under 16 ms |

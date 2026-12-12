@@ -1,0 +1,393 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "google/protobuf/timestamp.proto";
+import "queravue/v1/query.proto";
+
+// DashboardService loads and saves dashboard files and runs their tiles
+// (ADR 0037, 0038). Offered when Hello lists dashboards. Failures the user can
+// act on are returned in-band as DashboardError.
+service DashboardService {
+  // LoadDashboard reads and validates a .qvdash.json file. It never writes.
+  rpc LoadDashboard(LoadDashboardRequest) returns (LoadDashboardResponse);
+
+  // SaveDashboard writes a dashboard atomically with stable key order,
+  // keeping unknown keys of the file it replaces.
+  rpc SaveDashboard(SaveDashboardRequest) returns (SaveDashboardResponse);
+
+  // RunTile runs one read-only, bounded tile query on an open session and
+  // returns the whole result. Cancelling the call cancels the statement.
+  rpc RunTile(RunTileRequest) returns (RunTileResponse);
+
+  // ListStarters lists the ready-made dashboards core can create.
+  rpc ListStarters(ListStartersRequest) returns (ListStartersResponse);
+
+  // CreateFromStarter writes a starter dashboard and its saved queries into a
+  // workspace root. It never overwrites existing files.
+  rpc CreateFromStarter(CreateFromStarterRequest) returns (CreateFromStarterResponse);
+}
+
+// DashboardErrorKind classifies a dashboard failure.
+enum DashboardErrorKind {
+  // Unclassified failure.
+  DASHBOARD_ERROR_KIND_UNSPECIFIED = 0;
+  // The tile query is not provably a single read statement.
+  DASHBOARD_ERROR_KIND_NOT_READ_ONLY = 1;
+  // The file is over 256 KiB.
+  DASHBOARD_ERROR_KIND_TOO_LARGE = 2;
+  // The file changed on disk since it was loaded. current_hash holds the
+  // hash of the file as it is now.
+  DASHBOARD_ERROR_KIND_CONFLICT = 3;
+  // The connection's engine, or the source type, cannot back a tile.
+  DASHBOARD_ERROR_KIND_UNSUPPORTED_ENGINE = 4;
+  // The tile's connection id or name does not exist on this machine.
+  DASHBOARD_ERROR_KIND_CONNECTION_NOT_FOUND = 5;
+  // The file's format_version is newer than this core knows.
+  DASHBOARD_ERROR_KIND_UNSUPPORTED_VERSION = 6;
+  // The dashboard breaks the schema or a limit; message names the field.
+  DASHBOARD_ERROR_KIND_INVALID = 7;
+  // The dashboard file, its root or the tile's saved query does not exist.
+  DASHBOARD_ERROR_KIND_NOT_FOUND = 8;
+  // The tile query ran past its timeout and was cancelled.
+  DASHBOARD_ERROR_KIND_TIMEOUT = 9;
+  // The database rejected the tile query.
+  DASHBOARD_ERROR_KIND_QUERY_FAILED = 10;
+}
+
+// DashboardError is a typed failure.
+message DashboardError {
+  // Failure class.
+  DashboardErrorKind kind = 1;
+  // Human-readable detail. Never holds cell values.
+  string message = 2;
+  // What the user can do about it, if core knows.
+  string hint = 3;
+  // For CONFLICT: SHA-256 hex of the file on disk now. Empty if it was deleted.
+  string current_hash = 4;
+}
+
+// Dashboard is the typed content of a .qvdash.json file.
+message Dashboard {
+  // File format revision. 1 in protocol 17.
+  uint32 format_version = 1;
+  // Display title.
+  string title = 2;
+  // Free-text description.
+  string description = 3;
+  // Default refresh of every tile without an override.
+  RefreshPolicy refresh = 4;
+  // Tiles, at most 64.
+  repeated Tile tiles = 5;
+}
+
+// RefreshPolicy is a refresh interval.
+message RefreshPolicy {
+  // Seconds between refreshes. 0 means manual only.
+  uint32 interval_seconds = 1;
+}
+
+// Tile is one chart on the dashboard grid.
+message Tile {
+  // Stable id, unique within the dashboard.
+  string id = 1;
+  // Display title.
+  string title = 2;
+  // Where the tile's data comes from.
+  TileSource source = 3;
+  // How the data is drawn.
+  ChartSpec chart = 4;
+  // In-memory time series for one-row queries.
+  AccumulatePolicy accumulate = 5;
+  // Overrides the dashboard refresh when set.
+  RefreshPolicy refresh_override = 6;
+  // Position and size on the 12-column grid.
+  Layout layout = 7;
+}
+
+// TileSource is a connection reference and a SQL query.
+message TileSource {
+  // Connection id or name, as in saved-query headers. Never credentials.
+  string connection = 1;
+  // The query to run.
+  oneof query {
+    // A saved .sql file in the dashboard's root.
+    SavedQueryRef saved_query = 2;
+    // SQL stored in the dashboard itself.
+    InlineQuery inline = 3;
+  }
+}
+
+// SavedQueryRef points at a saved query file.
+message SavedQueryRef {
+  // Path relative to the root that holds the dashboard.
+  string path = 1;
+}
+
+// InlineQuery is SQL kept in the dashboard file.
+message InlineQuery {
+  // One SQL statement, or SQL Mode text on Mongo.
+  string sql = 1;
+}
+
+// AccumulatePolicy turns a one-row query into a time series held by the app
+// while the dashboard is open.
+message AccumulatePolicy {
+  // Append each refresh's row as a timestamped point.
+  bool enabled = 1;
+  // Ring buffer size. 0 means 120; at most 720.
+  uint32 max_points = 2;
+}
+
+// Layout is a tile's place on the grid, in grid cells.
+message Layout {
+  // Column of the left edge, 0 to 11.
+  uint32 x = 1;
+  // Row of the top edge.
+  uint32 y = 2;
+  // Width in columns, 2 to 12.
+  uint32 w = 3;
+  // Height in rows, at least 2.
+  uint32 h = 4;
+}
+
+// ChartSpec is the chart type with its column mapping and options.
+message ChartSpec {
+  // The chart type.
+  oneof kind {
+    // Lines over an x column.
+    LineChart line = 1;
+    // Bars per category.
+    BarChart bar = 2;
+    // Slices of a whole.
+    PieChart pie = 3;
+    // One headline number.
+    KpiChart kpi = 4;
+    // The rows as a table.
+    TableChart table = 5;
+  }
+}
+
+// LineChart draws one line per y column, or per series value.
+message LineChart {
+  // Column for the x axis, usually a timestamp or number.
+  string x_column = 1;
+  // Columns drawn as lines.
+  repeated string y_columns = 2;
+  // Optional column whose values split one y column into several lines.
+  string series_column = 3;
+  // Fill the area under each line.
+  bool area = 4;
+}
+
+// BarOrientation says which way bars grow.
+enum BarOrientation {
+  // Vertical.
+  BAR_ORIENTATION_UNSPECIFIED = 0;
+  // Bars grow upward.
+  BAR_ORIENTATION_VERTICAL = 1;
+  // Bars grow to the right.
+  BAR_ORIENTATION_HORIZONTAL = 2;
+}
+
+// BarMode says how several value columns share a category.
+enum BarMode {
+  // Grouped.
+  BAR_MODE_UNSPECIFIED = 0;
+  // Side by side.
+  BAR_MODE_GROUPED = 1;
+  // On top of each other.
+  BAR_MODE_STACKED = 2;
+}
+
+// BarChart draws bars per category.
+message BarChart {
+  // Column holding the category labels.
+  string category_column = 1;
+  // Columns drawn as bars.
+  repeated string value_columns = 2;
+  // Optional column whose values split one value column into several bars.
+  string series_column = 3;
+  // Which way bars grow.
+  BarOrientation orientation = 4;
+  // How several bars share a category.
+  BarMode mode = 5;
+}
+
+// PieChart draws one slice per row.
+message PieChart {
+  // Column holding the slice labels.
+  string label_column = 1;
+  // Column holding the slice sizes.
+  string value_column = 2;
+  // Draw a ring instead of a disc.
+  bool donut = 3;
+}
+
+// ThresholdTone is the colour a KPI takes past a threshold.
+enum ThresholdTone {
+  // Neutral.
+  THRESHOLD_TONE_UNSPECIFIED = 0;
+  // Good.
+  THRESHOLD_TONE_POSITIVE = 1;
+  // Needs attention.
+  THRESHOLD_TONE_WARNING = 2;
+  // Bad.
+  THRESHOLD_TONE_CRITICAL = 3;
+}
+
+// KpiThreshold colours the KPI when its value reaches at_least.
+message KpiThreshold {
+  // Lowest value the tone applies to.
+  double at_least = 1;
+  // Tone from this value up to the next threshold.
+  ThresholdTone tone = 2;
+}
+
+// KpiChart shows one value from the first row.
+message KpiChart {
+  // Column holding the value.
+  string value_column = 1;
+  // Unit shown after the value, e.g. "ms" or "%".
+  string unit = 2;
+  // Show the change against the previous refresh.
+  bool show_delta = 3;
+  // Show a sparkline of accumulated values.
+  bool show_sparkline = 4;
+  // Thresholds in ascending order of at_least.
+  repeated KpiThreshold thresholds = 5;
+}
+
+// TableChart shows the rows as a virtualized table.
+message TableChart {
+  // Columns to show, in order. Empty shows all.
+  repeated string columns = 1;
+}
+
+// ChartData is one tile result, complete in one reply.
+message ChartData {
+  // Result columns.
+  repeated Column columns = 1;
+  // At most 5,000 rows and 2 MiB of cell data.
+  repeated Row rows = 2;
+  // True when a cap stopped reading before the end of the result.
+  bool truncated = 3;
+  // Rows read before stopping; equals len(rows) unless truncated.
+  uint64 row_count_seen = 4;
+  // Time spent running the statement, in milliseconds.
+  uint32 elapsed_ms = 5;
+  // When the statement started.
+  google.protobuf.Timestamp executed_at = 6;
+}
+
+// LoadDashboardRequest names the file to load.
+message LoadDashboardRequest {
+  // Workspace root id.
+  string root_id = 1;
+  // Path of the .qvdash.json file relative to the root.
+  string path = 2;
+}
+
+// LoadDashboardResponse holds the dashboard or the failure.
+message LoadDashboardResponse {
+  // The dashboard.
+  Dashboard dashboard = 1;
+  // SHA-256 hex of the file, for SaveDashboard.expected_hash.
+  string hash = 2;
+  // Last modification time.
+  google.protobuf.Timestamp mtime = 3;
+  // True when format_version is newer than this core knows; saving is refused.
+  bool read_only = 4;
+  // Set when loading failed.
+  DashboardError error = 5;
+}
+
+// SaveDashboardRequest is the input of SaveDashboard.
+message SaveDashboardRequest {
+  // Workspace root id.
+  string root_id = 1;
+  // Path of the .qvdash.json file relative to the root. Created if missing.
+  string path = 2;
+  // Content to write.
+  Dashboard dashboard = 3;
+  // Hash from the last load or save. Empty for a new file.
+  string expected_hash = 4;
+  // Write even if the file changed on disk.
+  bool force = 5;
+}
+
+// SaveDashboardResponse reports the written file.
+message SaveDashboardResponse {
+  // SHA-256 hex of the written file.
+  string hash = 1;
+  // Modification time of the written file.
+  google.protobuf.Timestamp mtime = 2;
+  // Set when saving failed.
+  DashboardError error = 3;
+}
+
+// RunTileRequest is one tile run.
+message RunTileRequest {
+  // Open session of the tile's connection.
+  string session_id = 1;
+  // Root holding the dashboard, for resolving saved_query paths.
+  string root_id = 2;
+  // The tile's source. Its connection must match the session's.
+  TileSource source = 3;
+  // Row cap. 0 or above 5,000 means 5,000.
+  uint32 limit_rows = 4;
+  // Timeout in milliseconds. 0 means the default; at least 1,000, never
+  // above the default (30 s, 10 s on production).
+  uint32 timeout_ms = 5;
+}
+
+// RunTileResponse holds the data or the failure.
+message RunTileResponse {
+  // The result.
+  ChartData data = 1;
+  // Set when the tile could not run.
+  DashboardError error = 2;
+}
+
+// Starter is a ready-made dashboard.
+message Starter {
+  // Stable id.
+  string id = 1;
+  // Display title.
+  string title = 2;
+  // What it shows.
+  string description = 3;
+  // Engines it works on, as engine names in connection configs.
+  repeated string engines = 4;
+}
+
+// ListStartersRequest is empty.
+message ListStartersRequest {}
+
+// ListStartersResponse lists the starters.
+message ListStartersResponse {
+  // Starters core can create.
+  repeated Starter starters = 1;
+}
+
+// CreateFromStarterRequest is the input of CreateFromStarter.
+message CreateFromStarterRequest {
+  // Starter id.
+  string starter_id = 1;
+  // Connection the tiles reference.
+  string connection_id = 2;
+  // Workspace root to write into.
+  string root_id = 3;
+  // Folder relative to the root. Empty is the root.
+  string folder = 4;
+}
+
+// CreateFromStarterResponse reports the written files.
+message CreateFromStarterResponse {
+  // Path of the dashboard file relative to the root.
+  string dashboard_path = 1;
+  // Paths of the saved queries written for it.
+  repeated string query_paths = 2;
+  // Set when creation failed.
+  DashboardError error = 3;
+}
