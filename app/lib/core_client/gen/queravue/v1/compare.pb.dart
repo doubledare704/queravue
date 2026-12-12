@@ -4380,6 +4380,203 @@ class DropSlotResponse extends $pb.GeneratedMessage {
   CompareError ensureError() => $_ensure(1);
 }
 
+/// DropOrphanRequest names an orphan that Preflight listed.
+class DropOrphanRequest extends $pb.GeneratedMessage {
+  factory DropOrphanRequest({
+    $core.String? sourceConnectionId,
+    $core.String? name,
+    $core.bool? confirmed,
+    $core.bool? productionConfirmed,
+  }) {
+    final result = create();
+    if (sourceConnectionId != null)
+      result.sourceConnectionId = sourceConnectionId;
+    if (name != null) result.name = name;
+    if (confirmed != null) result.confirmed = confirmed;
+    if (productionConfirmed != null)
+      result.productionConfirmed = productionConfirmed;
+    return result;
+  }
+
+  DropOrphanRequest._();
+
+  factory DropOrphanRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DropOrphanRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DropOrphanRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'sourceConnectionId')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aOB(3, _omitFieldNames ? '' : 'confirmed')
+    ..aOB(4, _omitFieldNames ? '' : 'productionConfirmed')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DropOrphanRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DropOrphanRequest copyWith(void Function(DropOrphanRequest) updates) =>
+      super.copyWith((message) => updates(message as DropOrphanRequest))
+          as DropOrphanRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DropOrphanRequest create() => DropOrphanRequest._();
+  @$core.override
+  DropOrphanRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DropOrphanRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DropOrphanRequest>(create);
+  static DropOrphanRequest? _defaultInstance;
+
+  /// Source connection the orphan was listed for.
+  @$pb.TagNumber(1)
+  $core.String get sourceConnectionId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set sourceConnectionId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSourceConnectionId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSourceConnectionId() => $_clearField(1);
+
+  /// Slot or publication name, starting with queravue_.
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  /// Confirms the drop.
+  @$pb.TagNumber(3)
+  $core.bool get confirmed => $_getBF(2);
+  @$pb.TagNumber(3)
+  set confirmed($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasConfirmed() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearConfirmed() => $_clearField(3);
+
+  /// Confirms the drop on a connection flagged production; needed after confirmed.
+  @$pb.TagNumber(4)
+  $core.bool get productionConfirmed => $_getBF(3);
+  @$pb.TagNumber(4)
+  set productionConfirmed($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasProductionConfirmed() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearProductionConfirmed() => $_clearField(4);
+}
+
+/// DropOrphanResponse reports the drop, or what the next confirmation is about.
+class DropOrphanResponse extends $pb.GeneratedMessage {
+  factory DropOrphanResponse({
+    $core.bool? dropped,
+    CompareError? error,
+    $fixnum.Int64? retainedBytes,
+    $core.bool? production,
+  }) {
+    final result = create();
+    if (dropped != null) result.dropped = dropped;
+    if (error != null) result.error = error;
+    if (retainedBytes != null) result.retainedBytes = retainedBytes;
+    if (production != null) result.production = production;
+    return result;
+  }
+
+  DropOrphanResponse._();
+
+  factory DropOrphanResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DropOrphanResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DropOrphanResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'queravue.v1'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'dropped')
+    ..aOM<CompareError>(2, _omitFieldNames ? '' : 'error',
+        subBuilder: CompareError.create)
+    ..a<$fixnum.Int64>(
+        3, _omitFieldNames ? '' : 'retainedBytes', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOB(4, _omitFieldNames ? '' : 'production')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DropOrphanResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DropOrphanResponse copyWith(void Function(DropOrphanResponse) updates) =>
+      super.copyWith((message) => updates(message as DropOrphanResponse))
+          as DropOrphanResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DropOrphanResponse create() => DropOrphanResponse._();
+  @$core.override
+  DropOrphanResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DropOrphanResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DropOrphanResponse>(create);
+  static DropOrphanResponse? _defaultInstance;
+
+  /// True when the slot and publication are gone.
+  @$pb.TagNumber(1)
+  $core.bool get dropped => $_getBF(0);
+  @$pb.TagNumber(1)
+  set dropped($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDropped() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDropped() => $_clearField(1);
+
+  /// Set on failure or when a confirmation is required.
+  @$pb.TagNumber(2)
+  CompareError get error => $_getN(1);
+  @$pb.TagNumber(2)
+  set error(CompareError value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasError() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearError() => $_clearField(2);
+  @$pb.TagNumber(2)
+  CompareError ensureError() => $_ensure(1);
+
+  /// WAL the slot retains, read before the drop.
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get retainedBytes => $_getI64(2);
+  @$pb.TagNumber(3)
+  set retainedBytes($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRetainedBytes() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRetainedBytes() => $_clearField(3);
+
+  /// The source connection is flagged production.
+  @$pb.TagNumber(4)
+  $core.bool get production => $_getBF(3);
+  @$pb.TagNumber(4)
+  set production($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasProduction() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearProduction() => $_clearField(4);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

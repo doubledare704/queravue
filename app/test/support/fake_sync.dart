@@ -17,6 +17,20 @@ class FakeSyncRepository implements SyncRepository {
   );
   DropSlotResult confirmedDrop = const DropSlotResult(dropped: true);
 
+  final orphanDrops =
+      <({String source, String name, bool confirmed, bool production})>[];
+  DropOrphanResult Function(bool confirmed, bool productionConfirmed)
+  orphanDrop = (confirmed, productionConfirmed) => !confirmed
+      ? const DropOrphanResult(
+          failure: CompareFailure(
+            CompareErrorKind.confirmationRequired,
+            'dropping an orphan slot requires confirmation',
+            hint: 'No job here owns this slot.',
+          ),
+          retainedBytes: 2048,
+        )
+      : const DropOrphanResult(dropped: true);
+
   final preflights = <({SyncDraft spec, String jobId})>[];
   final drops = <({String jobId, bool confirmed})>[];
   final statusControllers = <String, StreamController<SyncStatusModel>>{};
@@ -42,5 +56,21 @@ class FakeSyncRepository implements SyncRepository {
     drops.add((jobId: jobId, confirmed: confirmed));
     if (dropError != null) throw dropError!;
     return confirmed ? confirmedDrop : unconfirmedDrop;
+  }
+
+  @override
+  Future<DropOrphanResult> dropOrphan(
+    String sourceConnectionId,
+    String name, {
+    required bool confirmed,
+    bool productionConfirmed = false,
+  }) async {
+    orphanDrops.add((
+      source: sourceConnectionId,
+      name: name,
+      confirmed: confirmed,
+      production: productionConfirmed,
+    ));
+    return orphanDrop(confirmed, productionConfirmed);
   }
 }

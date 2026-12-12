@@ -3902,6 +3902,152 @@ func (x *DropSlotResponse) GetError() *CompareError {
 	return nil
 }
 
+// DropOrphanRequest names an orphan that Preflight listed.
+type DropOrphanRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Source connection the orphan was listed for.
+	SourceConnectionId string `protobuf:"bytes,1,opt,name=source_connection_id,json=sourceConnectionId,proto3" json:"source_connection_id,omitempty"`
+	// Slot or publication name, starting with queravue_.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Confirms the drop.
+	Confirmed bool `protobuf:"varint,3,opt,name=confirmed,proto3" json:"confirmed,omitempty"`
+	// Confirms the drop on a connection flagged production; needed after confirmed.
+	ProductionConfirmed bool `protobuf:"varint,4,opt,name=production_confirmed,json=productionConfirmed,proto3" json:"production_confirmed,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *DropOrphanRequest) Reset() {
+	*x = DropOrphanRequest{}
+	mi := &file_queravue_v1_compare_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DropOrphanRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DropOrphanRequest) ProtoMessage() {}
+
+func (x *DropOrphanRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_queravue_v1_compare_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DropOrphanRequest.ProtoReflect.Descriptor instead.
+func (*DropOrphanRequest) Descriptor() ([]byte, []int) {
+	return file_queravue_v1_compare_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *DropOrphanRequest) GetSourceConnectionId() string {
+	if x != nil {
+		return x.SourceConnectionId
+	}
+	return ""
+}
+
+func (x *DropOrphanRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DropOrphanRequest) GetConfirmed() bool {
+	if x != nil {
+		return x.Confirmed
+	}
+	return false
+}
+
+func (x *DropOrphanRequest) GetProductionConfirmed() bool {
+	if x != nil {
+		return x.ProductionConfirmed
+	}
+	return false
+}
+
+// DropOrphanResponse reports the drop, or what the next confirmation is about.
+type DropOrphanResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// True when the slot and publication are gone.
+	Dropped bool `protobuf:"varint,1,opt,name=dropped,proto3" json:"dropped,omitempty"`
+	// Set on failure or when a confirmation is required.
+	Error *CompareError `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	// WAL the slot retains, read before the drop.
+	RetainedBytes uint64 `protobuf:"varint,3,opt,name=retained_bytes,json=retainedBytes,proto3" json:"retained_bytes,omitempty"`
+	// The source connection is flagged production.
+	Production    bool `protobuf:"varint,4,opt,name=production,proto3" json:"production,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DropOrphanResponse) Reset() {
+	*x = DropOrphanResponse{}
+	mi := &file_queravue_v1_compare_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DropOrphanResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DropOrphanResponse) ProtoMessage() {}
+
+func (x *DropOrphanResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_queravue_v1_compare_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DropOrphanResponse.ProtoReflect.Descriptor instead.
+func (*DropOrphanResponse) Descriptor() ([]byte, []int) {
+	return file_queravue_v1_compare_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *DropOrphanResponse) GetDropped() bool {
+	if x != nil {
+		return x.Dropped
+	}
+	return false
+}
+
+func (x *DropOrphanResponse) GetError() *CompareError {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+func (x *DropOrphanResponse) GetRetainedBytes() uint64 {
+	if x != nil {
+		return x.RetainedBytes
+	}
+	return 0
+}
+
+func (x *DropOrphanResponse) GetProduction() bool {
+	if x != nil {
+		return x.Production
+	}
+	return false
+}
+
 var File_queravue_v1_compare_proto protoreflect.FileDescriptor
 
 const file_queravue_v1_compare_proto_rawDesc = "" +
@@ -4170,7 +4316,19 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"\tconfirmed\x18\x02 \x01(\bR\tconfirmed\"]\n" +
 	"\x10DropSlotResponse\x12\x18\n" +
 	"\adropped\x18\x01 \x01(\bR\adropped\x12/\n" +
-	"\x05error\x18\x02 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error*\x8e\x03\n" +
+	"\x05error\x18\x02 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\"\xaa\x01\n" +
+	"\x11DropOrphanRequest\x120\n" +
+	"\x14source_connection_id\x18\x01 \x01(\tR\x12sourceConnectionId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
+	"\tconfirmed\x18\x03 \x01(\bR\tconfirmed\x121\n" +
+	"\x14production_confirmed\x18\x04 \x01(\bR\x13productionConfirmed\"\xa6\x01\n" +
+	"\x12DropOrphanResponse\x12\x18\n" +
+	"\adropped\x18\x01 \x01(\bR\adropped\x12/\n" +
+	"\x05error\x18\x02 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\x12%\n" +
+	"\x0eretained_bytes\x18\x03 \x01(\x04R\rretainedBytes\x12\x1e\n" +
+	"\n" +
+	"production\x18\x04 \x01(\bR\n" +
+	"production*\x8e\x03\n" +
 	"\x10CompareErrorKind\x12\"\n" +
 	"\x1eCOMPARE_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aCOMPARE_ERROR_KIND_INVALID\x10\x01\x12\"\n" +
@@ -4225,11 +4383,13 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"\vGetRowPairs\x12\x1f.queravue.v1.GetRowPairsRequest\x1a .queravue.v1.GetRowPairsResponse\x12\\\n" +
 	"\x0fBuildSyncScript\x12#.queravue.v1.BuildSyncScriptRequest\x1a$.queravue.v1.BuildSyncScriptResponse\x12L\n" +
 	"\tApplySync\x12\x1d.queravue.v1.ApplySyncRequest\x1a\x1e.queravue.v1.ApplySyncResponse0\x01\x12J\n" +
-	"\tCloseDiff\x12\x1d.queravue.v1.CloseDiffRequest\x1a\x1e.queravue.v1.CloseDiffResponse2\xfc\x01\n" +
+	"\tCloseDiff\x12\x1d.queravue.v1.CloseDiffRequest\x1a\x1e.queravue.v1.CloseDiffResponse2\xcb\x02\n" +
 	"\vSyncService\x12J\n" +
 	"\tPreflight\x12\x1d.queravue.v1.PreflightRequest\x1a\x1e.queravue.v1.PreflightResponse\x12X\n" +
 	"\rGetSyncStatus\x12!.queravue.v1.GetSyncStatusRequest\x1a\".queravue.v1.GetSyncStatusResponse0\x01\x12G\n" +
-	"\bDropSlot\x12\x1c.queravue.v1.DropSlotRequest\x1a\x1d.queravue.v1.DropSlotResponseB\xb8\x01\n" +
+	"\bDropSlot\x12\x1c.queravue.v1.DropSlotRequest\x1a\x1d.queravue.v1.DropSlotResponse\x12M\n" +
+	"\n" +
+	"DropOrphan\x12\x1e.queravue.v1.DropOrphanRequest\x1a\x1f.queravue.v1.DropOrphanResponseB\xb8\x01\n" +
 	"\x0fcom.queravue.v1B\fCompareProtoP\x01ZJgithub.com/doubledare704/queravue/core/internal/gen/queravue/v1;queravuev1\xa2\x02\x03QXX\xaa\x02\vQueravue.V1\xca\x02\vQueravue\\V1\xe2\x02\x17Queravue\\V1\\GPBMetadata\xea\x02\fQueravue::V1b\x06proto3"
 
 var (
@@ -4245,7 +4405,7 @@ func file_queravue_v1_compare_proto_rawDescGZIP() []byte {
 }
 
 var file_queravue_v1_compare_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_queravue_v1_compare_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_queravue_v1_compare_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
 var file_queravue_v1_compare_proto_goTypes = []any{
 	(CompareErrorKind)(0),             // 0: queravue.v1.CompareErrorKind
 	(ChangeRisk)(0),                   // 1: queravue.v1.ChangeRisk
@@ -4302,14 +4462,16 @@ var file_queravue_v1_compare_proto_goTypes = []any{
 	(*GetSyncStatusResponse)(nil),     // 52: queravue.v1.GetSyncStatusResponse
 	(*DropSlotRequest)(nil),           // 53: queravue.v1.DropSlotRequest
 	(*DropSlotResponse)(nil),          // 54: queravue.v1.DropSlotResponse
-	nil,                               // 55: queravue.v1.SchemaDiffSummary.ByRiskEntry
-	nil,                               // 56: queravue.v1.SchemaDiffSummary.UnsupportedObjectsEntry
-	nil,                               // 57: queravue.v1.TablePair.ColumnMapEntry
-	nil,                               // 58: queravue.v1.TablePair.TolerancesEntry
-	(*SchemaChange)(nil),              // 59: queravue.v1.SchemaChange
-	(*TableRef)(nil),                  // 60: queravue.v1.TableRef
-	(*DdlStatement)(nil),              // 61: queravue.v1.DdlStatement
-	(*timestamppb.Timestamp)(nil),     // 62: google.protobuf.Timestamp
+	(*DropOrphanRequest)(nil),         // 55: queravue.v1.DropOrphanRequest
+	(*DropOrphanResponse)(nil),        // 56: queravue.v1.DropOrphanResponse
+	nil,                               // 57: queravue.v1.SchemaDiffSummary.ByRiskEntry
+	nil,                               // 58: queravue.v1.SchemaDiffSummary.UnsupportedObjectsEntry
+	nil,                               // 59: queravue.v1.TablePair.ColumnMapEntry
+	nil,                               // 60: queravue.v1.TablePair.TolerancesEntry
+	(*SchemaChange)(nil),              // 61: queravue.v1.SchemaChange
+	(*TableRef)(nil),                  // 62: queravue.v1.TableRef
+	(*DdlStatement)(nil),              // 63: queravue.v1.DdlStatement
+	(*timestamppb.Timestamp)(nil),     // 64: google.protobuf.Timestamp
 }
 var file_queravue_v1_compare_proto_depIdxs = []int32{
 	0,  // 0: queravue.v1.CompareError.kind:type_name -> queravue.v1.CompareErrorKind
@@ -4319,22 +4481,22 @@ var file_queravue_v1_compare_proto_depIdxs = []int32{
 	12, // 4: queravue.v1.StartSchemaDiffResponse.progress:type_name -> queravue.v1.CompareProgress
 	13, // 5: queravue.v1.StartSchemaDiffResponse.summary:type_name -> queravue.v1.SchemaDiffSummary
 	7,  // 6: queravue.v1.StartSchemaDiffResponse.error:type_name -> queravue.v1.CompareError
-	55, // 7: queravue.v1.SchemaDiffSummary.by_risk:type_name -> queravue.v1.SchemaDiffSummary.ByRiskEntry
-	56, // 8: queravue.v1.SchemaDiffSummary.unsupported_objects:type_name -> queravue.v1.SchemaDiffSummary.UnsupportedObjectsEntry
-	59, // 9: queravue.v1.SchemaChangeItem.change:type_name -> queravue.v1.SchemaChange
+	57, // 7: queravue.v1.SchemaDiffSummary.by_risk:type_name -> queravue.v1.SchemaDiffSummary.ByRiskEntry
+	58, // 8: queravue.v1.SchemaDiffSummary.unsupported_objects:type_name -> queravue.v1.SchemaDiffSummary.UnsupportedObjectsEntry
+	61, // 9: queravue.v1.SchemaChangeItem.change:type_name -> queravue.v1.SchemaChange
 	1,  // 10: queravue.v1.SchemaChangeItem.risk:type_name -> queravue.v1.ChangeRisk
-	60, // 11: queravue.v1.SchemaChangeItem.table:type_name -> queravue.v1.TableRef
+	62, // 11: queravue.v1.SchemaChangeItem.table:type_name -> queravue.v1.TableRef
 	14, // 12: queravue.v1.GetSchemaDiffResponse.changes:type_name -> queravue.v1.SchemaChangeItem
 	7,  // 13: queravue.v1.GetSchemaDiffResponse.error:type_name -> queravue.v1.CompareError
 	2,  // 14: queravue.v1.BuildMigrationRequest.direction:type_name -> queravue.v1.MigrationDirection
-	61, // 15: queravue.v1.BuildMigrationResponse.statements:type_name -> queravue.v1.DdlStatement
+	63, // 15: queravue.v1.BuildMigrationResponse.statements:type_name -> queravue.v1.DdlStatement
 	7,  // 16: queravue.v1.BuildMigrationResponse.error:type_name -> queravue.v1.CompareError
 	2,  // 17: queravue.v1.ApplyMigrationRequest.direction:type_name -> queravue.v1.MigrationDirection
 	7,  // 18: queravue.v1.ApplyMigrationResponse.error:type_name -> queravue.v1.CompareError
-	60, // 19: queravue.v1.TablePair.source:type_name -> queravue.v1.TableRef
-	60, // 20: queravue.v1.TablePair.target:type_name -> queravue.v1.TableRef
-	57, // 21: queravue.v1.TablePair.column_map:type_name -> queravue.v1.TablePair.ColumnMapEntry
-	58, // 22: queravue.v1.TablePair.tolerances:type_name -> queravue.v1.TablePair.TolerancesEntry
+	62, // 19: queravue.v1.TablePair.source:type_name -> queravue.v1.TableRef
+	62, // 20: queravue.v1.TablePair.target:type_name -> queravue.v1.TableRef
+	59, // 21: queravue.v1.TablePair.column_map:type_name -> queravue.v1.TablePair.ColumnMapEntry
+	60, // 22: queravue.v1.TablePair.tolerances:type_name -> queravue.v1.TablePair.TolerancesEntry
 	8,  // 23: queravue.v1.ProposeTablePairsRequest.source:type_name -> queravue.v1.CompareSide
 	8,  // 24: queravue.v1.ProposeTablePairsRequest.target:type_name -> queravue.v1.CompareSide
 	21, // 25: queravue.v1.ProposeTablePairsResponse.pairs:type_name -> queravue.v1.TablePair
@@ -4348,7 +4510,7 @@ var file_queravue_v1_compare_proto_depIdxs = []int32{
 	26, // 33: queravue.v1.StartDataDiffResponse.pair_done:type_name -> queravue.v1.PairCounts
 	29, // 34: queravue.v1.StartDataDiffResponse.done:type_name -> queravue.v1.DataDiffDone
 	7,  // 35: queravue.v1.StartDataDiffResponse.error:type_name -> queravue.v1.CompareError
-	62, // 36: queravue.v1.DataDiffDone.read_at:type_name -> google.protobuf.Timestamp
+	64, // 36: queravue.v1.DataDiffDone.read_at:type_name -> google.protobuf.Timestamp
 	3,  // 37: queravue.v1.ListDiffRowsRequest.kind:type_name -> queravue.v1.DiffRowKind
 	30, // 38: queravue.v1.ListDiffRowsRequest.key_filter:type_name -> queravue.v1.KeyValues
 	30, // 39: queravue.v1.DiffRowRef.key:type_name -> queravue.v1.KeyValues
@@ -4365,7 +4527,7 @@ var file_queravue_v1_compare_proto_depIdxs = []int32{
 	30, // 50: queravue.v1.SyncSelection.keys:type_name -> queravue.v1.KeyValues
 	38, // 51: queravue.v1.BuildSyncScriptRequest.selections:type_name -> queravue.v1.SyncSelection
 	4,  // 52: queravue.v1.BuildSyncScriptRequest.direction:type_name -> queravue.v1.SyncDirection
-	62, // 53: queravue.v1.BuildSyncScriptResponse.read_at:type_name -> google.protobuf.Timestamp
+	64, // 53: queravue.v1.BuildSyncScriptResponse.read_at:type_name -> google.protobuf.Timestamp
 	26, // 54: queravue.v1.BuildSyncScriptResponse.counts:type_name -> queravue.v1.PairCounts
 	7,  // 55: queravue.v1.BuildSyncScriptResponse.error:type_name -> queravue.v1.CompareError
 	38, // 56: queravue.v1.ApplySyncRequest.selections:type_name -> queravue.v1.SyncSelection
@@ -4374,50 +4536,53 @@ var file_queravue_v1_compare_proto_depIdxs = []int32{
 	44, // 59: queravue.v1.ApplySyncResponse.result:type_name -> queravue.v1.ApplySyncResult
 	7,  // 60: queravue.v1.ApplySyncResponse.error:type_name -> queravue.v1.CompareError
 	30, // 61: queravue.v1.ApplySyncResult.conflict_keys:type_name -> queravue.v1.KeyValues
-	60, // 62: queravue.v1.PreflightRequest.tables:type_name -> queravue.v1.TableRef
+	62, // 62: queravue.v1.PreflightRequest.tables:type_name -> queravue.v1.TableRef
 	21, // 63: queravue.v1.PreflightRequest.mapping:type_name -> queravue.v1.TablePair
 	5,  // 64: queravue.v1.PreflightCheck.severity:type_name -> queravue.v1.PreflightSeverity
 	48, // 65: queravue.v1.PreflightResponse.checks:type_name -> queravue.v1.PreflightCheck
 	49, // 66: queravue.v1.PreflightResponse.orphans:type_name -> queravue.v1.OrphanSlot
 	7,  // 67: queravue.v1.PreflightResponse.error:type_name -> queravue.v1.CompareError
 	6,  // 68: queravue.v1.GetSyncStatusResponse.phase:type_name -> queravue.v1.SyncPhase
-	62, // 69: queravue.v1.GetSyncStatusResponse.checkpoint_at:type_name -> google.protobuf.Timestamp
+	64, // 69: queravue.v1.GetSyncStatusResponse.checkpoint_at:type_name -> google.protobuf.Timestamp
 	7,  // 70: queravue.v1.GetSyncStatusResponse.error:type_name -> queravue.v1.CompareError
-	62, // 71: queravue.v1.GetSyncStatusResponse.retained_read_at:type_name -> google.protobuf.Timestamp
+	64, // 71: queravue.v1.GetSyncStatusResponse.retained_read_at:type_name -> google.protobuf.Timestamp
 	7,  // 72: queravue.v1.DropSlotResponse.error:type_name -> queravue.v1.CompareError
-	10, // 73: queravue.v1.CompareService.StartSchemaDiff:input_type -> queravue.v1.StartSchemaDiffRequest
-	15, // 74: queravue.v1.CompareService.GetSchemaDiff:input_type -> queravue.v1.GetSchemaDiffRequest
-	17, // 75: queravue.v1.CompareService.BuildMigration:input_type -> queravue.v1.BuildMigrationRequest
-	19, // 76: queravue.v1.CompareService.ApplyMigration:input_type -> queravue.v1.ApplyMigrationRequest
-	22, // 77: queravue.v1.CompareService.ProposeTablePairs:input_type -> queravue.v1.ProposeTablePairsRequest
-	25, // 78: queravue.v1.CompareService.StartDataDiff:input_type -> queravue.v1.StartDataDiffRequest
-	31, // 79: queravue.v1.CompareService.ListDiffRows:input_type -> queravue.v1.ListDiffRowsRequest
-	34, // 80: queravue.v1.CompareService.GetRowPairs:input_type -> queravue.v1.GetRowPairsRequest
-	39, // 81: queravue.v1.CompareService.BuildSyncScript:input_type -> queravue.v1.BuildSyncScriptRequest
-	41, // 82: queravue.v1.CompareService.ApplySync:input_type -> queravue.v1.ApplySyncRequest
-	45, // 83: queravue.v1.CompareService.CloseDiff:input_type -> queravue.v1.CloseDiffRequest
-	47, // 84: queravue.v1.SyncService.Preflight:input_type -> queravue.v1.PreflightRequest
-	51, // 85: queravue.v1.SyncService.GetSyncStatus:input_type -> queravue.v1.GetSyncStatusRequest
-	53, // 86: queravue.v1.SyncService.DropSlot:input_type -> queravue.v1.DropSlotRequest
-	11, // 87: queravue.v1.CompareService.StartSchemaDiff:output_type -> queravue.v1.StartSchemaDiffResponse
-	16, // 88: queravue.v1.CompareService.GetSchemaDiff:output_type -> queravue.v1.GetSchemaDiffResponse
-	18, // 89: queravue.v1.CompareService.BuildMigration:output_type -> queravue.v1.BuildMigrationResponse
-	20, // 90: queravue.v1.CompareService.ApplyMigration:output_type -> queravue.v1.ApplyMigrationResponse
-	23, // 91: queravue.v1.CompareService.ProposeTablePairs:output_type -> queravue.v1.ProposeTablePairsResponse
-	27, // 92: queravue.v1.CompareService.StartDataDiff:output_type -> queravue.v1.StartDataDiffResponse
-	33, // 93: queravue.v1.CompareService.ListDiffRows:output_type -> queravue.v1.ListDiffRowsResponse
-	37, // 94: queravue.v1.CompareService.GetRowPairs:output_type -> queravue.v1.GetRowPairsResponse
-	40, // 95: queravue.v1.CompareService.BuildSyncScript:output_type -> queravue.v1.BuildSyncScriptResponse
-	42, // 96: queravue.v1.CompareService.ApplySync:output_type -> queravue.v1.ApplySyncResponse
-	46, // 97: queravue.v1.CompareService.CloseDiff:output_type -> queravue.v1.CloseDiffResponse
-	50, // 98: queravue.v1.SyncService.Preflight:output_type -> queravue.v1.PreflightResponse
-	52, // 99: queravue.v1.SyncService.GetSyncStatus:output_type -> queravue.v1.GetSyncStatusResponse
-	54, // 100: queravue.v1.SyncService.DropSlot:output_type -> queravue.v1.DropSlotResponse
-	87, // [87:101] is the sub-list for method output_type
-	73, // [73:87] is the sub-list for method input_type
-	73, // [73:73] is the sub-list for extension type_name
-	73, // [73:73] is the sub-list for extension extendee
-	0,  // [0:73] is the sub-list for field type_name
+	7,  // 73: queravue.v1.DropOrphanResponse.error:type_name -> queravue.v1.CompareError
+	10, // 74: queravue.v1.CompareService.StartSchemaDiff:input_type -> queravue.v1.StartSchemaDiffRequest
+	15, // 75: queravue.v1.CompareService.GetSchemaDiff:input_type -> queravue.v1.GetSchemaDiffRequest
+	17, // 76: queravue.v1.CompareService.BuildMigration:input_type -> queravue.v1.BuildMigrationRequest
+	19, // 77: queravue.v1.CompareService.ApplyMigration:input_type -> queravue.v1.ApplyMigrationRequest
+	22, // 78: queravue.v1.CompareService.ProposeTablePairs:input_type -> queravue.v1.ProposeTablePairsRequest
+	25, // 79: queravue.v1.CompareService.StartDataDiff:input_type -> queravue.v1.StartDataDiffRequest
+	31, // 80: queravue.v1.CompareService.ListDiffRows:input_type -> queravue.v1.ListDiffRowsRequest
+	34, // 81: queravue.v1.CompareService.GetRowPairs:input_type -> queravue.v1.GetRowPairsRequest
+	39, // 82: queravue.v1.CompareService.BuildSyncScript:input_type -> queravue.v1.BuildSyncScriptRequest
+	41, // 83: queravue.v1.CompareService.ApplySync:input_type -> queravue.v1.ApplySyncRequest
+	45, // 84: queravue.v1.CompareService.CloseDiff:input_type -> queravue.v1.CloseDiffRequest
+	47, // 85: queravue.v1.SyncService.Preflight:input_type -> queravue.v1.PreflightRequest
+	51, // 86: queravue.v1.SyncService.GetSyncStatus:input_type -> queravue.v1.GetSyncStatusRequest
+	53, // 87: queravue.v1.SyncService.DropSlot:input_type -> queravue.v1.DropSlotRequest
+	55, // 88: queravue.v1.SyncService.DropOrphan:input_type -> queravue.v1.DropOrphanRequest
+	11, // 89: queravue.v1.CompareService.StartSchemaDiff:output_type -> queravue.v1.StartSchemaDiffResponse
+	16, // 90: queravue.v1.CompareService.GetSchemaDiff:output_type -> queravue.v1.GetSchemaDiffResponse
+	18, // 91: queravue.v1.CompareService.BuildMigration:output_type -> queravue.v1.BuildMigrationResponse
+	20, // 92: queravue.v1.CompareService.ApplyMigration:output_type -> queravue.v1.ApplyMigrationResponse
+	23, // 93: queravue.v1.CompareService.ProposeTablePairs:output_type -> queravue.v1.ProposeTablePairsResponse
+	27, // 94: queravue.v1.CompareService.StartDataDiff:output_type -> queravue.v1.StartDataDiffResponse
+	33, // 95: queravue.v1.CompareService.ListDiffRows:output_type -> queravue.v1.ListDiffRowsResponse
+	37, // 96: queravue.v1.CompareService.GetRowPairs:output_type -> queravue.v1.GetRowPairsResponse
+	40, // 97: queravue.v1.CompareService.BuildSyncScript:output_type -> queravue.v1.BuildSyncScriptResponse
+	42, // 98: queravue.v1.CompareService.ApplySync:output_type -> queravue.v1.ApplySyncResponse
+	46, // 99: queravue.v1.CompareService.CloseDiff:output_type -> queravue.v1.CloseDiffResponse
+	50, // 100: queravue.v1.SyncService.Preflight:output_type -> queravue.v1.PreflightResponse
+	52, // 101: queravue.v1.SyncService.GetSyncStatus:output_type -> queravue.v1.GetSyncStatusResponse
+	54, // 102: queravue.v1.SyncService.DropSlot:output_type -> queravue.v1.DropSlotResponse
+	56, // 103: queravue.v1.SyncService.DropOrphan:output_type -> queravue.v1.DropOrphanResponse
+	89, // [89:104] is the sub-list for method output_type
+	74, // [74:89] is the sub-list for method input_type
+	74, // [74:74] is the sub-list for extension type_name
+	74, // [74:74] is the sub-list for extension extendee
+	0,  // [0:74] is the sub-list for field type_name
 }
 
 func init() { file_queravue_v1_compare_proto_init() }
@@ -4449,7 +4614,7 @@ func file_queravue_v1_compare_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_queravue_v1_compare_proto_rawDesc), len(file_queravue_v1_compare_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   52,
+			NumMessages:   54,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

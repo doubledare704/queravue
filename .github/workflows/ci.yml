@@ -302,6 +302,10 @@ jobs:
         if: matrix.service == 'postgres'
         working-directory: core
         run: go test -count=1 -tags=integration -run '^TestIntegrationSyncLostHistoryRecovery$' ./internal/tasks/
+      - name: Drop an orphan sync slot (disposable PostgreSQL)
+        if: matrix.service == 'postgres'
+        working-directory: core
+        run: go test -count=1 -tags=integration -run '^TestIntegrationDropOrphanSlot$' ./internal/tasks/
       - name: Stopped sync slot WAL (disposable PostgreSQL, no max_slot_wal_keep_size)
         if: matrix.service == 'postgres'
         working-directory: core
