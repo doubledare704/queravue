@@ -29,6 +29,14 @@ A dashboard runs many small queries on a timer, often against databases the user
 7. **Refresh lives in the app.** The timer belongs to the dashboard controller and exists only while the tab is visible and the window has focus. Hiding the tab, blurring the window or closing the dashboard cancels the timer and any run in flight, so a hidden dashboard sends zero queries. A failing tile keeps its last good data dimmed with the error and backs off 2× per failure up to 5 minutes; other tiles are not affected. Intervals: off, 5 s, 10 s, 30 s, 1 min, 5 min; per-dashboard default, per-tile override; manual refresh is always possible. Core runs nothing on its own: without the app, no tile refreshes. A persistent sampling job is a later candidate.
 8. **Privacy.** Core logs the tile id (sent as `RunTileRequest.tile_id`), row count, truncation and duration. It never logs SQL text, parameters or cell values; a canary test checks this as in ADR 0033.
 
+## Implementation notes (PR 1)
+- Engines that enforce a context implement `engine.ReadOnlyExecutor` (PostgreSQL and CockroachDB, MySQL family, SQLite, ClickHouse, Oracle); SQL Server and Oracle implement `engine.ReadOnlyAccountVerifier`. The policy, the deny list and the guard are in `core/internal/dashboard/tilerun`. The guard calls `explain.ClassifySQL` directly, so `tasks.ClassifyScript` stays where it is.
+- CockroachDB commits an open transaction and runs DDL outside it unless `autocommit_before_ddl` is off, so its read-only context also sets `SET LOCAL autocommit_before_ddl = false`.
+- MySQL and MariaDB run DDL in a read-only transaction after an implicit commit. A stored function cannot commit, so a statement the guard accepts cannot reach DDL; the guard is what stops a DDL tile there.
+- `START TRANSACTION` on MySQL commits a transaction the session already has open, and the driver cannot tell. `RunTile` therefore needs a session of its own (§6), never an editor's session. PostgreSQL and Oracle refuse to start the context inside an open transaction.
+- The account check runs on every production run, not only when the session opens, so a grant added later is caught on the next refresh.
+- MySQL `/*! ... */` comments, which the server executes, are refused in a tile.
+
 ## Consequences
 - A dashboard on production can be left open safely: reads only, enforced by the engine or by the account's permissions, bounded, rate-limited and visible.
 - The guard is the most important test suite of the iteration: a large adversarial matrix per dialect (writes inside CTEs, subqueries, comments and string literals, engine-specific forms, deny-listed functions), and per engine an integration test that a `SELECT` calling a user function that writes fails inside the enforced context, plus the account check on SQL Server and Oracle with a reader and a writer account.
