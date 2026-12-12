@@ -2,10 +2,14 @@
 // execution (ADR 0037, 0038).
 package dashboard
 
-import "time"
+import (
+	"time"
+
+	"github.com/doubledare704/queravue/core/internal/workspace"
+)
 
 // FileSuffix marks a workspace file as a dashboard.
-const FileSuffix = ".qvdash.json"
+const FileSuffix = workspace.DashboardSuffix
 
 // FormatVersion is the newest dashboard file format this core reads and writes.
 const FormatVersion = 1

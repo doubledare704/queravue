@@ -4,6 +4,7 @@ import (
 	"log/slog"
 
 	"github.com/doubledare704/queravue/core/internal/connections"
+	"github.com/doubledare704/queravue/core/internal/dashboard"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/session"
 	"github.com/doubledare704/queravue/core/internal/workspace"
@@ -13,13 +14,13 @@ import (
 const CapabilityDashboards = "dashboards"
 
 // DashboardService implements queravuev1.DashboardServiceServer. RunTile is in
-// dashboard_tile.go; LoadDashboard, SaveDashboard and the starters answer
-// Unimplemented until iteration 17 PR 2.
+// dashboard_tile.go; the file and starter RPCs are in dashboard_file.go.
 type DashboardService struct {
 	queravuev1.UnimplementedDashboardServiceServer
 	sessions    *session.Manager
 	connections *connections.Service
 	workspace   *workspace.Service
+	store       *dashboard.Store
 	log         *slog.Logger
 }
 
@@ -30,5 +31,9 @@ func NewDashboardService(s *session.Manager, c *connections.Service, ws *workspa
 	if log == nil {
 		log = slog.Default()
 	}
-	return &DashboardService{sessions: s, connections: c, workspace: ws, log: log}
+	svc := &DashboardService{sessions: s, connections: c, workspace: ws, log: log}
+	if ws != nil {
+		svc.store = dashboard.NewStore(ws)
+	}
+	return svc
 }

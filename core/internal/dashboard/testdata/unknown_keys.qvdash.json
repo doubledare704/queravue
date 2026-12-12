@@ -1,0 +1,76 @@
+{
+  "format_version": 1,
+  "title": "With unknown keys",
+  "description": "",
+  "refresh": {
+    "interval_seconds": 30,
+    "x_refresh": true
+  },
+  "tiles": [
+    {
+      "id": "first",
+      "title": "First",
+      "source": {
+        "connection": "local-pg",
+        "saved_query": {
+          "path": "queries/first.sql",
+          "x_path": 3
+        },
+        "x_source": 2
+      },
+      "chart": {
+        "kpi": {
+          "value_column": "n",
+          "unit": "",
+          "show_delta": false,
+          "show_sparkline": false,
+          "thresholds": [
+            {
+              "at_least": 1,
+              "tone": "warning",
+              "x_threshold": 7
+            }
+          ]
+        },
+        "x_chart": 4
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 3,
+        "x_layout": 6
+      },
+      "x_tile": "kept"
+    },
+    {
+      "id": "second",
+      "title": "Second",
+      "source": {
+        "connection": "local-pg",
+        "inline": {
+          "sql": "SELECT 1"
+        }
+      },
+      "chart": {
+        "line": {
+          "x_column": "ts",
+          "y_columns": [
+            "a"
+          ],
+          "series_column": "",
+          "area": false,
+          "x_line": 5
+        }
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "x_second": 8
+    }
+  ],
+  "x_top": 1
+}

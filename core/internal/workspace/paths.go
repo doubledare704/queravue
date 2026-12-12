@@ -16,11 +16,17 @@ const (
 	KindOther Kind = iota
 	KindSQL
 	KindMongo
+	KindDashboard
 )
+
+// DashboardSuffix marks a file as a dashboard (ADR 0037).
+const DashboardSuffix = ".qvdash.json"
 
 // KindOf returns the kind of a file from its name.
 func KindOf(name string) Kind {
 	switch {
+	case strings.HasSuffix(name, DashboardSuffix):
+		return KindDashboard
 	case strings.HasSuffix(name, ".mongo.js"):
 		return KindMongo
 	case strings.HasSuffix(name, ".sql"):

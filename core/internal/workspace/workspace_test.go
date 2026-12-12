@@ -492,3 +492,38 @@ func TestTruncateUTF8(t *testing.T) {
 		}
 	}
 }
+
+func TestListTreeReportsDashboardsAndSkipsTheirHeaders(t *testing.T) {
+	s, root := newTestService(t)
+	if _, err := s.Roots(); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"ops.qvdash.json": "{}", "q.sql": "-- title: Q\nSELECT 1", "notes.json": "{}"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := s.ListTree(DefaultRootID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]Kind{}
+	for _, e := range entries {
+		kinds[e.Name] = e.Kind
+	}
+	if kinds["ops.qvdash.json"] != KindDashboard || kinds["q.sql"] != KindSQL || kinds["notes.json"] != KindOther {
+		t.Errorf("kinds = %v", kinds)
+	}
+}
+
+func TestWriteMustNotExist(t *testing.T) {
+	s, _ := newTestService(t)
+	if _, err := s.Write(DefaultRootID, "a.txt", "one", WriteCheck{MustNotExist: true}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Write(DefaultRootID, "a.txt", "two", WriteCheck{MustNotExist: true})
+	_ = wantKind(t, err, KindConflict)
+	if _, err := s.Write(DefaultRootID, "a.txt", "two", WriteCheck{MustNotExist: true, Force: true}); err != nil {
+		t.Fatal(err)
+	}
+}
