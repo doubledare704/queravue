@@ -20,31 +20,42 @@ func (d *differ) diffColumns(s, t Table) {
 	for _, c := range t.Columns {
 		tgt[d.f.matchKey(c.Name)] = c
 	}
-	for _, c := range s.Columns {
+	addedAt := map[int]*pb.SchemaChangeItem{}
+	for i, c := range s.Columns {
 		before, ok := tgt[d.f.matchKey(c.Name)]
 		if !ok {
-			d.addColumn(s.Name, c)
+			addedAt[i] = d.addColumn(s.Name, c)
 			continue
 		}
 		d.alterColumn(s.Name, before, c)
 	}
-	for _, c := range t.Columns {
+	for i, c := range t.Columns {
 		if _, ok := src[d.f.matchKey(c.Name)]; !ok {
-			d.add(phaseDropColumn, changeID("drop_column", t.Name, c.Name), t.Name,
+			dropped := d.add(phaseDropColumn, changeID("drop_column", t.Name, c.Name), t.Name,
 				&pb.SchemaChange{Change: &pb.SchemaChange_DropColumn{DropColumn: &pb.DropColumn{Name: c.Name}}},
 				pb.ChangeRisk_CHANGE_RISK_DESTRUCTIVE, "drops the column and its values", d.dropIDs[d.columnKey(t.Name, c.Name)]...)
+			markPossibleRename(dropped, c, addedAt[i])
 		}
 	}
 }
 
-func (d *differ) addColumn(table string, c engine.ColumnDef) {
+// markPossibleRename pairs a dropped column with the column added at the same position when both have the same normalised type.
+func markPossibleRename(dropped *pb.SchemaChangeItem, droppedColumn engine.ColumnDef, added *pb.SchemaChangeItem) {
+	if added == nil || droppedColumn.TypeName != added.GetChange().GetAddColumn().GetColumn().GetTypeName() {
+		return
+	}
+	dropped.PossibleRenameWith = added.Id
+	added.PossibleRenameWith = dropped.Id
+}
+
+func (d *differ) addColumn(table string, c engine.ColumnDef) *pb.SchemaChangeItem {
 	risk, reason := pb.ChangeRisk_CHANGE_RISK_SAFE, ""
 	if !c.Nullable && c.DefaultValue == nil && !c.Identity {
 		risk, reason = pb.ChangeRisk_CHANGE_RISK_LOSSY, "NOT NULL without a default fails on a table that has rows"
 	}
 	id := changeID("add_column", table, c.Name)
 	d.addedColumns[d.columnKey(table, c.Name)] = id
-	d.add(phaseAddColumn, id, table,
+	return d.add(phaseAddColumn, id, table,
 		&pb.SchemaChange{Change: &pb.SchemaChange_AddColumn{AddColumn: &pb.AddColumn{Column: columnSpec(c)}}}, risk, reason)
 }
 

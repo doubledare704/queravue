@@ -971,9 +971,12 @@ type SchemaChangeItem struct {
 	// Target views this change would break.
 	BreaksViews []string `protobuf:"bytes,6,rep,name=breaks_views,json=breaksViews,proto3" json:"breaks_views,omitempty"`
 	// Ids of changes this one depends on.
-	DependsOn     []string `protobuf:"bytes,7,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DependsOn []string `protobuf:"bytes,7,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
+	// Id of the paired drop column or add column change when the two look like
+	// one renamed column; the migration still drops and adds.
+	PossibleRenameWith string `protobuf:"bytes,8,opt,name=possible_rename_with,json=possibleRenameWith,proto3" json:"possible_rename_with,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *SchemaChangeItem) Reset() {
@@ -1053,6 +1056,13 @@ func (x *SchemaChangeItem) GetDependsOn() []string {
 		return x.DependsOn
 	}
 	return nil
+}
+
+func (x *SchemaChangeItem) GetPossibleRenameWith() string {
+	if x != nil {
+		return x.PossibleRenameWith
+	}
+	return ""
 }
 
 // GetSchemaDiffRequest pages a schema diff.
@@ -4134,7 +4144,7 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\x1aE\n" +
 	"\x17UnsupportedObjectsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"\x89\x02\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"\xbb\x02\n" +
 	"\x10SchemaChangeItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x121\n" +
 	"\x06change\x18\x02 \x01(\v2\x19.queravue.v1.SchemaChangeR\x06change\x12+\n" +
@@ -4143,7 +4153,8 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"\x05table\x18\x05 \x01(\v2\x15.queravue.v1.TableRefR\x05table\x12!\n" +
 	"\fbreaks_views\x18\x06 \x03(\tR\vbreaksViews\x12\x1d\n" +
 	"\n" +
-	"depends_on\x18\a \x03(\tR\tdependsOn\"N\n" +
+	"depends_on\x18\a \x03(\tR\tdependsOn\x120\n" +
+	"\x14possible_rename_with\x18\b \x01(\tR\x12possibleRenameWith\"N\n" +
 	"\x14GetSchemaDiffRequest\x12\x17\n" +
 	"\adiff_id\x18\x01 \x01(\tR\x06diffId\x12\x1d\n" +
 	"\n" +

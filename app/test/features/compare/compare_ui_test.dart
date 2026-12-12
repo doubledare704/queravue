@@ -28,6 +28,28 @@ final _changes = [
   fakeChange('u', summary: 'Exotic', risk: ChangeRisk.unsupported),
 ];
 
+List<SchemaChangeRow> _renamePair({String suffix = ''}) => [
+  fakeChange(
+    'drop-name$suffix',
+    table: 'people',
+    summary: 'Drop column name$suffix',
+    risk: ChangeRisk.destructive,
+    possibleRenameWith: 'add-full-name$suffix',
+    column: 'name$suffix',
+    dropsColumn: true,
+  ),
+  fakeChange(
+    'add-full-name$suffix',
+    table: 'people',
+    summary: 'Add column full_name$suffix text',
+    possibleRenameWith: 'drop-name$suffix',
+    column: 'full_name$suffix',
+  ),
+];
+
+CompareHarness _renameHarness(List<SchemaChangeRow> changes) =>
+    CompareHarness(repo: FakeCompareRepository(runs: [changes]));
+
 Future<void> _runDiff(WidgetTester tester, CompareHarness h) async {
   final ctl = h.container.read(compareControllerProvider(compareTabId).notifier)
     ..setSource(_src)
@@ -92,6 +114,126 @@ void main() {
       expect(find.text('Destructive'), findsWidgets);
       expect(find.text('Lossy'), findsWidgets);
       expect(find.byKey(const Key('breaks-drop-x')), findsOneWidget);
+    });
+
+    testWidgets('a possible rename shows a badge on both changes', (t) async {
+      final h = _renameHarness([
+        ..._renamePair(),
+        fakeChange('add-age', table: 'people', summary: 'Add column age'),
+      ]);
+      await h.pump(t);
+      await _runDiff(t, h);
+      expect(find.byKey(const Key('rename-hint-drop-name')), findsOneWidget);
+      expect(
+        find.byKey(const Key('rename-hint-add-full-name')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('rename-hint-add-age')), findsNothing);
+      await t.tap(find.byKey(const Key('change-drop-name')));
+      await t.pump();
+      expect(
+        t.widget<Text>(find.byKey(const Key('rename-hint-detail'))).data,
+        'Possible rename of "name" to "full_name". '
+        'These are two separate changes and nothing is renamed.',
+      );
+    });
+
+    testWidgets('the rename hint follows which of the two is selected', (
+      t,
+    ) async {
+      final h = _renameHarness(_renamePair());
+      await h.pump(t);
+      await _runDiff(t, h);
+      await t.tap(find.byKey(const Key('change-add-full-name')));
+      await t.pump();
+      String selection() =>
+          t.widget<Text>(find.byKey(const Key('rename-hint-selection'))).data!;
+      expect(selection(), contains('discards the values in "name"'));
+
+      await t.tap(find.byKey(const Key('select-add-full-name')));
+      await t.pump();
+      expect(selection(), contains('Only the add is selected'));
+      expect(selection(), contains('"name" keeps its values'));
+
+      await t.tap(find.byKey(const Key('select-drop-name')));
+      await t.pump();
+      expect(selection(), contains('Both are selected'));
+      expect(selection(), contains('drops "name" with its values'));
+
+      await t.tap(find.byKey(const Key('select-add-full-name')));
+      await t.pump();
+      expect(selection(), contains('Only the drop is selected'));
+    });
+
+    testWidgets('the hint stays when a filter hides the paired drop', (
+      t,
+    ) async {
+      final h = _renameHarness(_renamePair());
+      await h.pump(t);
+      await _runDiff(t, h);
+      await t.tap(find.byKey(const Key('filter-safe')));
+      await t.pump();
+      expect(find.byKey(const Key('change-drop-name')), findsNothing);
+      expect(
+        find.byKey(const Key('rename-hint-add-full-name')),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const Key('change-add-full-name')));
+      await t.pump();
+      expect(
+        t.widget<Text>(find.byKey(const Key('rename-hint-detail'))).data,
+        contains('"name" to "full_name"'),
+      );
+    });
+
+    testWidgets('a long paired type leaves the migration panel usable', (
+      t,
+    ) async {
+      final labels = [for (var i = 0; i < 150; i++) "'label_$i'"].join(',');
+      final h = _renameHarness([
+        fakeChange(
+          'drop-state',
+          table: 'people',
+          summary: 'Drop column state',
+          risk: ChangeRisk.destructive,
+          possibleRenameWith: 'add-status',
+          column: 'state',
+          dropsColumn: true,
+        ),
+        fakeChange(
+          'add-status',
+          table: 'people',
+          summary: 'Add column status enum($labels)',
+          possibleRenameWith: 'drop-state',
+          column: 'status',
+        ),
+      ]);
+      await h.pump(t);
+      await _runDiff(t, h);
+      for (final id in ['drop-state', 'add-status']) {
+        await t.tap(find.byKey(Key('change-$id')));
+        await t.pump();
+        expect(t.takeException(), isNull);
+        expect(
+          find.byKey(const Key('preview-migration')).hitTestable(),
+          findsOneWidget,
+        );
+      }
+    });
+
+    testWidgets('many paired changes each find their partner', (t) async {
+      final h = _renameHarness([
+        for (var i = 0; i < 1000; i++) ..._renamePair(suffix: '$i'),
+      ]);
+      await h.pump(t);
+      await _runDiff(t, h);
+      expect(find.byKey(const Key('rename-hint-drop-name0')), findsOneWidget);
+      await t.tap(find.byKey(const Key('change-drop-name0')));
+      await t.pump();
+      expect(
+        t.widget<Text>(find.byKey(const Key('rename-hint-detail'))).data,
+        contains('"name0" to "full_name0"'),
+      );
     });
 
     testWidgets('unsupported changes cannot be ticked', (t) async {

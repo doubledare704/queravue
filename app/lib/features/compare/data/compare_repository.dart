@@ -494,6 +494,14 @@ SchemaChangeRow schemaRow(pb.SchemaChangeItem item) => SchemaChangeRow(
   reason: item.reason,
   breaksViews: item.breaksViews,
   dependsOn: item.dependsOn,
+  possibleRenameWith: item.possibleRenameWith,
+  column: switch (item.change.whichChange()) {
+    design.SchemaChange_Change.addColumn => item.change.addColumn.column.name,
+    design.SchemaChange_Change.dropColumn => item.change.dropColumn.name,
+    _ => '',
+  },
+  dropsColumn:
+      item.change.whichChange() == design.SchemaChange_Change.dropColumn,
 );
 
 String describeChange(design.SchemaChange change) => switch (change

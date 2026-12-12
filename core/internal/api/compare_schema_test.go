@@ -261,3 +261,47 @@ func TestCompareSchemaRefusesDatabaseTheConnectionIsNotOpenOn(t *testing.T) {
 		t.Fatalf("last event = %+v", last)
 	}
 }
+
+func TestCompareSchemaReportsPossibleRenameButMigratesDropAndAdd(t *testing.T) {
+	e := compareSetup(t, false,
+		[]string{`CREATE TABLE people (id INTEGER PRIMARY KEY, full_name TEXT)`},
+		[]string{`CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)`})
+	summary := e.diff(t)
+	resp, err := e.svc.GetSchemaDiff(context.Background(), &pb.GetSchemaDiffRequest{DiffId: summary.GetDiffId()})
+	if err != nil || resp.GetError() != nil {
+		t.Fatalf("GetSchemaDiff: %v %v", err, resp.GetError())
+	}
+	pairs := map[string]string{}
+	for _, c := range resp.GetChanges() {
+		pairs[c.GetId()] = c.GetPossibleRenameWith()
+	}
+	const drop, add = "drop_column:people.name", "add_column:people.full_name"
+	if pairs[drop] != add || pairs[add] != drop {
+		t.Fatalf("pairs = %v", pairs)
+	}
+	cases := []struct {
+		name              string
+		selected          []string
+		wantDrop, wantAdd bool
+	}{
+		{"add only", []string{add}, false, true},
+		{"drop only", []string{drop}, true, false},
+		{"both", []string{drop, add}, true, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			build, _ := e.svc.BuildMigration(context.Background(), &pb.BuildMigrationRequest{DiffId: summary.GetDiffId(), SelectedChangeIds: c.selected})
+			if build.GetError() != nil {
+				t.Fatalf("build: %v", build.GetError())
+			}
+			var sqlText []string
+			for _, s := range build.GetStatements() {
+				sqlText = append(sqlText, s.GetSql())
+			}
+			joined := strings.ToUpper(strings.Join(sqlText, "\n"))
+			if strings.Contains(joined, "RENAME") || strings.Contains(joined, "DROP COLUMN") != c.wantDrop || strings.Contains(joined, "ADD COLUMN") != c.wantAdd {
+				t.Errorf("statements = %v", sqlText)
+			}
+		})
+	}
+}

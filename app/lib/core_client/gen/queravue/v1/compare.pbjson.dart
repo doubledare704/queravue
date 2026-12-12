@@ -389,6 +389,13 @@ const SchemaChangeItem$json = {
     },
     {'1': 'breaks_views', '3': 6, '4': 3, '5': 9, '10': 'breaksViews'},
     {'1': 'depends_on', '3': 7, '4': 3, '5': 9, '10': 'dependsOn'},
+    {
+      '1': 'possible_rename_with',
+      '3': 8,
+      '4': 1,
+      '5': 9,
+      '10': 'possibleRenameWith'
+    },
   ],
 };
 
@@ -398,7 +405,8 @@ final $typed_data.Uint8List schemaChangeItemDescriptor = $convert.base64Decode(
     'VyYXZ1ZS52MS5TY2hlbWFDaGFuZ2VSBmNoYW5nZRIrCgRyaXNrGAMgASgOMhcucXVlcmF2dWUu'
     'djEuQ2hhbmdlUmlza1IEcmlzaxIWCgZyZWFzb24YBCABKAlSBnJlYXNvbhIrCgV0YWJsZRgFIA'
     'EoCzIVLnF1ZXJhdnVlLnYxLlRhYmxlUmVmUgV0YWJsZRIhCgxicmVha3Nfdmlld3MYBiADKAlS'
-    'C2JyZWFrc1ZpZXdzEh0KCmRlcGVuZHNfb24YByADKAlSCWRlcGVuZHNPbg==');
+    'C2JyZWFrc1ZpZXdzEh0KCmRlcGVuZHNfb24YByADKAlSCWRlcGVuZHNPbhIwChRwb3NzaWJsZV'
+    '9yZW5hbWVfd2l0aBgIIAEoCVIScG9zc2libGVSZW5hbWVXaXRo');
 
 @$core.Deprecated('Use getSchemaDiffRequestDescriptor instead')
 const GetSchemaDiffRequest$json = {
