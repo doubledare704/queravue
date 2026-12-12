@@ -192,6 +192,9 @@ message SchemaChangeItem {
   repeated string breaks_views = 6;
   // Ids of changes this one depends on.
   repeated string depends_on = 7;
+  // Id of the paired drop column or add column change when the two look like
+  // one renamed column; the migration still drops and adds.
+  string possible_rename_with = 8;
 }
 
 // GetSchemaDiffRequest pages a schema diff.

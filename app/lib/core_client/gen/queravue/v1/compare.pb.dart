@@ -667,6 +667,7 @@ class SchemaChangeItem extends $pb.GeneratedMessage {
     $2.TableRef? table,
     $core.Iterable<$core.String>? breaksViews,
     $core.Iterable<$core.String>? dependsOn,
+    $core.String? possibleRenameWith,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -676,6 +677,8 @@ class SchemaChangeItem extends $pb.GeneratedMessage {
     if (table != null) result.table = table;
     if (breaksViews != null) result.breaksViews.addAll(breaksViews);
     if (dependsOn != null) result.dependsOn.addAll(dependsOn);
+    if (possibleRenameWith != null)
+      result.possibleRenameWith = possibleRenameWith;
     return result;
   }
 
@@ -702,6 +705,7 @@ class SchemaChangeItem extends $pb.GeneratedMessage {
         subBuilder: $2.TableRef.create)
     ..pPS(6, _omitFieldNames ? '' : 'breaksViews')
     ..pPS(7, _omitFieldNames ? '' : 'dependsOn')
+    ..aOS(8, _omitFieldNames ? '' : 'possibleRenameWith')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -784,6 +788,17 @@ class SchemaChangeItem extends $pb.GeneratedMessage {
   /// Ids of changes this one depends on.
   @$pb.TagNumber(7)
   $pb.PbList<$core.String> get dependsOn => $_getList(6);
+
+  /// Id of the paired drop column or add column change when the two look like
+  /// one renamed column; the migration still drops and adds.
+  @$pb.TagNumber(8)
+  $core.String get possibleRenameWith => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set possibleRenameWith($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasPossibleRenameWith() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearPossibleRenameWith() => $_clearField(8);
 }
 
 /// GetSchemaDiffRequest pages a schema diff.

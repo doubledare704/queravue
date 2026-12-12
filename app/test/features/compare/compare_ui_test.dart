@@ -94,6 +94,45 @@ void main() {
       expect(find.byKey(const Key('breaks-drop-x')), findsOneWidget);
     });
 
+    testWidgets('a possible rename shows a badge on both changes', (t) async {
+      final h = CompareHarness(
+        repo: FakeCompareRepository(
+          runs: [
+            [
+              fakeChange(
+                'drop-name',
+                table: 'people',
+                summary: 'Drop column name',
+                risk: ChangeRisk.destructive,
+                possibleRenameWith: 'add-full-name',
+              ),
+              fakeChange(
+                'add-full-name',
+                table: 'people',
+                summary: 'Add column full_name text',
+                possibleRenameWith: 'drop-name',
+              ),
+              fakeChange('add-age', table: 'people', summary: 'Add column age'),
+            ],
+          ],
+        ),
+      );
+      await h.pump(t);
+      await _runDiff(t, h);
+      expect(find.byKey(const Key('rename-hint-drop-name')), findsOneWidget);
+      expect(
+        find.byKey(const Key('rename-hint-add-full-name')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('rename-hint-add-age')), findsNothing);
+      await t.tap(find.byKey(const Key('change-drop-name')));
+      await t.pump();
+      expect(
+        t.widget<Text>(find.byKey(const Key('rename-hint-detail'))).data,
+        contains('Add column full_name text'),
+      );
+    });
+
     testWidgets('unsupported changes cannot be ticked', (t) async {
       final h = CompareHarness(repo: FakeCompareRepository(runs: [_changes]));
       await h.pump(t);

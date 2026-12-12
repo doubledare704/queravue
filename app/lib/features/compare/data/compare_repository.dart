@@ -494,6 +494,7 @@ SchemaChangeRow schemaRow(pb.SchemaChangeItem item) => SchemaChangeRow(
   reason: item.reason,
   breaksViews: item.breaksViews,
   dependsOn: item.dependsOn,
+  possibleRenameWith: item.possibleRenameWith,
 );
 
 String describeChange(design.SchemaChange change) => switch (change

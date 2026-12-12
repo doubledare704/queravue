@@ -69,6 +69,7 @@ class SchemaChangeRow {
     this.reason = '',
     this.breaksViews = const [],
     this.dependsOn = const [],
+    this.possibleRenameWith = '',
   });
 
   final String id;
@@ -78,8 +79,10 @@ class SchemaChangeRow {
   final String reason;
   final List<String> breaksViews;
   final List<String> dependsOn;
+  final String possibleRenameWith;
 
   bool get breaksAnyView => breaksViews.isNotEmpty;
+  bool get isPossibleRename => possibleRenameWith.isNotEmpty;
   bool get isSelectable => risk != ChangeRisk.unsupported;
 }
 

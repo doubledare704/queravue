@@ -19,4 +19,23 @@ void main() {
     expect(row.risk, ChangeRisk.unsupported);
     expect(row.isSelectable, isFalse);
   });
+
+  test('a possible rename keeps the id of its paired change', () {
+    final row = schemaRow(
+      pb.SchemaChangeItem(
+        id: 'drop_column:people.name',
+        risk: pbenum.ChangeRisk.CHANGE_RISK_DESTRUCTIVE,
+        possibleRenameWith: 'add_column:people.full_name',
+      ),
+    );
+
+    expect(row.isPossibleRename, isTrue);
+    expect(row.possibleRenameWith, 'add_column:people.full_name');
+  });
+
+  test('a change without a pair is not a possible rename', () {
+    final row = schemaRow(pb.SchemaChangeItem(id: 'drop_column:people.age'));
+
+    expect(row.isPossibleRename, isFalse);
+  });
 }

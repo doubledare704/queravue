@@ -27,6 +27,7 @@ SchemaChangeRow fakeChange(
   List<String> dependsOn = const [],
   List<String> breaksViews = const [],
   String reason = '',
+  String possibleRenameWith = '',
 }) => SchemaChangeRow(
   id: id,
   table: table,
@@ -35,6 +36,7 @@ SchemaChangeRow fakeChange(
   dependsOn: dependsOn,
   breaksViews: breaksViews,
   reason: reason,
+  possibleRenameWith: possibleRenameWith,
 );
 
 class ApplyCall {

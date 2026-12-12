@@ -261,3 +261,35 @@ func TestCompareSchemaRefusesDatabaseTheConnectionIsNotOpenOn(t *testing.T) {
 		t.Fatalf("last event = %+v", last)
 	}
 }
+
+func TestCompareSchemaReportsPossibleRenameButMigratesDropAndAdd(t *testing.T) {
+	e := compareSetup(t, false,
+		[]string{`CREATE TABLE people (id INTEGER PRIMARY KEY, full_name TEXT)`},
+		[]string{`CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)`})
+	summary := e.diff(t)
+	resp, err := e.svc.GetSchemaDiff(context.Background(), &pb.GetSchemaDiffRequest{DiffId: summary.GetDiffId()})
+	if err != nil || resp.GetError() != nil {
+		t.Fatalf("GetSchemaDiff: %v %v", err, resp.GetError())
+	}
+	pairs := map[string]string{}
+	for _, c := range resp.GetChanges() {
+		pairs[c.GetId()] = c.GetPossibleRenameWith()
+	}
+	if pairs["drop_column:people.name"] != "add_column:people.full_name" || pairs["add_column:people.full_name"] != "drop_column:people.name" {
+		t.Fatalf("pairs = %v", pairs)
+	}
+	build, _ := e.svc.BuildMigration(context.Background(), &pb.BuildMigrationRequest{
+		DiffId: summary.GetDiffId(), SelectedChangeIds: []string{"drop_column:people.name", "add_column:people.full_name"},
+	})
+	if build.GetError() != nil {
+		t.Fatalf("build: %v", build.GetError())
+	}
+	var sqlText []string
+	for _, s := range build.GetStatements() {
+		sqlText = append(sqlText, s.GetSql())
+	}
+	joined := strings.ToUpper(strings.Join(sqlText, "\n"))
+	if strings.Contains(joined, "RENAME") || !strings.Contains(joined, "DROP COLUMN") || !strings.Contains(joined, "ADD COLUMN") {
+		t.Errorf("statements = %v", sqlText)
+	}
+}

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/compare_controller.dart';
 import '../domain/compare_models.dart';
 import 'migration_panel.dart';
+import 'rename_hint.dart';
 import 'risk_badge.dart';
 
 sealed class _Item {
@@ -165,7 +166,11 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
               flex: 2,
               child: Column(
                 children: [
-                  if (focused != null) _Detail(row: focused),
+                  if (focused != null)
+                    _Detail(
+                      row: focused,
+                      renamePartner: state.changes.renamePartnerOf(focused),
+                    ),
                   Expanded(child: MigrationPanel(tabId: widget.tabId)),
                 ],
               ),
@@ -194,6 +199,7 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
           _TableHeader(:final table, :final count) => _HeaderRow(table, count),
           _ChangeItem(:final row) => _ChangeRow(
             row: row,
+            renamePartner: state.changes.renamePartnerOf(row),
             selected: state.selected.contains(row.id),
             focused: row.id == _focusedId,
             onTap: () {
@@ -210,6 +216,10 @@ class _SchemaDiffViewState extends ConsumerState<SchemaDiffView> {
 
 extension on List<SchemaChangeRow> {
   int indexOfId(String? id) => indexWhere((c) => c.id == id);
+
+  SchemaChangeRow? renamePartnerOf(SchemaChangeRow row) => row.isPossibleRename
+      ? where((c) => c.id == row.possibleRenameWith).firstOrNull
+      : null;
 }
 
 class _NotCompared extends StatelessWidget {
@@ -257,6 +267,7 @@ class _HeaderRow extends StatelessWidget {
 class _ChangeRow extends StatelessWidget {
   const _ChangeRow({
     required this.row,
+    required this.renamePartner,
     required this.selected,
     required this.focused,
     required this.onTap,
@@ -264,6 +275,7 @@ class _ChangeRow extends StatelessWidget {
   });
 
   final SchemaChangeRow row;
+  final SchemaChangeRow? renamePartner;
   final bool selected;
   final bool focused;
   final VoidCallback onTap;
@@ -288,6 +300,11 @@ class _ChangeRow extends StatelessWidget {
             RiskBadge(row.risk),
             const SizedBox(width: 8),
             Expanded(child: Text(row.summary, overflow: TextOverflow.ellipsis)),
+            if (renamePartner case final partner?)
+              RenameHintBadge(
+                key: Key('rename-hint-${row.id}'),
+                partner: partner,
+              ),
             if (row.breaksAnyView)
               Tooltip(
                 message: 'Breaks ${row.breaksViews.join(', ')}',
@@ -306,9 +323,10 @@ class _ChangeRow extends StatelessWidget {
 }
 
 class _Detail extends StatelessWidget {
-  const _Detail({required this.row});
+  const _Detail({required this.row, required this.renamePartner});
 
   final SchemaChangeRow row;
+  final SchemaChangeRow? renamePartner;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -325,6 +343,8 @@ class _Detail extends StatelessWidget {
           Text('Breaks views: ${row.breaksViews.join(', ')}'),
         if (row.dependsOn.isNotEmpty)
           Text('Depends on: ${row.dependsOn.join(', ')}'),
+        if (renamePartner case final partner?)
+          Text(renameHintText(partner), key: const Key('rename-hint-detail')),
       ],
     ),
   );

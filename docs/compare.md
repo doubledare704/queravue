@@ -25,7 +25,7 @@ Everything runs in core behind `CompareService`; the app only drives it. The app
 - Views: only their names. A view on one side only is listed as "not migrated". Definitions are not compared and no view DDL is generated.
 - Counted but not compared: triggers, routines and generated columns on every SQL family; materialized views and partitions on PostgreSQL; check constraints on SQLite; time-series collections and validators the diff cannot express on MongoDB (`validators`).
 - Sequences, grants, extensions and anything else are neither compared nor counted.
-- No rename detection. A renamed column is a drop plus an add, and the app shows no rename hint.
+- No rename detection. A renamed column is a drop plus an add. When a table drops one column and adds another of the same type at the same position, both changes carry `possible_rename_with` (the id of the other) and the app shows a "Possible rename" badge on each. The hint never changes the migration: it still drops and adds, so the dropped column's values are not kept.
 
 **Risk grades.** Each change is `SAFE`, `DESTRUCTIVE` (drops data or structure), `LOSSY` (narrows a type) or `UNSUPPORTED` (cannot be migrated; the reason is shown). Selecting a subset pulls in what it depends on (a foreign key needs its table) and says so.
 
