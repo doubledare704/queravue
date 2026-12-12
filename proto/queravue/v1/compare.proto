@@ -714,6 +714,10 @@ message DropOrphanRequest {
   bool confirmed = 3;
   // Confirms the drop on a connection flagged production; needed after confirmed.
   bool production_confirmed = 4;
+  // source_revision from the response that asked for confirmation; a confirmation for another revision is refused.
+  string source_revision = 5;
+  // Forgets the record of a name the source no longer holds; the source is not changed. Needs source_revision.
+  bool forget_missing = 6;
 }
 
 // DropOrphanResponse reports the drop, or what the next confirmation is about.
@@ -726,4 +730,10 @@ message DropOrphanResponse {
   uint64 retained_bytes = 3;
   // The source connection is flagged production.
   bool production = 4;
+  // Identifies the saved source connection as inspected; send it back with each confirmation.
+  string source_revision = 5;
+  // The source holds neither a slot nor a publication under this name; any record is kept.
+  bool missing = 6;
+  // The record was forgotten after forget_missing; nothing on the source changed.
+  bool forgotten = 7;
 }

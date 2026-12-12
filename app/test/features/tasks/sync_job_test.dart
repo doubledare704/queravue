@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -233,6 +235,7 @@ void main() {
         [(false, false), (true, false)],
       );
       expect(h.sync.orphanDrops.first.source, 'c2');
+      expect(h.sync.orphanDrops.last.revision, 'r1');
       expect(find.text('• queravue_old (2.0 KiB retained)'), findsNothing);
       expect(find.text('The orphan slot was dropped.'), findsOneWidget);
     });
@@ -253,9 +256,11 @@ void main() {
               (true, true) => const DropOrphanResult(
                 dropped: true,
                 production: true,
+                sourceRevision: 'r1',
               ),
               (true, false) => const DropOrphanResult(
                 production: true,
+                sourceRevision: 'r1',
                 failure: CompareFailure(
                   CompareErrorKind.confirmationRequired,
                   'the source connection is flagged production',
@@ -263,6 +268,7 @@ void main() {
               ),
               _ => const DropOrphanResult(
                 production: true,
+                sourceRevision: 'r1',
                 failure: CompareFailure(
                   CompareErrorKind.confirmationRequired,
                   'dropping an orphan slot requires confirmation',
@@ -280,6 +286,7 @@ void main() {
         h.sync.orphanDrops.map((d) => (d.confirmed, d.production)).toList(),
         [(false, false), (true, false), (true, true)],
       );
+      expect(h.sync.orphanDrops.map((d) => d.revision), ['', 'r1', 'r1']);
       expect(find.text('• queravue_old (2.0 KiB retained)'), findsNothing);
     });
 
@@ -313,6 +320,91 @@ void main() {
       );
       expect(find.text('• queravue_old (2.0 KiB retained)'), findsOneWidget);
     });
+
+    Future<JobEditorHarness> launchWithOrphan(WidgetTester tester) async {
+      final h = JobEditorHarness(capabilities: _syncCaps);
+      h.sync.preflightResult = orphanPreflight;
+      await h.pumpLauncher(tester, _prefill);
+      await tester.ensureVisible(find.byKey(const Key('sync-run-preflight')));
+      await tester.tap(find.byKey(const Key('sync-run-preflight')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('sync-drop-orphan-queravue_old')),
+      );
+      return h;
+    }
+
+    Future<void> closeEditor(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('job-editor-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sync-preflight')), findsNothing);
+    }
+
+    testWidgets(
+      'a name the source no longer holds is forgotten only on request',
+      (tester) async {
+        final h = await showOrphan(
+          tester,
+          orphanDrop: (_, _) =>
+              const DropOrphanResult(missing: true, sourceRevision: 'r2'),
+        );
+        h.sync.orphanDrop = (_, _) => h.sync.orphanDrops.last.forget
+            ? const DropOrphanResult(forgotten: true, sourceRevision: 'r2')
+            : const DropOrphanResult(missing: true, sourceRevision: 'r2');
+        expect(find.text('Forget "queravue_old"?'), findsOneWidget);
+        expect(find.text('• queravue_old (2.0 KiB retained)'), findsOneWidget);
+        await answer(tester, 'confirm-accept');
+
+        expect(
+          h.sync.orphanDrops.map((d) => (d.forget, d.revision, d.confirmed)),
+          [(false, '', false), (true, 'r2', false)],
+        );
+        expect(find.text('• queravue_old (2.0 KiB retained)'), findsNothing);
+        expect(find.text('The record was forgotten.'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a second click waits for the first; closing cancels it', (
+      tester,
+    ) async {
+      final h = await launchWithOrphan(tester);
+      final gate = h.sync.orphanGate = Completer<void>();
+      final drop = find.byKey(const Key('sync-drop-orphan-queravue_old'));
+      await tester.tap(drop);
+      await tester.pump();
+      expect(tester.widget<TextButton>(drop).onPressed, isNull);
+      await tester.tap(drop, warnIfMissed: false);
+      await tester.pump();
+      expect(h.sync.orphanDrops, hasLength(1));
+
+      await closeEditor(tester);
+      expect(h.sync.orphanCancels, 1);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sync-slot-dialog')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'a confirmed drop that ends after the editor closed is ignored',
+      (tester) async {
+        final h = await launchWithOrphan(tester);
+        final gate = h.sync.orphanGate = Completer<void>();
+        h.sync.gateConfirmedOnly = true;
+        await tester.tap(
+          find.byKey(const Key('sync-drop-orphan-queravue_old')),
+        );
+        await tester.pumpAndSettle();
+        await answer(tester, 'confirm-accept');
+        expect(h.sync.orphanDrops.last.confirmed, isTrue);
+
+        await closeEditor(tester);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(h.sync.orphanCancels, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   testWidgets(

@@ -49,17 +49,26 @@ func (s *SyncService) DropOrphan(ctx context.Context, req *queravuev1.DropOrphan
 	result, err := syncpg.DropOrphan(ctx, s.conns, syncpg.OrphanDrop{
 		SourceConnID: req.GetSourceConnectionId(), Name: req.GetName(), Owned: s.ownedSyncHandles(),
 		Confirmed: req.GetConfirmed(), ProductionConfirmed: req.GetProductionConfirmed(),
+		SourceRevision: req.GetSourceRevision(), ForgetMissing: req.GetForgetMissing(),
 	}, s.log)
-	out := &queravuev1.DropOrphanResponse{RetainedBytes: result.State.RetainedBytes, Production: result.Production}
+	out := &queravuev1.DropOrphanResponse{RetainedBytes: result.State.RetainedBytes, Production: result.Production,
+		SourceRevision: result.SourceRevision, Missing: result.Missing}
 	if err != nil {
 		out.Error = orphanDropError(err)
 		return out, nil
 	}
 	switch {
+	case result.Missing && !result.Forget:
+		return out, nil
 	case result.NeedsConfirmation:
 		out.Error = &queravuev1.CompareError{Kind: queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_CONFIRMATION_REQUIRED,
 			Message: "dropping an orphan slot requires confirmation",
 			Hint:    "No job here owns this slot. If another Queravue uses the same source, the slot may be its own."}
+		return out, nil
+	case result.SourceChanged:
+		out.Error = &queravuev1.CompareError{Kind: queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_CONFLICT,
+			Message: "the source connection changed after the confirmation",
+			Hint:    "Nothing was dropped. Start again to confirm for the connection as it is now."}
 		return out, nil
 	case result.NeedsProductionConfirmation:
 		out.Error = &queravuev1.CompareError{Kind: queravuev1.CompareErrorKind_COMPARE_ERROR_KIND_CONFIRMATION_REQUIRED,
@@ -68,9 +77,10 @@ func (s *SyncService) DropOrphan(ctx context.Context, req *queravuev1.DropOrphan
 		return out, nil
 	}
 	if err := s.tasks.Runs.ForgetOrphan(ctx, req.GetSourceConnectionId(), req.GetName()); err != nil {
-		s.log.Warn("sync: dropped orphan stays recorded", "name", req.GetName(), "err", err)
+		s.log.Warn("sync: orphan stays recorded", "name", req.GetName(), "err", err)
 	}
-	out.Dropped = true
+	out.Dropped = result.Dropped
+	out.Forgotten = result.Forget
 	return out, nil
 }
 

@@ -188,12 +188,22 @@ class DropOrphanResult {
     this.failure,
     this.retainedBytes = 0,
     this.production = false,
+    this.sourceRevision = '',
+    this.missing = false,
+    this.forgotten = false,
   });
 
   final bool dropped;
   final CompareFailure? failure;
   final int retainedBytes;
   final bool production;
+
+  /// The saved source connection the confirmations apply to.
+  final String sourceRevision;
+
+  /// The source holds nothing under the name; its record is kept.
+  final bool missing;
+  final bool forgotten;
 
   bool get needsConfirmation =>
       failure?.kind == CompareErrorKind.confirmationRequired;

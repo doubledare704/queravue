@@ -4387,6 +4387,8 @@ class DropOrphanRequest extends $pb.GeneratedMessage {
     $core.String? name,
     $core.bool? confirmed,
     $core.bool? productionConfirmed,
+    $core.String? sourceRevision,
+    $core.bool? forgetMissing,
   }) {
     final result = create();
     if (sourceConnectionId != null)
@@ -4395,6 +4397,8 @@ class DropOrphanRequest extends $pb.GeneratedMessage {
     if (confirmed != null) result.confirmed = confirmed;
     if (productionConfirmed != null)
       result.productionConfirmed = productionConfirmed;
+    if (sourceRevision != null) result.sourceRevision = sourceRevision;
+    if (forgetMissing != null) result.forgetMissing = forgetMissing;
     return result;
   }
 
@@ -4415,6 +4419,8 @@ class DropOrphanRequest extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aOB(3, _omitFieldNames ? '' : 'confirmed')
     ..aOB(4, _omitFieldNames ? '' : 'productionConfirmed')
+    ..aOS(5, _omitFieldNames ? '' : 'sourceRevision')
+    ..aOB(6, _omitFieldNames ? '' : 'forgetMissing')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4475,6 +4481,26 @@ class DropOrphanRequest extends $pb.GeneratedMessage {
   $core.bool hasProductionConfirmed() => $_has(3);
   @$pb.TagNumber(4)
   void clearProductionConfirmed() => $_clearField(4);
+
+  /// source_revision from the response that asked for confirmation; a confirmation for another revision is refused.
+  @$pb.TagNumber(5)
+  $core.String get sourceRevision => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set sourceRevision($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSourceRevision() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSourceRevision() => $_clearField(5);
+
+  /// Forgets the record of a name the source no longer holds; the source is not changed. Needs source_revision.
+  @$pb.TagNumber(6)
+  $core.bool get forgetMissing => $_getBF(5);
+  @$pb.TagNumber(6)
+  set forgetMissing($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasForgetMissing() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearForgetMissing() => $_clearField(6);
 }
 
 /// DropOrphanResponse reports the drop, or what the next confirmation is about.
@@ -4484,12 +4510,18 @@ class DropOrphanResponse extends $pb.GeneratedMessage {
     CompareError? error,
     $fixnum.Int64? retainedBytes,
     $core.bool? production,
+    $core.String? sourceRevision,
+    $core.bool? missing,
+    $core.bool? forgotten,
   }) {
     final result = create();
     if (dropped != null) result.dropped = dropped;
     if (error != null) result.error = error;
     if (retainedBytes != null) result.retainedBytes = retainedBytes;
     if (production != null) result.production = production;
+    if (sourceRevision != null) result.sourceRevision = sourceRevision;
+    if (missing != null) result.missing = missing;
+    if (forgotten != null) result.forgotten = forgotten;
     return result;
   }
 
@@ -4513,6 +4545,9 @@ class DropOrphanResponse extends $pb.GeneratedMessage {
         3, _omitFieldNames ? '' : 'retainedBytes', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOB(4, _omitFieldNames ? '' : 'production')
+    ..aOS(5, _omitFieldNames ? '' : 'sourceRevision')
+    ..aOB(6, _omitFieldNames ? '' : 'missing')
+    ..aOB(7, _omitFieldNames ? '' : 'forgotten')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4575,6 +4610,36 @@ class DropOrphanResponse extends $pb.GeneratedMessage {
   $core.bool hasProduction() => $_has(3);
   @$pb.TagNumber(4)
   void clearProduction() => $_clearField(4);
+
+  /// Identifies the saved source connection as inspected; send it back with each confirmation.
+  @$pb.TagNumber(5)
+  $core.String get sourceRevision => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set sourceRevision($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSourceRevision() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSourceRevision() => $_clearField(5);
+
+  /// The source holds neither a slot nor a publication under this name; any record is kept.
+  @$pb.TagNumber(6)
+  $core.bool get missing => $_getBF(5);
+  @$pb.TagNumber(6)
+  set missing($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasMissing() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearMissing() => $_clearField(6);
+
+  /// The record was forgotten after forget_missing; nothing on the source changed.
+  @$pb.TagNumber(7)
+  $core.bool get forgotten => $_getBF(6);
+  @$pb.TagNumber(7)
+  set forgotten($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasForgotten() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearForgotten() => $_clearField(7);
 }
 
 const $core.bool _omitFieldNames =

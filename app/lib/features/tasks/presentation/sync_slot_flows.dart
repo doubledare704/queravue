@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
+import '../application/sync_preflight_controller.dart';
 import '../application/task_manager_controller.dart';
 import '../data/job_editor_repository.dart';
 import '../data/sync_repository.dart';
@@ -184,35 +185,83 @@ String _failureText(DropOrphanResult result) {
       : '${failure.message} ${failure.hint}';
 }
 
-/// Returns true when the orphan is gone from the source.
-Future<bool> dropOrphanFlow(
+/// Drops one orphan of [from]; a drop that ends after the editor closed or
+/// after a new preflight changes nothing on screen.
+Future<void> dropOrphanFlow(
   BuildContext context,
-  WidgetRef ref, {
+  SyncPreflightController controller, {
   required String sourceConnectionId,
   required String name,
+  required PreflightModel from,
 }) async {
-  final repo = ref.read(syncRepositoryProvider);
+  if (!controller.beginOrphanDrop(name)) return;
+  try {
+    final gone = await _orphanDrop(
+      context,
+      controller,
+      sourceConnectionId,
+      name,
+    );
+    if (gone && context.mounted) controller.forgetOrphan(name, from: from);
+  } finally {
+    controller.endOrphanDrop(name);
+  }
+}
+
+Future<bool> _orphanDrop(
+  BuildContext context,
+  SyncPreflightController controller,
+  String sourceConnectionId,
+  String name,
+) async {
   Future<DropOrphanResult?> call({
-    required bool confirmed,
+    bool confirmed = false,
     bool productionConfirmed = false,
+    String sourceRevision = '',
+    bool forgetMissing = false,
   }) async {
     try {
-      return await repo.dropOrphan(
+      final result = await controller.requestOrphanDrop(
         sourceConnectionId,
         name,
         confirmed: confirmed,
         productionConfirmed: productionConfirmed,
+        sourceRevision: sourceRevision,
+        forgetMissing: forgetMissing,
       );
+      return context.mounted ? result : null;
     } on Object catch (e) {
       if (context.mounted) _snack(context, _errorText(e));
       return null;
     }
   }
 
-  var result = await call(confirmed: false);
-  if (result == null) return false;
+  var result = await call();
+  if (result == null || !context.mounted) return false;
+  if (result.missing) {
+    final forget = await _ask(
+      context,
+      title: 'Forget "$name"?',
+      body:
+          'Nothing named "$name" is on this source now. If this connection '
+          'used to point at another server, the slot may still be there and '
+          'keep retaining WAL.\n\nForgetting only removes it from this list; '
+          'nothing on the source changes.',
+      action: 'Forget',
+    );
+    if (!forget || !context.mounted) return false;
+    result = await call(
+      forgetMissing: true,
+      sourceRevision: result.sourceRevision,
+    );
+    if (result == null || !context.mounted) return false;
+    _snack(
+      context,
+      result.forgotten ? 'The record was forgotten.' : _failureText(result),
+    );
+    return result.forgotten;
+  }
   if (result.needsConfirmation) {
-    if (!context.mounted) return false;
     final retained = result.retainedBytes > 0
         ? ' It retains ${formatBytes(result.retainedBytes)} of WAL.'
         : '';
@@ -224,12 +273,11 @@ Future<bool> dropOrphanFlow(
           '$retained\n\n${result.failure!.hint}',
       action: 'Drop slot',
     );
-    if (!ok) return false;
-    result = await call(confirmed: true);
-    if (result == null) return false;
+    if (!ok || !context.mounted) return false;
+    result = await call(confirmed: true, sourceRevision: result.sourceRevision);
+    if (result == null || !context.mounted) return false;
   }
   if (result.needsConfirmation && result.production) {
-    if (!context.mounted) return false;
     final ok = await _ask(
       context,
       title: 'Drop "$name" in production?',
@@ -238,14 +286,21 @@ Future<bool> dropOrphanFlow(
           '"$name" will be dropped there.',
       action: 'Drop in production',
     );
-    if (!ok) return false;
-    result = await call(confirmed: true, productionConfirmed: true);
-    if (result == null) return false;
+    if (!ok || !context.mounted) return false;
+    result = await call(
+      confirmed: true,
+      productionConfirmed: true,
+      sourceRevision: result.sourceRevision,
+    );
+    if (result == null || !context.mounted) return false;
   }
-  if (!context.mounted) return result.dropped;
   _snack(
     context,
-    result.dropped ? 'The orphan slot was dropped.' : _failureText(result),
+    result.dropped
+        ? 'The orphan slot was dropped.'
+        : result.missing
+        ? 'Nothing named "$name" is on this source now.'
+        : _failureText(result),
   );
   return result.dropped;
 }

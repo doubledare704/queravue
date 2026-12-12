@@ -3,6 +3,8 @@ package logical
 import (
 	"context"
 	"strings"
+
+	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
 
 const slotPrefix = "queravue_"
@@ -44,4 +46,27 @@ func (s *Source) InspectOrphan(ctx context.Context, name string) (OrphanState, e
 	}
 	state.RetainedBytes = uint64(retained) //nolint:gosec // clamped via GREATEST(..., 0)
 	return state, nil
+}
+
+// DropOrphan drops only what InspectOrphan found: the slot of the connected
+// database, if it is still idle, and the publication.
+func (s *Source) DropOrphan(ctx context.Context, name string, found OrphanState) error {
+	conn, err := s.sqlConn(ctx)
+	if err != nil {
+		return err
+	}
+	if found.Slot {
+		_, err = conn.Exec(ctx, `
+			SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots
+			WHERE slot_name = $1 AND database = current_database() AND NOT active`, name)
+		if err != nil {
+			return classifyPG(engineID, "drop orphan slot", err, s.cfg.Secret)
+		}
+	}
+	if found.Publication {
+		if _, err := conn.Exec(ctx, "DROP PUBLICATION IF EXISTS "+sqldialect.Postgres.QuoteIdent(name)); err != nil {
+			return classifyPG(engineID, "drop orphan publication", err, s.cfg.Secret)
+		}
+	}
+	return nil
 }

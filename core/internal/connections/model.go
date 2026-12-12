@@ -3,6 +3,9 @@
 package connections
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"maps"
 	"strings"
@@ -65,6 +68,21 @@ type Connection struct {
 	TLS       *TLSSettings `json:"tls,omitempty"`
 	CreatedAt time.Time    `json:"createdAt"`
 	UpdatedAt time.Time    `json:"updatedAt"`
+}
+
+// Revision changes whenever c is saved, so a confirmation can be tied to the connection it was given for.
+func (c Connection) Revision() string {
+	identity, _ := json.Marshal(struct {
+		Engine     string
+		Params     map[string]string
+		Production bool
+		SecretRef  string
+		SSH        *SSHTunnel
+		TLS        *TLSSettings
+		UpdatedAt  time.Time
+	}{c.EngineID, c.Params, c.Production, c.SecretRef, c.SSH, c.TLS, c.UpdatedAt})
+	sum := sha256.Sum256(identity)
+	return hex.EncodeToString(sum[:12])
 }
 
 // HasPassword reports whether a password is stored for c.

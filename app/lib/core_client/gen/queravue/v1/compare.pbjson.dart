@@ -1618,6 +1618,8 @@ const DropOrphanRequest$json = {
       '5': 8,
       '10': 'productionConfirmed'
     },
+    {'1': 'source_revision', '3': 5, '4': 1, '5': 9, '10': 'sourceRevision'},
+    {'1': 'forget_missing', '3': 6, '4': 1, '5': 8, '10': 'forgetMissing'},
   ],
 };
 
@@ -1626,7 +1628,8 @@ final $typed_data.Uint8List dropOrphanRequestDescriptor = $convert.base64Decode(
     'ChFEcm9wT3JwaGFuUmVxdWVzdBIwChRzb3VyY2VfY29ubmVjdGlvbl9pZBgBIAEoCVISc291cm'
     'NlQ29ubmVjdGlvbklkEhIKBG5hbWUYAiABKAlSBG5hbWUSHAoJY29uZmlybWVkGAMgASgIUglj'
     'b25maXJtZWQSMQoUcHJvZHVjdGlvbl9jb25maXJtZWQYBCABKAhSE3Byb2R1Y3Rpb25Db25maX'
-    'JtZWQ=');
+    'JtZWQSJwoPc291cmNlX3JldmlzaW9uGAUgASgJUg5zb3VyY2VSZXZpc2lvbhIlCg5mb3JnZXRf'
+    'bWlzc2luZxgGIAEoCFINZm9yZ2V0TWlzc2luZw==');
 
 @$core.Deprecated('Use dropOrphanResponseDescriptor instead')
 const DropOrphanResponse$json = {
@@ -1643,6 +1646,9 @@ const DropOrphanResponse$json = {
     },
     {'1': 'retained_bytes', '3': 3, '4': 1, '5': 4, '10': 'retainedBytes'},
     {'1': 'production', '3': 4, '4': 1, '5': 8, '10': 'production'},
+    {'1': 'source_revision', '3': 5, '4': 1, '5': 9, '10': 'sourceRevision'},
+    {'1': 'missing', '3': 6, '4': 1, '5': 8, '10': 'missing'},
+    {'1': 'forgotten', '3': 7, '4': 1, '5': 8, '10': 'forgotten'},
   ],
 };
 
@@ -1650,5 +1656,6 @@ const DropOrphanResponse$json = {
 final $typed_data.Uint8List dropOrphanResponseDescriptor = $convert.base64Decode(
     'ChJEcm9wT3JwaGFuUmVzcG9uc2USGAoHZHJvcHBlZBgBIAEoCFIHZHJvcHBlZBIvCgVlcnJvch'
     'gCIAEoCzIZLnF1ZXJhdnVlLnYxLkNvbXBhcmVFcnJvclIFZXJyb3ISJQoOcmV0YWluZWRfYnl0'
-    'ZXMYAyABKARSDXJldGFpbmVkQnl0ZXMSHgoKcHJvZHVjdGlvbhgEIAEoCFIKcHJvZHVjdGlvbg'
-    '==');
+    'ZXMYAyABKARSDXJldGFpbmVkQnl0ZXMSHgoKcHJvZHVjdGlvbhgEIAEoCFIKcHJvZHVjdGlvbh'
+    'InCg9zb3VyY2VfcmV2aXNpb24YBSABKAlSDnNvdXJjZVJldmlzaW9uEhgKB21pc3NpbmcYBiAB'
+    'KAhSB21pc3NpbmcSHAoJZm9yZ290dGVuGAcgASgIUglmb3Jnb3R0ZW4=');

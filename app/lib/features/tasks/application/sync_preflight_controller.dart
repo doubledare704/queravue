@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
@@ -22,6 +24,7 @@ class SyncPreflightState {
     this.sourceNamespace = '',
     this.targetNamespace = '',
     this.errorText,
+    this.droppingOrphans = const {},
   });
 
   final bool running;
@@ -34,6 +37,7 @@ class SyncPreflightState {
   final String sourceNamespace;
   final String targetNamespace;
   final String? errorText;
+  final Set<String> droppingOrphans;
 
   SyncPreflightState copyWith({
     bool? running,
@@ -47,6 +51,7 @@ class SyncPreflightState {
     String? targetNamespace,
     String? errorText,
     bool clearError = false,
+    Set<String>? droppingOrphans,
   }) => SyncPreflightState(
     running: running ?? this.running,
     loadingTables: loadingTables ?? this.loadingTables,
@@ -58,6 +63,7 @@ class SyncPreflightState {
     sourceNamespace: sourceNamespace ?? this.sourceNamespace,
     targetNamespace: targetNamespace ?? this.targetNamespace,
     errorText: clearError ? null : (errorText ?? this.errorText),
+    droppingOrphans: droppingOrphans ?? this.droppingOrphans,
   );
 
   // Accepting unlimited WAL answers the preflight; it does not make it stale.
@@ -92,8 +98,17 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
 
   final JobEditorRequest request;
 
+  late Completer<void> _closed;
+
   @override
-  SyncPreflightState build() => const SyncPreflightState();
+  SyncPreflightState build() {
+    final closed = Completer<void>();
+    _closed = closed;
+    ref.onDispose(() {
+      if (!closed.isCompleted) closed.complete();
+    });
+    return const SyncPreflightState();
+  }
 
   Future<void> run(SyncDraft spec) async {
     if (state.running) return;
@@ -121,18 +136,60 @@ class SyncPreflightController extends Notifier<SyncPreflightState> {
 
   void accept(SyncDraft spec) => state = state.copyWith(acceptedSpec: spec);
 
-  void forgetOrphan(String name) {
-    final result = state.result;
-    if (result == null) return;
+  /// False while a drop of [name] is already running.
+  bool beginOrphanDrop(String name) {
+    if (!ref.mounted || state.droppingOrphans.contains(name)) return false;
+    state = state.copyWith(droppingOrphans: {...state.droppingOrphans, name});
+    return true;
+  }
+
+  void endOrphanDrop(String name) {
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      droppingOrphans: {...state.droppingOrphans}..remove(name),
+    );
+  }
+
+  /// Null when the editor closed first; closing it cancels the call.
+  Future<DropOrphanResult?> requestOrphanDrop(
+    String sourceConnectionId,
+    String name, {
+    bool confirmed = false,
+    bool productionConfirmed = false,
+    String sourceRevision = '',
+    bool forgetMissing = false,
+  }) async {
+    if (!ref.mounted) return null;
+    final repo = ref.read(syncRepositoryProvider);
+    try {
+      final result = await repo.dropOrphan(
+        sourceConnectionId,
+        name,
+        confirmed: confirmed,
+        productionConfirmed: productionConfirmed,
+        sourceRevision: sourceRevision,
+        forgetMissing: forgetMissing,
+        cancelled: _closed.future,
+      );
+      return ref.mounted ? result : null;
+    } on GrpcError catch (e) {
+      if (!ref.mounted || e.code == StatusCode.cancelled) return null;
+      rethrow;
+    }
+  }
+
+  /// Applies only while [from] is still the preflight on screen.
+  void forgetOrphan(String name, {required PreflightModel from}) {
+    if (!ref.mounted || !identical(state.result, from)) return;
     state = state.copyWith(
       result: PreflightModel(
-        checks: result.checks,
+        checks: from.checks,
         orphans: [
-          for (final o in result.orphans)
+          for (final o in from.orphans)
             if (o.name != name) o,
         ],
-        willCreate: result.willCreate,
-        error: result.error,
+        willCreate: from.willCreate,
+        error: from.error,
       ),
     );
   }

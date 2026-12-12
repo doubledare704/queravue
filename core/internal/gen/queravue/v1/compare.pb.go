@@ -3913,8 +3913,12 @@ type DropOrphanRequest struct {
 	Confirmed bool `protobuf:"varint,3,opt,name=confirmed,proto3" json:"confirmed,omitempty"`
 	// Confirms the drop on a connection flagged production; needed after confirmed.
 	ProductionConfirmed bool `protobuf:"varint,4,opt,name=production_confirmed,json=productionConfirmed,proto3" json:"production_confirmed,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// source_revision from the response that asked for confirmation; a confirmation for another revision is refused.
+	SourceRevision string `protobuf:"bytes,5,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	// Forgets the record of a name the source no longer holds; the source is not changed. Needs source_revision.
+	ForgetMissing bool `protobuf:"varint,6,opt,name=forget_missing,json=forgetMissing,proto3" json:"forget_missing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DropOrphanRequest) Reset() {
@@ -3975,6 +3979,20 @@ func (x *DropOrphanRequest) GetProductionConfirmed() bool {
 	return false
 }
 
+func (x *DropOrphanRequest) GetSourceRevision() string {
+	if x != nil {
+		return x.SourceRevision
+	}
+	return ""
+}
+
+func (x *DropOrphanRequest) GetForgetMissing() bool {
+	if x != nil {
+		return x.ForgetMissing
+	}
+	return false
+}
+
 // DropOrphanResponse reports the drop, or what the next confirmation is about.
 type DropOrphanResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3985,7 +4003,13 @@ type DropOrphanResponse struct {
 	// WAL the slot retains, read before the drop.
 	RetainedBytes uint64 `protobuf:"varint,3,opt,name=retained_bytes,json=retainedBytes,proto3" json:"retained_bytes,omitempty"`
 	// The source connection is flagged production.
-	Production    bool `protobuf:"varint,4,opt,name=production,proto3" json:"production,omitempty"`
+	Production bool `protobuf:"varint,4,opt,name=production,proto3" json:"production,omitempty"`
+	// Identifies the saved source connection as inspected; send it back with each confirmation.
+	SourceRevision string `protobuf:"bytes,5,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	// The source holds neither a slot nor a publication under this name; any record is kept.
+	Missing bool `protobuf:"varint,6,opt,name=missing,proto3" json:"missing,omitempty"`
+	// The record was forgotten after forget_missing; nothing on the source changed.
+	Forgotten     bool `protobuf:"varint,7,opt,name=forgotten,proto3" json:"forgotten,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4044,6 +4068,27 @@ func (x *DropOrphanResponse) GetRetainedBytes() uint64 {
 func (x *DropOrphanResponse) GetProduction() bool {
 	if x != nil {
 		return x.Production
+	}
+	return false
+}
+
+func (x *DropOrphanResponse) GetSourceRevision() string {
+	if x != nil {
+		return x.SourceRevision
+	}
+	return ""
+}
+
+func (x *DropOrphanResponse) GetMissing() bool {
+	if x != nil {
+		return x.Missing
+	}
+	return false
+}
+
+func (x *DropOrphanResponse) GetForgotten() bool {
+	if x != nil {
+		return x.Forgotten
 	}
 	return false
 }
@@ -4316,19 +4361,24 @@ const file_queravue_v1_compare_proto_rawDesc = "" +
 	"\tconfirmed\x18\x02 \x01(\bR\tconfirmed\"]\n" +
 	"\x10DropSlotResponse\x12\x18\n" +
 	"\adropped\x18\x01 \x01(\bR\adropped\x12/\n" +
-	"\x05error\x18\x02 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\"\xaa\x01\n" +
+	"\x05error\x18\x02 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\"\xfa\x01\n" +
 	"\x11DropOrphanRequest\x120\n" +
 	"\x14source_connection_id\x18\x01 \x01(\tR\x12sourceConnectionId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
 	"\tconfirmed\x18\x03 \x01(\bR\tconfirmed\x121\n" +
-	"\x14production_confirmed\x18\x04 \x01(\bR\x13productionConfirmed\"\xa6\x01\n" +
+	"\x14production_confirmed\x18\x04 \x01(\bR\x13productionConfirmed\x12'\n" +
+	"\x0fsource_revision\x18\x05 \x01(\tR\x0esourceRevision\x12%\n" +
+	"\x0eforget_missing\x18\x06 \x01(\bR\rforgetMissing\"\x87\x02\n" +
 	"\x12DropOrphanResponse\x12\x18\n" +
 	"\adropped\x18\x01 \x01(\bR\adropped\x12/\n" +
 	"\x05error\x18\x02 \x01(\v2\x19.queravue.v1.CompareErrorR\x05error\x12%\n" +
 	"\x0eretained_bytes\x18\x03 \x01(\x04R\rretainedBytes\x12\x1e\n" +
 	"\n" +
 	"production\x18\x04 \x01(\bR\n" +
-	"production*\x8e\x03\n" +
+	"production\x12'\n" +
+	"\x0fsource_revision\x18\x05 \x01(\tR\x0esourceRevision\x12\x18\n" +
+	"\amissing\x18\x06 \x01(\bR\amissing\x12\x1c\n" +
+	"\tforgotten\x18\a \x01(\bR\tforgotten*\x8e\x03\n" +
 	"\x10CompareErrorKind\x12\"\n" +
 	"\x1eCOMPARE_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aCOMPARE_ERROR_KIND_INVALID\x10\x01\x12\"\n" +

@@ -89,15 +89,15 @@ class SyncPreflightPanel extends ConsumerWidget {
                         ),
                         TextButton(
                           key: Key('sync-drop-orphan-${orphan.name}'),
-                          onPressed: () async {
-                            final dropped = await dropOrphanFlow(
-                              context,
-                              ref,
-                              sourceConnectionId: sync.sourceConnectionId,
-                              name: orphan.name,
-                            );
-                            if (dropped) controller.forgetOrphan(orphan.name);
-                          },
+                          onPressed: state.droppingOrphans.contains(orphan.name)
+                              ? null
+                              : () => dropOrphanFlow(
+                                  context,
+                                  controller,
+                                  sourceConnectionId: sync.sourceConnectionId,
+                                  name: orphan.name,
+                                  from: result,
+                                ),
                           child: const Text('Drop…'),
                         ),
                       ],

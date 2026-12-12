@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
@@ -17,11 +19,15 @@ abstract interface class SyncRepository {
 
   Future<DropSlotResult> dropSlot(String jobId, {required bool confirmed});
 
+  /// Completing [cancelled] cancels the call.
   Future<DropOrphanResult> dropOrphan(
     String sourceConnectionId,
     String name, {
-    required bool confirmed,
+    bool confirmed = false,
     bool productionConfirmed = false,
+    String sourceRevision = '',
+    bool forgetMissing = false,
+    Future<void>? cancelled,
   });
 }
 
@@ -80,23 +86,33 @@ class GrpcSyncRepository implements SyncRepository {
   Future<DropOrphanResult> dropOrphan(
     String sourceConnectionId,
     String name, {
-    required bool confirmed,
+    bool confirmed = false,
     bool productionConfirmed = false,
+    String sourceRevision = '',
+    bool forgetMissing = false,
+    Future<void>? cancelled,
   }) async {
-    final r = await _client.dropOrphan(
+    final call = _client.dropOrphan(
       pb.DropOrphanRequest(
         sourceConnectionId: sourceConnectionId,
         name: name,
         confirmed: confirmed,
         productionConfirmed: productionConfirmed,
+        sourceRevision: sourceRevision,
+        forgetMissing: forgetMissing,
       ),
       options: _options,
     );
+    unawaited(cancelled?.then((_) => call.cancel()));
+    final r = await call;
     return DropOrphanResult(
       dropped: r.dropped,
       failure: r.hasError() ? failureFromProto(r.error) : null,
       retainedBytes: r.retainedBytes.toInt(),
       production: r.production,
+      sourceRevision: r.sourceRevision,
+      missing: r.missing,
+      forgotten: r.forgotten,
     );
   }
 }
