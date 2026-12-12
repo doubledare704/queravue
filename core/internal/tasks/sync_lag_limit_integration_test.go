@@ -119,7 +119,14 @@ func TestIntegrationSyncLagLimitStopsBlockedTarget(t *testing.T) {
 	if stoppedAfter < limit {
 		t.Fatalf("stopped after %v, before the %v limit", stoppedAfter, limit)
 	}
-	if n := <-notifications; n.Status != tasks.StatusNeedsAttention || n.JobID != job.GetId() {
-		t.Fatalf("lag notification: %+v", n)
+	select {
+	case n := <-notifications:
+		if n.Status != tasks.StatusNeedsAttention || n.JobID != job.GetId() {
+			t.Fatalf("lag notification: %+v", n)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("no lag notification for job %s within 30s", job.GetId())
+	case <-ctx.Done():
+		t.Fatalf("no lag notification for job %s: %v", job.GetId(), ctx.Err())
 	}
 }

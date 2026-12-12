@@ -5,6 +5,55 @@ import '../../compare/domain/data_compare_models.dart';
 
 enum InitialCopyChoice { copy, reconcile, skip }
 
+/// Bounds of a sync job's lag limit, in seconds; core enforces the same.
+const minLagLimitSeconds = 60;
+const maxLagLimitSeconds = 24 * 60 * 60;
+
+/// Shown, and blocks saving, when the lag limit text is not valid.
+const lagLimitProblem =
+    'Set the lag limit as minutes or minutes:seconds, from 1 minute to 24 hours.';
+
+final _lagMinutes = RegExp(r'^(\d+)$');
+final _lagMinutesSeconds = RegExp(r'^(\d+):([0-5]\d)$');
+
+/// Parses the lag limit field: blank is the default (0), `90` is 90
+/// minutes and `1:59` is 1 minute 59 seconds. Returns null for anything
+/// else, including values outside 1 minute to 24 hours, so it is never
+/// saved silently as something the field does not show.
+int? parseLagLimit(String text) {
+  final t = text.trim();
+  if (t.isEmpty) return 0;
+  final m = _lagMinutes.firstMatch(t);
+  final ms = _lagMinutesSeconds.firstMatch(t);
+  final int? seconds;
+  if (m != null) {
+    final minutes = int.tryParse(m[1]!);
+    seconds = minutes == null ? null : minutes * 60;
+  } else if (ms != null) {
+    final minutes = int.tryParse(ms[1]!);
+    seconds = minutes == null ? null : minutes * 60 + int.parse(ms[2]!);
+  } else {
+    seconds = null;
+  }
+  if (seconds == null ||
+      seconds < minLagLimitSeconds ||
+      seconds > maxLagLimitSeconds) {
+    return null;
+  }
+  return seconds;
+}
+
+/// Formats a lag limit for the field: blank for the default, whole
+/// minutes as `90`, anything else exactly as `1:59`.
+String formatLagLimit(int seconds) {
+  if (seconds <= 0) return '';
+  final minutes = seconds ~/ 60;
+  final rest = seconds % 60;
+  return rest == 0 ? '$minutes' : '$minutes:${'$rest'.padLeft(2, '0')}';
+}
+
+const _unset = Object();
+
 @immutable
 class SyncDraft {
   const SyncDraft({
@@ -17,6 +66,7 @@ class SyncDraft {
     this.sourceHandle = '',
     this.allowUnboundedWal = false,
     this.lagLimitSeconds = 0,
+    this.lagLimitText,
   });
 
   final String sourceConnectionId;
@@ -29,6 +79,15 @@ class SyncDraft {
   final bool allowUnboundedWal;
   final int lagLimitSeconds;
 
+  /// What the user typed in the lag limit field when it is not the
+  /// canonical form of [lagLimitSeconds]; null otherwise. When it does not
+  /// parse, the editor shows [lagLimitProblem] and saving is blocked.
+  final String? lagLimitText;
+
+  /// True when the lag limit field holds text that cannot be saved.
+  bool get lagLimitInvalid =>
+      lagLimitText != null && parseLagLimit(lagLimitText!) == null;
+
   SyncDraft copyWith({
     String? sourceConnectionId,
     String? targetConnectionId,
@@ -39,6 +98,7 @@ class SyncDraft {
     String? sourceHandle,
     bool? allowUnboundedWal,
     int? lagLimitSeconds,
+    Object? lagLimitText = _unset,
   }) => SyncDraft(
     sourceConnectionId: sourceConnectionId ?? this.sourceConnectionId,
     targetConnectionId: targetConnectionId ?? this.targetConnectionId,
@@ -49,7 +109,23 @@ class SyncDraft {
     sourceHandle: sourceHandle ?? this.sourceHandle,
     allowUnboundedWal: allowUnboundedWal ?? this.allowUnboundedWal,
     lagLimitSeconds: lagLimitSeconds ?? this.lagLimitSeconds,
+    lagLimitText: identical(lagLimitText, _unset)
+        ? this.lagLimitText
+        : lagLimitText as String?,
   );
+
+  /// Applies what the user typed in the lag limit field. Valid text sets
+  /// [lagLimitSeconds]; invalid text keeps the last valid value and is
+  /// kept as typed so the field and the error stay in step.
+  SyncDraft withLagLimitText(String text) {
+    final seconds = parseLagLimit(text);
+    return copyWith(
+      lagLimitSeconds: seconds,
+      lagLimitText: seconds != null && formatLagLimit(seconds) == text.trim()
+          ? null
+          : text,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -62,7 +138,8 @@ class SyncDraft {
       other.replayDeletes == replayDeletes &&
       other.sourceHandle == sourceHandle &&
       other.allowUnboundedWal == allowUnboundedWal &&
-      other.lagLimitSeconds == lagLimitSeconds;
+      other.lagLimitSeconds == lagLimitSeconds &&
+      other.lagLimitText == lagLimitText;
 
   @override
   int get hashCode => Object.hash(
@@ -75,6 +152,7 @@ class SyncDraft {
     sourceHandle,
     allowUnboundedWal,
     lagLimitSeconds,
+    lagLimitText,
   );
 }
 

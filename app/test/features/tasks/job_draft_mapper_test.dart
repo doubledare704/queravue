@@ -215,4 +215,30 @@ void main() {
     );
     expect(back.sync.lagLimitSeconds, 5400);
   });
+
+  test(
+    'the lag limit field parses minutes or m:ss within 1 minute to 24 h',
+    () {
+      expect(parseLagLimit(''), 0);
+      expect(parseLagLimit(' 90 '), 5400);
+      expect(parseLagLimit('1:59'), 119);
+      expect(parseLagLimit('1440'), 86400);
+      for (final bad in [
+        '14400',
+        '0',
+        '0:59',
+        '1.5',
+        '90s',
+        '1:5',
+        '1:60',
+        '-1',
+      ]) {
+        expect(parseLagLimit(bad), isNull, reason: bad);
+      }
+      expect(formatLagLimit(0), '');
+      expect(formatLagLimit(5400), '90');
+      expect(formatLagLimit(119), '1:59');
+      expect(formatLagLimit(3605), '60:05');
+    },
+  );
 }
