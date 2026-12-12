@@ -102,6 +102,8 @@ const (
 	FileKind_FILE_KIND_SQL FileKind = 1
 	// A .mongo.js script.
 	FileKind_FILE_KIND_MONGO FileKind = 2
+	// A .qvdash.json dashboard (ADR 0037). Has no header metadata.
+	FileKind_FILE_KIND_DASHBOARD FileKind = 3
 )
 
 // Enum value maps for FileKind.
@@ -110,11 +112,13 @@ var (
 		0: "FILE_KIND_UNSPECIFIED",
 		1: "FILE_KIND_SQL",
 		2: "FILE_KIND_MONGO",
+		3: "FILE_KIND_DASHBOARD",
 	}
 	FileKind_value = map[string]int32{
 		"FILE_KIND_UNSPECIFIED": 0,
 		"FILE_KIND_SQL":         1,
 		"FILE_KIND_MONGO":       2,
+		"FILE_KIND_DASHBOARD":   3,
 	}
 )
 
@@ -1893,11 +1897,12 @@ const file_queravue_v1_workspace_proto_rawDesc = "" +
 	"#WORKSPACE_ERROR_KIND_ALREADY_EXISTS\x10\x03\x12!\n" +
 	"\x1dWORKSPACE_ERROR_KIND_CONFLICT\x10\x04\x12\"\n" +
 	"\x1eWORKSPACE_ERROR_KIND_TOO_LARGE\x10\x05\x12\x1b\n" +
-	"\x17WORKSPACE_ERROR_KIND_IO\x10\x06*M\n" +
+	"\x17WORKSPACE_ERROR_KIND_IO\x10\x06*f\n" +
 	"\bFileKind\x12\x19\n" +
 	"\x15FILE_KIND_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rFILE_KIND_SQL\x10\x01\x12\x13\n" +
-	"\x0fFILE_KIND_MONGO\x10\x02*\x8e\x01\n" +
+	"\x0fFILE_KIND_MONGO\x10\x02\x12\x17\n" +
+	"\x13FILE_KIND_DASHBOARD\x10\x03*\x8e\x01\n" +
 	"\n" +
 	"ChangeKind\x12\x1b\n" +
 	"\x17CHANGE_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +

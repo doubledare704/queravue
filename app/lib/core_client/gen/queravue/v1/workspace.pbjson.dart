@@ -45,13 +45,14 @@ const FileKind$json = {
     {'1': 'FILE_KIND_UNSPECIFIED', '2': 0},
     {'1': 'FILE_KIND_SQL', '2': 1},
     {'1': 'FILE_KIND_MONGO', '2': 2},
+    {'1': 'FILE_KIND_DASHBOARD', '2': 3},
   ],
 };
 
 /// Descriptor for `FileKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List fileKindDescriptor = $convert.base64Decode(
     'CghGaWxlS2luZBIZChVGSUxFX0tJTkRfVU5TUEVDSUZJRUQQABIRCg1GSUxFX0tJTkRfU1FMEA'
-    'ESEwoPRklMRV9LSU5EX01PTkdPEAI=');
+    'ESEwoPRklMRV9LSU5EX01PTkdPEAISFwoTRklMRV9LSU5EX0RBU0hCT0FSRBAD');
 
 @$core.Deprecated('Use changeKindDescriptor instead')
 const ChangeKind$json = {
