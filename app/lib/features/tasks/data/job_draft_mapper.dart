@@ -116,6 +116,7 @@ pb.SyncSpec _syncToProto(SyncDraft s) => pb.SyncSpec(
   retainedBytesLimit: Int64(s.retainedBytesLimit),
   replayDeletes: s.replayDeletes,
   sourceHandle: s.sourceHandle,
+  allowUnboundedWal: s.allowUnboundedWal,
 );
 
 SyncDraft _syncFromProto(pb.SyncSpec s) => SyncDraft(
@@ -131,6 +132,7 @@ SyncDraft _syncFromProto(pb.SyncSpec s) => SyncDraft(
   retainedBytesLimit: s.retainedBytesLimit.toInt(),
   replayDeletes: s.replayDeletes,
   sourceHandle: s.sourceHandle,
+  allowUnboundedWal: s.allowUnboundedWal,
 );
 
 pb.Trigger triggerToProto(TriggerModel t) {

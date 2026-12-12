@@ -23,6 +23,7 @@ class SyncPreflightPanel extends ConsumerWidget {
     final controller = ref.read(
       syncPreflightControllerProvider(request).notifier,
     );
+    final editor = ref.read(jobEditorControllerProvider(request).notifier);
     final result = state.resultFor(sync);
     final stale = state.result != null && result == null;
     final ready =
@@ -82,8 +83,24 @@ class SyncPreflightPanel extends ConsumerWidget {
                       '${orphan.retainedBytes > 0 ? ' (${formatBytes(orphan.retainedBytes)} retained)' : ''}',
                     ),
                 ],
+                if (result.unboundedWal)
+                  CheckboxListTile(
+                    key: const Key('sync-allow-unbounded-wal'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text(
+                      'Let the slot keep unlimited WAL on the source',
+                    ),
+                    subtitle: const Text(
+                      'While the job is stopped nothing limits the slot; '
+                      'you get reminders as it grows.',
+                    ),
+                    value: sync.allowUnboundedWal,
+                    onChanged: (v) =>
+                        editor.updateSync(sync.copyWith(allowUnboundedWal: v)),
+                  ),
                 if (result.hasFailures)
-                  state.acceptedSpec == sync
+                  state.accepted(sync)
                       ? const NoteText(
                           'Failed checks accepted. The sync may not start.',
                           key: Key('sync-preflight-accepted'),
