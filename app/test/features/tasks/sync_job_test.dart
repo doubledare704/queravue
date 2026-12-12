@@ -221,6 +221,31 @@ void main() {
     },
   );
 
+  testWidgets('the lag limit is saved in seconds and capped at 24 hours', (
+    tester,
+  ) async {
+    final h = JobEditorHarness(capabilities: _syncCaps);
+    h.sync.preflightResult = const PreflightModel();
+    await h.pumpEditor(tester, request: _prefill);
+    final field = find.descendant(
+      of: find.byKey(const Key('sync-lag-limit')),
+      matching: find.byType(TextField),
+    );
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '5000');
+    await tester.pumpAndSettle();
+    expect(find.text('1440'), findsOneWidget);
+    await tester.enterText(field, '90');
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('sync-run-preflight')));
+    await tester.tap(find.byKey(const Key('sync-run-preflight')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('job-editor-save')));
+    await tester.pumpAndSettle();
+    expect(h.editor.saves.single.draft.sync.lagLimitSeconds, 90 * 60);
+  });
+
   testWidgets('a core error from the preflight is shown and blocks saving', (
     tester,
   ) async {

@@ -62,7 +62,7 @@ An idle slot makes the source keep WAL until its disk fills. This is the most da
 
 - **Ownership.** Core records the slot before creating it (`sync_slots` in `tasks.db`); a slot belongs to one job and one source connection.
 - **Threshold.** The guard samples retained WAL once a second and compares it with the job's limit, 1 GiB when unset. Above it the job stops in `NEEDS_ATTENTION` ("retained WAL exceeded the limit; drop the slot and re-copy"), is disabled and the job's failure notification goes out. The same limit applies during the initial copy. The guard runs only while the hosting process runs, which is why preflight also warns about a missing `max_slot_wal_keep_size`.
-- **Lag.** If the oldest change waiting on the target is more than 30 minutes old (fixed, not a setting) the job stops in `NEEDS_ATTENTION` ("target lag exceeded the limit").
+- **Lag.** If the oldest change waiting on the target is older than the job's lag limit (default 30 minutes, from 1 minute to 24 hours; changing it keeps the checkpoint) the job stops in `NEEDS_ATTENTION` ("target lag exceeded the limit").
 - **Disabled jobs** keep their slot; it still holds WAL until you drop it or delete the job. The status panel shows that WAL ("Slot holds 3.0 GiB of WAL on the source, read …"), read from the source at most every 30 seconds with a 3-second timeout; when the source cannot be read it shows Unknown, never 0. The job list marks such a job with a slot icon.
 - **Reminders.** Every 5 minutes core reads the slots of disabled jobs. Above the job's limit it sends a failure notification ("slot still holds WAL") the first time, then again each time the slot has grown by another limit or a day has passed, never more than once an hour. The guard's own stop counts as the first notice. Editing the job starts the reminders over.
 - **Delete.** Deleting a job drops its slot and publication first, after a confirmation that says so. If the source cannot be reached the app asks "Delete anyway?"; the job is then deleted, the slot is recorded as an orphan and a warning is logged, and the slot stays on the source until you drop it there.
@@ -74,7 +74,7 @@ An idle slot makes the source keep WAL until its disk fills. This is the most da
 | Setting | Value |
 |---|---|
 | Retained WAL limit | job setting, default 1 GiB |
-| Lag limit | 30 minutes, fixed |
+| Lag limit | job setting, default 30 minutes, 1 minute to 24 hours |
 | Batch | 1,000 changes or 250 ms |
 | Source transaction buffer | Raw messages, in memory up to 4 MiB, then a temporary file; 4 GiB per transaction, a larger one stops the job in `NEEDS_ATTENTION` ("sync mapping or transaction requires attention; run preflight") |
 

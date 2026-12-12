@@ -6,6 +6,7 @@ import 'package:queravue/features/schema/domain/schema_models.dart';
 import 'package:queravue/features/table_view/domain/table_models.dart';
 import 'package:queravue/features/tasks/data/job_draft_mapper.dart';
 import 'package:queravue/features/tasks/domain/job_draft.dart';
+import 'package:queravue/features/tasks/domain/sync_models.dart';
 import 'package:queravue/features/tasks/domain/task_models.dart';
 import 'package:queravue/features/transfer/domain/transfer_models.dart';
 
@@ -198,5 +199,20 @@ void main() {
     expect(proto.kind, pbenum.JobKind.JOB_KIND_EXPORT);
     expect(proto.hasExport(), isTrue);
     expect(proto.hasScript(), isFalse);
+  });
+
+  test('a sync job keeps its lag limit', () {
+    final back = roundTrip(
+      const JobDraft(
+        name: 'Orders sync',
+        kind: JobKind.sync,
+        sync: SyncDraft(
+          sourceConnectionId: 'c2',
+          targetConnectionId: 'c1',
+          lagLimitSeconds: 5400,
+        ),
+      ),
+    );
+    expect(back.sync.lagLimitSeconds, 5400);
   });
 }
