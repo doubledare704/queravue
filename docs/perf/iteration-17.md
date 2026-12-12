@@ -52,4 +52,36 @@ First frame of the chart (wall time of the `pumpWidget` that shows it): line own
 
 **Recommendation:** keep D2 (own `CustomPainter` charts, no new dependency). On the UI thread, which these runs measure faithfully, S1 does not show own painters costing more than they save; `fl_chart` stays the documented fallback in ADR 0039.
 
-Open: Apple Silicon numbers (raster on the GPU against a 16 ms frame, app RSS against the It. 12 idle method). The macOS runner is in the spike; `tool/run_all.sh` writes `build/perf_summary.json`.
+### Apple Silicon run (2026-12-12)
+
+Apple M4 Pro (14 cores, 24 GiB), macOS 27.2.1, Flutter 3.47.9, `tool/run_all.sh macos` (profile, Metal raster). Same scenario, same frame selection as above, one run each. The macOS runner needed `com.apple.security.network.client` in `DebugProfile.entitlements`: `traceAction` connects to the app's own VM service and the sandbox refused it.
+
+| | Frames | UI p50 | UI p90 | UI worst | Raster p90 | Frames over 16.7 ms UI |
+|---|---|---|---|---|---|---|
+| **Line, hover** own | 400 | 1.08 | 1.21 | 1.75 | 1.7 | 0 |
+| Line, hover fl | 400 | 2.14 | 2.50 | 3.15 | 2.2 | 0 |
+| **Line, refresh** own | 20 | 4.56 | 5.30 | 5.66 | 1.0 | 0 |
+| Line, refresh fl | 20 | 5.08 | 6.16 | 6.23 | 2.4 | 0 |
+| **Line, theme** own | 88 | 1.81 | 2.51 | 4.49 | 1.3 | 0 |
+| Line, theme fl | 88 | 3.03 | 3.40 | 4.80 | 1.8 | 0 |
+| **Bar, hover** own | 400 | 1.03 | 1.16 | 1.66 | 2.9 | 0 |
+| Bar, hover fl | 400 | 23.4 | 27.6 | 31.1 | 11.4 | 400 |
+| **Bar, refresh** own | 20 | 4.43 | 5.03 | 5.11 | 1.8 | 0 |
+| Bar, refresh fl | 20 | 24.0 | 24.4 | 26.0 | 10.9 | 20 |
+| **Bar, theme** own | 78 | 2.77 | 3.16 | 3.72 | 1.8 | 0 |
+| Bar, theme fl | 30 | 67.7 | 73.4 | 76.7 | 11.1 | 30 |
+
+First frame of the chart: line own 15.6 ms, fl 20.1 ms; bar own 17.2 ms, fl 253.0 ms. The worst raster frame of own line and bar (48 ms) is the first frame after open, once per process.
+
+Memory (process RSS, MiB, untraced run):
+
+| | Blank screen | After open | After 20 refreshes | End |
+|---|---|---|---|---|
+| Line own | 154 | 158 (+4) | 172 (+18) | 178 (+24) |
+| Line fl | 153 | 161 (+8) | 191 (+38) | 193 (+40) |
+| Bar own | 153 | 159 (+6) | 170 (+17) | 186 (+33) |
+| Bar fl | 153 | 297 (+144) | 324 (+171) | 366 (+213) |
+
+7. On a real GPU raster is no longer the limit: own bar hover raster p90 is 2.9 ms (16.7 ms on llvmpipe), so own painters hold 60 fps, and 120 Hz, end to end for both kinds. Finding 4 is closed.
+8. `fl_chart` lines are fine on the M4 Pro (about 2× own on hover, close on refresh). `fl_chart` bars still miss every frame at 5,000 bars (UI 23 to 77 ms) and add 144 MiB on open (own: 6 MiB).
+9. The recommendation stands: D2, own painters.
