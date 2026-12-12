@@ -11,7 +11,7 @@ import (
 )
 
 func TestDashboardServiceStubsAnswerUnimplemented(t *testing.T) {
-	svc := NewDashboardService()
+	svc := NewDashboardService(nil, nil, nil, nil)
 	ctx := context.Background()
 	calls := map[string]func() error{
 		"LoadDashboard": func() error {
@@ -20,10 +20,6 @@ func TestDashboardServiceStubsAnswerUnimplemented(t *testing.T) {
 		},
 		"SaveDashboard": func() error {
 			_, err := svc.SaveDashboard(ctx, &queravuev1.SaveDashboardRequest{})
-			return err
-		},
-		"RunTile": func() error {
-			_, err := svc.RunTile(ctx, &queravuev1.RunTileRequest{})
 			return err
 		},
 		"ListStarters": func() error {

@@ -3,11 +3,14 @@ package mysql
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"runtime/debug"
 	"strings"
 	"time"
+
+	drv "github.com/go-sql-driver/mysql"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/explain"
@@ -211,31 +214,62 @@ func statementNames(stmt string) []string {
 }
 
 func (c *Conn) requireNoOpenTransaction(ctx context.Context, conn *sql.Conn) error {
-	var autocommit int
-	if err := conn.QueryRowContext(ctx, "SELECT @@autocommit").Scan(&autocommit); err != nil {
-		return c.execError(ctx, err)
-	}
-	open := autocommit == 0
-	if !open {
-		var count int64
-		var err error
-		switch c.variant {
-		case VariantMariaDB:
-			err = conn.QueryRowContext(ctx, "SELECT @@in_transaction").Scan(&count)
-		case VariantTiDB:
-			err = conn.QueryRowContext(ctx, "SELECT @@tidb_current_ts").Scan(&count)
-		default:
-			err = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = CONNECTION_ID()").Scan(&count)
-		}
-		if err != nil {
-			return c.execError(ctx, err)
-		}
-		open = count != 0
+	open, err := c.transactionOpen(ctx, conn)
+	if err != nil {
+		return err
 	}
 	if open {
 		return engine.Errorf(engine.KindUnsupported, c.id, "explain", "a transaction is open on this connection; commit or roll it back before analysing a statement that writes")
 	}
 	return nil
+}
+
+func (c *Conn) transactionOpen(ctx context.Context, conn *sql.Conn) (bool, error) {
+	var autocommit int
+	if err := conn.QueryRowContext(ctx, "SELECT @@autocommit").Scan(&autocommit); err != nil {
+		return false, c.execError(ctx, err)
+	}
+	if autocommit == 0 {
+		return true, nil
+	}
+	var count int64
+	var err error
+	switch c.variant {
+	case VariantMariaDB:
+		err = conn.QueryRowContext(ctx, "SELECT @@in_transaction").Scan(&count)
+	case VariantTiDB:
+		err = conn.QueryRowContext(ctx, "SELECT @@tidb_current_ts").Scan(&count)
+	default:
+		var open bool
+		open, err = savepointSurvives(ctx, conn)
+		if open {
+			count = 1
+		}
+	}
+	if err != nil {
+		return false, c.execError(ctx, err)
+	}
+	return count != 0, nil
+}
+
+// Outside a transaction a savepoint ends with its own statement, so rolling
+// back to it fails (1305); unlike information_schema.innodb_trx this needs no
+// PROCESS privilege.
+func savepointSurvives(ctx context.Context, conn *sql.Conn) (bool, error) {
+	if _, err := conn.ExecContext(ctx, "SAVEPOINT queravue_tx_probe"); err != nil {
+		return false, fmt.Errorf("mysql: transaction probe: %w", err)
+	}
+	_, err := conn.ExecContext(ctx, "ROLLBACK TO SAVEPOINT queravue_tx_probe")
+	if me, ok := errors.AsType[*drv.MySQLError](err); ok && me.Number == 1305 {
+		return false, nil
+	}
+	if err == nil {
+		_, err = conn.ExecContext(ctx, "RELEASE SAVEPOINT queravue_tx_probe")
+	}
+	if err != nil {
+		return false, fmt.Errorf("mysql: transaction probe: %w", err)
+	}
+	return true, nil
 }
 
 func (c *Conn) runInterruptible(ctx context.Context, fn func(qctx context.Context) error) error {
