@@ -143,11 +143,11 @@ void main() {
       );
       // The list's status stream is a broadcast; an event sent before the
       // badge listens is lost.
-      final status = sync.statusOf('abc-1');
-      for (var i = 0; i < 5 && !status.hasListener; i++) {
+      bool listening() => sync.statusOf('abc-1').hasListener;
+      for (var i = 0; i < 5 && !listening(); i++) {
         await tester.pump();
       }
-      expect(status.hasListener, isTrue);
+      expect(listening(), isTrue);
     }
 
     testWidgets('a stopped job that keeps its slot is flagged in the list', (
