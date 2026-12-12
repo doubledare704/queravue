@@ -182,7 +182,7 @@ func TestStoppedSyncSlotReminderFollowsTheGuardNotice(t *testing.T) {
 	s.tick()
 	s.waitStatus(s.job.GetId(), tasks.StatusNeedsAttention, 1)
 	<-s.notifications
-	s.harness.eventually("paused job", func() bool { j, _ := s.mgr.Jobs.Get(s.job.GetId()); return !j.GetEnabled() })
+	s.eventually("paused job", func() bool { j, _ := s.mgr.Jobs.Get(s.job.GetId()); return !j.GetEnabled() })
 	s.slot.retained.Store(gib + 1)
 	if _, ok := s.remind(); ok {
 		t.Fatal("reminded right after the guard's notice")
