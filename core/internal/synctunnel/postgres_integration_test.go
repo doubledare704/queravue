@@ -76,7 +76,7 @@ func TestPostgresSyncThroughSSHTunnel(t *testing.T) {
 	}
 	defer mgr.Shutdown(false, 5*time.Second)
 	job := &v1.Job{Name: "tunnelled replication", Enabled: true, Kind: v1.JobKind_JOB_KIND_SYNC, Spec: &v1.Job_Sync{Sync: &v1.SyncSpec{
-		SourceConnectionId: sourceID, TargetConnectionId: targetID, ReplayDeletes: true,
+		SourceConnectionId: sourceID, TargetConnectionId: targetID, ReplayDeletes: true, AllowUnboundedWal: true,
 		Tables: []*v1.TablePair{{Source: &v1.TableRef{Table: "items"}}},
 	}}}
 	if gateErr := tasks.GateJob(ctx, mgr.Registry, job, true, time.Now()); gateErr != nil {

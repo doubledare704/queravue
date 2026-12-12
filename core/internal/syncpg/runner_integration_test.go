@@ -77,7 +77,8 @@ func TestIntegrationSyncRunnerRestartsFromCheckpoint(t *testing.T) {
 	}
 	mgr := open()
 	defer func() { mgr.Shutdown(false, 5*time.Second) }()
-	job := &v1.Job{Name: "scratch replication", Enabled: true, Kind: v1.JobKind_JOB_KIND_SYNC, Spec: &v1.Job_Sync{Sync: &v1.SyncSpec{SourceConnectionId: sourceID, TargetConnectionId: targetID, ReplayDeletes: true, Tables: []*v1.TablePair{{Source: &v1.TableRef{Table: "items"}}}}}}
+	// The compose source sets no max_slot_wal_keep_size.
+	job := &v1.Job{Name: "scratch replication", Enabled: true, Kind: v1.JobKind_JOB_KIND_SYNC, Spec: &v1.Job_Sync{Sync: &v1.SyncSpec{SourceConnectionId: sourceID, TargetConnectionId: targetID, ReplayDeletes: true, AllowUnboundedWal: true, Tables: []*v1.TablePair{{Source: &v1.TableRef{Table: "items"}}}}}}
 	if err := tasks.GateJob(ctx, mgr.Registry, job, true, time.Now()); err != nil {
 		t.Fatal(err)
 	}
