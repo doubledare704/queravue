@@ -104,6 +104,16 @@ void main() {
     });
 
     test(
+      'SQLite falls back to the engine name while the path is only separators',
+      () {
+        final f = open(ConnectionFormArgs(engines: repo.engines));
+        f.ctrl.selectEngine('sqlite');
+        f.ctrl.setField('path', '/');
+        expect(f.ctrl.defaultName, 'SQLite');
+      },
+    );
+
+    test(
       'is used on save when no name is typed, never the test result',
       () async {
         final f = open(ConnectionFormArgs(engines: repo.engines));

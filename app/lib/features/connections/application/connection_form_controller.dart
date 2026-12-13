@@ -282,7 +282,11 @@ class ConnectionFormController extends Notifier<ConnectionFormState> {
     String f(String k) => (v[k] ?? '').trim();
     final path = f('path');
     if (path.isNotEmpty) {
-      return path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty).last;
+      return path
+              .split(RegExp(r'[\\/]'))
+              .where((p) => p.isNotEmpty)
+              .lastOrNull ??
+          state.engine.displayName;
     }
     final host = f('host');
     if (host.isEmpty) return state.engine.displayName;
