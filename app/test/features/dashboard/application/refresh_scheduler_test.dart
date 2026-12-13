@@ -573,6 +573,46 @@ void main() {
     },
   );
 
+  test('a production flag set while open applies the floor at once', () async {
+    var runs = 0;
+    final scheduler = buildScheduler(({
+      required String sessionId,
+      required String rootId,
+      required DashboardTile tile,
+      int limitRows = 0,
+      int timeoutMs = 0,
+      required CancellationToken cancel,
+    }) async {
+      runs++;
+      return _sampleData(1, clock.now());
+    });
+    addTearDown(scheduler.dispose);
+
+    scheduler.configure(
+      Dashboard(refreshIntervalSeconds: 5, tiles: [_tile('t1')]),
+      rootId: 'ws',
+    );
+    await clock.advance(Duration.zero);
+    expect(scheduler.state.hasProductionTiles, isFalse);
+
+    profiles[0] = const ConnectionProfile(
+      id: 'c1',
+      name: 'Dev PG',
+      engineId: 'postgres',
+      production: true,
+    );
+    scheduler.reapplyConnections();
+
+    expect(scheduler.state.hasProductionTiles, isTrue);
+    expect(scheduler.state.minRefreshSeconds, 15);
+    expect(scheduler.state.stateFor('t1').effectiveIntervalSeconds, 15);
+    expect(runs, 1);
+    await clock.advance(const Duration(seconds: 10));
+    expect(runs, 1);
+    await clock.advance(const Duration(seconds: 5));
+    expect(runs, 2);
+  });
+
   test(
     'reuses sessions with 30s close grace and cancels grace on reopen',
     () async {

@@ -196,4 +196,21 @@ void main() {
     expect(buf.isEmpty, isTrue);
     expect(buf.toChartData().rows, isEmpty);
   });
+
+  test('refuses a multi-row result instead of keeping the first row', () {
+    final buf = AccumulateBuffer();
+    final twoRows = _oneRow(1)
+      ..rows.add(q.Row(values: [q.Value(doubleValue: 2)]));
+    expect(
+      () => buf.append(twoRows),
+      throwsA(
+        isA<DashboardFailure>().having(
+          (f) => f.kind,
+          'kind',
+          DashboardErrorKind.invalid,
+        ),
+      ),
+    );
+    expect(buf.isEmpty, isTrue);
+  });
 }

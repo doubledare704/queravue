@@ -163,12 +163,28 @@ class CoreSupervisor {
     }
 
     Timer? watchdog;
+    final sinceArmed = Stopwatch();
     void armWatchdog() {
       watchdog?.cancel();
-      watchdog = Timer(
-        heartbeatTimeout,
-        () => finish('no heartbeat for $heartbeatTimeout'),
-      );
+      sinceArmed
+        ..reset()
+        ..start();
+      watchdog = Timer(heartbeatTimeout, () async {
+        final lateBy = sinceArmed.elapsed - heartbeatTimeout;
+        if (lateBy < heartbeatInterval) {
+          finish('no heartbeat for $heartbeatTimeout');
+          return;
+        }
+        // Firing late means this isolate stalled, not the core: its queued
+        // heartbeats were never read, so ask the core directly first.
+        debugPrint('core watchdog fired $lateBy late; re-probing the core');
+        try {
+          await conn.hello().timeout(heartbeatTimeout);
+          if (!lost.isCompleted) armWatchdog();
+        } catch (e) {
+          finish('no heartbeat after a $lateBy UI stall; re-probe failed: $e');
+        }
+      });
     }
 
     armWatchdog();

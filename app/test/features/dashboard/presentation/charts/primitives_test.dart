@@ -102,6 +102,14 @@ void main() {
     ]) {
       expect(ChartFormat.number(v, compact: compact, unit: unit), want);
     }
+    for (final (v, want) in <(double, String)>[
+      (88.86229387864073, '88.86'),
+      (1234567.891, '1,234,567.89'),
+      (0.000123456, '0.000123'),
+      (42, '42'),
+    ]) {
+      expect(ChartFormat.reading(v), want);
+    }
     expect(
       ChartFormat.duration(const Duration(hours: -26, milliseconds: -10)),
       '-26:00:00.010',

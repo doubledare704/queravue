@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/core_client/core_launcher.dart';
 import 'package:queravue/core_client/core_supervisor.dart';
@@ -33,6 +35,7 @@ void main() {
       bool autoBeat = true,
       bool hangOnClose = false,
       Duration heartbeatTimeout = const Duration(seconds: 5),
+      Duration heartbeatInterval = const Duration(seconds: 1),
       Duration stableAfter = const Duration(minutes: 1),
     }) {
       final s = CoreSupervisor(
@@ -47,6 +50,7 @@ void main() {
           return c;
         },
         heartbeatTimeout: heartbeatTimeout,
+        heartbeatInterval: heartbeatInterval,
         stableAfter: stableAfter,
         backoff: (attempt) {
           backoffAttempts.add(attempt);
@@ -135,6 +139,41 @@ void main() {
       expect(reconnecting.reason, contains('no heartbeat'));
       expect(launcher.handles.first.killed, isTrue);
     });
+
+    test(
+      'a late watchdog re-probes a live core instead of killing it',
+      () async {
+        supervisor = build(
+          autoBeat: false,
+          heartbeatTimeout: const Duration(milliseconds: 50),
+          heartbeatInterval: const Duration(milliseconds: 20),
+        )..start();
+        await waitFor<CoreConnected>();
+        sleep(const Duration(milliseconds: 300));
+        for (var i = 0; i < 6; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          connections.single.beat();
+        }
+        expect(statuses.whereType<CoreReconnecting>(), isEmpty);
+        expect(launcher.handles.single.killed, isFalse);
+      },
+    );
+
+    test(
+      'a late watchdog still restarts a core that fails the re-probe',
+      () async {
+        supervisor = build(
+          autoBeat: false,
+          heartbeatTimeout: const Duration(milliseconds: 50),
+          heartbeatInterval: const Duration(milliseconds: 20),
+        )..start();
+        await waitFor<CoreConnected>();
+        connections.single.helloError = StateError('hung');
+        sleep(const Duration(milliseconds: 300));
+        final reconnecting = await waitFor<CoreReconnecting>();
+        expect(reconnecting.reason, contains('re-probe failed'));
+      },
+    );
 
     test('heartbeats keep a healthy core alive', () async {
       supervisor = build(

@@ -107,16 +107,20 @@ class FakeCoreConnection implements CoreConnection {
   final bool hangOnClose;
   final health$ = StreamController<HealthResponse>();
   bool closed = false;
+  Object? helloError;
 
   void beat() =>
       health$.add(HealthResponse(status: HealthStatus.HEALTH_STATUS_SERVING));
 
   @override
-  Future<CoreInfo> hello() async => CoreInfo(
-    version: version,
-    protocolVersion: 1,
-    capabilities: const {'health'},
-  );
+  Future<CoreInfo> hello() async {
+    if (helloError case final error?) throw error;
+    return CoreInfo(
+      version: version,
+      protocolVersion: 1,
+      capabilities: const {'health'},
+    );
+  }
 
   @override
   Stream<HealthResponse> health({int intervalMs = 1000}) {

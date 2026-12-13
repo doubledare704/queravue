@@ -15,6 +15,9 @@ import '../charts/dashboard_chart.dart';
 import 'chart_options_section.dart';
 import 'saved_query_picker.dart';
 
+const _accumulateNeedsOneRow =
+    'Accumulate needs a preview that returns exactly one row.';
+
 Future<DashboardTile?> showTileEditorDialog(
   BuildContext context, {
   DashboardTile? initialTile,
@@ -202,7 +205,8 @@ class _TileEditorState extends ConsumerState<TileEditor> {
   }
 
   void _cancelPreview() {
-    ref.read(tileRunnerProvider(widget.dashboardId).notifier).cancelPreview();
+    setState(() => _localInitialData = null);
+    ref.read(tileRunnerProvider(widget.dashboardId).notifier).clearPreview();
   }
 
   String? _saveBlocker(pb.ChartData? previewData) {
@@ -223,6 +227,11 @@ class _TileEditorState extends ConsumerState<TileEditor> {
           return 'Max points must be between 1 and ${DashboardLimits.maxAccumulatePoints}.';
         }
       }
+    }
+    if (_draft.accumulate.enabled &&
+        previewData != null &&
+        previewData.rows.length != 1) {
+      return _accumulateNeedsOneRow;
     }
     if (previewData != null) {
       final issues = validateChartSpecColumns(
@@ -261,7 +270,7 @@ class _TileEditorState extends ConsumerState<TileEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HeaderBar(
-          isNew: widget.initialTile == null,
+          isNew: widget.initialTile?.id.isEmpty ?? true,
           readOnly: widget.readOnly,
           onCancel: widget.onCancel,
         ),
@@ -584,7 +593,9 @@ class _TileEditorState extends ConsumerState<TileEditor> {
             key: Key('tile-accumulate-note'),
           ),
           value: _draft.accumulate.enabled,
-          onChanged: enabled
+          onChanged:
+              enabled &&
+                  (_draft.accumulate.enabled || previewData?.rows.length == 1)
               ? (v) => setState(() {
                   _draft = _draft.copyWith(
                     accumulate: _draft.accumulate.copyWith(enabled: v),
@@ -668,7 +679,7 @@ class _TileEditorState extends ConsumerState<TileEditor> {
             child: Text(
               '${previewData.rows.length} '
               '${previewData.rows.length == 1 ? 'row' : 'rows'}'
-              '${previewData.truncated ? ' (showing first ${previewData.rows.length} of ${previewData.rowCountSeen})' : ''}'
+              '${previewData.truncated ? ' (showing the first ${previewData.rows.length}; more rows were cut)' : ''}'
               ' · ${previewData.elapsedMs} ms',
               key: const Key('tile-preview-stats'),
               style: Theme.of(context).textTheme.bodySmall

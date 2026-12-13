@@ -27,6 +27,16 @@ abstract final class ChartFormat {
     return '${parts.join('.')}$suffix${unit.isEmpty ? '' : ' $unit'}';
   }
 
+  static String reading(num value) {
+    final n = value.toDouble();
+    if (!n.isFinite || n == n.roundToDouble()) return number(n);
+    return number(
+      double.parse(
+        n.abs() >= 1 ? n.toStringAsFixed(2) : n.toStringAsPrecision(3),
+      ),
+    );
+  }
+
   static String _two(int v) => v.toString().padLeft(2, '0');
   static String duration(Duration d) {
     final a = d.abs();

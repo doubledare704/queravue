@@ -31,7 +31,7 @@ class ChartTooltip {
           ? d.categories[key.toInt()]
           : d.time
           ? ChartFormat.time(key)
-          : ChartFormat.number(key),
+          : ChartFormat.reading(key),
     ];
     final fraction = d.horizontal
         ? (pointer.dx - plot.left) / plot.width
@@ -44,7 +44,7 @@ class ChartTooltip {
     for (final reading in values.skip(offset).take(limit)) {
       final v = reading.value;
       lines.add(
-        '${d.series[reading.series].name}: ${v == null ? '—' : ChartFormat.number(v)}',
+        '${d.series[reading.series].name}: ${v == null ? '—' : ChartFormat.reading(v)}',
       );
       if (!d.bar && v != null) {
         canvas.drawCircle(

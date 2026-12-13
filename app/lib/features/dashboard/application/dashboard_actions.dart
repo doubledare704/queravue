@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/actions/app_action.dart';
 import '../../../shared/actions/key_chord.dart';
@@ -7,6 +8,7 @@ import '../../editor/application/editor_tabs.dart';
 import '../../editor/application/query_run.dart';
 import '../presentation/dashboard_flows.dart';
 import 'dashboard_controller.dart';
+import 'dashboard_layout.dart';
 import 'dashboard_tab_opener.dart';
 
 EditorTab? _activeTab(ActionWatch watch) =>
@@ -16,6 +18,26 @@ String? activeDashboardTabId(ActionWatch watch) {
   if (!watch(dashboardsAvailableProvider)) return null;
   final tab = _activeTab(watch);
   return tab != null && tab.isDashboard ? tab.id : null;
+}
+
+String? _editableDashboardId(ActionWatch watch) {
+  final id = activeDashboardTabId(watch);
+  return id != null && watch(dashboardControllerProvider(id)).canEdit
+      ? id
+      : null;
+}
+
+bool _layoutCan(ActionWatch watch, bool Function(DashboardLayoutState) can) {
+  final id = _editableDashboardId(watch);
+  return id != null && can(watch(dashboardLayoutProvider(id)));
+}
+
+void _onEditableLayout(
+  WidgetRef ref,
+  void Function(DashboardLayoutNotifier) change,
+) {
+  final id = _editableDashboardId(ref.read);
+  if (id != null) change(ref.read(dashboardLayoutProvider(id).notifier));
 }
 
 bool canSaveActiveDashboard(ActionWatch watch) {
@@ -81,6 +103,24 @@ List<AppAction> dashboardActions() => [
       final id = activeDashboardTabId(ref.read);
       if (id != null) toggleAutoRefresh(ref, id);
     },
+  ),
+  AppAction(
+    id: 'dashboard.undoLayout',
+    title: 'Undo layout change',
+    subtitle: '⌘Z in a dashboard in edit mode',
+    category: ActionCategory.view,
+    hideWhenDisabled: true,
+    enabledWhen: (watch) => _layoutCan(watch, (s) => s.canUndo),
+    run: (_, ref) async => _onEditableLayout(ref, (l) => l.undo()),
+  ),
+  AppAction(
+    id: 'dashboard.redoLayout',
+    title: 'Redo layout change',
+    subtitle: '⇧⌘Z in a dashboard in edit mode',
+    category: ActionCategory.view,
+    hideWhenDisabled: true,
+    enabledWhen: (watch) => _layoutCan(watch, (s) => s.canRedo),
+    run: (_, ref) async => _onEditableLayout(ref, (l) => l.redo()),
   ),
   AppAction(
     id: 'dashboard.chartResult',

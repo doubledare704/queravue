@@ -37,7 +37,10 @@ class DashboardToolbar extends ConsumerWidget {
     final title = state.dashboard.title.trim().isEmpty
         ? tab.title
         : state.dashboard.title;
-    final interval = state.dashboard.refreshIntervalSeconds;
+    final saved = state.dashboard.refreshIntervalSeconds;
+    final interval = saved > 0 && saved < refresh.minRefreshSeconds
+        ? refresh.minRefreshSeconds
+        : saved;
     final choices = {
       for (final s in refreshIntervalChoices)
         if (s == 0 || s >= refresh.minRefreshSeconds) s,

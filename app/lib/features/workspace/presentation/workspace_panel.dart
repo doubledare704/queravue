@@ -80,6 +80,9 @@ class _WorkspacePanelState extends ConsumerState<WorkspacePanel> {
                 Expanded(
                   child: Text(
                     'Workspace',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
