@@ -25,3 +25,15 @@ Iteration 17 adds dashboards: tiles that chart the result of a saved or inline q
 - The MCP server (iteration 18) can list and read dashboards through the same core code.
 - Time series from snapshot queries are lost when the tab closes. A persistent "sample metrics" job is a later candidate, hooked into the task runner registry.
 - Two people editing the same dashboard in Git can still conflict at merge time; the stable key order keeps such conflicts local to the tiles they touched.
+
+## Implementation notes (PR 2)
+Points the decision above left open:
+
+- **JSON shape.** Keys are the proto field names. `source` holds `connection` and either `saved_query{path}` or `inline{sql}`. `chart` holds one key named after the chart type (`line`, `bar`, `pie`, `kpi`, `table`) with its mapping; two chart keys in one tile are `INVALID`. Enums are written as lower-case names (`vertical`, `grouped`, `neutral`, ...) and the unspecified value is written as its default. `accumulate` and `refresh_override` are written only when set; every other known key is always written, so a cleared field is never mistaken for an unknown key.
+- **Unknown keys.** They are matched level by level: tiles by `id` (so reordering tiles keeps each tile's keys), other lists by position, objects by key name. A key that belongs to the schema but is absent from the new document (a removed `accumulate`, the other branch of `source` or `chart`) is dropped, not carried. Unknown values are rewritten with canonical string escaping.
+- **Version.** `format_version` missing or 0 in a file is `INVALID`; above 1 the file is read-only and only what could be read is returned, without validation. A save is refused when either the new dashboard or the file it replaces is newer than 1. Core always writes 1.
+- **New files.** An empty `expected_hash` means "this file must not exist yet": over an existing file it is a `CONFLICT` with the current hash, unless `force`.
+- **Hostile input.** At most 256 KiB, 32 levels of nesting, 20,000 values, 64 KiB per string, 32 characters per number, no duplicate keys, 64 tiles and 16 KPI thresholds (checked while decoding). The workspace reads at most its own file limit (2 MiB) before the 256 KiB check.
+- **Saved query paths.** Slash paths, already clean, relative, with no `\`, drive or `:` (so a root id or a Windows path can never be stored), ending in `.sql`; `.mongo.js` is `UNSUPPORTED_ENGINE`.
+- **Starters.** Written as `<folder>/<name>.qvdash.json` with queries in `<folder>/<name>/*.sql`, each query headed by `title` and `connection` comments. Taken names become `<name>-2`, `<name>-3` and so on (at most 1,000); the folder is created first as the atomic claim on the name, and removed again if a later write fails. A starter checks that the connection exists and that its engine is one the starter lists (`postgres`, `mysql`); the reference written is the connection id.
+- **Search.** Workspace search skips dashboard files; they are not saved queries.

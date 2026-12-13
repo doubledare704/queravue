@@ -133,14 +133,20 @@ func (s *Service) Read(rootID, rel string) (*File, error) {
 type WriteCheck struct {
 	ExpectedMtime time.Time
 	ExpectedHash  string
-	Force         bool
+	// MustNotExist makes any existing file a conflict; ExpectedHash and
+	// ExpectedMtime take precedence.
+	MustNotExist bool
+	Force        bool
 }
 
 func (c WriteCheck) active() bool {
-	return !c.Force && (c.ExpectedHash != "" || !c.ExpectedMtime.IsZero())
+	return !c.Force && (c.ExpectedHash != "" || !c.ExpectedMtime.IsZero() || c.MustNotExist)
 }
 
 func (c WriteCheck) conflicts(cur *File) bool {
+	if c.ExpectedHash == "" && c.ExpectedMtime.IsZero() {
+		return cur != nil
+	}
 	if cur == nil {
 		return true
 	}
@@ -156,6 +162,12 @@ func (s *Service) Write(rootID, rel, content string, check WriteCheck) (*File, e
 	if int64(len(content)) > s.opt.MaxFileSize {
 		return nil, newError(KindTooLarge, fmt.Sprintf("content is larger than %d bytes", s.opt.MaxFileSize), nil)
 	}
+	return s.WriteWith(rootID, rel, check, func(*File) (string, error) { return content, nil })
+}
+
+// WriteWith is Write with the content built from the file it replaces, read
+// under the same lock as the check. cur is nil if the file does not exist.
+func (s *Service) WriteWith(rootID, rel string, check WriteCheck, build func(cur *File) (string, error)) (*File, error) {
 	_, abs, err := s.locate(rootID, rel)
 	if err != nil {
 		return nil, err
@@ -181,6 +193,13 @@ func (s *Service) Write(rootID, rel, content string, check WriteCheck) (*File, e
 		e := newError(KindConflict, rel+" changed on disk", nil)
 		e.Current = cur
 		return nil, e
+	}
+	content, err := build(cur)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(content)) > s.opt.MaxFileSize {
+		return nil, newError(KindTooLarge, fmt.Sprintf("content is larger than %d bytes", s.opt.MaxFileSize), nil)
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o750); err != nil {
 		return nil, ioError("write "+rel, err)

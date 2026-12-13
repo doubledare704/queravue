@@ -179,7 +179,7 @@ func (s *Service) ListTree(rootID, rel string) ([]Entry, error) {
 		e := Entry{Name: de.Name(), IsDir: info.IsDir(), Size: info.Size(), ModTime: info.ModTime()}
 		if !e.IsDir {
 			e.Kind = KindOf(e.Name)
-			if e.Kind != KindOther {
+			if e.Kind == KindSQL || e.Kind == KindMongo {
 				e.Meta = readMeta(entryPath, e.Kind)
 			}
 		}

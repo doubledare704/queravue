@@ -194,3 +194,18 @@ func TestWorkspaceServiceWatchStreamsExternalChange(t *testing.T) {
 		t.Fatalf("got %v, want Canceled", err)
 	}
 }
+
+func TestListTreeReportsDashboardFiles(t *testing.T) {
+	h, root := newWorkspaceHandler(t)
+	ctx := context.Background()
+	if _, err := h.GetRoots(ctx, &queravuev1.GetRootsRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ops.qvdash.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := h.ListTree(ctx, &queravuev1.ListTreeRequest{RootId: workspace.DefaultRootID})
+	if err != nil || len(resp.GetEntries()) != 1 || resp.GetEntries()[0].GetKind() != queravuev1.FileKind_FILE_KIND_DASHBOARD {
+		t.Fatalf("ListTree = %v, %v", resp, err)
+	}
+}

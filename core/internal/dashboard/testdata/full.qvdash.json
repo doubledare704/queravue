@@ -1,0 +1,152 @@
+{
+  "format_version": 1,
+  "title": "Overview",
+  "description": "Everything <at> a glance",
+  "refresh": {
+    "interval_seconds": 30
+  },
+  "tiles": [
+    {
+      "id": "line",
+      "title": "Tile line",
+      "source": {
+        "connection": "local-pg",
+        "saved_query": {
+          "path": "queries/line.sql"
+        }
+      },
+      "chart": {
+        "line": {
+          "x_column": "ts",
+          "y_columns": [
+            "a",
+            "b"
+          ],
+          "series_column": "",
+          "area": true
+        }
+      },
+      "accumulate": {
+        "enabled": true,
+        "max_points": 240
+      },
+      "refresh_override": {
+        "interval_seconds": 5
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      }
+    },
+    {
+      "id": "bar",
+      "title": "Tile bar",
+      "source": {
+        "connection": "local-pg",
+        "saved_query": {
+          "path": "queries/bar.sql"
+        }
+      },
+      "chart": {
+        "bar": {
+          "category_column": "k",
+          "value_columns": [
+            "v"
+          ],
+          "series_column": "",
+          "orientation": "horizontal",
+          "mode": "stacked"
+        }
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      }
+    },
+    {
+      "id": "pie",
+      "title": "Tile pie",
+      "source": {
+        "connection": "local-pg",
+        "saved_query": {
+          "path": "queries/pie.sql"
+        }
+      },
+      "chart": {
+        "pie": {
+          "label_column": "l",
+          "value_column": "v",
+          "donut": true
+        }
+      },
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      }
+    },
+    {
+      "id": "kpi",
+      "title": "Tile kpi",
+      "source": {
+        "connection": "local-pg",
+        "saved_query": {
+          "path": "queries/kpi.sql"
+        }
+      },
+      "chart": {
+        "kpi": {
+          "value_column": "n",
+          "unit": "ms",
+          "show_delta": true,
+          "show_sparkline": false,
+          "thresholds": [
+            {
+              "at_least": 0,
+              "tone": "positive"
+            },
+            {
+              "at_least": 99.5,
+              "tone": "critical"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 3
+      }
+    },
+    {
+      "id": "table",
+      "title": "Tile table",
+      "source": {
+        "connection": "local-pg",
+        "inline": {
+          "sql": "SELECT id, name FROM t WHERE a < 1 AND b > \"x\"\n"
+        }
+      },
+      "chart": {
+        "table": {
+          "columns": [
+            "id",
+            "name"
+          ]
+        }
+      },
+      "layout": {
+        "x": 4,
+        "y": 3,
+        "w": 4,
+        "h": 3
+      }
+    }
+  ]
+}

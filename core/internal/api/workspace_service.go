@@ -60,6 +60,8 @@ func fileKind(k workspace.Kind) queravuev1.FileKind {
 		return queravuev1.FileKind_FILE_KIND_SQL
 	case workspace.KindMongo:
 		return queravuev1.FileKind_FILE_KIND_MONGO
+	case workspace.KindDashboard:
+		return queravuev1.FileKind_FILE_KIND_DASHBOARD
 	}
 	return queravuev1.FileKind_FILE_KIND_UNSPECIFIED
 }

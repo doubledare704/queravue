@@ -84,7 +84,7 @@ func (s *Service) searchRoot(ctx context.Context, id, realRoot string, q SearchQ
 			return nil
 		}
 		kind := KindOf(d.Name())
-		if kind == KindOther {
+		if kind == KindOther || kind == KindDashboard {
 			return nil
 		}
 		hit, ok := s.matchFile(path, relTo(realRoot, path), id, kind, needle, q.Tags)
