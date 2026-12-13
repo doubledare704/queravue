@@ -72,6 +72,7 @@ class QueryRunState {
   const QueryRunState({
     this.phase = RunPhase.idle,
     this.plan = const [],
+    this.sentText = '',
     this.results = const [],
     this.activeResult = 0,
     this.startedAt,
@@ -86,6 +87,7 @@ class QueryRunState {
 
   /// Statements of the latest run, as ranges of the text that was sent.
   final List<TextSpanRange> plan;
+  final String sentText;
   final List<StatementResult> results;
 
   /// Index into [results] shown in the grid.
@@ -112,6 +114,18 @@ class QueryRunState {
     return i != null && i < plan.length ? plan[i] : null;
   }
 
+  /// SQL of the statement behind result [index], or null if unknown.
+  String? statementTextOf(int index) {
+    if (index < 0 || index >= plan.length) return null;
+    final range = plan[index];
+    if (range.start < 0 ||
+        range.start > range.end ||
+        range.end > sentText.length) {
+      return null;
+    }
+    return sentText.substring(range.start, range.end).trim();
+  }
+
   StatementResult? get active =>
       activeResult >= 0 && activeResult < results.length
       ? results[activeResult]
@@ -124,6 +138,7 @@ class QueryRunState {
   QueryRunState copyWith({
     RunPhase? phase,
     List<TextSpanRange>? plan,
+    String? sentText,
     List<StatementResult>? results,
     int? activeResult,
     DateTime? startedAt,
@@ -137,6 +152,7 @@ class QueryRunState {
   }) => QueryRunState(
     phase: phase ?? this.phase,
     plan: plan ?? this.plan,
+    sentText: sentText ?? this.sentText,
     results: results ?? this.results,
     activeResult: activeResult ?? this.activeResult,
     startedAt: startedAt ?? this.startedAt,
@@ -205,6 +221,7 @@ class QueryRun extends Notifier<QueryRunState> {
       startedAt: DateTime.now(),
       results: const [],
       plan: const [],
+      sentText: text,
       activeResult: 0,
       cancelling: false,
       clearMessage: true,

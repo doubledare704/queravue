@@ -11,6 +11,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    registerImageClipboard(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
 
@@ -34,6 +35,19 @@ class MainFlutterWindow: NSWindow {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.bringToFront() }
     }
     DispatchQueue.main.async { [weak self] in self?.bringToFront() }
+  }
+
+  private func registerImageClipboard(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "queravue/clipboard", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "writePng", let png = call.arguments as? FlutterStandardTypedData else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let pasteboard = NSPasteboard.general
+      pasteboard.clearContents()
+      result(pasteboard.setData(png.data, forType: .png))
+    }
   }
 
   private func bringToFront() {

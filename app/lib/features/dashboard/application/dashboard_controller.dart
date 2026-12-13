@@ -431,6 +431,15 @@ class DashboardController extends Notifier<DashboardState> {
     return true;
   }
 
+  void setTiles(List<DashboardTile> tiles) {
+    if (!state.canEdit || listEquals(tiles, state.dashboard.tiles)) return;
+    state = state.copyWith(
+      dashboard: state.dashboard.copyWith(tiles: tiles),
+      dirty: true,
+      clearSaveError: true,
+    );
+  }
+
   TileLayout nextTileLayout({
     int w = DashboardLimits.defaultTileWidth,
     int h = DashboardLimits.defaultTileHeight,

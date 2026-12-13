@@ -12,7 +12,14 @@ enum WorkspaceErrorKind {
 }
 
 /// What a workspace file is for.
-enum FileKind { other, sql, mongo }
+enum FileKind {
+  other,
+  sql,
+  mongo,
+  dashboard;
+
+  bool get isScript => this == sql || this == mongo;
+}
 
 /// Header metadata of a script.
 @immutable
@@ -175,6 +182,7 @@ class WorkspaceFailure implements Exception {
 /// Kind of a file name, from its extension.
 FileKind fileKindOf(String name) {
   if (name.endsWith('.mongo.js')) return FileKind.mongo;
+  if (name.endsWith('.qvdash.json')) return FileKind.dashboard;
   if (name.endsWith('.sql')) return FileKind.sql;
   return FileKind.other;
 }

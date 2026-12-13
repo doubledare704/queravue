@@ -644,7 +644,7 @@ class RefreshScheduler extends ChangeNotifier {
     if (!_supportsTiles(profile)) {
       throw const DashboardFailure(
         DashboardErrorKind.unsupportedEngine,
-        'This engine cannot back a dashboard tile.',
+        'Dashboard tiles are not supported on this engine.',
         hint: 'Tiles run SQL queries, or SQL Mode on MongoDB.',
       );
     }

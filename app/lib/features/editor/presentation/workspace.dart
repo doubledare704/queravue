@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../dashboard/presentation/dashboard_tab_view.dart';
 import '../../explain/presentation/plan_tab.dart';
 import '../../gridfs/presentation/gridfs_tab.dart';
 import '../../mock_data/presentation/mock_data_tab.dart';
@@ -571,6 +572,8 @@ class _TabView extends StatelessWidget {
       ? const TaskManagerTabView()
       : tab.isCompare
       ? CompareTabView(tabId: tab.id)
+      : tab.isDashboard
+      ? DashboardTabView(tab: tab)
       : tab.isCollection
       ? AdminHost(
           tab: tab,
@@ -660,6 +663,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.schedule_outlined
                   : tab.isCompare
                   ? Icons.compare_arrows
+                  : tab.isDashboard
+                  ? Icons.dashboard_outlined
                   : tab.isCollection
                   ? Icons.data_object
                   : tab.isTable

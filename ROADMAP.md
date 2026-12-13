@@ -211,7 +211,7 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 
 ### It. 17 — Charts & dashboards
 - Charts from saved queries (line, bar, pie, table, KPI); dashboard grid layout; auto-refresh.
-- **Status:** in progress. Plan: `docs/plans/iteration-17.md`; ADRs 0037 to 0039. Done: S1 spike, PR 0 (contract), PR 1 (tile run), PR 2 (dashboard model, file format, starters), PR 3 (line and bar chart foundation). Open: PR 4 to PR 9.
+- **Status:** in progress. Plan: `docs/plans/iteration-17.md`; ADRs 0037 to 0039. Done: S1 spike, PR 0 (contract), PR 1 (tile run), PR 2 (dashboard model, file format, starters), PR 3 (line and bar chart foundation), PR 4 (pie, KPI and table tiles), PR 5 (repository, controller, tile editor), PR 6 (grid and layout editor), PR 7 (refresh scheduler), PR 8 (entry points, dashboard tab, starters UI, copy as PNG). Open: PR 9 (exit test, perf, docs).
 - **Done when:** a monitoring dashboard can be built without code.
 
 ### It. 18 — AI assistant + MCP server

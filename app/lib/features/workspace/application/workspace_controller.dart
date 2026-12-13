@@ -340,6 +340,7 @@ String withExtension(String name, FileKind kind) {
   return switch (kind) {
     FileKind.sql => '$name.sql',
     FileKind.mongo => '$name.mongo.js',
+    FileKind.dashboard => '$name.qvdash.json',
     FileKind.other => name,
   };
 }
