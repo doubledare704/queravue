@@ -1,27 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:queravue/core_client/gen/queravue/v1/dashboard.pb.dart' as pb;
-import 'package:queravue/core_client/gen/queravue/v1/query.pb.dart' as q;
 
 import 'chart_format.dart';
+import 'chart_values.dart';
 
-class ChartMappingError implements Exception {
-  const ChartMappingError(this.message);
-  final String message;
-  @override
-  String toString() => message;
-}
-
-class ChartColumnError extends ChartMappingError {
-  ChartColumnError(this.label, this.count)
-    : super(
-        count == 0
-            ? 'Column "$label" is missing from the result.'
-            : '"$label" appears $count times in the result. Give each column a distinct alias.',
-      );
-  final String label;
-  final int count;
-}
+export 'chart_values.dart' show ChartColumnError, ChartMappingError;
 
 typedef ChartPoint = ({double x, double? y});
 
@@ -85,33 +69,23 @@ class ChartSeriesData {
     bool area = false,
     pb.BarChart? bar,
   }) {
-    int resolve(String label) {
-      final indices = [
-        for (final (i, c) in data.columns.indexed)
-          if (c.name == label) i,
-      ];
-      if (indices.length != 1) throw ChartColumnError(label, indices.length);
-      return indices.single;
-    }
-
-    final xi = resolve(x);
+    final xi = resolveChartColumn(data, x);
     final values = ys.toSet().toList();
     if (values.isEmpty) {
       throw const ChartMappingError('Select at least one value column.');
     }
-    final yi = values.map(resolve).toList();
-    final si = split.isEmpty ? null : resolve(split);
+    final yi = [for (final v in values) resolveChartColumn(data, v)];
+    final si = split.isEmpty ? null : resolveChartColumn(data, split);
     final groups = <(String, int), ChartSeries>{};
     final categories = <(String, int), int>{};
     final occurrences = <(String, String), int>{};
     bool? time;
     for (final row in data.rows) {
-      q.Value? cell(int i) => i < row.values.length ? row.values[i] : null;
-      final axis = cell(xi);
-      final key = si == null ? '' : _label(cell(si));
+      final axis = chartCellAt(row, xi);
+      final key = si == null ? '' : chartLabel(chartCellAt(row, si));
       final double coordinate;
       if (bar != null) {
-        final label = _label(axis);
+        final label = chartLabel(axis);
         final occurrence = occurrences.update(
           (label, key),
           (v) => v + 1,
@@ -122,13 +96,9 @@ class ChartSeriesData {
           occurrence,
         ), () => categories.length).toDouble();
       } else {
-        if (axis == null ||
-            axis.hasNullValue() ||
-            axis.whichKind() == q.Value_Kind.notSet) {
-          continue;
-        }
-        final number = _number(axis);
-        final date = axis.hasTimestampValue()
+        if (isChartNull(axis)) continue;
+        final number = chartNumber(axis);
+        final date = axis!.hasTimestampValue()
             ? axis.timestampValue.toDateTime()
             : number == null && axis.hasTextValue()
             ? DateTime.tryParse(axis.textValue.trim())
@@ -152,7 +122,10 @@ class ChartSeriesData {
                 : '$key · ${values[i]}',
           ),
         );
-        series.points.add((x: coordinate, y: _number(cell(index))));
+        series.points.add((
+          x: coordinate,
+          y: chartNumber(chartCellAt(row, index)),
+        ));
       }
     }
     for (final s in groups.values) {
@@ -181,28 +154,3 @@ class ChartSeriesData {
     );
   }
 }
-
-double? _number(q.Value? v) {
-  final value = switch (v?.whichKind()) {
-    q.Value_Kind.intValue => v!.intValue.toDouble(),
-    q.Value_Kind.doubleValue => v!.doubleValue,
-    q.Value_Kind.decimalValue => double.tryParse(v!.decimalValue),
-    q.Value_Kind.textValue => double.tryParse(v!.textValue),
-    _ => null,
-  };
-  return value != null && value.isFinite ? value : null;
-}
-
-String _label(q.Value? v) => switch (v?.whichKind()) {
-  q.Value_Kind.textValue => v!.textValue,
-  q.Value_Kind.uuidValue => v!.uuidValue,
-  q.Value_Kind.jsonValue => v!.jsonValue,
-  q.Value_Kind.boolValue => v!.boolValue.toString(),
-  q.Value_Kind.intValue => v!.intValue.toString(),
-  q.Value_Kind.decimalValue => v!.decimalValue,
-  q.Value_Kind.doubleValue => ChartFormat.number(v!.doubleValue),
-  q.Value_Kind.timestampValue => ChartFormat.time(
-    v!.timestampValue.toDateTime().millisecondsSinceEpoch.toDouble(),
-  ),
-  _ => 'NULL',
-};

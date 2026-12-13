@@ -10,6 +10,7 @@ import 'package:queravue/features/dashboard/presentation/charts/chart_painters.d
 import 'package:queravue/features/dashboard/presentation/charts/dashboard_chart.dart';
 
 import 'fixtures.dart';
+import 'golden_comparator.dart';
 
 const frame = ValueKey('frame');
 Widget chart(pb.ChartData data, pb.ChartSpec spec, {bool dark = false}) =>
@@ -48,6 +49,7 @@ Future<Uint8List> pixels(WidgetTester t) async {
 }
 
 void main() {
+  installChartGoldenComparator('dashboard_chart_test.dart');
   final rows = dataFor(
     ['x', 'East', 'West'],
     [
