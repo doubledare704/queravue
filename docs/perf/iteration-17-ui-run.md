@@ -80,16 +80,16 @@ The setup was the same as Phase 1, with only docker `postgres`. The data was a s
    - Result: open sessions were lost (`RunTile` NotFound). With in-memory secrets every tile then failed authentication; with the keychain only the sessions would be lost.
    - A second identical tab switch did not stall.
    - Next step: run in profile with the DevTools timeline, and log when the heartbeat timer itself was late.
-   - **Hardened** in #PR: when the watchdog fires later than one heartbeat interval past its deadline, the UI isolate stalled, so the supervisor logs `core watchdog fired <lag> late; re-probing the core` and calls `Hello` before it declares the core lost. A unit test covers the late timer, with a live and with a hung core. Root cause still unknown: the tab-switch path (scheduler resume, accumulate buffers) has no unbounded work, so look for the lag line in the next run.
+   - **Hardened** in #192: when the watchdog fires later than one heartbeat interval past its deadline, the UI isolate stalled, so the supervisor logs `core watchdog fired <lag> late; re-probing the core` and calls `Hello` before it declares the core lost. A unit test covers the late timer, with a live and with a hung core. Root cause still unknown: the tab-switch path (scheduler resume, accumulate buffers) has no unbounded work, so look for the lag line in the next run.
 4. **Medium: setting the production flag does not reach an open dashboard.** It keeps its interval, below the 15 s floor, and shows no badge until it is reopened.
-   - **Fixed** in #PR: the scheduler re-reads its connections whenever they change, so the badge and the 15 s floor apply at once. The picker shows the floor instead of a lower saved value.
+   - **Fixed** in #192: the scheduler re-reads its connections whenever they change, so the badge and the 15 s floor apply at once. The picker shows the floor instead of a lower saved value.
 5. **Medium: ⌘S sometimes does not save.** This happened after a tile was added through "Chart this result" from a query tab: ⌘S did nothing several times, even after clicking the canvas. The toolbar Save worked, and ⌘S worked again after the interval menu was used.
    - Cause: tabs live in an `IndexedStack`, so the hidden query tab's editor kept focus and swallowed ⌘S.
-   - **Fixed** in #PR: a dashboard tab takes focus when it is shown or clicked. A widget test repeats the "Chart this result" path.
+   - **Fixed** in #192: a dashboard tab takes focus when it is shown or clicked. A widget test repeats the "Chart this result" path.
 6. **Low: no keyboard shortcut for layout undo and redo.** AGENTS.md says every main action has a shortcut.
-   - **Fixed** in #PR: ⌘Z and ⇧⌘Z in edit mode, scoped to the dashboard tab so text fields keep their own undo, plus palette entries "Undo/Redo layout change".
+   - **Fixed** in #192: ⌘Z and ⇧⌘Z in edit mode, scoped to the dashboard tab so text fields keep their own undo, plus palette entries "Undo/Redo layout change".
 7. **Low: accumulate is allowed on multi-row queries** and silently uses the first row.
-   - **Fixed** in #PR: the toggle turns on only after a one-row preview, save is blocked otherwise, and at run time a multi-row result is a tile error instead of the first row.
+   - **Fixed** in #192: the toggle turns on only after a one-row preview, save is blocked otherwise, and at run time a multi-row result is a tile error instead of the first row.
 8. **Nits:**
    - The tooltip shows the raw double.
    - The "of 5001" truncation wording.
@@ -99,4 +99,4 @@ The setup was the same as Phase 1, with only docker `postgres`. The data was a s
    - The copied PNG includes the edit controls.
    - A cancelled preview leaves the old result on screen.
    - Removing a tile has no confirmation (undo exists).
-   - **Fixed** in #PR, all but the last: tooltips round values (`88.86`), the preview says "showing the first 5000; more rows were cut", a prefilled tile is titled "New tile", the bar options wrap as whole buttons, the "Workspace" header stays on one line, Copy as PNG captures only the chart, and Cancel clears the preview. Tile removal still has no confirmation.
+   - **Fixed** in #192, all but the last: tooltips round values (`88.86`), the preview says "showing the first 5000; more rows were cut", a prefilled tile is titled "New tile", the bar options wrap as whole buttons, the "Workspace" header stays on one line, Copy as PNG captures only the chart, and Cancel clears the preview. Tile removal still has no confirmation.
