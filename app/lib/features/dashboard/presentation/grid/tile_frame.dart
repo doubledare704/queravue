@@ -5,7 +5,7 @@ import '../../../../core_client/gen/queravue/v1/dashboard.pb.dart' as pb;
 import '../../domain/dashboard_models.dart';
 import '../charts/dashboard_chart.dart';
 
-class TileFrame extends StatelessWidget {
+class TileFrame extends StatefulWidget {
   const TileFrame({
     super.key,
     required this.tile,
@@ -54,7 +54,41 @@ class TileFrame extends StatelessWidget {
   final GestureDragCancelCallback? onResizeCancel;
 
   @override
+  State<TileFrame> createState() => _TileFrameState();
+}
+
+class _TileFrameState extends State<TileFrame> {
+  final _chartBoundary = GlobalKey();
+
+  void _copyChartImage() => widget.onCopyImage!(
+    _chartBoundary.currentContext!.findRenderObject()! as RenderRepaintBoundary,
+  );
+
+  @override
   Widget build(BuildContext context) {
+    final TileFrame(
+      :tile,
+      :runState,
+      :previousValue,
+      :accumulatedPoints,
+      :editMode,
+      :selected,
+      :isDragging,
+      :isResizing,
+      :onSelect,
+      :onRefresh,
+      :onEdit,
+      :onRemove,
+      :onCopyImage,
+      :onMoveStart,
+      :onMoveUpdate,
+      :onMoveEnd,
+      :onMoveCancel,
+      :onResizeStart,
+      :onResizeUpdate,
+      :onResizeEnd,
+      :onResizeCancel,
+    ) = widget;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final activeBorder = selected || isDragging || isResizing;
@@ -103,7 +137,7 @@ class TileFrame extends StatelessWidget {
                       onRefresh: onRefresh,
                       onEdit: onEdit,
                       onRemove: onRemove,
-                      onCopyImage: onCopyImage,
+                      onCopyImage: onCopyImage == null ? null : _copyChartImage,
                       onMoveStart: onMoveStart,
                       onMoveUpdate: onMoveUpdate,
                       onMoveEnd: onMoveEnd,
@@ -115,15 +149,21 @@ class TileFrame extends StatelessWidget {
                       color: scheme.outlineVariant,
                     ),
                     Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: DashboardChart(
-                          title: titleText,
-                          data: runState?.data,
-                          spec: tile.chart.toProto(),
-                          error: protoError,
-                          previousValue: previousValue,
-                          accumulatedPoints: accumulatedPoints,
+                      child: RepaintBoundary(
+                        key: _chartBoundary,
+                        child: ColoredBox(
+                          color: scheme.surfaceContainerLow,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: DashboardChart(
+                              title: titleText,
+                              data: runState?.data,
+                              spec: tile.chart.toProto(),
+                              error: protoError,
+                              previousValue: previousValue,
+                              accumulatedPoints: accumulatedPoints,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -176,7 +216,7 @@ class _TileHeader extends StatelessWidget {
   final VoidCallback? onRefresh;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
-  final ValueChanged<RenderRepaintBoundary>? onCopyImage;
+  final VoidCallback? onCopyImage;
   final GestureDragStartCallback? onMoveStart;
   final GestureDragUpdateCallback? onMoveUpdate;
   final GestureDragEndCallback? onMoveEnd;
@@ -254,11 +294,7 @@ class _TileHeader extends StatelessWidget {
               key: Key('tile-copy-image-button-$tileId'),
               icon: Icons.image_outlined,
               tooltip: 'Copy as PNG',
-              // The tile's own RepaintBoundary is the nearest one above the header.
-              onPressed: () => onCopyImage!(
-                context
-                    .findAncestorRenderObjectOfType<RenderRepaintBoundary>()!,
-              ),
+              onPressed: onCopyImage!,
             ),
           if (editMode && onEdit != null)
             _HeaderIconButton(

@@ -414,6 +414,32 @@ void main() {
     },
   );
 
+  testWidgets('accumulate stays off for a preview with more than one row', (
+    tester,
+  ) async {
+    await _pumpEditor(
+      tester,
+      defaultConnection: 'c-pg',
+      defaultChartData: _tsLineData(),
+      initialTile: const DashboardTile(
+        id: '',
+        source: TileSource(
+          connection: 'c-pg',
+          query: InlineQuerySource('select ts, v from t'),
+        ),
+      ),
+    );
+    expect(find.text('New tile'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tile-preview-run')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('tile-accumulate-toggle')));
+    final toggle = tester.widget<SwitchListTile>(
+      find.byKey(const Key('tile-accumulate-toggle')),
+    );
+    expect(toggle.onChanged, isNull);
+  });
+
   testWidgets('per-chart options and accumulate toggle persist on save', (
     tester,
   ) async {

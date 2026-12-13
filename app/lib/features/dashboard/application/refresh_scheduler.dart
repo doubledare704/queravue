@@ -341,6 +341,11 @@ class RefreshScheduler extends ChangeNotifier {
     }
   }
 
+  void reapplyConnections() {
+    if (_disposed || _dashboard.tiles.isEmpty) return;
+    configure(_dashboard, rootId: _rootId, runInitial: false);
+  }
+
   void setTabVisible(bool visible) {
     if (_disposed || _state.tabVisible == visible) return;
     final wasActive = _state.isActive;
@@ -947,6 +952,10 @@ class RefreshSchedulerNotifier extends Notifier<RefreshSchedulerState> {
     }
 
     _scheduler.addListener(onChanged);
+    ref.listen(
+      connectionsControllerProvider,
+      (_, _) => _scheduler.reapplyConnections(),
+    );
     ref.onDispose(() {
       _scheduler.removeListener(onChanged);
       _scheduler.dispose();

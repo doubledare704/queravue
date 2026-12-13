@@ -58,6 +58,14 @@ class AccumulateBuffer {
 
   bool append(pb.ChartData data, {DateTime? fallbackTime}) {
     if (data.rows.isEmpty) return false;
+    if (data.rows.length > 1) {
+      throw DashboardFailure(
+        DashboardErrorKind.invalid,
+        'Accumulate needs a one-row query; this one returned '
+        '${data.rows.length} rows.',
+        hint: 'Aggregate the query to one row, or turn accumulate off.',
+      );
+    }
 
     if (_columns.isNotEmpty && !_columnsMatch(_columns, data.columns)) {
       _samples.clear();

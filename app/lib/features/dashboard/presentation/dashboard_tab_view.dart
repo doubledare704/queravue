@@ -1,14 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/shortcuts.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../editor/application/tab_visibility.dart';
 import '../application/dashboard_controller.dart';
+import '../application/dashboard_layout.dart';
 import '../application/refresh_scheduler.dart';
 import '../domain/dashboard_models.dart';
-import '../domain/layout_engine.dart';
 import 'dashboard_flows.dart';
 import 'dashboard_toolbar.dart';
 import 'grid/dashboard_grid_canvas.dart';
@@ -27,9 +29,8 @@ class DashboardTabView extends ConsumerStatefulWidget {
 class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
   late final AppLifecycleListener _lifecycle;
   late final RefreshScheduler _schedulerAtMount;
-  LayoutHistory _history = LayoutHistory();
+  final _focus = FocusNode(debugLabel: 'dashboard-tab');
   String? _selectedTileId;
-  bool _editMode = false;
 
   String get _id => widget.tab.id;
 
@@ -47,7 +48,14 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
     );
     ref.listenManual(
       tabVisibleProvider(_id),
-      (_, visible) => _afterBuild(() => _scheduler.setTabVisible(visible)),
+      (_, visible) => _afterBuild(() {
+        _scheduler.setTabVisible(visible);
+        if (visible) {
+          _takeFocus();
+        } else if (_focus.hasFocus) {
+          _focus.unfocus();
+        }
+      }),
       fireImmediately: true,
     );
     ref.listenManual(
@@ -63,6 +71,7 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
     final scheduler = _schedulerAtMount;
     scheduleMicrotask(() => scheduler.setTabVisible(false));
     _lifecycle.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -71,13 +80,14 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
     if (mounted) change();
   });
 
+  // Tabs stay mounted in an IndexedStack, so a hidden tab would otherwise
+  // keep focus and take keys meant for the one on screen.
+  void _takeFocus() {
+    if (!_focus.hasFocus) _focus.requestFocus();
+  }
+
   void _onDashboardChanged(DashboardState? previous, DashboardState next) {
     if (next.phase != DashboardPhase.ready) return;
-    final reloaded =
-        previous?.phase != DashboardPhase.ready ||
-        previous?.savedHash != next.savedHash && !next.dirty;
-    _history = _history.sync(next.dashboard.tiles, clearHistory: reloaded);
-    if (reloaded && next.dashboard.tiles.isEmpty) _editMode = true;
     if (previous?.dashboard != next.dashboard ||
         previous?.rootId != next.rootId ||
         previous?.phase != next.phase) {
@@ -87,15 +97,15 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
     }
   }
 
-  void _applyLayout(LayoutHistory next) {
-    setState(() => _history = next);
-    ref.read(dashboardControllerProvider(_id).notifier).setTiles(next.current);
-  }
+  DashboardLayoutNotifier get _layout =>
+      ref.read(dashboardLayoutProvider(_id).notifier);
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(dashboardControllerProvider(_id));
     final refresh = ref.watch(refreshSchedulerProvider(_id));
+    final layout = ref.watch(dashboardLayoutProvider(_id));
+    final history = layout.history;
     final cs = Theme.of(context).colorScheme;
     if (state.phase == DashboardPhase.loading ||
         state.phase == DashboardPhase.initial) {
@@ -123,73 +133,88 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
       );
     }
     final scheduler = _scheduler;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DashboardToolbar(
-          tab: widget.tab,
-          state: state,
-          refresh: refresh,
-          onAddTile: () => unawaited(addTileFlow(context, ref, widget.tab)),
-          onRefreshAll: () => unawaited(refreshDashboard(ref, _id)),
-          onSave: () => unawaited(saveDashboardFlow(context, ref, _id)),
-        ),
-        if (state.showReadOnlyBanner)
-          MaterialBanner(
-            key: const Key('dashboard-read-only'),
-            content: const Text(
-              'This dashboard uses a newer file format. It opened read-only.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: ref
-                    .read(dashboardControllerProvider(_id).notifier)
-                    .dismissReadOnlyBanner,
-                child: const Text('Dismiss'),
+    final editMode = layout.editMode && state.canEdit;
+    return CallbackShortcuts(
+      bindings: {
+        if (editMode) ...{
+          primaryShortcut(LogicalKeyboardKey.keyZ): _layout.undo,
+          primaryShortcut(LogicalKeyboardKey.keyZ, shift: true): _layout.redo,
+        },
+      },
+      child: Focus(
+        focusNode: _focus,
+        child: Listener(
+          onPointerDown: (_) => _takeFocus(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DashboardToolbar(
+                tab: widget.tab,
+                state: state,
+                refresh: refresh,
+                onAddTile: () =>
+                    unawaited(addTileFlow(context, ref, widget.tab)),
+                onRefreshAll: () => unawaited(refreshDashboard(ref, _id)),
+                onSave: () => unawaited(saveDashboardFlow(context, ref, _id)),
+              ),
+              if (state.showReadOnlyBanner)
+                MaterialBanner(
+                  key: const Key('dashboard-read-only'),
+                  content: const Text(
+                    'This dashboard uses a newer file format. It opened read-only.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: ref
+                          .read(dashboardControllerProvider(_id).notifier)
+                          .dismissReadOnlyBanner,
+                      child: const Text('Dismiss'),
+                    ),
+                  ],
+                ),
+              const Divider(height: 1),
+              Expanded(
+                child: DashboardGridCanvas(
+                  key: Key('dashboard-canvas-$_id'),
+                  tiles: state.dashboard.tiles,
+                  tileStates: {
+                    for (final e in refresh.tiles.entries)
+                      e.key: _runState(e.value),
+                  },
+                  previousValues: {
+                    for (final e in refresh.tiles.entries)
+                      e.key: e.value.previousValue,
+                  },
+                  accumulatedPoints: {
+                    for (final e in refresh.tiles.entries)
+                      e.key: e.value.accumulatedPoints.isEmpty
+                          ? null
+                          : e.value.accumulatedPoints,
+                  },
+                  editMode: editMode,
+                  selectedTileId: _selectedTileId,
+                  onSelectTile: (id) => setState(() => _selectedTileId = id),
+                  onMoveTile: (id, x, y) =>
+                      _layout.apply(history.move(id, x: x, y: y)),
+                  onResizeTile: (id, w, h) =>
+                      _layout.apply(history.resize(id, w: w, h: h)),
+                  onRemoveTile: (id) => _layout.apply(history.remove(id)),
+                  onEditTile: (tile) =>
+                      unawaited(editTileFlow(context, ref, _id, tile)),
+                  onRefreshTile: (id) => unawaited(scheduler.refreshTile(id)),
+                  onCopyTileImage: (_, boundary) =>
+                      unawaited(copyTileImageFlow(context, ref, boundary)),
+                  canUndo: history.canUndo,
+                  canRedo: history.canRedo,
+                  onUndo: _layout.undo,
+                  onRedo: _layout.redo,
+                  onEditModeChanged: state.canEdit ? _layout.setEditMode : null,
+                ),
               ),
             ],
           ),
-        const Divider(height: 1),
-        Expanded(
-          child: DashboardGridCanvas(
-            key: Key('dashboard-canvas-$_id'),
-            tiles: state.dashboard.tiles,
-            tileStates: {
-              for (final e in refresh.tiles.entries) e.key: _runState(e.value),
-            },
-            previousValues: {
-              for (final e in refresh.tiles.entries)
-                e.key: e.value.previousValue,
-            },
-            accumulatedPoints: {
-              for (final e in refresh.tiles.entries)
-                e.key: e.value.accumulatedPoints.isEmpty
-                    ? null
-                    : e.value.accumulatedPoints,
-            },
-            editMode: _editMode && state.canEdit,
-            selectedTileId: _selectedTileId,
-            onSelectTile: (id) => setState(() => _selectedTileId = id),
-            onMoveTile: (id, x, y) =>
-                _applyLayout(_history.move(id, x: x, y: y)),
-            onResizeTile: (id, w, h) =>
-                _applyLayout(_history.resize(id, w: w, h: h)),
-            onRemoveTile: (id) => _applyLayout(_history.remove(id)),
-            onEditTile: (tile) =>
-                unawaited(editTileFlow(context, ref, _id, tile)),
-            onRefreshTile: (id) => unawaited(scheduler.refreshTile(id)),
-            onCopyTileImage: (_, boundary) =>
-                unawaited(copyTileImageFlow(context, ref, boundary)),
-            canUndo: _history.canUndo,
-            canRedo: _history.canRedo,
-            onUndo: () => _applyLayout(_history.undo()),
-            onRedo: () => _applyLayout(_history.redo()),
-            onEditModeChanged: state.canEdit
-                ? (on) => setState(() => _editMode = on)
-                : null,
-          ),
         ),
-      ],
+      ),
     );
   }
 }

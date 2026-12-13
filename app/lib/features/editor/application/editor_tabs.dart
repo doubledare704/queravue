@@ -7,6 +7,7 @@ import 'package:re_editor/re_editor.dart';
 import '../../compare/application/compare_controller.dart';
 import '../../compare/application/data_compare_controller.dart';
 import '../../dashboard/application/dashboard_controller.dart';
+import '../../dashboard/application/dashboard_layout.dart';
 import '../../dashboard/application/refresh_scheduler.dart';
 import '../../dashboard/application/tile_runner.dart';
 import '../domain/query_models.dart';
@@ -553,6 +554,7 @@ class EditorTabs extends Notifier<EditorTabsState> {
       ref.invalidate(refreshSchedulerProvider(tabId));
       ref.invalidate(tileRunnerProvider(tabId));
       ref.invalidate(dashboardControllerProvider(tabId));
+      ref.invalidate(dashboardLayoutProvider(tabId));
     }
     // The editor widget may still be in the tree for this frame.
     _live.remove(tab);

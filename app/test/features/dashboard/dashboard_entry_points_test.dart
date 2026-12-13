@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/app.dart';
+import 'package:re_editor/re_editor.dart';
 import 'package:queravue/features/command_palette/application/builtin_actions.dart';
 import 'package:queravue/features/connections/application/connections_controller.dart';
 import 'package:queravue/features/connections/domain/models.dart';
@@ -207,6 +208,8 @@ const _dashboardActionIds = [
   'dashboard.new',
   'dashboard.refresh',
   'dashboard.toggleAutoRefresh',
+  'dashboard.undoLayout',
+  'dashboard.redoLayout',
   'dashboard.chartResult',
   'dashboard.saveAsTile',
 ];
@@ -352,6 +355,25 @@ void main() {
     expect(env.query.executed, hasLength(1));
   });
 
+  testWidgets('the save shortcut saves a dashboard a chart was added to', (
+    tester,
+  ) async {
+    final env = await _pumpApp(tester);
+    await _queryTabWithResult(tester, env);
+    await tester.tap(find.byType(CodeEditor).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('grid-chart')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tile-editor-save')));
+    await tester.pumpAndSettle();
+    await _createDashboardNamed(tester, 'charts');
+    final saves = env.dashboards.saveCalls.length;
+
+    await _shortcut(tester, LogicalKeyboardKey.keyS, control: true);
+
+    expect(env.dashboards.saveCalls, hasLength(saves + 1));
+  });
+
   testWidgets('Save as tile from the SQL editor adds to an open dashboard', (
     tester,
   ) async {
@@ -417,6 +439,35 @@ void main() {
           .refreshIntervalSeconds,
       0,
     );
+  });
+
+  testWidgets('layout undo and redo have shortcuts and palette entries', (
+    tester,
+  ) async {
+    final env = await _pumpApp(tester);
+    final tab = await _openSales(tester, env);
+    await tester.tap(find.byKey(const Key('grid-edit-mode-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('grid-tile-orders')));
+    await tester.pumpAndSettle();
+    await _shortcut(tester, LogicalKeyboardKey.arrowRight);
+    expect(_tilesOf(env, tab.id).single.layout.x, 1);
+
+    await _shortcut(tester, LogicalKeyboardKey.keyZ, control: true);
+    expect(_tilesOf(env, tab.id).single.layout.x, 0);
+
+    await _shortcut(
+      tester,
+      LogicalKeyboardKey.keyZ,
+      control: true,
+      shift: true,
+    );
+    expect(_tilesOf(env, tab.id).single.layout.x, 1);
+
+    final undo = env.container
+        .read(builtinActionsProvider)
+        .singleWhere((a) => a.id == 'dashboard.undoLayout');
+    expect(undo.enabledWhen!(env.container.read), isTrue);
   });
 
   testWidgets('Copy as PNG puts the tile image on the clipboard', (

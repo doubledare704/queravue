@@ -208,40 +208,38 @@ class _BarOptions extends StatelessWidget {
         onChanged: (v) => onChanged(spec.copyWith(seriesColumn: v)),
       ),
       const SizedBox(height: 10),
-      Row(
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          Expanded(
-            child: SegmentedButton<BarOrientation>(
-              key: const Key('tile-bar-orientation'),
-              segments: const [
-                ButtonSegment(
-                  value: BarOrientation.vertical,
-                  label: Text('Vertical'),
-                ),
-                ButtonSegment(
-                  value: BarOrientation.horizontal,
-                  label: Text('Horizontal'),
-                ),
-              ],
-              selected: {spec.orientation},
-              onSelectionChanged: enabled
-                  ? (v) => onChanged(spec.copyWith(orientation: v.first))
-                  : null,
-            ),
+          SegmentedButton<BarOrientation>(
+            key: const Key('tile-bar-orientation'),
+            segments: const [
+              ButtonSegment(
+                value: BarOrientation.vertical,
+                label: Text('Vertical'),
+              ),
+              ButtonSegment(
+                value: BarOrientation.horizontal,
+                label: Text('Horizontal'),
+              ),
+            ],
+            selected: {spec.orientation},
+            onSelectionChanged: enabled
+                ? (v) => onChanged(spec.copyWith(orientation: v.first))
+                : null,
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SegmentedButton<BarMode>(
-              key: const Key('tile-bar-mode'),
-              segments: const [
-                ButtonSegment(value: BarMode.grouped, label: Text('Grouped')),
-                ButtonSegment(value: BarMode.stacked, label: Text('Stacked')),
-              ],
-              selected: {spec.mode},
-              onSelectionChanged: enabled
-                  ? (v) => onChanged(spec.copyWith(mode: v.first))
-                  : null,
-            ),
+
+          SegmentedButton<BarMode>(
+            key: const Key('tile-bar-mode'),
+            segments: const [
+              ButtonSegment(value: BarMode.grouped, label: Text('Grouped')),
+              ButtonSegment(value: BarMode.stacked, label: Text('Stacked')),
+            ],
+            selected: {spec.mode},
+            onSelectionChanged: enabled
+                ? (v) => onChanged(spec.copyWith(mode: v.first))
+                : null,
           ),
         ],
       ),
