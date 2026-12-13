@@ -12,6 +12,8 @@ import '../../compare/application/compare_actions.dart';
 import '../../connections/application/connection_session.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../connections/presentation/connection_actions.dart';
+import '../../dashboard/application/dashboard_actions.dart';
+import '../../dashboard/presentation/dashboard_flows.dart';
 import '../../documents/application/document_actions.dart';
 import '../../documents/filter_builder/filter_builder_actions.dart';
 import '../../documents/pipeline_builder/application/pipeline_actions.dart';
@@ -69,11 +71,16 @@ bool _canExportDiagram(ActionWatch watch) =>
     _diagramShows(watch, (s) => !s.isEmpty);
 
 bool _inSavableTab(ActionWatch watch) =>
-    _inScriptTab(watch) || _inDiagramTab(watch) || canSaveActivePlan(watch);
+    _inScriptTab(watch) ||
+    _inDiagramTab(watch) ||
+    canSaveActivePlan(watch) ||
+    canSaveActiveDashboard(watch);
 
 Future<void> _save(BuildContext context, WidgetRef ref, {required bool as}) {
   final plan = activePlanTab(ref.read);
   if (plan != null) return savePlanFlow(context, ref, plan.id);
+  final dashboard = activeDashboardTabId(ref.read);
+  if (dashboard != null) return saveDashboardFlow(context, ref, dashboard);
   final diagram = activeDiagramTab(ref);
   if (diagram != null) {
     return saveDiagramFlow(context, ref, diagram.id, saveAs: as);
@@ -540,5 +547,6 @@ final builtinActionsProvider = Provider<List<AppAction>>(
     ),
     ...explainActions(),
     ...planFileActions(),
+    ...dashboardActions(),
   ],
 );

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../dashboard/application/dashboard_tab_opener.dart';
+import '../../dashboard/presentation/dashboard_flows.dart';
 import '../../explain/domain/plan_file.dart';
 import '../../tasks/application/task_attention.dart';
 import '../../tasks/presentation/schedule_flows.dart';
@@ -93,6 +95,16 @@ class _WorkspacePanelState extends ConsumerState<WorkspacePanel> {
                   icon: const Icon(Icons.terminal, size: 18),
                   onPressed: () => newScriptFlow(context, ref, FileKind.mongo),
                 ),
+                if (ref.watch(dashboardsAvailableProvider))
+                  IconButton(
+                    key: const Key('ws-new-dashboard'),
+                    tooltip: 'New dashboard',
+                    icon: const Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 18,
+                    ),
+                    onPressed: () => unawaited(newDashboardFlow(context, ref)),
+                  ),
                 IconButton(
                   key: const Key('ws-new-folder'),
                   tooltip: 'New folder',
@@ -203,15 +215,16 @@ class WorkspaceRowTile extends ConsumerWidget {
         : switch (row.entry!.kind) {
             FileKind.sql => Icons.code,
             FileKind.mongo => Icons.terminal,
+            FileKind.dashboard => Icons.dashboard_outlined,
             FileKind.other => Icons.description_outlined,
           };
-    final scriptKind = row.entry?.kind ?? FileKind.other;
-    final canOpen = !row.isDir && (scriptKind != FileKind.other || isPlan);
+    final kind = row.isDir ? FileKind.other : row.entry?.kind ?? FileKind.other;
+    final dashboards = ref.watch(dashboardsAvailableProvider);
+    final canOpen =
+        kind.isScript || isPlan || (kind == FileKind.dashboard && dashboards);
     final canSchedule =
-        !row.isDir &&
-        !isPlan &&
-        scriptKind != FileKind.other &&
-        ref.watch(tasksAvailableProvider);
+        kind.isScript && !isPlan && ref.watch(tasksAvailableProvider);
+    final canSaveAsTile = kind == FileKind.sql && dashboards;
     final title = row.entry?.meta.title ?? '';
     final path = row.file.path;
     return InkWell(
@@ -266,6 +279,16 @@ class WorkspaceRowTile extends ConsumerWidget {
                     child: Text('New folder'),
                   ),
                 ],
+                if (row.isDir && dashboards)
+                  const PopupMenuItem(
+                    value: _Action.newDashboard,
+                    child: Text('New dashboard…'),
+                  ),
+                if (canSaveAsTile)
+                  const PopupMenuItem(
+                    value: _Action.saveAsTile,
+                    child: Text('Save as tile to dashboard…'),
+                  ),
                 if (!row.isDir && canSchedule)
                   const PopupMenuItem(
                     value: _Action.schedule,
@@ -305,6 +328,15 @@ class WorkspaceRowTile extends ConsumerWidget {
             confirm: 'Create',
           );
           if (name != null) await ws.createFolder(row.file, name);
+        case _Action.newDashboard:
+          await newDashboardFlow(context, ref, dir: row.file);
+        case _Action.saveAsTile:
+          await saveQueryFileAsTileFlow(
+            context,
+            ref,
+            row.file,
+            meta: row.entry?.meta ?? const FileMeta(),
+          );
         case _Action.schedule:
           await scheduleWorkspaceFileFlow(context, ref, row.file);
         case _Action.rename:
@@ -332,7 +364,16 @@ class WorkspaceRowTile extends ConsumerWidget {
   }
 }
 
-enum _Action { newSql, newMongo, newFolder, schedule, rename, delete }
+enum _Action {
+  newSql,
+  newMongo,
+  newFolder,
+  newDashboard,
+  saveAsTile,
+  schedule,
+  rename,
+  delete,
+}
 
 class _Results extends ConsumerWidget {
   const _Results({required this.state});

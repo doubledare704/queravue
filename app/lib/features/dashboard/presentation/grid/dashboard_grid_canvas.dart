@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/dashboard_models.dart';
@@ -22,6 +23,7 @@ class DashboardGridCanvas extends StatefulWidget {
     this.onEditTile,
     this.onRemoveTile,
     this.onRefreshTile,
+    this.onCopyTileImage,
     this.canUndo = false,
     this.canRedo = false,
     this.onUndo,
@@ -43,6 +45,8 @@ class DashboardGridCanvas extends StatefulWidget {
   final ValueChanged<DashboardTile>? onEditTile;
   final ValueChanged<String>? onRemoveTile;
   final ValueChanged<String>? onRefreshTile;
+  final void Function(String tileId, RenderRepaintBoundary boundary)?
+  onCopyTileImage;
   final bool canUndo;
   final bool canRedo;
   final VoidCallback? onUndo;
@@ -317,6 +321,9 @@ class _DashboardGridCanvasState extends State<DashboardGridCanvas> {
                 : null,
             onRemove: widget.onRemoveTile != null
                 ? () => widget.onRemoveTile!(tile.id)
+                : null,
+            onCopyImage: widget.onCopyTileImage != null
+                ? (boundary) => widget.onCopyTileImage!(tile.id, boundary)
                 : null,
             onMoveStart: widget.editMode
                 ? (_) {

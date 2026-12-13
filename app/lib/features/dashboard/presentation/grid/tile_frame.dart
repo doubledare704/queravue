@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../../core_client/gen/queravue/v1/dashboard.pb.dart' as pb;
 import '../../domain/dashboard_models.dart';
@@ -19,6 +20,7 @@ class TileFrame extends StatelessWidget {
     this.onRefresh,
     this.onEdit,
     this.onRemove,
+    this.onCopyImage,
     this.onMoveStart,
     this.onMoveUpdate,
     this.onMoveEnd,
@@ -41,6 +43,7 @@ class TileFrame extends StatelessWidget {
   final VoidCallback? onRefresh;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
+  final ValueChanged<RenderRepaintBoundary>? onCopyImage;
   final GestureDragStartCallback? onMoveStart;
   final GestureDragUpdateCallback? onMoveUpdate;
   final GestureDragEndCallback? onMoveEnd;
@@ -100,6 +103,7 @@ class TileFrame extends StatelessWidget {
                       onRefresh: onRefresh,
                       onEdit: onEdit,
                       onRemove: onRemove,
+                      onCopyImage: onCopyImage,
                       onMoveStart: onMoveStart,
                       onMoveUpdate: onMoveUpdate,
                       onMoveEnd: onMoveEnd,
@@ -157,6 +161,7 @@ class _TileHeader extends StatelessWidget {
     this.onRefresh,
     this.onEdit,
     this.onRemove,
+    this.onCopyImage,
     this.onMoveStart,
     this.onMoveUpdate,
     this.onMoveEnd,
@@ -171,6 +176,7 @@ class _TileHeader extends StatelessWidget {
   final VoidCallback? onRefresh;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
+  final ValueChanged<RenderRepaintBoundary>? onCopyImage;
   final GestureDragStartCallback? onMoveStart;
   final GestureDragUpdateCallback? onMoveUpdate;
   final GestureDragEndCallback? onMoveEnd;
@@ -242,6 +248,17 @@ class _TileHeader extends StatelessWidget {
               icon: Icons.refresh,
               tooltip: 'Refresh tile',
               onPressed: onRefresh!,
+            ),
+          if (onCopyImage != null)
+            _HeaderIconButton(
+              key: Key('tile-copy-image-button-$tileId'),
+              icon: Icons.image_outlined,
+              tooltip: 'Copy as PNG',
+              // The tile's own RepaintBoundary is the nearest one above the header.
+              onPressed: () => onCopyImage!(
+                context
+                    .findAncestorRenderObjectOfType<RenderRepaintBoundary>()!,
+              ),
             ),
           if (editMode && onEdit != null)
             _HeaderIconButton(

@@ -29,7 +29,7 @@ Future<OpenOutcome> openPlanFile(ProviderReader read, FilePath file) async {
   } catch (e) {
     return OpenFailed('$e');
   }
-  final host = await _hostConnection(read);
+  final host = await fileTabHostConnection(read);
   if (host == null) {
     return const OpenFailed(
       'Add a connection first: plan tabs open in its tab bar.',
@@ -46,7 +46,8 @@ Future<OpenOutcome> openPlanFile(ProviderReader read, FilePath file) async {
   return Opened(tab.id);
 }
 
-Future<String?> _hostConnection(ProviderReader read) async {
+/// The connection whose tab bar shows a file tab that needs none of its own.
+Future<String?> fileTabHostConnection(ProviderReader read) async {
   final selected = read(selectedConnectionProvider);
   if (selected != null) return selected;
   try {

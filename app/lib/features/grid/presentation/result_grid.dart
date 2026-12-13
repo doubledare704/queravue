@@ -39,6 +39,7 @@ class ResultGrid extends ConsumerStatefulWidget {
     this.pendingChanges,
     this.tableDetails,
     this.onExport,
+    this.onChart,
   });
 
   final String resultId;
@@ -51,6 +52,7 @@ class ResultGrid extends ConsumerStatefulWidget {
   final PendingChangesState? pendingChanges;
   final TableDetails? tableDetails;
   final VoidCallback? onExport;
+  final VoidCallback? onChart;
 
   @override
   ConsumerState<ResultGrid> createState() => _ResultGridState();
@@ -575,6 +577,7 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
             selection: sel,
             hasRows: win.rowCount > 0,
             onExport: widget.onExport,
+            onChart: widget.onChart,
             onCopy: (f, h) => unawaited(_copy(format: f, header: h)),
             onCopyAll: (f, h) =>
                 unawaited(_copy(format: f, header: h, all: true)),
@@ -718,6 +721,7 @@ class _GridToolbar extends StatelessWidget {
     required this.selection,
     required this.hasRows,
     required this.onExport,
+    required this.onChart,
     required this.onCopy,
     required this.onCopyAll,
   });
@@ -725,6 +729,7 @@ class _GridToolbar extends StatelessWidget {
   final GridSelection? selection;
   final bool hasRows;
   final VoidCallback? onExport;
+  final VoidCallback? onChart;
   final void Function(CopyFormat format, bool header) onCopy;
   final void Function(CopyFormat format, bool header) onCopyAll;
 
@@ -743,6 +748,14 @@ class _GridToolbar extends StatelessWidget {
               style: label,
             ),
           ),
+          if (onChart != null)
+            IconButton(
+              key: const Key('grid-chart'),
+              tooltip: 'Chart this result',
+              visualDensity: VisualDensity.compact,
+              onPressed: hasRows ? onChart : null,
+              icon: const Icon(Icons.insert_chart_outlined, size: 16),
+            ),
           if (onExport != null)
             IconButton(
               key: const Key('grid-export'),

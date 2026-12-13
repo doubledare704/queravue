@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../../dashboard/application/dashboard_tab_opener.dart';
+import '../../dashboard/presentation/dashboard_flows.dart';
 import '../../explain/presentation/explain_menu.dart';
 import '../../tasks/presentation/schedule_button.dart';
 import '../../../shared/panes/editor_over_output.dart';
@@ -87,6 +89,9 @@ class _QueryTabViewState extends ConsumerState<QueryTabView> {
                   qbController.openFromEditor(widget.tab.controller.text),
                 )
               : null,
+          onSaveAsTile: ref.watch(dashboardsAvailableProvider)
+              ? () => unawaited(saveEditorAsTileFlow(context, ref, widget.tab))
+              : null,
         ),
         const Divider(height: 1),
         if (qb.editorUnsupportedMessage != null)
@@ -140,6 +145,7 @@ class _RunBar extends StatelessWidget {
     required this.onRunAll,
     required this.onCancel,
     this.onOpenBuilder,
+    this.onSaveAsTile,
     required this.explain,
   });
 
@@ -148,6 +154,7 @@ class _RunBar extends StatelessWidget {
   final VoidCallback onRunAll;
   final VoidCallback onCancel;
   final VoidCallback? onOpenBuilder;
+  final VoidCallback? onSaveAsTile;
   final Widget explain;
 
   @override
@@ -194,6 +201,13 @@ class _RunBar extends StatelessWidget {
                 ),
               ),
             explain,
+            if (onSaveAsTile != null)
+              IconButton(
+                key: const Key('save-as-tile-button'),
+                tooltip: 'Save as tile to dashboard…',
+                onPressed: onSaveAsTile,
+                icon: const Icon(Icons.add_chart, size: 18),
+              ),
             if (onOpenBuilder != null) ...[
               const SizedBox(width: 8),
               compact
@@ -399,6 +413,9 @@ class QueryResultArea extends ConsumerWidget {
             ResultExportSource(title: 'result', resultId: active.resultId!),
           ),
         ),
+        onChart: ref.watch(dashboardsAvailableProvider)
+            ? () => unawaited(chartResultFlow(context, ref, tabId))
+            : null,
       );
     } else if (active != null && run.phase == RunPhase.finished) {
       body = Center(

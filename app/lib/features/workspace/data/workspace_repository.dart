@@ -232,5 +232,6 @@ FileMeta _meta(pb.FileMeta? m) => m == null
 FileKind _kind(pb.FileKind k) => switch (k) {
   pb.FileKind.FILE_KIND_SQL => FileKind.sql,
   pb.FileKind.FILE_KIND_MONGO => FileKind.mongo,
+  pb.FileKind.FILE_KIND_DASHBOARD => FileKind.dashboard,
   _ => FileKind.other,
 };

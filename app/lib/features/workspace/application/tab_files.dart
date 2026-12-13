@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../dashboard/application/dashboard_tab_opener.dart';
 import '../../diagram/application/saved_diagram_opener.dart';
 import '../../diagram/data/diagram_files.dart';
 import '../../connections/application/connection_session.dart';
@@ -323,6 +324,7 @@ class FileOpener {
   Future<OpenOutcome> open(FilePath file) async {
     if (isSavedDiagramPath(file)) return openSavedDiagram(_ref.read, file);
     if (isPlanFilePath(file)) return openPlanFile(_ref.read, file);
+    if (isDashboardPath(file)) return openDashboardFile(_ref.read, file);
     final persistence = _ref.read(layoutPersistenceProvider);
     final restored = persistence.unloadedTabFor(file);
     if (restored != null) {
@@ -357,7 +359,7 @@ class FileOpener {
     final kind = content.kind != FileKind.other
         ? content.kind
         : fileKindOf(file.name);
-    if (kind == FileKind.other) {
+    if (!kind.isScript) {
       return const OpenFailed(
         'Only .sql, .mongo.js and .plan.json files open in a tab.',
       );

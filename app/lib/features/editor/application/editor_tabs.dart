@@ -6,6 +6,9 @@ import 'package:re_editor/re_editor.dart';
 
 import '../../compare/application/compare_controller.dart';
 import '../../compare/application/data_compare_controller.dart';
+import '../../dashboard/application/dashboard_controller.dart';
+import '../../dashboard/application/refresh_scheduler.dart';
+import '../../dashboard/application/tile_runner.dart';
 import '../domain/query_models.dart';
 import '../domain/text_offsets.dart';
 import '../../schema/domain/schema_models.dart';
@@ -26,6 +29,7 @@ enum TabKind {
   plan,
   taskManager,
   compare,
+  dashboard,
 }
 
 /// One workspace tab (SQL editor or Table browser/editor).
@@ -73,6 +77,7 @@ class EditorTab {
   bool get isMonitor => kind == TabKind.monitor;
   bool get isTaskManager => kind == TabKind.taskManager;
   bool get isCompare => kind == TabKind.compare;
+  bool get isDashboard => kind == TabKind.dashboard;
 
   /// The same tab, with its editor kept, under a new title.
   EditorTab withTitle(String newTitle) =>
@@ -542,6 +547,12 @@ class EditorTabs extends Notifier<EditorTabsState> {
     if (tab.isCompare) {
       ref.invalidate(compareControllerProvider(tabId));
       ref.invalidate(dataCompareControllerProvider(tabId));
+    }
+    if (tab.isDashboard) {
+      // Disposing the scheduler cancels runs in flight and closes its sessions.
+      ref.invalidate(refreshSchedulerProvider(tabId));
+      ref.invalidate(tileRunnerProvider(tabId));
+      ref.invalidate(dashboardControllerProvider(tabId));
     }
     // The editor widget may still be in the tree for this frame.
     _live.remove(tab);
