@@ -23,5 +23,6 @@ Setup:
    - Repro: New connection → SQLite → type `/` into "Database file".
    - Cause: `ConnectionFormController.defaultName` (`app/lib/features/connections/application/connection_form_controller.dart:285`) calls `.last` on the path parts. For `/` the list of parts is empty, so `.last` throws `Bad state: No element`. The whole window is replaced by the error widget, and the app has to be restarted.
    - Workaround: type the path without the leading `/`, then add it.
-   - **Fixed** (uncommitted, same day): `defaultName` falls back to the engine name, and a unit test covers `/`.
+   - **Fixed** in #190: `defaultName` falls back to the engine name, and a unit test covers `/`.
+   - Retested in the app on main 2a4ba7d. Typing `/` keeps the dialog up, and the full path tests OK (SQLite 3.54.1). Saving with no name gives "demo.sqlite".
 2. **Minor, not a bug in the app.** When typing into the editor, the `cmd+Return` key event from computer use inserted a newline instead of running the query. The Run button works. Check by hand that `⌘↵` runs a statement before blaming the shortcut.
