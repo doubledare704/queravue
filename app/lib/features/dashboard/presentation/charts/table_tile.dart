@@ -126,11 +126,7 @@ class TableTileData {
 }
 
 class TableTile extends StatelessWidget {
-  const TableTile({
-    super.key,
-    required this.tableData,
-    this.scrollController,
-  });
+  const TableTile({super.key, required this.tableData, this.scrollController});
 
   final TableTileData tableData;
   final ScrollController? scrollController;
@@ -142,8 +138,8 @@ class TableTile extends StatelessWidget {
     final textScaler = MediaQuery.textScalerOf(context);
     final textScale = math.max(1.0, textScaler.scale(12.0) / 12.0);
     final rowHeight = math.max(28.0, textScaler.scale(14.0) + 14.0);
-    final baseStyle = (theme.textTheme.bodySmall ?? const TextStyle(fontSize: 12))
-        .copyWith(
+    final baseStyle =
+        (theme.textTheme.bodySmall ?? const TextStyle(fontSize: 12)).copyWith(
           color: scheme.onSurface,
           fontFeatures: const [FontFeature.tabularFigures()],
         );

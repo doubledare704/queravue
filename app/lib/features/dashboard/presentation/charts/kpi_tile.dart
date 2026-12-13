@@ -117,13 +117,14 @@ class KpiData {
 
     var tone = pb.ThresholdTone.THRESHOLD_TONE_UNSPECIFIED;
     if (value != null && spec.thresholds.isNotEmpty) {
-      final ordered = [
-        for (final (i, t) in spec.thresholds.indexed)
-          if (t.atLeast.isFinite) (i, t),
-      ]..sort((a, b) {
-          final cmp = a.$2.atLeast.compareTo(b.$2.atLeast);
-          return cmp != 0 ? cmp : a.$1.compareTo(b.$1);
-        });
+      final ordered =
+          [
+            for (final (i, t) in spec.thresholds.indexed)
+              if (t.atLeast.isFinite) (i, t),
+          ]..sort((a, b) {
+            final cmp = a.$2.atLeast.compareTo(b.$2.atLeast);
+            return cmp != 0 ? cmp : a.$1.compareTo(b.$1);
+          });
       for (final (_, t) in ordered) {
         if (value >= t.atLeast) tone = t.tone;
       }

@@ -103,14 +103,8 @@ void main() {
     ],
   );
   final kpiThresholds = [
-    pb.KpiThreshold(
-      atLeast: 0,
-      tone: pb.ThresholdTone.THRESHOLD_TONE_CRITICAL,
-    ),
-    pb.KpiThreshold(
-      atLeast: 90,
-      tone: pb.ThresholdTone.THRESHOLD_TONE_WARNING,
-    ),
+    pb.KpiThreshold(atLeast: 0, tone: pb.ThresholdTone.THRESHOLD_TONE_CRITICAL),
+    pb.KpiThreshold(atLeast: 90, tone: pb.ThresholdTone.THRESHOLD_TONE_WARNING),
     pb.KpiThreshold(
       atLeast: 99,
       tone: pb.ThresholdTone.THRESHOLD_TONE_POSITIVE,
@@ -156,9 +150,7 @@ void main() {
     final themeSuffix = dark ? 'dark' : 'light';
 
     testWidgets('pie_$themeSuffix', (t) async {
-      await t.pumpWidget(
-        _chartFrame(data: pieData, spec: pie(), dark: dark),
-      );
+      await t.pumpWidget(_chartFrame(data: pieData, spec: pie(), dark: dark));
       await expectLater(
         find.byKey(_frame),
         matchesGoldenFile('goldens/pie_$themeSuffix.png'),
@@ -213,9 +205,7 @@ void main() {
     });
 
     testWidgets('show_as_table_$themeSuffix', (t) async {
-      await t.pumpWidget(
-        _chartFrame(data: pieData, spec: pie(), dark: dark),
-      );
+      await t.pumpWidget(_chartFrame(data: pieData, spec: pie(), dark: dark));
       await t.tap(find.bySemanticsLabel('Show as table'));
       await t.pump();
       await expectLater(
@@ -225,9 +215,7 @@ void main() {
     });
 
     testWidgets('null_$themeSuffix', (t) async {
-      await t.pumpWidget(
-        _chartFrame(data: null, spec: kpi(), dark: dark),
-      );
+      await t.pumpWidget(_chartFrame(data: null, spec: kpi(), dark: dark));
       await expectLater(
         find.byKey(_frame),
         matchesGoldenFile('goldens/null_$themeSuffix.png'),
@@ -357,47 +345,42 @@ void main() {
     expect(_painter<PiePainter>(t).geometry.arcs, isEmpty);
 
     await t.pumpWidget(
-      _chartFrame(
-        data: dataFor(['label', 'label', 'value'], []),
-        spec: pie(),
-      ),
+      _chartFrame(data: dataFor(['label', 'label', 'value'], []), spec: pie()),
     );
     expect(find.textContaining('"label" appears 2 times'), findsOneWidget);
 
-    await t.pumpWidget(
-      _chartFrame(
-        data: dataFor(['label'], []),
-        spec: pie(),
-      ),
-    );
+    await t.pumpWidget(_chartFrame(data: dataFor(['label'], []), spec: pie()));
     expect(find.textContaining('"value" is missing'), findsOneWidget);
   });
 
-  test('kpi threshold tone colors maintain WCAG AA contrast in light and dark', () {
-    for (final scheme in [lightTheme.colorScheme, darkTheme.colorScheme]) {
-      for (final tone in [
-        pb.ThresholdTone.THRESHOLD_TONE_POSITIVE,
-        pb.ThresholdTone.THRESHOLD_TONE_WARNING,
-        pb.ThresholdTone.THRESHOLD_TONE_CRITICAL,
-      ]) {
-        final style = kpiToneStyle(scheme, tone);
-        expect(
-          _contrastRatio(style.foreground, scheme.surface),
-          greaterThanOrEqualTo(4.5),
-          reason: '${scheme.brightness} $tone vs surface',
-        );
-        final compositeBadge = Color.alphaBlend(
-          style.badgeBackground,
-          scheme.surface,
-        );
-        expect(
-          _contrastRatio(style.foreground, compositeBadge),
-          greaterThanOrEqualTo(4.5),
-          reason: '${scheme.brightness} $tone vs badgeBackground',
-        );
+  test(
+    'kpi threshold tone colors maintain WCAG AA contrast in light and dark',
+    () {
+      for (final scheme in [lightTheme.colorScheme, darkTheme.colorScheme]) {
+        for (final tone in [
+          pb.ThresholdTone.THRESHOLD_TONE_POSITIVE,
+          pb.ThresholdTone.THRESHOLD_TONE_WARNING,
+          pb.ThresholdTone.THRESHOLD_TONE_CRITICAL,
+        ]) {
+          final style = kpiToneStyle(scheme, tone);
+          expect(
+            _contrastRatio(style.foreground, scheme.surface),
+            greaterThanOrEqualTo(4.5),
+            reason: '${scheme.brightness} $tone vs surface',
+          );
+          final compositeBadge = Color.alphaBlend(
+            style.badgeBackground,
+            scheme.surface,
+          );
+          expect(
+            _contrastRatio(style.foreground, compositeBadge),
+            greaterThanOrEqualTo(4.5),
+            reason: '${scheme.brightness} $tone vs badgeBackground',
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   testWidgets('kpi renders null value, optional delta, and threshold tones', (
     t,
@@ -434,41 +417,42 @@ void main() {
     expect(find.textContaining('+1.5 %'), findsOneWidget);
   });
 
-  testWidgets('5000-row table virtualizes rows, scrolls to end and shows truncation', (
-    t,
-  ) async {
-    final rows = pb.ChartData(
-      columns: [
-        q.Column(name: 'id', kind: q.ValueKind.VALUE_KIND_INT),
-        q.Column(name: 'label', kind: q.ValueKind.VALUE_KIND_TEXT),
-      ],
-      rows: [
-        for (var i = 0; i < 5000; i++)
-          q.Row(
-            values: [
-              q.Value(textValue: '$i'),
-              q.Value(textValue: 'row-$i'),
-            ],
-          ),
-      ],
-      truncated: true,
-    );
-    await t.pumpWidget(_chartFrame(title: 'Rows', data: rows, spec: table()));
-    expect(find.text('row-0'), findsOneWidget);
-    expect(find.text('row-4999'), findsNothing);
-    expect(find.text('Showing first 5,000 rows (truncated)'), findsOneWidget);
+  testWidgets(
+    '5000-row table virtualizes rows, scrolls to end and shows truncation',
+    (t) async {
+      final rows = pb.ChartData(
+        columns: [
+          q.Column(name: 'id', kind: q.ValueKind.VALUE_KIND_INT),
+          q.Column(name: 'label', kind: q.ValueKind.VALUE_KIND_TEXT),
+        ],
+        rows: [
+          for (var i = 0; i < 5000; i++)
+            q.Row(
+              values: [
+                q.Value(textValue: '$i'),
+                q.Value(textValue: 'row-$i'),
+              ],
+            ),
+        ],
+        truncated: true,
+      );
+      await t.pumpWidget(_chartFrame(title: 'Rows', data: rows, spec: table()));
+      expect(find.text('row-0'), findsOneWidget);
+      expect(find.text('row-4999'), findsNothing);
+      expect(find.text('Showing first 5,000 rows (truncated)'), findsOneWidget);
 
-    final list = find.descendant(
-      of: find.byType(ListView),
-      matching: find.byType(Scrollable),
-    );
-    final scrollable = t.state<ScrollableState>(list);
-    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
-    await t.pump();
+      final list = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      final scrollable = t.state<ScrollableState>(list);
+      scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+      await t.pump();
 
-    expect(find.text('row-4999'), findsOneWidget);
-    expect(find.text('row-0'), findsNothing);
-  });
+      expect(find.text('row-4999'), findsOneWidget);
+      expect(find.text('row-0'), findsNothing);
+    },
+  );
 
   testWidgets('table filters columns and formats NULL cells', (t) async {
     await t.pumpWidget(
@@ -493,36 +477,94 @@ void main() {
     expect(find.textContaining('"missing" is missing'), findsOneWidget);
   });
 
-  testWidgets('Show as table toggle works on every chart type and via keyboard', (
-    t,
-  ) async {
-    final handle = t.ensureSemantics();
-    try {
-      final lineData = dataFor(
-        ['x', 'East'],
-        [
-          [1, 10],
-          [2, 20],
-        ],
-      );
-      for (final (spec, data) in [
-        (line(), lineData),
-        (bar(), lineData),
-        (pie(), pieData),
-        (kpi(), kpiData),
-      ]) {
-        await t.pumpWidget(_chartFrame(data: data, spec: spec));
-        final toTable = find.bySemanticsLabel('Show as table');
-        expect(toTable, findsOneWidget);
+  testWidgets(
+    'Show as table toggle works on every chart type and via keyboard',
+    (t) async {
+      final handle = t.ensureSemantics();
+      try {
+        final lineData = dataFor(
+          ['x', 'East'],
+          [
+            [1, 10],
+            [2, 20],
+          ],
+        );
+        for (final (spec, data) in [
+          (line(), lineData),
+          (bar(), lineData),
+          (pie(), pieData),
+          (kpi(), kpiData),
+        ]) {
+          await t.pumpWidget(_chartFrame(data: data, spec: spec));
+          final toTable = find.bySemanticsLabel('Show as table');
+          expect(toTable, findsOneWidget);
+          expect(
+            t.getSemantics(toTable).flagsCollection.isToggled,
+            ui.Tristate.isFalse,
+          );
+
+          await t.tap(toTable);
+          await t.pump();
+          expect(find.byType(ListView), findsOneWidget);
+          expect(find.text('Table view'), findsOneWidget);
+          expect(
+            t
+                .getSemantics(find.bySemanticsLabel('Show as table'))
+                .flagsCollection
+                .isToggled,
+            ui.Tristate.isTrue,
+          );
+
+          await t.tap(find.bySemanticsLabel('Show as table'));
+          await t.pump();
+          expect(
+            t
+                .getSemantics(find.bySemanticsLabel('Show as table'))
+                .flagsCollection
+                .isToggled,
+            ui.Tristate.isFalse,
+          );
+        }
+
+        // Keyboard activation with Tab + Enter, Space and Numpad Enter inside MaterialApp.
+        await t.pumpWidget(
+          MaterialApp(
+            theme: lightTheme,
+            home: Scaffold(
+              body: SizedBox(
+                width: 480,
+                height: 240,
+                child: DashboardChart(
+                  title: 'Sessions',
+                  data: pieData,
+                  spec: pie(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pump();
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pump();
         expect(
-          t.getSemantics(toTable).flagsCollection.isToggled,
+          t
+              .getSemantics(find.bySemanticsLabel('Show as table'))
+              .flagsCollection
+              .isToggled,
+          ui.Tristate.isTrue,
+        );
+        await t.sendKeyEvent(LogicalKeyboardKey.space);
+        await t.pump();
+        expect(
+          t
+              .getSemantics(find.bySemanticsLabel('Show as table'))
+              .flagsCollection
+              .isToggled,
           ui.Tristate.isFalse,
         );
-
-        await t.tap(toTable);
+        await t.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
         await t.pump();
-        expect(find.byType(ListView), findsOneWidget);
-        expect(find.text('Table view'), findsOneWidget);
         expect(
           t
               .getSemantics(find.bySemanticsLabel('Show as table'))
@@ -531,172 +573,115 @@ void main() {
           ui.Tristate.isTrue,
         );
 
+        // Toggle remains available when column mapping fails so user can inspect raw rows.
+        await t.pumpWidget(
+          _chartFrame(
+            data: pieData,
+            spec: pie(valueColumn: 'missing'),
+          ),
+        );
+        expect(find.textContaining('"missing" is missing'), findsOneWidget);
         await t.tap(find.bySemanticsLabel('Show as table'));
         await t.pump();
-        expect(
-          t
-              .getSemantics(find.bySemanticsLabel('Show as table'))
-              .flagsCollection
-              .isToggled,
-          ui.Tristate.isFalse,
-        );
+        expect(find.text('Active'), findsOneWidget);
+      } finally {
+        handle.dispose();
       }
+    },
+  );
 
-      // Keyboard activation with Tab + Enter, Space and Numpad Enter inside MaterialApp.
-      await t.pumpWidget(
-        MaterialApp(
-          theme: lightTheme,
-          home: Scaffold(
-            body: SizedBox(
-              width: 480,
-              height: 240,
-              child: DashboardChart(
-                title: 'Sessions',
-                data: pieData,
-                spec: pie(),
-              ),
+  testWidgets(
+    'screen-reader Semantics summaries cover every chart kind and state',
+    (t) async {
+      final handle = t.ensureSemantics();
+      try {
+        // Pie (truncated)
+        await t.pumpWidget(
+          _chartFrame(
+            title: 'States',
+            data: pieData.deepCopy()..truncated = true,
+            spec: pie(),
+          ),
+        );
+        expect(
+          find.bySemanticsLabel(
+            'States. 4 slices, total 90, latest Background 8, min Background 8, max Active 42. 4 rows, truncated',
+          ),
+          findsOneWidget,
+        );
+
+        // KPI with unit, delta, sparkline min/max, threshold tone
+        await t.pumpWidget(
+          _chartFrame(
+            title: 'Cache hit',
+            data: kpiData,
+            spec: kpi(
+              unit: '%',
+              showDelta: true,
+              showSparkline: true,
+              thresholds: kpiThresholds,
+            ),
+            previousValue: 90.0,
+            accumulatedPoints: const [88.0, 90.0, 94.2],
+          ),
+        );
+        expect(
+          find.bySemanticsLabel(
+            'Cache hit. latest 94.2 %, delta +4.2 % (+4.7%), min 88 %, max 94.2 %, Warning. 1 rows',
+          ),
+          findsOneWidget,
+        );
+
+        // Table with numeric stats and truncation
+        await t.pumpWidget(
+          _chartFrame(title: 'Queries', data: tableData, spec: table()),
+        );
+        expect(
+          find.bySemanticsLabel(
+            'Queries. Table with 4 columns, pid latest 103, min 101, max 103. 3 rows, truncated',
+          ),
+          findsOneWidget,
+        );
+
+        // Null state
+        await t.pumpWidget(
+          _chartFrame(title: 'Pending', data: null, spec: line()),
+        );
+        expect(find.bySemanticsLabel('Pending. No data yet'), findsOneWidget);
+
+        // Empty state
+        await t.pumpWidget(
+          _chartFrame(
+            title: 'Empty',
+            data: dataFor(['label', 'value'], []),
+            spec: pie(),
+          ),
+        );
+        expect(find.bySemanticsLabel('Empty. Empty, 0 rows'), findsOneWidget);
+
+        // Error state
+        await t.pumpWidget(
+          _chartFrame(
+            title: 'Broken',
+            data: null,
+            spec: line(),
+            error: pb.DashboardError(
+              kind: pb.DashboardErrorKind.DASHBOARD_ERROR_KIND_QUERY_FAILED,
+              message: 'relation "x" does not exist',
             ),
           ),
-        ),
-      );
-      await t.sendKeyEvent(LogicalKeyboardKey.tab);
-      await t.pump();
-      await t.sendKeyEvent(LogicalKeyboardKey.enter);
-      await t.pump();
-      expect(
-        t
-            .getSemantics(find.bySemanticsLabel('Show as table'))
-            .flagsCollection
-            .isToggled,
-        ui.Tristate.isTrue,
-      );
-      await t.sendKeyEvent(LogicalKeyboardKey.space);
-      await t.pump();
-      expect(
-        t
-            .getSemantics(find.bySemanticsLabel('Show as table'))
-            .flagsCollection
-            .isToggled,
-        ui.Tristate.isFalse,
-      );
-      await t.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
-      await t.pump();
-      expect(
-        t
-            .getSemantics(find.bySemanticsLabel('Show as table'))
-            .flagsCollection
-            .isToggled,
-        ui.Tristate.isTrue,
-      );
-
-      // Toggle remains available when column mapping fails so user can inspect raw rows.
-      await t.pumpWidget(
-        _chartFrame(data: pieData, spec: pie(valueColumn: 'missing')),
-      );
-      expect(find.textContaining('"missing" is missing'), findsOneWidget);
-      await t.tap(find.bySemanticsLabel('Show as table'));
-      await t.pump();
-      expect(find.text('Active'), findsOneWidget);
-    } finally {
-      handle.dispose();
-    }
-  });
-
-  testWidgets('screen-reader Semantics summaries cover every chart kind and state', (
-    t,
-  ) async {
-    final handle = t.ensureSemantics();
-    try {
-      // Pie (truncated)
-      await t.pumpWidget(
-        _chartFrame(
-          title: 'States',
-          data: pieData.deepCopy()..truncated = true,
-          spec: pie(),
-        ),
-      );
-      expect(
-        find.bySemanticsLabel(
-          'States. 4 slices, total 90, latest Background 8, min Background 8, max Active 42. 4 rows, truncated',
-        ),
-        findsOneWidget,
-      );
-
-      // KPI with unit, delta, sparkline min/max, threshold tone
-      await t.pumpWidget(
-        _chartFrame(
-          title: 'Cache hit',
-          data: kpiData,
-          spec: kpi(
-            unit: '%',
-            showDelta: true,
-            showSparkline: true,
-            thresholds: kpiThresholds,
+        );
+        expect(
+          find.bySemanticsLabel(
+            'Broken. Error: Query failed. relation "x" does not exist',
           ),
-          previousValue: 90.0,
-          accumulatedPoints: const [88.0, 90.0, 94.2],
-        ),
-      );
-      expect(
-        find.bySemanticsLabel(
-          'Cache hit. latest 94.2 %, delta +4.2 % (+4.7%), min 88 %, max 94.2 %, Warning. 1 rows',
-        ),
-        findsOneWidget,
-      );
-
-      // Table with numeric stats and truncation
-      await t.pumpWidget(
-        _chartFrame(
-          title: 'Queries',
-          data: tableData,
-          spec: table(),
-        ),
-      );
-      expect(
-        find.bySemanticsLabel(
-          'Queries. Table with 4 columns, pid latest 103, min 101, max 103. 3 rows, truncated',
-        ),
-        findsOneWidget,
-      );
-
-      // Null state
-      await t.pumpWidget(
-        _chartFrame(title: 'Pending', data: null, spec: line()),
-      );
-      expect(find.bySemanticsLabel('Pending. No data yet'), findsOneWidget);
-
-      // Empty state
-      await t.pumpWidget(
-        _chartFrame(
-          title: 'Empty',
-          data: dataFor(['label', 'value'], []),
-          spec: pie(),
-        ),
-      );
-      expect(find.bySemanticsLabel('Empty. Empty, 0 rows'), findsOneWidget);
-
-      // Error state
-      await t.pumpWidget(
-        _chartFrame(
-          title: 'Broken',
-          data: null,
-          spec: line(),
-          error: pb.DashboardError(
-            kind: pb.DashboardErrorKind.DASHBOARD_ERROR_KIND_QUERY_FAILED,
-            message: 'relation "x" does not exist',
-          ),
-        ),
-      );
-      expect(
-        find.bySemanticsLabel(
-          'Broken. Error: Query failed. relation "x" does not exist',
-        ),
-        findsOneWidget,
-      );
-    } finally {
-      handle.dispose();
-    }
-  });
+          findsOneWidget,
+        );
+      } finally {
+        handle.dispose();
+      }
+    },
+  );
 
   testWidgets(
     'accessibility guidelines, 2x text scaling and RTL layout pass without overflow',

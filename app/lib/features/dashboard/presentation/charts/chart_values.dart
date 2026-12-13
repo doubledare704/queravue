@@ -103,9 +103,7 @@ String _formatArray(List<q.Value> values) {
       sb.write('…');
       break;
     }
-    sb.write(
-      isChartNull(values[i]) ? 'NULL' : _formatProtoValue(values[i]),
-    );
+    sb.write(isChartNull(values[i]) ? 'NULL' : _formatProtoValue(values[i]));
   }
   sb.write(']');
   return sb.toString();

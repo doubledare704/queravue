@@ -109,11 +109,7 @@ typedef PieArc = ({
 });
 
 class PieGeometry {
-  PieGeometry(
-    this.data,
-    this.size, {
-    this.textDirection = TextDirection.ltr,
-  }) {
+  PieGeometry(this.data, this.size, {this.textDirection = TextDirection.ltr}) {
     final vertical = size.width >= 280;
     verticalLegend = vertical;
     final bottomReserve = data.truncated ? 28.0 : 12.0;
@@ -289,10 +285,7 @@ class PiePainter extends CustomPainter {
     }
 
     for (final arc in g.arcs) {
-      canvas.drawPath(
-        arc.path,
-        Paint()..color = colors.series(arc.sliceIndex),
-      );
+      canvas.drawPath(arc.path, Paint()..color = colors.series(arc.sliceIndex));
     }
     if (g.arcs.length > 1) {
       final separator = Paint()
@@ -343,10 +336,7 @@ class PiePainter extends CustomPainter {
         );
         final blockHeight = caption.height + totalPainter.height + 2;
         final top = g.center.dy - blockHeight / 2;
-        caption.paint(
-          canvas,
-          Offset(g.center.dx - caption.width / 2, top),
-        );
+        caption.paint(canvas, Offset(g.center.dx - caption.width / 2, top));
         totalPainter.paint(
           canvas,
           Offset(
@@ -477,11 +467,12 @@ class PieHoverPainter extends CustomPainter {
     );
     final w = layouts.map((l) => l.width).reduce(math.max) + 24;
     final h = lines.length * lineHeight + 12;
-    final x = (pointer.dx + 12 + w <= size.width
-            ? pointer.dx + 12
-            : pointer.dx - w - 12)
-        .clamp(0.0, math.max(0.0, size.width - w))
-        .toDouble();
+    final x =
+        (pointer.dx + 12 + w <= size.width
+                ? pointer.dx + 12
+                : pointer.dx - w - 12)
+            .clamp(0.0, math.max(0.0, size.width - w))
+            .toDouble();
     final y = (pointer.dy - h - 8 >= 0 ? pointer.dy - h - 8 : pointer.dy + 12)
         .clamp(0.0, math.max(0.0, size.height - h))
         .toDouble();

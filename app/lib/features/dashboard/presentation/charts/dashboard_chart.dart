@@ -143,8 +143,7 @@ class _DashboardChartState extends State<DashboardChart> {
     }());
 
     if (data.columns.isEmpty && data.rows.isEmpty) {
-      final emptyDetail =
-          'Empty, 0 rows${data.truncated ? ', truncated' : ''}';
+      final emptyDetail = 'Empty, 0 rows${data.truncated ? ', truncated' : ''}';
       final emptySummary = '${widget.title}. $emptyDetail';
       final emptyView = _ChartMessageView(
         icon: Icons.inbox_outlined,
@@ -466,8 +465,7 @@ class _DashboardChartState extends State<DashboardChart> {
       child: LayoutBuilder(
         builder: (context, box) {
           final size = box.biggest;
-          if (_geometry?.size != size ||
-              !identical(_geometry?.data, series)) {
+          if (_geometry?.size != size || !identical(_geometry?.data, series)) {
             _geometry = ChartGeometry(series, size);
           }
           final g = _geometry!;
@@ -495,9 +493,7 @@ class _DashboardChartState extends State<DashboardChart> {
                       labels: _labels,
                     ),
                   ),
-                CustomPaint(
-                  painter: HoverPainter(g, colors, _labels, _hover),
-                ),
+                CustomPaint(painter: HoverPainter(g, colors, _labels, _hover)),
               ],
             ),
           );
@@ -737,8 +733,9 @@ class _ChartMessageView extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: (theme.textTheme.bodySmall ?? const TextStyle(fontSize: 12))
-                  .copyWith(color: isError ? scheme.onSurface : fg),
+              style:
+                  (theme.textTheme.bodySmall ?? const TextStyle(fontSize: 12))
+                      .copyWith(color: isError ? scheme.onSurface : fg),
             ),
           ],
         ),
@@ -919,7 +916,8 @@ IconData _errorIcon(pb.DashboardErrorKind kind) => switch (kind) {
   pb.DashboardErrorKind.DASHBOARD_ERROR_KIND_CONNECTION_NOT_FOUND ||
   pb.DashboardErrorKind.DASHBOARD_ERROR_KIND_UNSUPPORTED_ENGINE =>
     Icons.link_off,
-  pb.DashboardErrorKind.DASHBOARD_ERROR_KIND_TIMEOUT => Icons.timer_off_outlined,
+  pb.DashboardErrorKind.DASHBOARD_ERROR_KIND_TIMEOUT =>
+    Icons.timer_off_outlined,
   _ => Icons.error_outline,
 };
 
