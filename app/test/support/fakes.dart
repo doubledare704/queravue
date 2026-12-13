@@ -8,6 +8,7 @@ import 'package:queravue/core_client/gen/queravue/v1/completion.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/diagram.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/agent.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/connections.pbgrpc.dart';
+import 'package:queravue/core_client/gen/queravue/v1/dashboard.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/design.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/document.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/explain.pbgrpc.dart';
@@ -239,6 +240,10 @@ class FakeCoreConnection implements CoreConnection {
   @override
   SyncServiceClient get syncService =>
       throw UnimplementedError('use a fake sync repository');
+
+  @override
+  DashboardServiceClient get dashboardService =>
+      throw UnimplementedError('use a fake dashboard repository');
 
   @override
   Future<UploadResponse> uploadGridFsFile(
