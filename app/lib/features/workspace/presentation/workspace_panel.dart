@@ -77,15 +77,7 @@ class _WorkspacePanelState extends ConsumerState<WorkspacePanel> {
             padding: const EdgeInsets.fromLTRB(12, 4, 4, 0),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    'Workspace',
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
+                const Spacer(),
                 IconButton(
                   key: const Key('ws-new-sql'),
                   tooltip: 'New SQL file',

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/panes/pane_sizes.dart';
 import '../../connections/application/connections_controller.dart';
+import '../../dashboard/application/dashboard_controller.dart';
 import '../../schema/domain/schema_models.dart';
 import '../../workspace/application/tab_files.dart';
 import '../../workspace/data/workspace_repository.dart';
@@ -70,6 +71,8 @@ class LayoutPersistence {
     _disposed = true;
     _timer?.cancel();
   }
+
+  void changed() => _scheduleSave();
 
   void _scheduleSave() {
     if (!_restored) return;
@@ -141,6 +144,7 @@ class LayoutPersistence {
       'mongoSql' => TabKind.mongoSql,
       'diagram' => TabKind.diagram,
       'gridFs' => TabKind.gridFs,
+      'dashboard' => TabKind.dashboard,
       _ => null,
     };
     if (kind == null) return null;
@@ -169,6 +173,20 @@ class LayoutPersistence {
             fileJson['path'] is String
         ? FilePath(fileJson['root']! as String, fileJson['path']! as String)
         : null;
+    if (kind == TabKind.dashboard) {
+      if (file == null) return null;
+      final tab = tabs.restoreTab(
+        connectionId: connectionId,
+        kind: kind,
+        title: raw['title'] is String ? raw['title']! as String : 'Dashboard',
+      );
+      unawaited(
+        _ref
+            .read(dashboardControllerProvider(tab.id).notifier)
+            .load(file.root, file.path),
+      );
+      return tab.id;
+    }
     if (kind == TabKind.diagram) {
       String text(String key) => raw[key] is String ? raw[key]! as String : '';
       return tabs
@@ -240,7 +258,12 @@ class LayoutPersistence {
     final connections = <String, Object?>{};
     final byConnection = <String, List<EditorTab>>{};
     for (final t in tabsState.tabs) {
-      if (t.isQuery || t.isShell || t.isDiagram || t.isGridFs || t.isMongoSql) {
+      if (t.isQuery ||
+          t.isShell ||
+          t.isDiagram ||
+          t.isGridFs ||
+          t.isMongoSql ||
+          _dashboardFile(t) != null) {
         byConnection.putIfAbsent(t.connectionId, () => []).add(t);
       }
     }
@@ -260,7 +283,21 @@ class LayoutPersistence {
     };
   }
 
+  FilePath? _dashboardFile(EditorTab tab) {
+    if (!tab.isDashboard) return null;
+    final state = _ref.read(dashboardControllerProvider(tab.id));
+    return state.path.isEmpty ? null : FilePath(state.rootId, state.path);
+  }
+
   Map<String, Object?> _tabJson(EditorTab tab) {
+    final dashboard = _dashboardFile(tab);
+    if (dashboard != null) {
+      return {
+        'kind': 'dashboard',
+        'title': tab.title,
+        'file': {'root': dashboard.root, 'path': dashboard.path},
+      };
+    }
     if (tab.isGridFs) {
       return {
         'kind': tab.kind.name,

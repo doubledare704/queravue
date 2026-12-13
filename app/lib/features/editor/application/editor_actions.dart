@@ -52,14 +52,6 @@ void openSchemaDiagram(WidgetRef ref) {
       );
 }
 
-/// Closes the active editor tab of the selected connection (⌘W).
-void closeQueryTab(WidgetRef ref) {
-  final tab = ref
-      .read(editorTabsProvider)
-      .activeFor(ref.read(selectedConnectionProvider));
-  if (tab != null) ref.read(editorTabsProvider.notifier).close(tab.id);
-}
-
 /// Runs in the active tab of the selected connection. In a collection tab it
 /// runs the document query instead.
 Future<void> runActiveTab(WidgetRef ref, ExecuteMode mode) async {
