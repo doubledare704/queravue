@@ -473,4 +473,26 @@ void main() {
     tabs.close(dashboard.id);
     await tester.pumpAndSettle();
   });
+
+  testWidgets('switching connections pauses refresh until switched back', (
+    tester,
+  ) async {
+    final env = await _pumpApp(tester, refreshIntervalSeconds: 5);
+    final dashboard = await _openSales(tester, env);
+    final selected = env.container.read(selectedConnectionProvider.notifier);
+    selected.select('c3');
+    await tester.pumpAndSettle();
+    final hiddenRuns = env.dashboards.runCalls.length;
+    await tester.pump(const Duration(seconds: 30));
+    expect(env.dashboards.runCalls, hasLength(hiddenRuns));
+
+    selected.select('c2');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(env.dashboards.runCalls.length, greaterThan(hiddenRuns));
+
+    env.container.read(editorTabsProvider.notifier).close(dashboard.id);
+    await tester.pumpAndSettle();
+  });
 }

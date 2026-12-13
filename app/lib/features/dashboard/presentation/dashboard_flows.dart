@@ -104,7 +104,10 @@ Future<void> saveAsTileFlow(
   );
   ref.invalidate(tileRunnerProvider(draftTileEditorId));
   if (edited == null || !context.mounted) return;
-  final tabId = await _pickDashboard(context, ref, savedQueryRoot);
+  final onlyRoot = edited.source.query is SavedQuerySource && rootId.isNotEmpty
+      ? rootId
+      : null;
+  final tabId = await _pickDashboard(context, ref, onlyRoot);
   if (tabId == null || !context.mounted) return;
   if (addTileToDashboard(ref.read, tabId, edited) == null) {
     final error = ref.read(dashboardControllerProvider(tabId)).saveError;
@@ -285,7 +288,7 @@ Future<void> saveDashboardFlow(
   if (out is DashboardSaveConflict && context.mounted) {
     final choice = await showConflictDialog(
       context,
-      deleted: false,
+      deleted: out.conflict.deletedOnDisk,
       name: ref.read(dashboardControllerProvider(tabId)).path,
     );
     if (choice == ConflictChoice.reload) {
@@ -323,9 +326,11 @@ Future<void> copyTileImageFlow(
   final ratio = MediaQuery.devicePixelRatioOf(context);
   // The button's ink marks the tile dirty; capture once it has been painted.
   await WidgetsBinding.instance.endOfFrame;
+  if (!boundary.attached) return;
   final image = await boundary.toImage(pixelRatio: ratio);
-  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-  image.dispose();
+  final bytes = await image
+      .toByteData(format: ui.ImageByteFormat.png)
+      .whenComplete(image.dispose);
   if (bytes == null) return;
   final copied = await ref
       .read(imageClipboardProvider)

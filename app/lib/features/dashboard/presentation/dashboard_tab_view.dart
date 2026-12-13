@@ -26,6 +26,7 @@ class DashboardTabView extends ConsumerStatefulWidget {
 
 class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
   late final AppLifecycleListener _lifecycle;
+  late final RefreshScheduler _schedulerAtMount;
   LayoutHistory _history = LayoutHistory();
   String? _selectedTileId;
   bool _editMode = false;
@@ -38,6 +39,7 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
   @override
   void initState() {
     super.initState();
+    _schedulerAtMount = _scheduler;
     _lifecycle = AppLifecycleListener(
       onStateChange: (s) => _afterBuild(
         () => _scheduler.setWindowFocused(s == AppLifecycleState.resumed),
@@ -57,6 +59,9 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
 
   @override
   void dispose() {
+    // Switching connections unmounts the view while the scheduler lives on.
+    final scheduler = _schedulerAtMount;
+    scheduleMicrotask(() => scheduler.setTabVisible(false));
     _lifecycle.dispose();
     super.dispose();
   }
