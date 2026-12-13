@@ -15,6 +15,7 @@ import 'package:queravue/features/dashboard/presentation/charts/pie_chart.dart';
 import 'package:queravue/shared/theme.dart';
 
 import 'fixtures.dart';
+import 'golden_comparator.dart';
 
 const _frame = ValueKey('frame');
 
@@ -87,6 +88,7 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
+  installChartGoldenComparator('pie_kpi_table_test.dart');
   final pieData = dataFor(
     ['label', 'value'],
     [
