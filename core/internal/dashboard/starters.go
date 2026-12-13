@@ -178,9 +178,11 @@ func findStarter(id string) (starterDef, bool) {
 func (s *Store) writeStarter(def starterDef, rootID, folder, name, connection string) (*Created, error) {
 	dashboardPath := path.Join(folder, name+FileSuffix)
 	queryDir := path.Join(folder, name)
-	if _, err := s.ws.Read(rootID, dashboardPath); err == nil {
-		return nil, errNameTaken
-	} else if !isNotFound(err) {
+	if _, err := s.ws.Read(rootID, dashboardPath); !isNotFound(err) {
+		// A file, an oversized file or a folder all hold the name.
+		if err == nil || isOccupied(err) {
+			return nil, errNameTaken
+		}
 		return nil, err
 	}
 	// Creating the folder is the atomic claim on this name.
@@ -248,4 +250,9 @@ func isNotFound(err error) bool {
 func isAlreadyExists(err error) bool {
 	we, ok := errors.AsType[*workspace.Error](err)
 	return ok && we.Kind == workspace.KindAlreadyExists
+}
+
+func isOccupied(err error) bool {
+	we, ok := errors.AsType[*workspace.Error](err)
+	return ok && (we.Kind == workspace.KindTooLarge || we.Kind == workspace.KindIO)
 }

@@ -126,3 +126,18 @@ func TestStarterInputsAreChecked(t *testing.T) {
 		t.Errorf("kind = %v", e.Kind)
 	}
 }
+
+func TestStartersSkipANameHeldByAFolderOrAHugeFile(t *testing.T) {
+	store, root := newStore(t)
+	if err := os.Mkdir(filepath.Join(root, "mysql-activity.qvdash.json"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	huge := make([]byte, workspace.DefaultMaxFileSize+1)
+	if err := os.WriteFile(filepath.Join(root, "mysql-activity-2.qvdash.json"), huge, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	created, err := store.CreateFromStarter(workspace.DefaultRootID, "", "mysql-activity", "c")
+	if err != nil || created.DashboardPath != "mysql-activity-3.qvdash.json" {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+}

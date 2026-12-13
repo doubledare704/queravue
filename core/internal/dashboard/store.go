@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"errors"
+	pathpkg "path"
 	"strings"
 	"time"
 
@@ -76,7 +77,7 @@ func (s *Store) Save(rootID, path string, dash *queravuev1.Dashboard, expectedHa
 }
 
 func validateDashboardPath(path string) *Error {
-	if !strings.HasSuffix(path, FileSuffix) || len(path) == len(FileSuffix) {
+	if !strings.HasSuffix(path, FileSuffix) || pathpkg.Base(path) == FileSuffix {
 		return invalid("path: a dashboard file name ends in %s", FileSuffix)
 	}
 	return nil

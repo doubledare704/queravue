@@ -1,6 +1,9 @@
 package dashboard
 
 import (
+	"errors"
+	"strconv"
+
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
@@ -49,6 +52,9 @@ func Encode(dash *queravuev1.Dashboard, previous []byte) ([]byte, *Error) {
 		return nil, err
 	}
 	root := encodeDashboard(dash)
+	if oversizedString(root) {
+		return nil, invalid("a title, description, query or column name is longer than %d bytes", maxStringBytes)
+	}
 	if len(previous) > 0 && len(previous) <= MaxFileBytes {
 		if old, err := parseNode(previous); err == nil {
 			if v := old.get("format_version"); v != nil && v.kind == kindNumber && newerThanKnown(v.text) {
@@ -65,15 +71,9 @@ func Encode(dash *queravuev1.Dashboard, previous []byte) ([]byte, *Error) {
 }
 
 func newerThanKnown(version string) bool {
-	if len(version) > 9 {
-		return true
-	}
-	n := 0
-	for _, c := range version {
-		if c < '0' || c > '9' {
-			return false
-		}
-		n = n*10 + int(c-'0')
+	n, err := strconv.ParseUint(version, 10, 64)
+	if err != nil {
+		return errors.Is(err, strconv.ErrRange)
 	}
 	return n > FormatVersion
 }

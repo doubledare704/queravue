@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"strings"
 
@@ -40,7 +41,22 @@ func validateTile(t *queravuev1.Tile, p string) *Error {
 	if a := t.GetAccumulate(); a.GetMaxPoints() > MaxAccumulatePoints {
 		return invalid("%s.accumulate.max_points: at most %d", p, MaxAccumulatePoints)
 	}
+	if err := validateKpi(t.GetChart().GetKpi(), p+".chart.kpi"); err != nil {
+		return err
+	}
 	return validateLayout(t.GetLayout(), p+".layout")
+}
+
+func validateKpi(k *queravuev1.KpiChart, p string) *Error {
+	if len(k.GetThresholds()) > MaxThresholds {
+		return invalid("%s.thresholds: at most %d", p, MaxThresholds)
+	}
+	for i, th := range k.GetThresholds() {
+		if math.IsNaN(th.GetAtLeast()) || math.IsInf(th.GetAtLeast(), 0) {
+			return invalid("%s.thresholds[%d].at_least: must be a finite number", p, i)
+		}
+	}
+	return nil
 }
 
 func validateLayout(l *queravuev1.Layout, p string) *Error {

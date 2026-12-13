@@ -172,3 +172,11 @@ func TestOversizedFileOnDiskIsTooLarge(t *testing.T) {
 	_, err := store.Load(workspace.DefaultRootID, "big.qvdash.json")
 	wantKind(t, err, queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_TOO_LARGE)
 }
+
+func TestDashboardFileNeedsAName(t *testing.T) {
+	store, _ := newTestStore(t)
+	for _, p := range []string{".qvdash.json", "boards/.qvdash.json"} {
+		_, err := store.Save(workspace.DefaultRootID, p, fullDashboard(), "", false)
+		wantKind(t, err, queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID)
+	}
+}

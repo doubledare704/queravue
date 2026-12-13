@@ -218,3 +218,23 @@ func separator(b *bytes.Buffer, last bool) {
 	}
 	b.WriteString(",\n")
 }
+
+func oversizedString(n *node) bool {
+	switch n.kind {
+	case kindString:
+		return len(n.text) > maxStringBytes
+	case kindObject:
+		for _, m := range n.members {
+			if len(m.key) > maxStringBytes || oversizedString(m.val) {
+				return true
+			}
+		}
+	case kindArray:
+		for _, item := range n.items {
+			if oversizedString(item) {
+				return true
+			}
+		}
+	}
+	return false
+}

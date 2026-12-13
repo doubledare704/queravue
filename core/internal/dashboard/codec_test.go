@@ -3,6 +3,7 @@ package dashboard
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -150,7 +151,12 @@ func TestTileAndFileLimits(t *testing.T) {
 	_, err := Encode(d, nil)
 	wantKind(t, err, queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID)
 
-	big := &queravuev1.Dashboard{FormatVersion: 1, Title: strings.Repeat("a", MaxFileBytes)}
+	big := &queravuev1.Dashboard{FormatVersion: 1}
+	for i := range 5 {
+		tl := tile(fmt.Sprint("big", i), 0, 0, lineChart())
+		tl.Title = strings.Repeat("a", maxStringBytes-1)
+		big.Tiles = append(big.Tiles, tl)
+	}
 	_, err = Encode(big, nil)
 	wantKind(t, err, queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_TOO_LARGE)
 	_, err = Decode(bytes.Repeat([]byte(" "), MaxFileBytes+1))
@@ -211,4 +217,30 @@ func FuzzDecode(f *testing.F) {
 			t.Fatalf("encode is not stable: %v\n%s\n%s", err, first, second)
 		}
 	})
+}
+
+func TestEncodeRefusesWhatDecodeWouldRefuse(t *testing.T) {
+	kpi := func(thresholds ...*queravuev1.KpiThreshold) *queravuev1.Dashboard {
+		d := fullDashboard()
+		d.Tiles[3].Chart = &queravuev1.ChartSpec{Kind: &queravuev1.ChartSpec_Kpi{Kpi: &queravuev1.KpiChart{ValueColumn: "n", Thresholds: thresholds}}}
+		return d
+	}
+	for name, d := range map[string]*queravuev1.Dashboard{
+		"NaN":              kpi(&queravuev1.KpiThreshold{AtLeast: math.NaN()}),
+		"infinity":         kpi(&queravuev1.KpiThreshold{AtLeast: math.Inf(-1)}),
+		"many thresholds":  kpi(make([]*queravuev1.KpiThreshold, MaxThresholds+1)...),
+		"long description": {FormatVersion: 1, Description: strings.Repeat("a", maxStringBytes+1)},
+	} {
+		_, err := Encode(d, nil)
+		wantKind(t, err, queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_INVALID)
+		_ = name
+	}
+}
+
+func TestNewerThanKnown(t *testing.T) {
+	for version, want := range map[string]bool{"1": false, "2": true, "99999999999999999999999": true, "-100000000": false, "1.00000000": false, "0": false} {
+		if got := newerThanKnown(version); got != want {
+			t.Errorf("newerThanKnown(%q) = %v, want %v", version, got, want)
+		}
+	}
 }
