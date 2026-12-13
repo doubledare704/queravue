@@ -1,18 +1,22 @@
 abstract final class ChartFormat {
   static String number(num value, {String unit = '', bool compact = false}) {
     if (!value.isFinite) return '—';
-    var suffix = '';
+    const suffixes = ['', 'k', 'M', 'G', 'T', 'P', 'E'];
+    var index = 0;
     var n = value.toDouble();
-    if (compact) {
-      for (final s in ['k', 'M', 'G', 'T', 'P', 'E']) {
-        if (n.abs() < 1000) break;
+    if (compact && n != 0) {
+      while (n.abs() >= 1000 && index < suffixes.length - 1) {
         n /= 1000;
-        suffix = s;
+        index++;
+      }
+      n = double.parse(n.toStringAsPrecision(4));
+      if (n.abs() >= 1000 && index < suffixes.length - 1) {
+        n /= 1000;
+        index++;
       }
     }
-    final raw = compact && n != 0
-        ? double.parse(n.toStringAsPrecision(4)).toString()
-        : n.toString();
+    final suffix = suffixes[index];
+    final raw = n.toString();
     final parts = raw.replaceFirst(RegExp(r'\.0$'), '').split('.');
     if (!raw.contains('e')) {
       parts[0] = parts.first.replaceAllMapped(

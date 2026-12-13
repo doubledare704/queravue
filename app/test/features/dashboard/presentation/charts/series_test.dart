@@ -10,6 +10,46 @@ import 'package:queravue/features/dashboard/presentation/charts/chart_geometry.d
 import 'fixtures.dart';
 
 void main() {
+  test('line x recognizes local dates, zoned timestamps and numeric text', () {
+    ChartSeriesData build(String text) => ChartSeriesData.line(
+      dataFor(
+        ['x', 'East'],
+        [
+          [text, 1],
+        ],
+      ),
+      line().line,
+    );
+    for (final (text, date) in [
+      ('2026-01-02', DateTime(2026, 1, 2)),
+      ('2026-01-02T02:00:00+02:00', DateTime.utc(2026, 1, 2)),
+    ]) {
+      final result = build(text);
+      expect(result.time, isTrue);
+      expect(result.series.single.points.single.x, date.millisecondsSinceEpoch);
+    }
+    expect(build('123').series.single.points.single.x, 123);
+    expect(build('123').time, isFalse);
+  });
+  test('value mappings retain first occurrence order for lines and bars', () {
+    final data = dataFor(
+      ['x', 'East', 'West'],
+      [
+        [0, 3, 4],
+      ],
+    );
+    final names = ['West', 'East', 'West'];
+    for (final result in [
+      ChartSeriesData.line(data, pb.LineChart(xColumn: 'x', yColumns: names)),
+      ChartSeriesData.bar(
+        data,
+        pb.BarChart(categoryColumn: 'x', valueColumns: names),
+      ),
+    ]) {
+      expect(result.series.map((s) => s.name), ['West', 'East']);
+      expect(result.series.map((s) => s.points.single.y), [4, 3]);
+    }
+  });
   test(
     'split by series, stable x order, explicit nulls and sparse categories',
     () {

@@ -18,7 +18,12 @@ class SeriesPath {
 
 class ChartGeometry {
   ChartGeometry(this.data, this.size)
-    : plot = Rect.fromLTRB(60, 32, size.width - 20, size.height - 28) {
+    : plot = Rect.fromLTRB(
+        data.horizontal ? (size.width * .36).clamp(60.0, 180.0) : 60,
+        32,
+        size.width - 20,
+        size.height - 28,
+      ) {
     if (plot.isEmpty || data.series.isEmpty) return;
     final positive = List<double>.filled(data.categories.length, 0);
     final negative = List<double>.filled(data.categories.length, 0);

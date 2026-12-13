@@ -8,6 +8,7 @@ import 'label_cache.dart';
 import 'legend.dart';
 import 'palette.dart';
 
+/// Treat data and spec as immutable snapshots. Pass new instances on refresh.
 class DashboardChart extends StatefulWidget {
   const DashboardChart({
     super.key,
@@ -27,6 +28,8 @@ class _DashboardChartState extends State<DashboardChart> {
   final _labels = LabelCache();
   ChartGeometry? _geometry;
   ChartSeriesData? _series;
+  int? _debugInputHash;
+
   @override
   void didUpdateWidget(DashboardChart oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -49,12 +52,21 @@ class _DashboardChartState extends State<DashboardChart> {
     final colors = Palette(Theme.of(context).colorScheme);
     final spec = widget.spec;
     if (!spec.hasLine() && !spec.hasBar()) return const SizedBox.shrink();
+    assert(() {
+      final hash = Object.hash(widget.data, spec);
+      assert(
+        _series == null || _debugInputHash == hash,
+        'DashboardChart inputs changed in place. Pass new data and spec snapshots.',
+      );
+      _debugInputHash = hash;
+      return true;
+    }());
     final ChartSeriesData series;
     try {
       series = _series ??= spec.hasLine()
           ? ChartSeriesData.line(widget.data, spec.line)
           : ChartSeriesData.bar(widget.data, spec.bar);
-    } on ChartColumnError catch (error) {
+    } on ChartMappingError catch (error) {
       return Text(error.toString());
     }
     return RepaintBoundary(

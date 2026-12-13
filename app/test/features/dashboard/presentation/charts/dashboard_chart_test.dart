@@ -54,7 +54,89 @@ void main() {
       for (final (i, v) in [3, 7, 5, 9, 8, 4, 6].indexed) [i, v, 8 - v],
     ],
   );
+  for (final changeData in [true, false]) {
+    testWidgets(
+      'in-place ${changeData ? 'data' : 'spec'} mutation violates the snapshot contract',
+      (t) async {
+        final data = rows.deepCopy();
+        final spec = line();
+        await t.pumpWidget(chart(data, spec));
+        if (changeData) {
+          data.rows.first.values[1].doubleValue = 42;
+        } else {
+          spec.line.xColumn = 'missing';
+        }
+        await t.pumpWidget(chart(data, spec));
+        expect(
+          t.takeException().toString(),
+          contains('inputs changed in place'),
+        );
+      },
+    );
+  }
+  testWidgets('fresh snapshots replace cached data and mappings', (t) async {
+    await t.pumpWidget(chart(rows, line()));
+    final refreshed = rows.deepCopy()..rows.first.values[1].doubleValue = 42;
+    await t.pumpWidget(chart(refreshed, line()));
+    expect(painter<SeriesPainter>(t).geometry.y.max, 42);
+    await t.pumpWidget(chart(refreshed, line()..line.xColumn = 'missing'));
+    expect(find.textContaining('is missing'), findsOneWidget);
+  });
+  testWidgets('text categories and mixed axes give a visible mapping error', (
+    t,
+  ) async {
+    for (final xs in [
+      ['Jan', 'Feb'],
+      ['1', 'Feb'],
+      ['2026-01-01', '1'],
+    ]) {
+      await t.pumpWidget(
+        chart(
+          dataFor(
+            ['x', 'East'],
+            [
+              for (final x in xs) [x, 1],
+            ],
+          ),
+          line(),
+        ),
+      );
+      expect(find.textContaining('Column "x" must contain'), findsOneWidget);
+    }
+  });
+  testWidgets('empty line and bar mappings give a visible error', (t) async {
+    for (final spec in [
+      line()..line.yColumns.clear(),
+      bar()..bar.valueColumns.clear(),
+    ]) {
+      await t.pumpWidget(chart(rows, spec));
+      expect(
+        find.textContaining('Select at least one value column'),
+        findsOneWidget,
+      );
+    }
+  });
   for (final dark in [false, true]) {
+    testWidgets('long horizontal categories ${dark ? 'dark' : 'light'}', (
+      t,
+    ) async {
+      final data = dataFor(
+        ['x', 'East'],
+        [
+          ['United States', 42],
+          ['United Kingdom', 33],
+        ],
+      );
+      await t.pumpWidget(chart(data, bar(horizontal: true), dark: dark));
+      final plot = painter<SeriesPainter>(t).geometry.plot;
+      expect(plot.left - 9, greaterThanOrEqualTo(14 * 11));
+      await expectLater(
+        find.byKey(frame),
+        matchesGoldenFile(
+          'goldens/horizontal_long_${dark ? 'dark' : 'light'}.png',
+        ),
+      );
+    });
     for (final (kind, spec) in [
       ('plain', line()),
       ('area', line(area: true)),

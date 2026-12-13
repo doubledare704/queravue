@@ -5,14 +5,22 @@ import 'package:queravue/core_client/gen/queravue/v1/query.pb.dart' as q;
 
 import 'chart_format.dart';
 
-class ChartColumnError implements Exception {
-  const ChartColumnError(this.label, this.count);
+class ChartMappingError implements Exception {
+  const ChartMappingError(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class ChartColumnError extends ChartMappingError {
+  ChartColumnError(this.label, this.count)
+    : super(
+        count == 0
+            ? 'Column "$label" is missing from the result.'
+            : '"$label" appears $count times in the result. Give each column a distinct alias.',
+      );
   final String label;
   final int count;
-  @override
-  String toString() => count == 0
-      ? 'Column "$label" is missing from the result.'
-      : '"$label" appears $count times in the result. Give each column a distinct alias.';
 }
 
 typedef ChartPoint = ({double x, double? y});
@@ -87,17 +95,21 @@ class ChartSeriesData {
     }
 
     final xi = resolve(x);
-    final yi = ys.map(resolve).toList();
+    final values = ys.toSet().toList();
+    if (values.isEmpty) {
+      throw const ChartMappingError('Select at least one value column.');
+    }
+    final yi = values.map(resolve).toList();
     final si = split.isEmpty ? null : resolve(split);
     final groups = <(String, int), ChartSeries>{};
     final categories = <(String, int), int>{};
     final occurrences = <(String, String), int>{};
-    var time = false;
+    bool? time;
     for (final row in data.rows) {
       q.Value? cell(int i) => i < row.values.length ? row.values[i] : null;
       final axis = cell(xi);
       final key = si == null ? '' : _label(cell(si));
-      double? coordinate;
+      final double coordinate;
       if (bar != null) {
         final label = _label(axis);
         final occurrence = occurrences.update(
@@ -109,25 +121,35 @@ class ChartSeriesData {
           label,
           occurrence,
         ), () => categories.length).toDouble();
-      } else if (axis != null && axis.hasTimestampValue()) {
-        time = true;
-        coordinate = axis.timestampValue
-            .toDateTime()
-            .millisecondsSinceEpoch
-            .toDouble();
       } else {
-        coordinate = _number(axis);
+        if (axis == null ||
+            axis.hasNullValue() ||
+            axis.whichKind() == q.Value_Kind.notSet) {
+          continue;
+        }
+        final number = _number(axis);
+        final date = axis.hasTimestampValue()
+            ? axis.timestampValue.toDateTime()
+            : number == null && axis.hasTextValue()
+            ? DateTime.tryParse(axis.textValue.trim())
+            : null;
+        time ??= date != null;
+        if (time != (date != null) || (number == null && date == null)) {
+          throw ChartMappingError(
+            'Column "$x" must contain numbers or dates of a consistent type.',
+          );
+        }
+        coordinate = number ?? date!.millisecondsSinceEpoch.toDouble();
       }
-      if (coordinate == null) continue;
       for (final (i, index) in yi.indexed) {
         final series = groups.putIfAbsent(
           (key, i),
           () => ChartSeries(
             si == null
-                ? ys[i]
-                : ys.length == 1
+                ? values[i]
+                : values.length == 1
                 ? key
-                : '$key · ${ys[i]}',
+                : '$key · ${values[i]}',
           ),
         );
         series.points.add((x: coordinate, y: _number(cell(index))));
@@ -149,7 +171,7 @@ class ChartSeriesData {
     return ChartSeriesData(
       groups.values.toList(),
       categories.keys.map((k) => k.$1).toList(),
-      time,
+      time ?? false,
       bar != null,
       bar?.orientation == pb.BarOrientation.BAR_ORIENTATION_HORIZONTAL,
       bar?.mode == pb.BarMode.BAR_MODE_STACKED,

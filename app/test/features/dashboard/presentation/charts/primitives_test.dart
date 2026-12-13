@@ -91,6 +91,10 @@ void main() {
     for (final (v, compact, unit, want) in <(double, bool, String, String)>[
       (-1234567.25, false, 'ms', '-1,234,567.25 ms'),
       (1500, true, 'B', '1.5k B'),
+      (999949, true, '', '999.9k'),
+      (999950, true, '', '1M'),
+      (999999999, true, '', '1G'),
+      (-999950, true, 'B', '-1M B'),
       (1e6, true, '', '1M'),
       (-2e9, true, '', '-2G'),
       (double.nan, false, '', '—'),
