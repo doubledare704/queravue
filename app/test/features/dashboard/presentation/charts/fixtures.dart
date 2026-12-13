@@ -10,6 +10,7 @@ pb.ChartData dataFor(List<String> names, List<List<Object?>> rows) =>
             (v) => switch (v) {
               num() => q.Value(doubleValue: v.toDouble()),
               String() => q.Value(textValue: v),
+              bool() => q.Value(boolValue: v),
               q.Value() => v,
               _ => q.Value(),
             },
@@ -17,6 +18,7 @@ pb.ChartData dataFor(List<String> names, List<List<Object?>> rows) =>
         ),
       ),
     );
+
 pb.ChartSpec line({bool area = false, bool multi = false}) => pb.ChartSpec(
   line: pb.LineChart(
     xColumn: 'x',
@@ -24,6 +26,7 @@ pb.ChartSpec line({bool area = false, bool multi = false}) => pb.ChartSpec(
     area: area,
   ),
 );
+
 pb.ChartSpec bar({
   bool horizontal = false,
   bool multi = false,
@@ -38,3 +41,34 @@ pb.ChartSpec bar({
     mode: stacked ? pb.BarMode.BAR_MODE_STACKED : pb.BarMode.BAR_MODE_GROUPED,
   ),
 );
+
+pb.ChartSpec pie({
+  String labelColumn = 'label',
+  String valueColumn = 'value',
+  bool donut = false,
+}) => pb.ChartSpec(
+  pie: pb.PieChart(
+    labelColumn: labelColumn,
+    valueColumn: valueColumn,
+    donut: donut,
+  ),
+);
+
+pb.ChartSpec kpi({
+  String valueColumn = 'value',
+  String unit = '',
+  bool showDelta = false,
+  bool showSparkline = false,
+  List<pb.KpiThreshold> thresholds = const [],
+}) => pb.ChartSpec(
+  kpi: pb.KpiChart(
+    valueColumn: valueColumn,
+    unit: unit,
+    showDelta: showDelta,
+    showSparkline: showSparkline,
+    thresholds: thresholds,
+  ),
+);
+
+pb.ChartSpec table({List<String> columns = const []}) =>
+    pb.ChartSpec(table: pb.TableChart(columns: columns));

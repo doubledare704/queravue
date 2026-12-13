@@ -58,8 +58,12 @@ class ChartTooltip {
       for (final line in lines)
         labels.layout(line, colors.tooltip, g.size.width - 32),
     ];
+    final lineHeight = math.max(
+      18.0,
+      layouts.map((l) => l.height + 4).reduce(math.max),
+    );
     final w = layouts.map((l) => l.width).reduce(math.max) + 24,
-        h = lines.length * 18.0 + 12;
+        h = lines.length * lineHeight + 12;
     final anchor = d.horizontal
         ? Offset(plot.center.dx, pos)
         : Offset(pos, plot.center.dy);
@@ -76,7 +80,10 @@ class ChartTooltip {
       Paint()..color = colors.scheme.inverseSurface,
     );
     for (final (i, l) in layouts.indexed) {
-      l.paint(canvas, Offset(x + 12, y + 15 + i * 18 - l.height / 2));
+      l.paint(
+        canvas,
+        Offset(x + 12, y + 6 + (i + 0.5) * lineHeight - l.height / 2),
+      );
     }
   }
 }

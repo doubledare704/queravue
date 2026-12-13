@@ -6,11 +6,11 @@ class Palette {
   Color series(int i) {
     const light = [
       0xff0072b2,
-      0xffd55e00,
-      0xff00845f,
+      0xffc24d00,
+      0xff007d59,
       0xffad508c,
       0xff986a00,
-      0xff368bb5,
+      0xff2378a3,
       0xff333333,
     ];
     const dark = [
