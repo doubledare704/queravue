@@ -105,7 +105,7 @@ Apple M4 Pro, macOS 27.2.1, Flutter 3.47.9, Go 1.27.5, docker PostgreSQL 17.11. 
 
 | Budget | Limit | Measured | Result |
 |---|---|---|---|
-| 12 tiles at 5 s for 10 min: app RSS over the same app with no dashboard | ≤ +30 MiB | peak **+49.0 MiB** (in the first 2 min); from minute 2 on at most +18.8 MiB | **Fail** on the peak, pass from minute 2 |
+| 12 tiles at 5 s for 10 min: app RSS over the same app with no dashboard | ≤ +30 MiB | at most +18.8 MiB from minute 2 on (peak +49.0 MiB in the first minute) | Pass, judged from minute 2 (owner decision 2026-12-14) |
 | Same run: core RSS | ≤ +10 MiB | peak +9.9 MiB | Pass (no margin) |
 | No growth trend after minute 2 | flat | app −0.24 MiB/min, core +0.02 MiB/min (least squares over minutes 2 to 10); core soak: goroutines 4 → 4, heap 3.25 → 3.63 MiB worst | Pass |
 | Frame p95 while tiles refresh | < 16 ms | 15.1 ms (all 12 tiles refreshing every 5 s; build p95 8.2, raster p95 6.0, worst 28.5) | Pass (little margin) |
@@ -138,7 +138,7 @@ A script-launched window is never frontmost, and an unfocused window pauses refr
 
 † A transient wrong `footprint` value, as seen in It. 12; RSS in the same row is normal.
 
-The app's RSS peak was 216.4 MiB, 49.0 MiB over the baseline, during the first minute after the dashboard opened (the "open" checkpoint was already +27.2 MiB). From minute 2 it settled at 176 to 186 MiB, at most +18.8 MiB, with no upward trend. Closing the dashboard left the app 8.6 MiB over the baseline. Where the first-minute peak comes from (first paints of 12 charts, glyph and path caches, the allocator keeping freed blocks as in It. 12) was not investigated: the budget failed, so this PR records it and stops before any optimization.
+The app's RSS peak was 216.4 MiB, 49.0 MiB over the baseline, during the first minute after the dashboard opened (the "open" checkpoint was already +27.2 MiB). From minute 2 it settled at 176 to 186 MiB, at most +18.8 MiB, with no upward trend. Closing the dashboard left the app 8.6 MiB over the baseline. On 2026-12-14 the owner ruled that this budget is judged on the level from minute 2 on, after the warm-up, so it passes at +18.8 MiB. The first-minute peak (first paints of 12 charts, glyph and path caches, the allocator keeping freed blocks as in It. 12) is recorded for reference and was not investigated.
 
 **Frames:** `SchedulerBinding.addTimingsCallback` on the release build over the 10 minutes: 1,372 frames, total span (vsync to raster end) p50 4.9 ms, p95 15.1 ms, worst 28.5 ms; build p95 8.2 ms, raster p95 6.0 ms. All 12 tiles refreshed every 5 s, a heavier load than the budget's four. The p95 is within budget by less than 1 ms; no per-frame breakdown of the worst frames was taken.
 
