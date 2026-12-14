@@ -153,7 +153,12 @@ final builtinActionsProvider = Provider<List<AppAction>>(
       title: 'Close query tab',
       category: ActionCategory.editor,
       defaultChord: _primary(LogicalKeyboardKey.keyW),
-      run: (context, ref) async => closeQueryTab(ref),
+      run: (context, ref) async {
+        final tab = ref
+            .read(editorTabsProvider)
+            .activeFor(ref.read(selectedConnectionProvider));
+        if (tab != null) await closeTabFlow(context, ref, tab);
+      },
     ),
     AppAction(
       id: 'editor.run',

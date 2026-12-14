@@ -100,3 +100,50 @@ The setup was the same as Phase 1, with only docker `postgres`. The data was a s
    - A cancelled preview leaves the old result on screen.
    - Removing a tile has no confirmation (undo exists).
    - **Fixed** in #192, all but the last: tooltips round values (`88.86`), the preview says "showing the first 5000; more rows were cut", a prefilled tile is titled "New tile", the bar options wrap as whole buttons, the "Workspace" header stays on one line, Copy as PNG captures only the chart, and Cancel clears the preview. Tile removal still has no confirmation.
+
+## Phase 3 · retest after PR 192 · 2026-12-13 · main 9658618
+Profile build, isolated state (`QUERAVUE_SECRETS=memory`, scratch config and workspace), docker `postgres` only. The data was a scratch table, `qv_ui_orders` (300 rows), dropped afterwards. The counts come from `pg_stat_statements` and from the core's `tile run` log lines.
+
+| Id | Result | Notes |
+|---|---|---|
+| Bug 4 | Pass | With a 5 s dashboard open, Edit → Production showed the badge "Production · 15s min" at once, and the picker read 15 s. Each tile ran 4 times in 60 s. Turning the flag off again restored "5 s" with no reopen, and the badge went away |
+| Bug 5 | **Fail (partial)** | After "Chart this result" → "Add tile to dashboard", ⌘S did **not** change the file (`shasum` identical) on 2 of 2 tries, pressed 2 times in a row, and also not after clicking the dashboard tab label. Clicking an empty spot of the canvas and then pressing ⌘S saved. See new bug N1 |
+| Bug 6 | Pass | ⌘Z and ⇧⌘Z undo and redo an arrow-key tile move in edit mode. In the tile editor, ⌘Z in the title field undid text only (the layout did not change). The palette lists "Undo layout change · ⌘Z in a dashboard in edit mode". Not checked: the "Redo layout change" palette entry |
+| Bug 7 | Pass | A 5-row preview leaves the accumulate toggle disabled. A 1-row preview enables it |
+| Nit: tooltip rounds | Pass | `random()*100` shows `r: 31.73`. A `numeric(8,2)` column was already short, so only the double case proves it |
+| Nit: truncation text | Pass | `generate_series(1,6000)`: "5000 rows (showing the first 5000; more rows were cut)". No "of 5001" |
+| Nit: prefilled title | Pass | "Chart this result" opens a dialog titled "New tile" |
+| Nit: wrapping | Pass, note | "Horizontal" stays on one line. The "Workspace" header does not wrap, but at the default sidebar width the Workspace panel header shows "Wor…" (clipped) |
+| Nit: Copy as PNG | Pass | The clipboard PNG (753×193) holds only the KPI chart area. It still includes the small show-as-table icon, with no edit buttons or resize grip |
+| Nit: Cancel clears preview | Pass | Cancelling a running `pg_sleep(20)` preview empties the preview pane. `pg_stat_activity` shows 0 active |
+| Bug 3 | No repro | About 16 minutes of use (22:24 to 22:41) on a 5 s dashboard. That included tab switches between the dashboard, two starter dashboards and a query tab, and spells of 3 to 4 min with the dashboard hidden and one of about 3 min on a starter tab. `core lost`: 0. `core watchdog fired`: 0 lines. The core pid did not change. This is a weak negative, since the Phase 2 stall was seen only once |
+| Reg: starter create | Pass | "PostgreSQL activity" wrote 4 `.sql` files and the `.qvdash.json`. All 4 tiles drew |
+| Reg: starter twice | Pass | The second create wrote `postgresql-activity-2*`. `shasum -c` on the first set is all OK |
+| Reg: hidden tab pause | Pass | With the tab hidden for about 40 s there were no tile runs (22:20:53 → 22:21:37). Refresh resumed on return |
+| Reg: window unfocused | Pass | After ⌘H (hide) for about 35 s there were no runs (22:21:52 → 22:22:28). Refresh resumed after reopening. Finder was not granted, so hiding the app was used to lose focus |
+| Reg: close cancels `pg_sleep` | Pass | A `pg_sleep(40)` tile was active (1). After closing the tab it was 0 within 1 s |
+| Reg: failing-tile backoff | Pass | After the production flag was cleared, a `1/0` tile ran at gaps of about 20 s, then 40 s, while the other tiles stayed at 5 s |
+| Reg: production refuses `delete` | Pass | `delete from qv_ui_orders where false` is refused in the tile editor preview: "a tile runs only a read statement…". Run as a saved tile with the data-changing CTE form: not re-run in this phase (covered in P2-REF-9) |
+| Reg: layout survives restart | Pass | After killing and relaunching the app, the opened `t3` shows the same positions and the hash is unchanged. The tiles then showed auth errors, as expected: secrets were in memory only |
+
+### New bugs and gaps (Phase 3)
+N1. **Medium: ⌘S still does nothing in a dashboard tab that was reached from "Add tile to dashboard".** This is the PR 192 fix for bug 5, and it did not hold in the real app.
+   - Repro:
+     1. Open a dashboard in edit mode, and a query tab on the same connection.
+     2. In the query tab, run a query and press "Chart this result", then "Save tile" → pick the dashboard. The tile appears in the dashboard.
+     3. Press ⌘S, twice if you like. `shasum` of the `.qvdash.json` stays the same, and the title keeps its unsaved state.
+     4. Click an empty spot on the dashboard canvas and press ⌘S. The file now changes.
+   - Expected: ⌘S saves in step 3. Clicking the dashboard tab label does not help either.
+   - Not ruled out: computer-use key events missing the right focus node. The same key after a canvas click does work, and ⌘Z worked straight after clicking a tile, so the shortcut itself is fine. Retry by hand before fixing.
+N2. **Low: closing a dashboard tab with unsaved edits asks nothing.** A tile added to an unsaved dashboard was dropped on close (the `slow` tile never reached the file). Same for the unsaved interval change made before it.
+
+### Fixes after Phase 3 (uncommitted, same checkout)
+Checked in a rebuilt profile app unless noted.
+- **N1 (⌘S):** the dashboard tab now re-asks for focus on the next two frames after it is shown. Chart this result → add tile → ⌘S saved without a canvas click: **Pass**.
+- **N2:** closing a dashboard with unsaved changes asks Save, Discard or Cancel (close button, tab menu, ⌘W). The dialog appeared in the app: **Pass**. Clean dashboards close without asking (also checked in the app: no prompt).
+- **Tile removal** asks for confirmation. In the app: Cancel keeps the tile, Remove removes it.
+- **Workspace header:** the panel title is gone (the sidebar toggle already says "Workspace"), so nothing is clipped. Checked in the app.
+- **Copy as PNG:** the show-as-table icon is hidden while the tile is captured. The clipboard PNG (753×193) holds only the value, and the icon is back on screen afterwards. Checked in the app.
+- **Dashboard tabs after restart:** saved in `.queravue/layout.json` and reloaded. The tab was back after a relaunch: **Pass**.
+- **Still open:** bug 3 root cause (not reproducible), serial runs per connection (by design), and the shortcuts ⌘⌥D and ⌘↵, the theme switch and chart accessibility labels, which computer use can't verify.
+- `flutter analyze` is clean. `flutter test`: only the 4 explain golden tests fail, by 2 to 10 pixels, in views this change does not touch.

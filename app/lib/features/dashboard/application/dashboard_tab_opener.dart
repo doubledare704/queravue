@@ -8,6 +8,7 @@ import '../../core_status/core_status_controller.dart';
 import '../../diagram/application/saved_diagram_opener.dart'
     show ProviderReader;
 import '../../editor/application/editor_tabs.dart';
+import '../../editor/application/layout_persistence.dart';
 import '../../explain/application/plan_file_opener.dart'
     show fileTabHostConnection;
 import '../../workspace/application/tab_files.dart';
@@ -67,6 +68,7 @@ Future<OpenOutcome> openDashboardFile(
     read(editorTabsProvider.notifier).close(tab.id);
     return OpenFailed(error?.message ?? 'The dashboard could not be opened.');
   }
+  read(layoutPersistenceProvider).changed();
   return Opened(tab.id);
 }
 
@@ -93,6 +95,7 @@ Future<OpenOutcome> createEmptyDashboard(
     return OpenFailed(failure);
   }
   _refreshTree(read);
+  read(layoutPersistenceProvider).changed();
   return Opened(tab.id);
 }
 
@@ -123,6 +126,7 @@ Future<OpenOutcome> createStarterDashboard(
     dashboardTabTitle(read(dashboardControllerProvider(tab.id)).path),
   );
   _refreshTree(read);
+  read(layoutPersistenceProvider).changed();
   return Opened(tab.id);
 }
 

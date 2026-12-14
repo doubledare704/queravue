@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../dashboard/presentation/dashboard_flows.dart';
 import '../../dashboard/presentation/dashboard_tab_view.dart';
 import '../../explain/presentation/plan_tab.dart';
 import '../../gridfs/presentation/gridfs_tab.dart';
@@ -229,7 +230,7 @@ class _KeyValueWorkspaceHost extends ConsumerWidget {
                             )
                             .showWorkspace(false);
                       },
-                      onClose: () => notifier.close(t.id),
+                      onClose: () => unawaited(closeTabFlow(context, ref, t)),
                       onContextMenu: (_) {},
                       onDropBefore: (_) {},
                     ),
@@ -382,7 +383,7 @@ class _GroupPane extends ConsumerWidget {
       case 'next':
         controller.moveActive(connectionId, 1);
       case 'close':
-        ref.read(editorTabsProvider.notifier).close(tab.id);
+        if (context.mounted) unawaited(closeTabFlow(context, ref, tab));
     }
   }
 
@@ -445,7 +446,8 @@ class _GroupPane extends ConsumerWidget {
                           tab: t,
                           selected: t.id == active.id,
                           onSelect: () => notifier.select(t.id),
-                          onClose: () => notifier.close(t.id),
+                          onClose: () =>
+                              unawaited(closeTabFlow(context, ref, t)),
                           onContextMenu: (at) => _showMenu(context, ref, t, at),
                           onDropBefore: (dragged) =>
                               _drop(ref, dragged, before: t.id),

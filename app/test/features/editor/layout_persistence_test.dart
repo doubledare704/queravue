@@ -2,6 +2,10 @@ import 'package:flutter/painting.dart' show Axis;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/features/connections/application/connections_controller.dart';
+import 'package:queravue/features/dashboard/application/dashboard_controller.dart';
+import 'package:queravue/features/dashboard/data/dashboard_repository.dart';
+import 'package:queravue/features/dashboard/data/fake_dashboard_repository.dart';
+import 'package:queravue/features/dashboard/domain/dashboard_models.dart';
 import 'package:queravue/features/editor/application/editor_layout_controller.dart';
 import 'package:queravue/features/editor/application/editor_tabs.dart';
 import 'package:queravue/features/editor/application/layout_persistence.dart';
@@ -13,7 +17,10 @@ import 'package:queravue/shared/panes/pane_sizes.dart';
 import '../../support/fake_query_repository.dart';
 import '../../support/shell_workspace_fakes.dart';
 
-Future<ProviderContainer> start(FakeWorkspaceRepository workspace) async {
+Future<ProviderContainer> start(
+  FakeWorkspaceRepository workspace, {
+  FakeDashboardRepository? dashboards,
+}) async {
   final query = FakeQueryRepository()
     ..capabilities = {'connect', 'document_store', 'shell'};
   final container = ProviderContainer(
@@ -25,6 +32,8 @@ Future<ProviderContainer> start(FakeWorkspaceRepository workspace) async {
         fakeLayoutPersistence: false,
       ),
       layoutPersistenceProvider.overrideWith(LayoutPersistence.new),
+      if (dashboards != null)
+        dashboardRepositoryProvider.overrideWithValue(dashboards),
     ],
   );
   addTearDown(container.dispose);
@@ -171,6 +180,41 @@ void main() {
         diagrams[1].diagramFile,
         const FilePath('ws', '.queravue/diagrams/sales.json'),
       );
+    });
+
+    test('dashboard tabs come back and reload their file', () async {
+      final workspace = FakeWorkspaceRepository();
+      final dashboards = FakeDashboardRepository()
+        ..putDashboard(
+          'ws',
+          'boards/sales.qvdash.json',
+          Dashboard(title: 'Sales'),
+        );
+      final first = await start(workspace, dashboards: dashboards);
+      await restored(first);
+      final tab = first
+          .read(editorTabsProvider.notifier)
+          .restoreTab(
+            connectionId: 'c2',
+            kind: TabKind.dashboard,
+            title: 'sales',
+          );
+      await first
+          .read(dashboardControllerProvider(tab.id).notifier)
+          .load('ws', 'boards/sales.qvdash.json');
+      await first.read(layoutPersistenceProvider).flush();
+
+      final second = await start(workspace, dashboards: dashboards);
+      await restored(second);
+      await Future<void>.delayed(Duration.zero);
+      final restoredTab = second
+          .read(editorTabsProvider)
+          .tabs
+          .singleWhere((t) => t.isDashboard);
+      final state = second.read(dashboardControllerProvider(restoredTab.id));
+      expect(restoredTab.title, 'sales');
+      expect(state.path, 'boards/sales.qvdash.json');
+      expect(state.dashboard.title, 'Sales');
     });
 
     test('pane sizes come back, maximize does not', () async {

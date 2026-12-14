@@ -470,6 +470,70 @@ void main() {
     expect(undo.enabledWhen!(env.container.read), isTrue);
   });
 
+  testWidgets('removing a tile asks first', (tester) async {
+    final env = await _pumpApp(tester);
+    final tab = await _openSales(tester, env);
+    await tester.tap(find.byKey(const Key('grid-edit-mode-toggle')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('tile-remove-button-orders')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(_tilesOf(env, tab.id), hasLength(1));
+
+    await tester.tap(find.byKey(const Key('tile-remove-button-orders')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dashboard-remove-confirm')));
+    await tester.pumpAndSettle();
+    expect(_tilesOf(env, tab.id), isEmpty);
+  });
+
+  testWidgets('closing a dashboard with unsaved changes asks first', (
+    tester,
+  ) async {
+    final env = await _pumpApp(tester);
+    final tab = await _openSales(tester, env);
+    env.container
+        .read(dashboardControllerProvider(tab.id).notifier)
+        .setRefreshInterval(60);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(Key('close-${tab.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(
+      env.container.read(editorTabsProvider).tabs.any((t) => t.id == tab.id),
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(Key('close-${tab.id}')));
+    await tester.pumpAndSettle();
+    final saves = env.dashboards.saveCalls.length;
+    await tester.tap(find.byKey(const Key('dashboard-close-save')));
+    await tester.pumpAndSettle();
+    expect(env.dashboards.saveCalls, hasLength(saves + 1));
+    expect(
+      env.container.read(editorTabsProvider).tabs.any((t) => t.id == tab.id),
+      isFalse,
+    );
+  });
+
+  testWidgets('a clean dashboard closes without asking', (tester) async {
+    final env = await _pumpApp(tester);
+    final tab = await _openSales(tester, env);
+
+    await tester.tap(find.byKey(Key('close-${tab.id}')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('dashboard-close-discard')), findsNothing);
+    expect(
+      env.container.read(editorTabsProvider).tabs.any((t) => t.id == tab.id),
+      isFalse,
+    );
+  });
+
   testWidgets('Copy as PNG puts the tile image on the clipboard', (
     tester,
   ) async {

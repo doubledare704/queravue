@@ -82,8 +82,16 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
 
   // Tabs stay mounted in an IndexedStack, so a hidden tab would otherwise
   // keep focus and take keys meant for the one on screen.
-  void _takeFocus() {
+  // A closing dialog hands focus back to the previous tab's editor a frame
+  // later, so ask again after the next two frames.
+  void _takeFocus({int retries = 2}) {
     if (!_focus.hasFocus) _focus.requestFocus();
+    if (retries == 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(tabVisibleProvider(_id))) {
+        _takeFocus(retries: retries - 1);
+      }
+    });
   }
 
   void _onDashboardChanged(DashboardState? previous, DashboardState next) {
@@ -95,6 +103,19 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
         () => _scheduler.configure(next.dashboard, rootId: next.rootId),
       );
     }
+  }
+
+  Future<void> _removeTile(String id) async {
+    final tile = ref
+        .read(dashboardControllerProvider(_id))
+        .dashboard
+        .tiles
+        .where((t) => t.id == id)
+        .firstOrNull;
+    if (tile == null || !await confirmRemoveTile(context, tile)) return;
+    if (!mounted) return;
+    final history = ref.read(dashboardLayoutProvider(_id)).history;
+    _layout.apply(history.remove(id));
   }
 
   DashboardLayoutNotifier get _layout =>
@@ -198,7 +219,7 @@ class _DashboardTabViewState extends ConsumerState<DashboardTabView> {
                       _layout.apply(history.move(id, x: x, y: y)),
                   onResizeTile: (id, w, h) =>
                       _layout.apply(history.resize(id, w: w, h: h)),
-                  onRemoveTile: (id) => _layout.apply(history.remove(id)),
+                  onRemoveTile: (id) => unawaited(_removeTile(id)),
                   onEditTile: (tile) =>
                       unawaited(editTileFlow(context, ref, _id, tile)),
                   onRefreshTile: (id) => unawaited(scheduler.refreshTile(id)),

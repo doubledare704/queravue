@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import '../application/tile_prefill.dart';
 import '../application/tile_runner.dart';
 import '../data/image_clipboard.dart';
 import '../domain/dashboard_models.dart';
+import 'charts/dashboard_chart.dart' show tileImageCapture;
 import 'editor/tile_editor.dart';
 import 'new_dashboard_dialog.dart';
 
@@ -303,6 +305,74 @@ Future<void> saveDashboardFlow(
   }
 }
 
+Future<bool> confirmRemoveTile(BuildContext context, DashboardTile tile) async {
+  final remove = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Remove "${tile.title}"?'),
+      content: const Text('Undo brings it back.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('dashboard-remove-confirm'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Remove'),
+        ),
+      ],
+    ),
+  );
+  return remove ?? false;
+}
+
+Future<void> closeTabFlow(
+  BuildContext context,
+  WidgetRef ref,
+  EditorTab tab,
+) async {
+  void close() => ref.read(editorTabsProvider.notifier).close(tab.id);
+  final state = tab.isDashboard
+      ? ref.read(dashboardControllerProvider(tab.id))
+      : null;
+  if (state == null || !state.isDirty || !state.canEdit) return close();
+  final choice = await showDialog<_CloseChoice>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Save changes to ${tab.title}?'),
+      content: const Text(
+        'Unsaved changes are lost if you close without saving.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('dashboard-close-discard'),
+          onPressed: () => Navigator.pop(ctx, _CloseChoice.discard),
+          child: const Text('Discard'),
+        ),
+        FilledButton(
+          key: const Key('dashboard-close-save'),
+          onPressed: () => Navigator.pop(ctx, _CloseChoice.save),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+  if (choice == null) return;
+  if (choice == _CloseChoice.save) {
+    if (!context.mounted) return;
+    await saveDashboardFlow(context, ref, tab.id);
+    if (ref.read(dashboardControllerProvider(tab.id)).isDirty) return;
+  }
+  close();
+}
+
+enum _CloseChoice { save, discard }
+
 Future<void> refreshDashboard(WidgetRef ref, String tabId) =>
     ref.read(refreshSchedulerProvider(tabId).notifier).scheduler.refreshAll();
 
@@ -325,12 +395,18 @@ Future<void> copyTileImageFlow(
 ) async {
   final ratio = MediaQuery.devicePixelRatioOf(context);
   // The button's ink marks the tile dirty; capture once it has been painted.
-  await WidgetsBinding.instance.endOfFrame;
-  if (!boundary.attached) return;
-  final image = await boundary.toImage(pixelRatio: ratio);
-  final bytes = await image
-      .toByteData(format: ui.ImageByteFormat.png)
-      .whenComplete(image.dispose);
+  tileImageCapture.value = true;
+  ByteData? bytes;
+  try {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!boundary.attached) return;
+    final image = await boundary.toImage(pixelRatio: ratio);
+    bytes = await image
+        .toByteData(format: ui.ImageByteFormat.png)
+        .whenComplete(image.dispose);
+  } finally {
+    tileImageCapture.value = false;
+  }
   if (bytes == null) return;
   final copied = await ref
       .read(imageClipboardProvider)

@@ -551,6 +551,9 @@ class _TableViewHeaderBar extends StatelessWidget {
   );
 }
 
+/// True while a tile is rendered to an image, so chrome stays out of it.
+final tileImageCapture = ValueNotifier<bool>(false);
+
 class _TableViewToggleButton extends StatefulWidget {
   const _TableViewToggleButton({
     super.key,
@@ -661,7 +664,12 @@ class _TableViewToggleButtonState extends State<_TableViewToggleButton> {
         child: button,
       );
     }
-    return button;
+    return ValueListenableBuilder<bool>(
+      valueListenable: tileImageCapture,
+      builder: (_, capturing, child) =>
+          Opacity(opacity: capturing ? 0 : 1, child: child),
+      child: button,
+    );
   }
 }
 
