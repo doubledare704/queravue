@@ -94,7 +94,9 @@ func TestWatchSeesFilesInNewFolders(t *testing.T) {
 }
 
 func TestWatchCoalescesBursts(t *testing.T) {
-	s, root := newTestService(t)
+	// A loaded -race runner can space two writes of the burst further apart than the 20 ms test debounce.
+	const debounce = 250 * time.Millisecond
+	s, root := newTestServiceWithDebounce(t, debounce)
 	ch := startWatch(t, s)
 	p := filepath.Join(root, "burst.sql")
 	for i := range 20 {
@@ -103,7 +105,7 @@ func TestWatchCoalescesBursts(t *testing.T) {
 		}
 	}
 	expect(t, ch, "burst.sql", ChangeCreated)
-	expectNothing(t, ch, 200*time.Millisecond)
+	expectNothing(t, ch, 2*debounce)
 }
 
 func TestWatchIgnoresOwnWritesAndGit(t *testing.T) {

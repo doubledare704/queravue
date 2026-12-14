@@ -13,9 +13,14 @@ import (
 
 func newTestService(t *testing.T) (*Service, string) {
 	t.Helper()
+	return newTestServiceWithDebounce(t, 20*time.Millisecond)
+}
+
+func newTestServiceWithDebounce(t *testing.T, debounce time.Duration) (*Service, string) {
+	t.Helper()
 	dir := t.TempDir()
 	root := filepath.Join(dir, "ws")
-	s := NewService(Options{ConfigDir: filepath.Join(dir, "cfg"), DefaultRoot: root, DebounceInterval: 20 * time.Millisecond})
+	s := NewService(Options{ConfigDir: filepath.Join(dir, "cfg"), DefaultRoot: root, DebounceInterval: debounce})
 	return s, root
 }
 
