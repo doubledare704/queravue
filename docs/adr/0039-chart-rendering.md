@@ -1,6 +1,6 @@
 # ADR 0039 — Chart rendering
 
-**Status:** Accepted · 2026-12-12 · Owner sign-off on iteration 17 D2 (option a); spike S1 confirms it. To be implemented in iteration 17 (PR 3, PR 4).
+**Status:** Implemented · 2026-12-14 · Accepted 2026-12-12 with owner sign-off on iteration 17 D2 (option a); spike S1 confirms it. Built in iteration 17 (PR 3, PR 4; frame and repaint budgets measured in PR 9).
 
 ## Context
 Dashboard tiles (ADR 0037) draw line, bar, pie, KPI and table charts from up to 5,000 rows (ADR 0038) and repaint on every refresh. The app has no chart package; its only painters are the monitor sparkline and the ER diagram canvas. D2 chose own `CustomPainter` charts over a package unless spike S1 showed they cost more than they save. S1 built line and bar charts both ways and measured them on 5,000 points: `docs/perf/iteration-17.md`, `dev/spikes/charts/`. Related: ADR 0002 (state), ADR 0037, ADR 0038, `docs/plans/iteration-17.md`.

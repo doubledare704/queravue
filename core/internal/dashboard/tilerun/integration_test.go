@@ -5,9 +5,12 @@ package tilerun
 import (
 	"context"
 	"os"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/mongo"
@@ -109,4 +112,73 @@ func TestIntegrationMongoSQLModeTile(t *testing.T) {
 	if failure != nil || len(data.GetRows()) != 2 {
 		t.Fatalf("aggregate: %v %v", failure, data.GetRows())
 	}
+}
+
+type discardSink struct{}
+
+func (discardSink) Columns([]engine.Column) error { return nil }
+func (discardSink) Batch([][]engine.Value) error  { return nil }
+
+const benchTileSQL = "SELECT g AS id, g * 2 AS amount, md5(g::text) AS label FROM generate_series(1, 5000) g"
+
+func benchPostgres(b *testing.B) engine.Conn {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	c, err := postgres.New(postgres.VariantPostgres).Connect(ctx, engine.Config{EngineID: postgres.IDPostgres, Params: map[string]string{
+		postgres.ParamHost: env("PG_HOST", "127.0.0.1"), postgres.ParamPort: env("PG_PORT", "5432"),
+		postgres.ParamUser: env("PG_USER", "queravue"), postgres.ParamDatabase: env("PG_DB", "queravue"), postgres.ParamSSLMode: "disable",
+	}}, engine.NewSecret(env("PG_PASSWORD", "queravue")))
+	if err != nil {
+		b.Fatalf("connect: %v", err)
+	}
+	b.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+// The budget (ADR 0038, plan "Budgets") is RunSQL minus the bare statement:
+// under 10 ms and 2 MiB for 5,000 rows. B/op bounds the peak heap from above.
+func BenchmarkIntegrationTileOverhead(b *testing.B) {
+	c := benchPostgres(b)
+	ex, _ := engine.As[engine.Executor](c)
+	b.Run("statement", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := ex.Execute(context.Background(), engine.Statement{SQL: benchTileSQL}, discardSink{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("RunSQL", func(b *testing.B) {
+		tg := Target{Conn: c, Lexer: sqlsplit.Postgres, DialectID: "postgres"}
+		b.ReportAllocs()
+		for b.Loop() {
+			data, failure := RunSQL(context.Background(), tg, benchTileSQL, Bounds{Rows: 5000, Bytes: 2 << 20, Timeout: 30 * time.Second})
+			if failure != nil || len(data.GetRows()) != 5000 || data.GetTruncated() {
+				b.Fatalf("%v rows=%d truncated=%v", failure, len(data.GetRows()), data.GetTruncated())
+			}
+			b.ReportMetric(float64(proto.Size(data)), "reply-bytes")
+		}
+	})
+	b.Run("RunSQL+marshal", func(b *testing.B) {
+		tg := Target{Conn: c, Lexer: sqlsplit.Postgres, DialectID: "postgres"}
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		var held *queravuev1.ChartData
+		b.ReportAllocs()
+		for b.Loop() {
+			data, failure := RunSQL(context.Background(), tg, benchTileSQL, Bounds{Rows: 5000, Bytes: 2 << 20, Timeout: 30 * time.Second})
+			if failure != nil {
+				b.Fatal(failure)
+			}
+			if _, err := proto.Marshal(data); err != nil {
+				b.Fatal(err)
+			}
+			held = data
+		}
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		b.ReportMetric(float64(after.HeapAlloc)-float64(before.HeapAlloc), "retained-B")
+		runtime.KeepAlive(held)
+	})
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/core_client/gen/queravue/v1/dashboard.pb.dart' as pb;
@@ -102,6 +103,46 @@ void main() {
       expect(find.text('99'), findsOneWidget);
     },
   );
+
+  testWidgets('a refresh of one tile repaints only that tile', (t) async {
+    final tiles = [
+      for (final (i, id) in ['a', 'b', 'c', 'd'].indexed)
+        _kpiTile(id, x: i * 3, y: 0, w: 3, h: 2),
+    ];
+    Future<void> show(double a) => t.pumpWidget(
+      _GridHarness(
+        initialTiles: tiles,
+        tileStates: {
+          'a': _kpiRunState(a),
+          for (final id in ['b', 'c', 'd']) id: _kpiRunState(7),
+        },
+      ),
+    );
+    List<(RenderRepaintBoundary, int)> paints(String id) => find
+        .descendant(
+          of: find.byKey(Key('tile-repaint-$id')),
+          matching: find.byType(RepaintBoundary),
+          matchRoot: true,
+        )
+        .evaluate()
+        .map((e) => e.renderObject! as RenderRepaintBoundary)
+        .map(
+          (b) => (b, b.debugSymmetricPaintCount + b.debugAsymmetricPaintCount),
+        )
+        .toList();
+
+    await show(1);
+    final before = {
+      for (final id in ['a', 'b', 'c', 'd']) id: paints(id),
+    };
+    await show(2);
+
+    expect(find.text('2'), findsOneWidget);
+    expect(paints('a'), isNot(before['a']), reason: 'tile a repainted');
+    for (final id in ['b', 'c', 'd']) {
+      expect(paints(id), before[id], reason: 'tile $id was not repainted');
+    }
+  });
 
   testWidgets(
     'drag to move shows snap preview, snaps, and pushes colliding tile down',

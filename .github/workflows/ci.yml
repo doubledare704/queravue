@@ -426,9 +426,25 @@ jobs:
           echo "MongoDB did not become primary" >&2
           tail -50 "$RUNNER_TEMP/mongod.log" >&2
           exit 1
+      # Port 55432 keeps the workload step below on its Mongo-only path.
+      - name: Start PostgreSQL for the dashboard exit test
+        run: |
+          brew install postgresql@17
+          PG="$(brew --prefix postgresql@17)/bin"
+          "$PG/initdb" -D "$RUNNER_TEMP/pg" -U queravue --auth=trust > /dev/null
+          "$PG/pg_ctl" -D "$RUNNER_TEMP/pg" -l "$RUNNER_TEMP/pg.log" -o "-c listen_addresses=127.0.0.1 -p 55432" -w start
+          "$PG/createdb" -h 127.0.0.1 -p 55432 -U queravue queravue
       - name: Build the core
         run: cd core && CGO_ENABLED=0 go build -o bin/queravued ./cmd/queravued
       - run: cd app && flutter pub get
+      - name: Dashboard exit test (five tiles, refresh, restart, production guard)
+        working-directory: app
+        run: |
+          export QUERAVUE_WORKSPACE="$RUNNER_TEMP/dashboard-workspace"
+          export QUERAVUE_CONFIG_DIR="$RUNNER_TEMP/dashboard-config"
+          export PG_PORT=55432
+          mkdir -p "$QUERAVUE_WORKSPACE"
+          flutter test integration_test/dashboard_exit_test.dart -d macos
       - name: Save a Mongo script, restart the app, reopen it and run it
         working-directory: app
         run: |

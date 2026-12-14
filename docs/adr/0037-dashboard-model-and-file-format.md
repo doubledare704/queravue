@@ -1,6 +1,6 @@
 # ADR 0037 — Dashboard model and file format
 
-**Status:** Accepted · 2026-12-12 · Owner sign-off on iteration 17 D1, D3 and D4 (option a). To be implemented in iteration 17 (PR 2, PR 5 to PR 8).
+**Status:** Implemented · 2026-12-14 · Accepted 2026-12-12 with owner sign-off on iteration 17 D1, D3 and D4 (option a). Built in iteration 17 (PR 2, PR 5 to PR 8; exit test in PR 9, user guide `docs/dashboards.md`).
 
 ## Context
 Iteration 17 adds dashboards: tiles that chart the result of a saved or inline query, laid out on a grid and refreshed on a timer. Dashboards must be shareable and versioned like saved queries (PRD §6.3 "shared saved queries, dashboards"), and the MCP server of iteration 18 must be able to read them. Related: ADR 0011 (workspace files), ADR 0022 (Mongo SQL Mode), ADR 0038 (tile execution), ADR 0039 (rendering), `docs/plans/iteration-17.md`.
