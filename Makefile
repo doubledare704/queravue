@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: test-integration-compare-sync db-compare-sync-up perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: test-integration-compare-sync db-compare-sync-up perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release perf-dashboard-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-dashboard test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -96,6 +96,9 @@ test-e2e-mock-data: db-up core ## Mock data designer: 10k related rows into the 
 test-e2e-shell: db-up core ## Shell + workspace flow: save a script, restart the app, reopen and run it (docker Mongo)
 	cd app && QUERAVUE_E2E=1 QUERAVUE_WORKSPACE=$$(mktemp -d) QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter test integration_test/shell_workspace_test.dart -d macos
 
+test-e2e-dashboard: db-up core ## Exit test (Iteration 17): five-tile dashboard on the docker PostgreSQL: refresh, restart, production guard, refresh rules
+	cd app && QUERAVUE_E2E=1 QUERAVUE_WORKSPACE=$$(mktemp -d) QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter test integration_test/dashboard_exit_test.dart -d macos
+
 test-perf-completion: core ## Completion budget: keystroke to popup on the 500-table schema (profile build)
 	docker compose -f dev/docker-compose.yml --profile large-schema up -d --wait postgres
 	docker compose -f dev/docker-compose.yml --profile large-schema up postgres-large-seed
@@ -154,6 +157,9 @@ perf-transfer-release: ## App memory during a 1M-row export and a 1 GiB import o
 
 perf-monitor-release: ## App memory with the monitoring dashboard open for 10 minutes on a macOS release build with the real core and docker Postgres
 	dev/perf-release-monitor.sh
+
+perf-dashboard-release: ## Iteration 17: 12 tiles at 5 s for 10 minutes, open time and frame times on a macOS release build with the real core and docker Postgres
+	dev/perf-release-dashboard.sh
 
 lint: lint-proto lint-core lint-app ## Run all linters
 

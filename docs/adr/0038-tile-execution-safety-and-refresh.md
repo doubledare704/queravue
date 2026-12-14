@@ -1,6 +1,6 @@
 # ADR 0038 — Tile execution, safety and refresh
 
-**Status:** Accepted · 2026-12-12 · Owner sign-off on iteration 17 D3 and D5 (option a). To be implemented in iteration 17 (PR 1, PR 7).
+**Status:** Implemented · 2026-12-14 · Accepted 2026-12-12 with owner sign-off on iteration 17 D3 and D5 (option a). Built in iteration 17 (PR 1, PR 7; exit test and budgets in PR 9).
 
 ## Context
 A dashboard runs many small queries on a timer, often against databases the user does not want to disturb, including connections flagged production. Unlike the result grid (ADR 0006) a tile wants one small bounded result, not a spool. Related: ADR 0006, 0008, 0013, 0022, 0027, 0031, 0033, 0037.

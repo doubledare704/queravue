@@ -1,6 +1,6 @@
 # Iteration 17 plan — Charts & dashboards
 
-**Status:** Accepted · 2026-12-05, updated 2026-12-13 · Protocol version 17 · Owner signed off D1 to D5 on 2026-12-12, all as recommended (option a). S1 and PRs 0 to 8 done; PR 9 (exit test, perf, docs) is left.
+**Status:** Done · 2026-12-14 · Protocol version 17 · ADRs 0037 to 0039 (implemented). Owner signed off D1 to D5 on 2026-12-12, all as recommended (option a). S1 and PRs 0 to 9 done, plus the UI-run fixes in PRs 190, 192 and 193 ([run log](../perf/iteration-17-ui-run.md)). Exit test `make test-e2e-dashboard`; measurements in [docs/perf/iteration-17.md](../perf/iteration-17.md); user guide [docs/dashboards.md](../dashboards.md); known gaps in the ROADMAP entry for iteration 17.
 
 ## Goal (from ROADMAP)
 - Charts from saved queries (line, bar, pie, table, KPI); dashboard grid layout; auto-refresh.
@@ -113,7 +113,7 @@ Additive, protocol version 17, `proto/queravue/v1/dashboard.proto` (new) plus on
 None planned. S1 may add `fl_chart` only if it wins (a reason in the PR description, MIT licence). Go: standard library only.
 
 ## Budgets
-- Dashboard of 12 tiles (5 line, 3 bar, 2 KPI, 1 pie, 1 table) at 5 s refresh for 10 minutes: app RSS at most +30 MiB over the same app with no dashboard; core RSS at most +10 MiB; no growth trend after minute 2 (goroutines and heap sampled).
+- Dashboard of 12 tiles (5 line, 3 bar, 2 KPI, 1 pie, 1 table) at 5 s refresh for 10 minutes: app RSS at most +30 MiB over the same app with no dashboard, judged from minute 2 on (owner decision 2026-12-14); core RSS at most +10 MiB; no growth trend after minute 2 (goroutines and heap sampled).
 - Frame time: a refresh of one tile repaints only that tile; p95 frame under 16 ms on Apple Silicon while four tiles refresh.
 - `RunTile` overhead on top of the statement: under 10 ms and under 2 MiB peak for a 5,000-row reply.
 - Open a dashboard of 12 tiles to all tiles drawn: under 1 s after the queries return.
@@ -134,7 +134,7 @@ S1 and PR 0 first. Then lanes run in parallel: **C** (core), **A** (app). PR 9 c
 | 6 | A | Grid canvas and layout editor: drag, resize, snap, collision, keyboard, undo and redo | pure layout engine table-tested (including random-sequence property test: no overlap, in bounds); widget tests · **Done** (#188) — 12-column canvas with drag, corner resize, push-down collision, arrow-key move and resize, and layout undo and redo over a property-tested `LayoutEngine` |
 | 7 | A | `RefreshScheduler`, visibility and focus pause, in-flight cancel, backoff, accumulate buffers, production badge and floor | fake-clock tests for every rule; zero-query-when-hidden test; ring buffer cap test · **Done** (#189) — `RefreshScheduler` with visibility and focus pause, in-flight cancel, serial runs per connection, backoff, accumulate ring buffers and the production badge and 15 s floor |
 | 8 | A | Entry points (Chart this result, save as tile, sidebar, palette, shortcuts), tab and `.qvdash.json` tree support, starters, copy as PNG | widget tests; entry points prefill the editor; starters create working files · **Done** — dashboard tab (refresh follows tab visibility and window focus, stops on close), `.qvdash.json` opens from the tree, New dashboard (sidebar, folder menu, palette, ⌘⌥D) with starters, Chart this result from the spool, Save as tile from the editor and the tree, F5 and ⇧F5, copy tile as PNG (macOS pasteboard channel), all gated on `dashboards` |
-| 9 | — | Exit e2e, perf runs, docs (`docs/dashboards.md`), ROADMAP status and known gaps, ADR status, plan status | exit criteria recorded and green |
+| 9 | — | Exit e2e, perf runs, docs (`docs/dashboards.md`), ROADMAP status and known gaps, ADR status, plan status | exit criteria recorded and green · **Done** — `make test-e2e-dashboard` passes locally and runs in the CI "Shell + workspace" job; every budget has a number in [`docs/perf/iteration-17.md`](../perf/iteration-17.md#pr-9-budgets-2026-12-14). All pass. The app RSS budget of the 10-minute run is judged from minute 2 on (owner decision 2026-12-14): at most +18.8 MiB with no trend; the first-minute peak was +49.0 MiB |
 
 Order: S1 runs while PR 0 is drafted (PR 0's ADR 0039 waits on it). After PR 0: PR 1, PR 2, PR 3 start together. PR 4 and PR 5 follow PR 3 (PR 5 also needs the PR 0 stubs and builds on a fake). PR 6 follows PR 5; PR 7 follows PR 5. PR 8 needs 2, 5, 6. PR 9 needs everything. PR 1 and PR 2 may touch `workspace` listing only through PR 0's enum.
 
