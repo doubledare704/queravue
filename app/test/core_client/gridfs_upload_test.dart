@@ -1032,13 +1032,18 @@ void main() {
                   gotOne.complete();
                 }
               });
+              sub.onError((Object _) {});
               await gotOne.future;
-              stream.sendHeaders([
-                Header.ascii(':status', '200'),
-                Header.ascii('content-type', 'application/grpc'),
-                Header.ascii('grpc-status', '${StatusCode.internal}'),
-                Header.ascii('grpc-message', 'server failed'),
-              ], endStream: true);
+              try {
+                stream.sendHeaders([
+                  Header.ascii(':status', '200'),
+                  Header.ascii('content-type', 'application/grpc'),
+                  Header.ascii('grpc-status', '${StatusCode.internal}'),
+                  Header.ascii('grpc-message', 'server failed'),
+                ], endStream: true);
+              } on StateError {
+                // The client's source failed first and it reset the stream.
+              }
               await stream.outgoingMessages.done;
               stream.terminate();
               await sub.cancel();

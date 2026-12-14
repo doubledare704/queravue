@@ -47,13 +47,14 @@ else
   }
   trap cleanup EXIT
   if [[ "${CI:-}" == true ]]; then
-    # Concurrent matrix jobs can hit transient registry rate limits.
-    for delay in 5 15 0; do
+    # The 45 matrix jobs pull at once and can hit transient registry rate limits;
+    # jitter spreads the retries so the jobs do not hit the limit together again.
+    for delay in 10 20 40 60 0; do
       if "${compose[@]}" pull "${services[@]}"; then
         break
       fi
       if ((delay == 0)); then exit 1; fi
-      sleep "$delay"
+      sleep "$((delay + RANDOM % 10))"
     done
     "${compose[@]}" up --pull never -d --wait --wait-timeout 300 "${services[@]}"
   else
