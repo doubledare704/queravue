@@ -21,6 +21,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/agent"
 	"github.com/doubledare704/queravue/core/internal/api"
+	"github.com/doubledare704/queravue/core/internal/assistant"
 	"github.com/doubledare704/queravue/core/internal/completion"
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/engine/engines"
@@ -334,6 +335,7 @@ func serveCore(p coreParams) error {
 		ShutdownTimeout: 5 * time.Second,
 		Logger:          log,
 		Connections:     connSvc,
+		Assistant:       assistant.NewRegistry(actualConfigDir, secretStore, nil),
 		Sessions:        sessions,
 		Results:         spools,
 		History:         histStore,
