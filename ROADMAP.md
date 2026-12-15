@@ -234,6 +234,8 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 - MCP server in core: list connections, describe schema, run read-only queries; per-connection opt-in; write access needs explicit approval.
 - **Done when:** Claude Code / Cursor can query a dev DB via Queravue's MCP server, and prod-flagged connections are refused.
 
+**Plan:** `docs/plans/iteration-18.md` (owner signed off D1 to D7 on 2026-12-15). Decisions in ADRs 0040 (assistant providers and data boundary), 0041 (MCP transport and tools) and 0042 (MCP access policy and write approval); protocol version 18.
+
 ### It. 19 — RBAC dashboard + release hardening
 - Users/roles/grants view and editor (Postgres, MySQL, Mongo).
 - Packaging: signed + notarized macOS DMG, Windows MSIX/installer, Linux AppImage/deb; auto-update.
