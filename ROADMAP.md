@@ -209,10 +209,12 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 
 ## Phase E — Pro & 1.0 (it. 17–19)
 
-### It. 17 — Charts & dashboards
-- Charts from saved queries (line, bar, pie, table, KPI); dashboard grid layout; auto-refresh.
-- **Status:** done (2026-12-14). Plan: `docs/plans/iteration-17.md`; ADRs 0037 to 0039 (implemented); user guide `docs/dashboards.md`. Done: S1 spike, PR 0 (contract), PR 1 (tile run), PR 2 (dashboard model, file format, starters), PR 3 (line and bar chart foundation), PR 4 (pie, KPI and table tiles), PR 5 (repository, controller, tile editor), PR 6 (grid and layout editor), PR 7 (refresh scheduler), PR 8 (entry points, dashboard tab, starters UI, copy as PNG), PR 9 (exit test, perf, docs). Three manual UI runs ([log](docs/perf/iteration-17-ui-run.md)) led to fixes in PR 190 (SQLite path crash), PR 192 (watchdog re-check, production floor applies at once, layout undo keys, accumulate on one-row queries only, focus) and PR 193 (⌘S after add tile, unsaved-close prompt, remove confirmation, dashboard tabs restored after restart).
-- **Done when:** a monitoring dashboard can be built without code.
+### It. 17 — Charts & dashboards ✅ done
+- ✅ Charts from saved queries (line, bar, pie, table, KPI).
+- ✅ Dashboard grid layout.
+- ✅ Auto-refresh.
+- **Status:** done (2026-12-14). Plan: `docs/plans/iteration-17.md`; ADRs 0037 to 0039 (implemented); user guide `docs/dashboards.md`. Done: S1 spike, PR 0 (contract), PR 1 (tile run), PR 2 (dashboard model, file format, starters), PR 3 (line and bar chart foundation), PR 4 (pie, KPI and table tiles), PR 5 (repository, controller, tile editor), PR 6 (grid and layout editor), PR 7 (refresh scheduler), PR 8 (entry points, dashboard tab, starters UI, copy as PNG), PR 9 (exit test, perf, docs). Three manual UI runs ([log](docs/perf/iteration-17-ui-run.md)) led to fixes in PR 190 (SQLite path crash), PR 192 (watchdog re-check, production floor applies at once, layout undo keys, accumulate on one-row queries only, focus) and PR 193 (⌘S after add tile, unsaved-close prompt, remove confirmation, dashboard tabs restored after restart). PR 196 closed the last PR 1 review item: the Oracle rollback is bounded by a timeout and its error is returned.
+- ✅ **Done when:** a monitoring dashboard can be built without code.
 
 **Exit test (`make test-e2e-dashboard`, PR 9):** against PostgreSQL, the real app and core build a dashboard of five tiles (line, bar, pie, KPI, table) from saved queries, set auto-refresh to 5 s and save it. Rows inserted from a side connection showed on every tile within 3.9 to 6.5 s (limit 10 s). After a restart the dashboard tab came back with the same layout and data, and the file's bytes and mtime were unchanged by opening it. On a production connection a `delete` tile was refused with `NOT_READ_ONLY`, the row count was unchanged, reads ran with no prompt and the refresh floor was 15 s. Also covered: zero runs while the tab is hidden and after the dashboard closes, at most one run in flight per tile, closing ends the running statement, and a failing tile backs off 10 s then 20 s while the others keep their pace. It is a step of the CI "Shell + workspace" job (native PostgreSQL).
 
