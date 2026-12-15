@@ -11,6 +11,8 @@ class HistoryItem {
     required this.duration,
     required this.rowsAffected,
     this.error,
+    this.source = '',
+    this.clientName = '',
   });
 
   final int id;
@@ -20,6 +22,10 @@ class HistoryItem {
   final Duration duration;
   final int rowsAffected;
   final String? error;
+  final String source;
+  final String clientName;
+
+  bool get isMcp => source == 'mcp';
 
   bool get isSuccess => error == null || error!.isEmpty;
 }

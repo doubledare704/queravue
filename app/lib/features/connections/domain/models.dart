@@ -69,6 +69,8 @@ class EngineSpec {
 /// Color dot shown next to a connection.
 enum ColorTag { none, red, orange, yellow, green, blue, purple, gray }
 
+enum McpAccessLevel { off, read, readWrite }
+
 /// A saved (or draft) connection profile. Never holds a password.
 @immutable
 class ConnectionProfile {
@@ -80,6 +82,7 @@ class ConnectionProfile {
     this.folder = '',
     this.color = ColorTag.none,
     this.production = false,
+    this.mcpAccess = McpAccessLevel.off,
     this.hasPassword = false,
     this.ssh,
     this.tls,
@@ -95,6 +98,7 @@ class ConnectionProfile {
   final String folder;
   final ColorTag color;
   final bool production;
+  final McpAccessLevel mcpAccess;
 
   /// Whether the keychain holds a password for this connection.
   final bool hasPassword;
@@ -111,6 +115,7 @@ class ConnectionProfile {
     String? folder,
     ColorTag? color,
     bool? production,
+    McpAccessLevel? mcpAccess,
     bool? hasPassword,
   }) => ConnectionProfile(
     id: id ?? this.id,
@@ -120,6 +125,7 @@ class ConnectionProfile {
     folder: folder ?? this.folder,
     color: color ?? this.color,
     production: production ?? this.production,
+    mcpAccess: mcpAccess ?? this.mcpAccess,
     hasPassword: hasPassword ?? this.hasPassword,
     ssh: ssh,
     tls: tls,
@@ -135,6 +141,7 @@ class ConnectionProfile {
       other.folder == folder &&
       other.color == color &&
       other.production == production &&
+      other.mcpAccess == mcpAccess &&
       other.hasPassword == hasPassword &&
       other.ssh == ssh &&
       other.tls == tls;
@@ -148,6 +155,7 @@ class ConnectionProfile {
     folder,
     color,
     production,
+    mcpAccess,
     hasPassword,
     ssh,
     tls,

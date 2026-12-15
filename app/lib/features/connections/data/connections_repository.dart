@@ -258,6 +258,11 @@ ConnectionProfile profileFromProto(pb.Connection c) => ConnectionProfile(
   folder: c.folder,
   color: ColorTag.values.elementAtOrNull(c.color.value) ?? ColorTag.none,
   production: c.production,
+  mcpAccess: switch (c.mcpAccess) {
+    pb.McpAccess.MCP_ACCESS_READ => McpAccessLevel.read,
+    pb.McpAccess.MCP_ACCESS_READ_WRITE => McpAccessLevel.readWrite,
+    _ => McpAccessLevel.off,
+  },
   hasPassword: c.hasPassword,
   ssh: c.hasSshTunnel() ? sshFromProto(c.sshTunnel) : null,
   tls: c.hasTls() ? tlsFromProto(c.tls) : null,
@@ -272,6 +277,11 @@ pb.Connection profileToProto(ConnectionProfile p) => pb.Connection(
   color:
       pb.ColorTag.valueOf(p.color.index) ?? pb.ColorTag.COLOR_TAG_UNSPECIFIED,
   production: p.production,
+  mcpAccess: switch (p.mcpAccess) {
+    McpAccessLevel.read => pb.McpAccess.MCP_ACCESS_READ,
+    McpAccessLevel.readWrite => pb.McpAccess.MCP_ACCESS_READ_WRITE,
+    McpAccessLevel.off => pb.McpAccess.MCP_ACCESS_UNSPECIFIED,
+  },
   sshTunnel: sshToProto(p.ssh),
   tls: tlsToProto(p.tls),
 );
