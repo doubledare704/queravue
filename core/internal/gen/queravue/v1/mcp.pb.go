@@ -364,7 +364,7 @@ type McpApproval struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Core-assigned approval id.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Client name from the MCP initialize request.
+	// MCP client name: request _meta clientInfo, else initialize clientInfo.
 	ClientName string `protobuf:"bytes,2,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
 	// Connection the statement targets.
 	ConnectionId string `protobuf:"bytes,3,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
@@ -782,7 +782,7 @@ type McpAuditEntry struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When the call finished.
 	Time *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=time,proto3" json:"time,omitempty"`
-	// Client name from the MCP initialize request.
+	// MCP client name: request _meta clientInfo, else initialize clientInfo.
 	ClientName string `protobuf:"bytes,2,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
 	// Tool name, e.g. "run_query".
 	Tool string `protobuf:"bytes,3,opt,name=tool,proto3" json:"tool,omitempty"`

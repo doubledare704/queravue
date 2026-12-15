@@ -32,7 +32,8 @@ message HistoryEntry {
   string error = 7;
   // Who ran the query: empty for the app, "mcp" for an MCP client.
   string source = 8;
-  // MCP client name from its initialize request when source is "mcp".
+  // MCP client name (request _meta clientInfo, else initialize) when source
+  // is "mcp".
   string client_name = 9;
 }
 

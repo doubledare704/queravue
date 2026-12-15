@@ -178,7 +178,8 @@ class HistoryEntry extends $pb.GeneratedMessage {
   @$pb.TagNumber(8)
   void clearSource() => $_clearField(8);
 
-  /// MCP client name from its initialize request when source is "mcp".
+  /// MCP client name (request _meta clientInfo, else initialize) when source
+  /// is "mcp".
   @$pb.TagNumber(9)
   $core.String get clientName => $_getSZ(8);
   @$pb.TagNumber(9)

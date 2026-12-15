@@ -257,7 +257,7 @@ class McpApproval extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearId() => $_clearField(1);
 
-  /// Client name from the MCP initialize request.
+  /// MCP client name: request _meta clientInfo, else initialize clientInfo.
   @$pb.TagNumber(2)
   $core.String get clientName => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -793,7 +793,7 @@ class McpAuditEntry extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   $1.Timestamp ensureTime() => $_ensure(0);
 
-  /// Client name from the MCP initialize request.
+  /// MCP client name: request _meta clientInfo, else initialize clientInfo.
   @$pb.TagNumber(2)
   $core.String get clientName => $_getSZ(1);
   @$pb.TagNumber(2)

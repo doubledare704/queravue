@@ -42,7 +42,8 @@ type HistoryEntry struct {
 	Error string `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
 	// Who ran the query: empty for the app, "mcp" for an MCP client.
 	Source string `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`
-	// MCP client name from its initialize request when source is "mcp".
+	// MCP client name (request _meta clientInfo, else initialize) when source
+	// is "mcp".
 	ClientName    string `protobuf:"bytes,9,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

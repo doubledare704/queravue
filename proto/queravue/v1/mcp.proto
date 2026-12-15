@@ -73,7 +73,7 @@ message WatchApprovalsRequest {}
 message McpApproval {
   // Core-assigned approval id.
   string id = 1;
-  // Client name from the MCP initialize request.
+  // MCP client name: request _meta clientInfo, else initialize clientInfo.
   string client_name = 2;
   // Connection the statement targets.
   string connection_id = 3;
@@ -164,7 +164,7 @@ message ListAuditRequest {
 message McpAuditEntry {
   // When the call finished.
   google.protobuf.Timestamp time = 1;
-  // Client name from the MCP initialize request.
+  // MCP client name: request _meta clientInfo, else initialize clientInfo.
   string client_name = 2;
   // Tool name, e.g. "run_query".
   string tool = 3;
