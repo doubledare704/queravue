@@ -37,6 +37,21 @@ final $typed_data.Uint8List colorTagDescriptor = $convert.base64Decode(
     'QUdfR1JFRU4QBBISCg5DT0xPUl9UQUdfQkxVRRAFEhQKEENPTE9SX1RBR19QVVJQTEUQBhISCg'
     '5DT0xPUl9UQUdfR1JBWRAH');
 
+@$core.Deprecated('Use mcpAccessDescriptor instead')
+const McpAccess$json = {
+  '1': 'McpAccess',
+  '2': [
+    {'1': 'MCP_ACCESS_UNSPECIFIED', '2': 0},
+    {'1': 'MCP_ACCESS_READ', '2': 1},
+    {'1': 'MCP_ACCESS_READ_WRITE', '2': 2},
+  ],
+};
+
+/// Descriptor for `McpAccess`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List mcpAccessDescriptor = $convert.base64Decode(
+    'CglNY3BBY2Nlc3MSGgoWTUNQX0FDQ0VTU19VTlNQRUNJRklFRBAAEhMKD01DUF9BQ0NFU1NfUk'
+    'VBRBABEhkKFU1DUF9BQ0NFU1NfUkVBRF9XUklURRAC');
+
 @$core.Deprecated('Use sshAuthMethodDescriptor instead')
 const SshAuthMethod$json = {
   '1': 'SshAuthMethod',
@@ -197,6 +212,14 @@ const Connection$json = {
       '6': '.queravue.v1.TlsSettings',
       '10': 'tls'
     },
+    {
+      '1': 'mcp_access',
+      '3': 13,
+      '4': 1,
+      '5': 14,
+      '6': '.queravue.v1.McpAccess',
+      '10': 'mcpAccess'
+    },
   ],
   '3': [Connection_ParamsEntry$json],
 };
@@ -221,8 +244,9 @@ final $typed_data.Uint8List connectionDescriptor = $convert.base64Decode(
     'pjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIJY3JlYXRlZEF0'
     'EjkKCnVwZGF0ZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUgl1cGRhdG'
     'VkQXQSNQoKc3NoX3R1bm5lbBgLIAEoCzIWLnF1ZXJhdnVlLnYxLlNzaFR1bm5lbFIJc3NoVHVu'
-    'bmVsEioKA3RscxgMIAEoCzIYLnF1ZXJhdnVlLnYxLlRsc1NldHRpbmdzUgN0bHMaOQoLUGFyYW'
-    '1zRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKAlSBXZhbHVlOgI4AQ==');
+    'bmVsEioKA3RscxgMIAEoCzIYLnF1ZXJhdnVlLnYxLlRsc1NldHRpbmdzUgN0bHMSNQoKbWNwX2'
+    'FjY2VzcxgNIAEoDjIWLnF1ZXJhdnVlLnYxLk1jcEFjY2Vzc1IJbWNwQWNjZXNzGjkKC1BhcmFt'
+    'c0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgJUgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use sshTunnelDescriptor instead')
 const SshTunnel$json = {

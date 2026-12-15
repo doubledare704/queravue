@@ -31,6 +31,8 @@ class HistoryEntry extends $pb.GeneratedMessage {
     $2.Duration? duration,
     $fixnum.Int64? rowsAffected,
     $core.String? error,
+    $core.String? source,
+    $core.String? clientName,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -40,6 +42,8 @@ class HistoryEntry extends $pb.GeneratedMessage {
     if (duration != null) result.duration = duration;
     if (rowsAffected != null) result.rowsAffected = rowsAffected;
     if (error != null) result.error = error;
+    if (source != null) result.source = source;
+    if (clientName != null) result.clientName = clientName;
     return result;
   }
 
@@ -67,6 +71,8 @@ class HistoryEntry extends $pb.GeneratedMessage {
         6, _omitFieldNames ? '' : 'rowsAffected', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOS(7, _omitFieldNames ? '' : 'error')
+    ..aOS(8, _omitFieldNames ? '' : 'source')
+    ..aOS(9, _omitFieldNames ? '' : 'clientName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -161,6 +167,27 @@ class HistoryEntry extends $pb.GeneratedMessage {
   $core.bool hasError() => $_has(6);
   @$pb.TagNumber(7)
   void clearError() => $_clearField(7);
+
+  /// Who ran the query: empty for the app, "mcp" for an MCP client.
+  @$pb.TagNumber(8)
+  $core.String get source => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set source($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasSource() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearSource() => $_clearField(8);
+
+  /// MCP client name (request _meta clientInfo, else initialize) when source
+  /// is "mcp".
+  @$pb.TagNumber(9)
+  $core.String get clientName => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set clientName($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasClientName() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearClientName() => $_clearField(9);
 }
 
 /// ListHistoryRequest filters and paginates query history entries.

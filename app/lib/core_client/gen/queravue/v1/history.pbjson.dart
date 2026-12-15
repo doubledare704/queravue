@@ -40,6 +40,8 @@ const HistoryEntry$json = {
     },
     {'1': 'rows_affected', '3': 6, '4': 1, '5': 4, '10': 'rowsAffected'},
     {'1': 'error', '3': 7, '4': 1, '5': 9, '10': 'error'},
+    {'1': 'source', '3': 8, '4': 1, '5': 9, '10': 'source'},
+    {'1': 'client_name', '3': 9, '4': 1, '5': 9, '10': 'clientName'},
   ],
 };
 
@@ -49,7 +51,8 @@ final $typed_data.Uint8List historyEntryDescriptor = $convert.base64Decode(
     'Nvbm5lY3Rpb25JZBIdCgpxdWVyeV90ZXh0GAMgASgJUglxdWVyeVRleHQSOQoKc3RhcnRlZF9h'
     'dBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBSCXN0YXJ0ZWRBdBI1CghkdXJhdG'
     'lvbhgFIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvblIIZHVyYXRpb24SIwoNcm93c19h'
-    'ZmZlY3RlZBgGIAEoBFIMcm93c0FmZmVjdGVkEhQKBWVycm9yGAcgASgJUgVlcnJvcg==');
+    'ZmZlY3RlZBgGIAEoBFIMcm93c0FmZmVjdGVkEhQKBWVycm9yGAcgASgJUgVlcnJvchIWCgZzb3'
+    'VyY2UYCCABKAlSBnNvdXJjZRIfCgtjbGllbnRfbmFtZRgJIAEoCVIKY2xpZW50TmFtZQ==');
 
 @$core.Deprecated('Use listHistoryRequestDescriptor instead')
 const ListHistoryRequest$json = {

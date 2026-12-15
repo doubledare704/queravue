@@ -213,6 +213,8 @@ func Serve(ctx context.Context, cfg Config) error {
 	if cfg.History != nil {
 		queravuev1.RegisterHistoryServiceServer(srv, api.NewHistoryService(cfg.History))
 	}
+	queravuev1.RegisterAssistantServiceServer(srv, api.NewAssistantService())
+	queravuev1.RegisterMcpServiceServer(srv, api.NewMcpService())
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(serveLis) }()

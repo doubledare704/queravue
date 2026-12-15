@@ -67,6 +67,34 @@ class ColorTag extends $pb.ProtobufEnum {
   const ColorTag._(super.value, super.name);
 }
 
+/// McpAccess is a connection's MCP opt-in.
+class McpAccess extends $pb.ProtobufEnum {
+  /// Off: not served over MCP. The default.
+  static const McpAccess MCP_ACCESS_UNSPECIFIED =
+      McpAccess._(0, _omitEnumNames ? '' : 'MCP_ACCESS_UNSPECIFIED');
+
+  /// Listed, described and queried read-only.
+  static const McpAccess MCP_ACCESS_READ =
+      McpAccess._(1, _omitEnumNames ? '' : 'MCP_ACCESS_READ');
+
+  /// As READ, plus execute with a person approving each statement.
+  static const McpAccess MCP_ACCESS_READ_WRITE =
+      McpAccess._(2, _omitEnumNames ? '' : 'MCP_ACCESS_READ_WRITE');
+
+  static const $core.List<McpAccess> values = <McpAccess>[
+    MCP_ACCESS_UNSPECIFIED,
+    MCP_ACCESS_READ,
+    MCP_ACCESS_READ_WRITE,
+  ];
+
+  static final $core.List<McpAccess?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static McpAccess? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const McpAccess._(super.value, super.name);
+}
+
 /// SshAuthMethod selects how the tunnel authenticates.
 class SshAuthMethod extends $pb.ProtobufEnum {
   /// Not set; treated as password.
