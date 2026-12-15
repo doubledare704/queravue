@@ -50,6 +50,37 @@ func (c *Color) UnmarshalText(b []byte) error {
 	return nil
 }
 
+// McpAccess is a connection's MCP opt-in. Values mirror queravue.v1.McpAccess.
+type McpAccess int
+
+// MCP access levels; the zero value is off.
+const (
+	McpAccessOff McpAccess = iota
+	McpAccessRead
+	McpAccessReadWrite
+)
+
+var mcpAccessNames = []string{"", "read", "read_write"}
+
+// MarshalText stores the level by name so the JSON file stays readable.
+func (a McpAccess) MarshalText() ([]byte, error) {
+	if a < 0 || int(a) >= len(mcpAccessNames) {
+		return nil, errors.New("connections: invalid mcp access")
+	}
+	return []byte(mcpAccessNames[a]), nil
+}
+
+// UnmarshalText maps unknown names to off so a hand-edited file never grants access.
+func (a *McpAccess) UnmarshalText(b []byte) error {
+	*a = McpAccessOff
+	for i, n := range mcpAccessNames {
+		if n == string(b) {
+			*a = McpAccess(i)
+		}
+	}
+	return nil
+}
+
 // Connection is a saved profile. It deliberately has no password field: the
 // secret lives in the keychain under SecretRef.
 type Connection struct {
@@ -60,6 +91,7 @@ type Connection struct {
 	Folder     string            `json:"folder,omitempty"`
 	Color      Color             `json:"color,omitempty"`
 	Production bool              `json:"production,omitempty"`
+	McpAccess  McpAccess         `json:"mcpAccess,omitempty"`
 	// SecretRef is the keychain account holding the password; empty if none.
 	SecretRef string `json:"secretRef,omitempty"`
 	// SSH is the tunnel, nil for a direct connection.

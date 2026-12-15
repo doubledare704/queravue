@@ -202,6 +202,7 @@ func connToProto(c connections.Connection) *queravuev1.Connection {
 		Folder:      c.Folder,
 		Color:       queravuev1.ColorTag(c.Color), //nolint:gosec // small enum
 		Production:  c.Production,
+		McpAccess:   queravuev1.McpAccess(c.McpAccess), //nolint:gosec // small enum
 		HasPassword: c.HasPassword(),
 		SshTunnel:   sshToProto(c.SSH),
 		Tls:         tlsToProto(c.TLS),
@@ -219,6 +220,7 @@ func connFromProto(p *queravuev1.Connection) connections.Connection {
 		Folder:     p.GetFolder(),
 		Color:      connections.Color(p.GetColor()),
 		Production: p.GetProduction(),
+		McpAccess:  connections.McpAccess(p.GetMcpAccess()),
 		SSH:        sshFromProto(p.GetSshTunnel()),
 		TLS:        tlsFromProto(p.GetTls()),
 	}
