@@ -95,6 +95,19 @@ message Connection {
   SshTunnel ssh_tunnel = 11;
   // TLS settings. Unset means the engine default.
   TlsSettings tls = 12;
+  // MCP opt-in (ADR 0042). Ignored on production connections, which are
+  // never served over MCP.
+  McpAccess mcp_access = 13;
+}
+
+// McpAccess is a connection's MCP opt-in.
+enum McpAccess {
+  // Off: not served over MCP. The default.
+  MCP_ACCESS_UNSPECIFIED = 0;
+  // Listed, described and queried read-only.
+  MCP_ACCESS_READ = 1;
+  // As READ, plus execute with a person approving each statement.
+  MCP_ACCESS_READ_WRITE = 2;
 }
 
 // SshAuthMethod selects how the tunnel authenticates.

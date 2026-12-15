@@ -39,7 +39,11 @@ type HistoryEntry struct {
 	// Number of rows affected or returned by the query.
 	RowsAffected uint64 `protobuf:"varint,6,opt,name=rows_affected,json=rowsAffected,proto3" json:"rows_affected,omitempty"`
 	// Error message if execution failed, or empty on success.
-	Error         string `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	// Who ran the query: empty for the app, "mcp" for an MCP client.
+	Source string `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`
+	// MCP client name from its initialize request when source is "mcp".
+	ClientName    string `protobuf:"bytes,9,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -119,6 +123,20 @@ func (x *HistoryEntry) GetRowsAffected() uint64 {
 func (x *HistoryEntry) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *HistoryEntry) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *HistoryEntry) GetClientName() string {
+	if x != nil {
+		return x.ClientName
 	}
 	return ""
 }
@@ -338,7 +356,7 @@ var File_queravue_v1_history_proto protoreflect.FileDescriptor
 
 const file_queravue_v1_history_proto_rawDesc = "" +
 	"\n" +
-	"\x19queravue/v1/history.proto\x12\vqueravue.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8f\x02\n" +
+	"\x19queravue/v1/history.proto\x12\vqueravue.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc8\x02\n" +
 	"\fHistoryEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12\x1d\n" +
@@ -348,7 +366,10 @@ const file_queravue_v1_history_proto_rawDesc = "" +
 	"started_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
 	"\bduration\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12#\n" +
 	"\rrows_affected\x18\x06 \x01(\x04R\frowsAffected\x12\x14\n" +
-	"\x05error\x18\a \x01(\tR\x05error\"\x8a\x01\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x12\x16\n" +
+	"\x06source\x18\b \x01(\tR\x06source\x12\x1f\n" +
+	"\vclient_name\x18\t \x01(\tR\n" +
+	"clientName\"\x8a\x01\n" +
 	"\x12ListHistoryRequest\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12!\n" +
 	"\fsearch_query\x18\x02 \x01(\tR\vsearchQuery\x12\x14\n" +

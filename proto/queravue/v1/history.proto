@@ -30,6 +30,10 @@ message HistoryEntry {
   uint64 rows_affected = 6;
   // Error message if execution failed, or empty on success.
   string error = 7;
+  // Who ran the query: empty for the app, "mcp" for an MCP client.
+  string source = 8;
+  // MCP client name from its initialize request when source is "mcp".
+  string client_name = 9;
 }
 
 // ListHistoryRequest filters and paginates query history entries.

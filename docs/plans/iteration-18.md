@@ -1,6 +1,6 @@
 # Iteration 18 plan — AI assistant + MCP server
 
-**Status:** Approved · 2026-12-15 · Protocol version 18 · ADRs 0040 to 0042 (proposed). Owner signed off D1 to D7 on 2026-12-15, all as recommended (option a). Next: S1 and PR 0.
+**Status:** Approved · 2026-12-15 · Protocol version 18 · ADRs 0040 to 0042 (proposed). Owner signed off D1 to D7 on 2026-12-15, all as recommended (option a). Next: S1; PR 0 done.
 
 ## Goal (from ROADMAP)
 - Providers: Anthropic and OpenAI-compatible APIs plus Ollama; keys stored in the keychain.
@@ -131,7 +131,7 @@ S1 and PR 0 first. Then lanes run in parallel: **C** (core), **A** (app). PR 10 
 | PR | Lane | Scope | Done when |
 |---|---|---|---|
 | S1 | C | Spike, findings only (`dev/spikes/mcp/`): MCP Go SDK over a gRPC-piped transport, handshake with real Claude Code and Cursor; `anthropic-sdk-go` streaming with structured output and cancel; Ollama's OpenAI-compatible endpoint with a structured reply | findings in `docs/perf/iteration-18.md`; ADR 0041 §5 records the library choice |
-| 0 | — | ADRs 0040 to 0042, `assistant.proto`, `mcp.proto`, connection and history fields, Go stubs, protocol 18 | owner signed off D1 to D7; `buf lint` and `buf breaking` clean; generated code committed; Hello reports 18 |
+| 0 | — | ADRs 0040 to 0042, `assistant.proto`, `mcp.proto`, connection and history fields, Go stubs, protocol 18 | owner signed off D1 to D7; `buf lint` and `buf breaking` clean; generated code committed; Hello reports 18· **Done:** ADRs 0040 to 0042 in `docs/adr/` (Proposed; ADR 0041 §5 waits on S1); `assistant.proto` (`AssistantService`, `AssistantRequest` reuses explain's `Plan`, extra error kinds `PROVIDER_NOT_FOUND` and `INVALID`, provider kind `OLLAMA` as the preset) and `mcp.proto` (`McpService`; `Session` frames are `SessionRequest`/`SessionResponse` holding raw JSON-RPC bytes per buf lint; `WatchApprovals` sends pending approvals on attach and a `resolved` event per outcome; `McpErrorKind` adds `ACCESS_DENIED`, `CONNECTION_NOT_FOUND`, `READ_ONLY_UNAVAILABLE`, `QUERY_FAILED`, `INVALID_ARGUMENTS`, `REVOKED`); `McpAccess mcp_access = 13` on `Connection`, enum in `connections.proto` with `OFF` as the zero value `MCP_ACCESS_UNSPECIFIED`; `source = 8` and `client_name = 9` on `HistoryEntry`; stubs answer `Unimplemented`; Hello reports 18, and `assistant` and `mcp` are defined but not reported yet |
 | 1 | C | Move guard and read-only policy from `tilerun` to `internal/readonly` (tiles keep working unchanged); `mcp_access` in `connections` with the production override | tile tests pass unchanged; policy table test (access × production × engine) |
 | 2 | C | `internal/mcp` tools: `list_connections`, `describe_schema`, `run_query` (SQL and Mongo of D7), `explain_query`; bounds; audit; history with source `mcp` | guard matrix reused through the tool; production refusal test; Mongo stage allowlist test; audit canary; integration on PostgreSQL, MySQL, SQLite, SQL Server, Mongo |
 | 3 | C | `McpService.Session` and `queravued mcp` bridge: find or start the agent, token auth, frame pipe, reattach after an agent restart | bridge e2e with a Go MCP client against a real agent; `kill -9` of the agent fails the call and the next one succeeds; no goroutine leaks under `-race` |

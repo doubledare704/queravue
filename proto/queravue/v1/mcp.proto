@@ -1,0 +1,191 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// McpService hosts the MCP server inside core (ADR 0041, 0042). The
+// `queravued mcp` bridge pipes a client's JSON-RPC over Session; the app
+// approves writes over WatchApprovals and DecideApproval. Offered when Hello
+// lists mcp.
+service McpService {
+  // Session carries one MCP session: each frame is one JSON-RPC message, in
+  // either direction. Closing the stream ends the session and cancels its
+  // in-flight calls.
+  rpc Session(stream SessionRequest) returns (stream SessionResponse);
+
+  // WatchApprovals streams pending write approvals and their resolution to
+  // the app. While no watcher is attached, execute fails with NO_APPROVER.
+  rpc WatchApprovals(WatchApprovalsRequest) returns (stream WatchApprovalsResponse);
+
+  // DecideApproval approves or denies one pending write.
+  rpc DecideApproval(DecideApprovalRequest) returns (DecideApprovalResponse);
+
+  // ListAudit reads the MCP audit log, newest first.
+  rpc ListAudit(ListAuditRequest) returns (ListAuditResponse);
+}
+
+// McpErrorKind classifies a refused or failed MCP tool call.
+enum McpErrorKind {
+  // Unclassified failure.
+  MCP_ERROR_KIND_UNSPECIFIED = 0;
+  // The connection is flagged production.
+  MCP_ERROR_KIND_PRODUCTION_REFUSED = 1;
+  // The connection's mcp_access does not allow the tool.
+  MCP_ERROR_KIND_ACCESS_DENIED = 2;
+  // The statement is not provably a single read.
+  MCP_ERROR_KIND_NOT_READ_ONLY = 3;
+  // No app is attached to approve the write.
+  MCP_ERROR_KIND_NO_APPROVER = 4;
+  // A person denied the write.
+  MCP_ERROR_KIND_DENIED = 5;
+  // The approval or the statement timed out.
+  MCP_ERROR_KIND_TIMEOUT = 6;
+  // The connection id does not exist or is not served.
+  MCP_ERROR_KIND_CONNECTION_NOT_FOUND = 7;
+  // The engine cannot enforce or verify read-only access.
+  MCP_ERROR_KIND_READ_ONLY_UNAVAILABLE = 8;
+  // The database rejected the statement.
+  MCP_ERROR_KIND_QUERY_FAILED = 9;
+  // The arguments break the tool's schema.
+  MCP_ERROR_KIND_INVALID_ARGUMENTS = 10;
+  // mcp_access was set to OFF while the call was in flight.
+  MCP_ERROR_KIND_REVOKED = 11;
+}
+
+// SessionRequest is one JSON-RPC 2.0 message from the client, as UTF-8 JSON.
+message SessionRequest {
+  // Raw JSON-RPC message.
+  bytes json_rpc = 1;
+}
+
+// SessionResponse is one JSON-RPC 2.0 message to the client, as UTF-8 JSON.
+message SessionResponse {
+  // Raw JSON-RPC message.
+  bytes json_rpc = 1;
+}
+
+// WatchApprovalsRequest has no fields.
+message WatchApprovalsRequest {}
+
+// McpApproval is a write waiting for a person's decision.
+message McpApproval {
+  // Core-assigned approval id.
+  string id = 1;
+  // Client name from the MCP initialize request.
+  string client_name = 2;
+  // Connection the statement targets.
+  string connection_id = 3;
+  // Connection display name.
+  string connection_name = 4;
+  // Full statement text, exactly as it would run.
+  string statement = 5;
+  // Classification of the statement, e.g. "write", "ddl".
+  string classification = 6;
+  // When the approval was queued.
+  google.protobuf.Timestamp created_at = 7;
+  // When it is refused as timed out.
+  google.protobuf.Timestamp expires_at = 8;
+}
+
+// ApprovalOutcome is how a pending approval ended.
+enum ApprovalOutcome {
+  // Not set.
+  APPROVAL_OUTCOME_UNSPECIFIED = 0;
+  // A person approved; the statement runs.
+  APPROVAL_OUTCOME_APPROVED = 1;
+  // A person denied.
+  APPROVAL_OUTCOME_DENIED = 2;
+  // Nobody decided before expires_at.
+  APPROVAL_OUTCOME_TIMED_OUT = 3;
+  // The client cancelled or its session ended.
+  APPROVAL_OUTCOME_CANCELLED = 4;
+  // mcp_access was set to OFF or the connection became production.
+  APPROVAL_OUTCOME_REVOKED = 5;
+}
+
+// ApprovalResolved tells watchers that a pending approval ended.
+message ApprovalResolved {
+  // Approval id.
+  string id = 1;
+  // How it ended.
+  ApprovalOutcome outcome = 2;
+}
+
+// WatchApprovalsResponse is one approval event. On attach, every approval
+// still pending is sent first.
+message WatchApprovalsResponse {
+  // Event payload.
+  oneof event {
+    // A new write waits for a decision.
+    McpApproval pending = 1;
+    // A pending approval ended.
+    ApprovalResolved resolved = 2;
+  }
+}
+
+// ApprovalDecision is a person's answer.
+enum ApprovalDecision {
+  // Not set; rejected.
+  APPROVAL_DECISION_UNSPECIFIED = 0;
+  // Run the statement.
+  APPROVAL_DECISION_APPROVE = 1;
+  // Refuse the statement.
+  APPROVAL_DECISION_DENY = 2;
+}
+
+// DecideApprovalRequest answers one pending approval.
+message DecideApprovalRequest {
+  // Approval id.
+  string id = 1;
+  // The answer.
+  ApprovalDecision decision = 2;
+}
+
+// DecideApprovalResponse reports whether the decision applied.
+message DecideApprovalResponse {
+  // False when the approval had already ended or never existed.
+  bool applied = 1;
+}
+
+// ListAuditRequest filters and pages the audit log.
+message ListAuditRequest {
+  // Optional connection id filter; empty matches all.
+  string connection_id = 1;
+  // Maximum entries to return (default 100, capped at 1,000).
+  uint32 limit = 2;
+  // Token from a previous response; empty starts at the newest entry.
+  string page_token = 3;
+}
+
+// McpAuditEntry is one audited tool call. It never holds statement text or
+// values.
+message McpAuditEntry {
+  // When the call finished.
+  google.protobuf.Timestamp time = 1;
+  // Client name from the MCP initialize request.
+  string client_name = 2;
+  // Tool name, e.g. "run_query".
+  string tool = 3;
+  // Connection the call named. Empty for list_connections.
+  string connection_id = 4;
+  // Statement classification, e.g. "read", "write". Empty when none.
+  string classification = 5;
+  // Unset for a successful call; the refusal or failure class otherwise.
+  McpErrorKind error_kind = 6;
+  // Rows returned or affected.
+  uint64 rows = 7;
+  // Call duration.
+  google.protobuf.Duration duration = 8;
+  // Fingerprint of the normalized statement. Empty when none.
+  string statement_fingerprint = 9;
+}
+
+// ListAuditResponse returns a page of audit entries.
+message ListAuditResponse {
+  // Entries, newest first.
+  repeated McpAuditEntry entries = 1;
+  // Token for the next page; empty at the end.
+  string next_page_token = 2;
+}

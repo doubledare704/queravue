@@ -1,0 +1,285 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+import "queravue/v1/explain.proto";
+
+// AssistantService configures model providers and generates SQL or MQL from
+// cached schema context (ADR 0040). Offered when Hello lists assistant. Core
+// never runs a generated statement. Failures the user can act on are returned
+// in-band as AssistantError.
+service AssistantService {
+  // ListProviders lists the configured providers. Keys never come back.
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
+
+  // SaveProvider creates or updates a provider and stores its key in the
+  // keychain under assistant/<provider-id>.
+  rpc SaveProvider(SaveProviderRequest) returns (SaveProviderResponse);
+
+  // DeleteProvider removes a provider and its stored key.
+  rpc DeleteProvider(DeleteProviderRequest) returns (DeleteProviderResponse);
+
+  // TestProvider sends a minimal request to check the URL, key and model.
+  rpc TestProvider(TestProviderRequest) returns (TestProviderResponse);
+
+  // ListModels lists the models the provider's own models endpoint reports.
+  rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
+
+  // PreviewContext returns exactly what Generate would send for the same
+  // request, without any network call.
+  rpc PreviewContext(PreviewContextRequest) returns (PreviewContextResponse);
+
+  // Generate sends one single-shot request and streams the reply. Cancelling
+  // the call cancels the provider request.
+  rpc Generate(GenerateRequest) returns (stream GenerateResponse);
+}
+
+// AssistantProviderKind selects the provider API.
+enum AssistantProviderKind {
+  // Not set; rejected on save.
+  ASSISTANT_PROVIDER_KIND_UNSPECIFIED = 0;
+  // Anthropic Messages API through the official Go SDK.
+  ASSISTANT_PROVIDER_KIND_ANTHROPIC = 1;
+  // OpenAI-compatible chat completions (OpenAI, OpenRouter, LM Studio, vLLM).
+  ASSISTANT_PROVIDER_KIND_OPENAI_COMPATIBLE = 2;
+  // Ollama: an OpenAI-compatible preset at http://localhost:11434/v1 with no
+  // key, models listed from /api/tags.
+  ASSISTANT_PROVIDER_KIND_OLLAMA = 3;
+}
+
+// AssistantErrorKind classifies an assistant failure.
+enum AssistantErrorKind {
+  // Unclassified failure.
+  ASSISTANT_ERROR_KIND_UNSPECIFIED = 0;
+  // The provider rejected the key.
+  ASSISTANT_ERROR_KIND_AUTH = 1;
+  // The provider throttled the request.
+  ASSISTANT_ERROR_KIND_RATE_LIMITED = 2;
+  // The model declined to answer.
+  ASSISTANT_ERROR_KIND_REFUSED = 3;
+  // The request is over the model's context window.
+  ASSISTANT_ERROR_KIND_CONTEXT_TOO_LARGE = 4;
+  // The provider could not be reached.
+  ASSISTANT_ERROR_KIND_UNREACHABLE = 5;
+  // The reply did not match the structured reply schema.
+  ASSISTANT_ERROR_KIND_INVALID_REPLY = 6;
+  // The provider id does not exist.
+  ASSISTANT_ERROR_KIND_PROVIDER_NOT_FOUND = 7;
+  // The provider config breaks a rule; message names the field.
+  ASSISTANT_ERROR_KIND_INVALID = 8;
+}
+
+// AssistantError is a typed failure.
+message AssistantError {
+  // Failure class.
+  AssistantErrorKind kind = 1;
+  // Human-readable detail. Never holds the key or row values.
+  string message = 2;
+  // What the user can do about it, if core knows.
+  string hint = 3;
+}
+
+// AssistantProvider is one configured provider. The key is never part of it.
+message AssistantProvider {
+  // Core-assigned id. Empty on create.
+  string id = 1;
+  // Display name.
+  string name = 2;
+  // Provider API.
+  AssistantProviderKind kind = 3;
+  // API base URL. Empty means the kind's default.
+  string base_url = 4;
+  // Model id used for requests, from ListModels.
+  string model = 5;
+  // Effort level for APIs that take one (e.g. "low", "medium", "high").
+  // Empty means the provider default.
+  string effort = 6;
+  // Sampling temperature for APIs that take one. Unset means the default.
+  optional double temperature = 7;
+  // Output only: whether a key is stored in the keychain.
+  bool has_api_key = 8;
+  // Output only: the base URL is on loopback, so nothing leaves the machine.
+  bool local = 9;
+}
+
+// ListProvidersRequest has no fields.
+message ListProvidersRequest {}
+
+// ListProvidersResponse returns every configured provider.
+message ListProvidersResponse {
+  // Configured providers.
+  repeated AssistantProvider providers = 1;
+}
+
+// SaveProviderRequest creates (empty id) or updates a provider.
+message SaveProviderRequest {
+  // Provider to save.
+  AssistantProvider provider = 1;
+  // New API key. Unset keeps the stored one.
+  optional string api_key = 2;
+  // Remove the stored key. Ignored when api_key is set.
+  bool clear_api_key = 3;
+}
+
+// SaveProviderResponse returns the saved provider or an error.
+message SaveProviderResponse {
+  // Saved provider with output fields filled.
+  AssistantProvider provider = 1;
+  // Set when nothing was saved.
+  AssistantError error = 2;
+}
+
+// DeleteProviderRequest names the provider to remove.
+message DeleteProviderRequest {
+  // Provider id.
+  string id = 1;
+}
+
+// DeleteProviderResponse is empty on success.
+message DeleteProviderResponse {
+  // Set when nothing was deleted.
+  AssistantError error = 1;
+}
+
+// TestProviderRequest names the provider to test.
+message TestProviderRequest {
+  // Provider id.
+  string id = 1;
+}
+
+// TestProviderResponse reports the test outcome.
+message TestProviderResponse {
+  // Whether the provider answered.
+  bool ok = 1;
+  // Round-trip time in milliseconds.
+  uint32 latency_ms = 2;
+  // Set when ok is false.
+  AssistantError error = 3;
+}
+
+// ListModelsRequest names the provider to ask.
+message ListModelsRequest {
+  // Provider id.
+  string provider_id = 1;
+}
+
+// AssistantModel is one model a provider offers.
+message AssistantModel {
+  // Model id sent in requests.
+  string id = 1;
+  // Display name, if the provider reports one.
+  string display_name = 2;
+}
+
+// ListModelsResponse returns the provider's models.
+message ListModelsResponse {
+  // Models, in the provider's order.
+  repeated AssistantModel models = 1;
+  // Set when the list could not be fetched.
+  AssistantError error = 2;
+}
+
+// AssistantTask selects what the assistant is asked to do.
+enum AssistantTask {
+  // Not set; rejected.
+  ASSISTANT_TASK_UNSPECIFIED = 0;
+  // Turn the prompt into a SQL or MQL statement.
+  ASSISTANT_TASK_GENERATE_QUERY = 1;
+  // Explain query_text, using plan when given.
+  ASSISTANT_TASK_EXPLAIN = 2;
+  // Suggest a faster form of query_text, using plan when given.
+  ASSISTANT_TASK_OPTIMIZE = 3;
+  // Fix query_text given error_text.
+  ASSISTANT_TASK_FIX_ERROR = 4;
+}
+
+// AssistantRequest is the input of PreviewContext and Generate. Schema context
+// is read from the session's cached catalogs; no query runs on the database.
+message AssistantRequest {
+  // Provider id.
+  string provider_id = 1;
+  // What to do.
+  AssistantTask task = 2;
+  // Open session whose catalog supplies schema context.
+  string session_id = 3;
+  // The user's question or instruction.
+  string prompt = 4;
+  // Editor text; tables it references rank first in the schema context.
+  string query_text = 5;
+  // Error text for ASSISTANT_TASK_FIX_ERROR.
+  string error_text = 6;
+  // Plan from ExplainService for EXPLAIN and OPTIMIZE. Unset means none.
+  Plan plan = 7;
+}
+
+// PreviewContextRequest wraps the request to preview.
+message PreviewContextRequest {
+  // Request as Generate would receive it.
+  AssistantRequest request = 1;
+}
+
+// ContextSection is one titled part of the text sent to the provider.
+message ContextSection {
+  // Section title, e.g. "Schema", "Query", "Error", "Plan".
+  string title = 1;
+  // Exact text sent.
+  string text = 2;
+}
+
+// PreviewContextResponse is what Generate would send.
+message PreviewContextResponse {
+  // Sections in send order.
+  repeated ContextSection sections = 1;
+  // Qualified names of the tables included in the schema section.
+  repeated string tables = 2;
+  // Estimated input tokens.
+  uint32 estimated_tokens = 3;
+  // The provider is on loopback, so nothing leaves the machine.
+  bool local = 4;
+  // Set when no preview could be built.
+  AssistantError error = 5;
+}
+
+// GenerateRequest wraps the request to send.
+message GenerateRequest {
+  // Request to send.
+  AssistantRequest request = 1;
+}
+
+// AssistantReply is the structured final answer.
+message AssistantReply {
+  // Proposed statement, shown as a diff. Empty for a pure explanation.
+  string sql = 1;
+  // Explanation in prose.
+  string explanation = 2;
+  // Optional caveats, e.g. assumptions about columns.
+  string notes = 3;
+}
+
+// AssistantUsage reports token counts for the request.
+message AssistantUsage {
+  // Input tokens billed.
+  uint32 input_tokens = 1;
+  // Output tokens billed.
+  uint32 output_tokens = 2;
+  // Input tokens served from the provider's prompt cache.
+  uint32 cached_input_tokens = 3;
+  // Milliseconds from send to the first delta.
+  uint32 first_token_ms = 4;
+}
+
+// GenerateResponse is one event of the reply stream: deltas, then final and
+// usage, or error.
+message GenerateResponse {
+  // Event payload.
+  oneof event {
+    // Next chunk of streamed text.
+    string delta = 1;
+    // The parsed structured reply.
+    AssistantReply final = 2;
+    // Token counts, sent once after final.
+    AssistantUsage usage = 3;
+    // Terminal failure; no further events follow.
+    AssistantError error = 4;
+  }
+}

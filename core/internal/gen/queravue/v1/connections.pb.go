@@ -95,6 +95,59 @@ func (ColorTag) EnumDescriptor() ([]byte, []int) {
 	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{0}
 }
 
+// McpAccess is a connection's MCP opt-in.
+type McpAccess int32
+
+const (
+	// Off: not served over MCP. The default.
+	McpAccess_MCP_ACCESS_UNSPECIFIED McpAccess = 0
+	// Listed, described and queried read-only.
+	McpAccess_MCP_ACCESS_READ McpAccess = 1
+	// As READ, plus execute with a person approving each statement.
+	McpAccess_MCP_ACCESS_READ_WRITE McpAccess = 2
+)
+
+// Enum value maps for McpAccess.
+var (
+	McpAccess_name = map[int32]string{
+		0: "MCP_ACCESS_UNSPECIFIED",
+		1: "MCP_ACCESS_READ",
+		2: "MCP_ACCESS_READ_WRITE",
+	}
+	McpAccess_value = map[string]int32{
+		"MCP_ACCESS_UNSPECIFIED": 0,
+		"MCP_ACCESS_READ":        1,
+		"MCP_ACCESS_READ_WRITE":  2,
+	}
+)
+
+func (x McpAccess) Enum() *McpAccess {
+	p := new(McpAccess)
+	*p = x
+	return p
+}
+
+func (x McpAccess) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (McpAccess) Descriptor() protoreflect.EnumDescriptor {
+	return file_queravue_v1_connections_proto_enumTypes[1].Descriptor()
+}
+
+func (McpAccess) Type() protoreflect.EnumType {
+	return &file_queravue_v1_connections_proto_enumTypes[1]
+}
+
+func (x McpAccess) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use McpAccess.Descriptor instead.
+func (McpAccess) EnumDescriptor() ([]byte, []int) {
+	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{1}
+}
+
 // SshAuthMethod selects how the tunnel authenticates.
 type SshAuthMethod int32
 
@@ -136,11 +189,11 @@ func (x SshAuthMethod) String() string {
 }
 
 func (SshAuthMethod) Descriptor() protoreflect.EnumDescriptor {
-	return file_queravue_v1_connections_proto_enumTypes[1].Descriptor()
+	return file_queravue_v1_connections_proto_enumTypes[2].Descriptor()
 }
 
 func (SshAuthMethod) Type() protoreflect.EnumType {
-	return &file_queravue_v1_connections_proto_enumTypes[1]
+	return &file_queravue_v1_connections_proto_enumTypes[2]
 }
 
 func (x SshAuthMethod) Number() protoreflect.EnumNumber {
@@ -149,7 +202,7 @@ func (x SshAuthMethod) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SshAuthMethod.Descriptor instead.
 func (SshAuthMethod) EnumDescriptor() ([]byte, []int) {
-	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{1}
+	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{2}
 }
 
 // TlsMode selects how strictly TLS is enforced.
@@ -201,11 +254,11 @@ func (x TlsMode) String() string {
 }
 
 func (TlsMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_queravue_v1_connections_proto_enumTypes[2].Descriptor()
+	return file_queravue_v1_connections_proto_enumTypes[3].Descriptor()
 }
 
 func (TlsMode) Type() protoreflect.EnumType {
-	return &file_queravue_v1_connections_proto_enumTypes[2]
+	return &file_queravue_v1_connections_proto_enumTypes[3]
 }
 
 func (x TlsMode) Number() protoreflect.EnumNumber {
@@ -214,7 +267,7 @@ func (x TlsMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TlsMode.Descriptor instead.
 func (TlsMode) EnumDescriptor() ([]byte, []int) {
-	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{2}
+	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{3}
 }
 
 // FieldKind tells the UI which input widget to render.
@@ -271,11 +324,11 @@ func (x FieldKind) String() string {
 }
 
 func (FieldKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_queravue_v1_connections_proto_enumTypes[3].Descriptor()
+	return file_queravue_v1_connections_proto_enumTypes[4].Descriptor()
 }
 
 func (FieldKind) Type() protoreflect.EnumType {
-	return &file_queravue_v1_connections_proto_enumTypes[3]
+	return &file_queravue_v1_connections_proto_enumTypes[4]
 }
 
 func (x FieldKind) Number() protoreflect.EnumNumber {
@@ -284,7 +337,7 @@ func (x FieldKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FieldKind.Descriptor instead.
 func (FieldKind) EnumDescriptor() ([]byte, []int) {
-	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{3}
+	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{4}
 }
 
 // ErrorKind classifies a connection failure.
@@ -357,11 +410,11 @@ func (x ErrorKind) String() string {
 }
 
 func (ErrorKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_queravue_v1_connections_proto_enumTypes[4].Descriptor()
+	return file_queravue_v1_connections_proto_enumTypes[5].Descriptor()
 }
 
 func (ErrorKind) Type() protoreflect.EnumType {
-	return &file_queravue_v1_connections_proto_enumTypes[4]
+	return &file_queravue_v1_connections_proto_enumTypes[5]
 }
 
 func (x ErrorKind) Number() protoreflect.EnumNumber {
@@ -370,7 +423,7 @@ func (x ErrorKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ErrorKind.Descriptor instead.
 func (ErrorKind) EnumDescriptor() ([]byte, []int) {
-	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{4}
+	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{5}
 }
 
 // TestStage is one step of a connection test.
@@ -418,11 +471,11 @@ func (x TestStage) String() string {
 }
 
 func (TestStage) Descriptor() protoreflect.EnumDescriptor {
-	return file_queravue_v1_connections_proto_enumTypes[5].Descriptor()
+	return file_queravue_v1_connections_proto_enumTypes[6].Descriptor()
 }
 
 func (TestStage) Type() protoreflect.EnumType {
-	return &file_queravue_v1_connections_proto_enumTypes[5]
+	return &file_queravue_v1_connections_proto_enumTypes[6]
 }
 
 func (x TestStage) Number() protoreflect.EnumNumber {
@@ -431,7 +484,7 @@ func (x TestStage) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TestStage.Descriptor instead.
 func (TestStage) EnumDescriptor() ([]byte, []int) {
-	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{5}
+	return file_queravue_v1_connections_proto_rawDescGZIP(), []int{6}
 }
 
 // Connection is a saved connection profile. It never contains a password.
@@ -461,7 +514,10 @@ type Connection struct {
 	// SSH tunnel settings. Unset means no tunnel.
 	SshTunnel *SshTunnel `protobuf:"bytes,11,opt,name=ssh_tunnel,json=sshTunnel,proto3" json:"ssh_tunnel,omitempty"`
 	// TLS settings. Unset means the engine default.
-	Tls           *TlsSettings `protobuf:"bytes,12,opt,name=tls,proto3" json:"tls,omitempty"`
+	Tls *TlsSettings `protobuf:"bytes,12,opt,name=tls,proto3" json:"tls,omitempty"`
+	// MCP opt-in (ADR 0042). Ignored on production connections, which are
+	// never served over MCP.
+	McpAccess     McpAccess `protobuf:"varint,13,opt,name=mcp_access,json=mcpAccess,proto3,enum=queravue.v1.McpAccess" json:"mcp_access,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -578,6 +634,13 @@ func (x *Connection) GetTls() *TlsSettings {
 		return x.Tls
 	}
 	return nil
+}
+
+func (x *Connection) GetMcpAccess() McpAccess {
+	if x != nil {
+		return x.McpAccess
+	}
+	return McpAccess_MCP_ACCESS_UNSPECIFIED
 }
 
 // SshTunnel describes the bastion a connection goes through. Secrets are
@@ -2363,7 +2426,7 @@ var File_queravue_v1_connections_proto protoreflect.FileDescriptor
 
 const file_queravue_v1_connections_proto_rawDesc = "" +
 	"\n" +
-	"\x1dqueravue/v1/connections.proto\x12\vqueravue.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa6\x04\n" +
+	"\x1dqueravue/v1/connections.proto\x12\vqueravue.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdd\x04\n" +
 	"\n" +
 	"Connection\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -2383,7 +2446,9 @@ const file_queravue_v1_connections_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x125\n" +
 	"\n" +
 	"ssh_tunnel\x18\v \x01(\v2\x16.queravue.v1.SshTunnelR\tsshTunnel\x12*\n" +
-	"\x03tls\x18\f \x01(\v2\x18.queravue.v1.TlsSettingsR\x03tls\x1a9\n" +
+	"\x03tls\x18\f \x01(\v2\x18.queravue.v1.TlsSettingsR\x03tls\x125\n" +
+	"\n" +
+	"mcp_access\x18\r \x01(\x0e2\x16.queravue.v1.McpAccessR\tmcpAccess\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8a\x03\n" +
@@ -2548,7 +2613,11 @@ const file_queravue_v1_connections_proto_rawDesc = "" +
 	"\x0fCOLOR_TAG_GREEN\x10\x04\x12\x12\n" +
 	"\x0eCOLOR_TAG_BLUE\x10\x05\x12\x14\n" +
 	"\x10COLOR_TAG_PURPLE\x10\x06\x12\x12\n" +
-	"\x0eCOLOR_TAG_GRAY\x10\a*\x87\x01\n" +
+	"\x0eCOLOR_TAG_GRAY\x10\a*W\n" +
+	"\tMcpAccess\x12\x1a\n" +
+	"\x16MCP_ACCESS_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fMCP_ACCESS_READ\x10\x01\x12\x19\n" +
+	"\x15MCP_ACCESS_READ_WRITE\x10\x02*\x87\x01\n" +
 	"\rSshAuthMethod\x12\x1f\n" +
 	"\x1bSSH_AUTH_METHOD_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18SSH_AUTH_METHOD_PASSWORD\x10\x01\x12\x1c\n" +
@@ -2612,103 +2681,105 @@ func file_queravue_v1_connections_proto_rawDescGZIP() []byte {
 	return file_queravue_v1_connections_proto_rawDescData
 }
 
-var file_queravue_v1_connections_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_queravue_v1_connections_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
 var file_queravue_v1_connections_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_queravue_v1_connections_proto_goTypes = []any{
 	(ColorTag)(0),                         // 0: queravue.v1.ColorTag
-	(SshAuthMethod)(0),                    // 1: queravue.v1.SshAuthMethod
-	(TlsMode)(0),                          // 2: queravue.v1.TlsMode
-	(FieldKind)(0),                        // 3: queravue.v1.FieldKind
-	(ErrorKind)(0),                        // 4: queravue.v1.ErrorKind
-	(TestStage)(0),                        // 5: queravue.v1.TestStage
-	(*Connection)(nil),                    // 6: queravue.v1.Connection
-	(*SshTunnel)(nil),                     // 7: queravue.v1.SshTunnel
-	(*SshSecrets)(nil),                    // 8: queravue.v1.SshSecrets
-	(*TlsSettings)(nil),                   // 9: queravue.v1.TlsSettings
-	(*TlsSecrets)(nil),                    // 10: queravue.v1.TlsSecrets
-	(*TrustHostKeyRequest)(nil),           // 11: queravue.v1.TrustHostKeyRequest
-	(*TrustHostKeyResponse)(nil),          // 12: queravue.v1.TrustHostKeyResponse
-	(*FieldSpec)(nil),                     // 13: queravue.v1.FieldSpec
-	(*EngineInfo)(nil),                    // 14: queravue.v1.EngineInfo
-	(*ServerInfo)(nil),                    // 15: queravue.v1.ServerInfo
-	(*ConnectionError)(nil),               // 16: queravue.v1.ConnectionError
-	(*ListEnginesRequest)(nil),            // 17: queravue.v1.ListEnginesRequest
-	(*ListEnginesResponse)(nil),           // 18: queravue.v1.ListEnginesResponse
-	(*ListConnectionsRequest)(nil),        // 19: queravue.v1.ListConnectionsRequest
-	(*ListConnectionsResponse)(nil),       // 20: queravue.v1.ListConnectionsResponse
-	(*GetConnectionRequest)(nil),          // 21: queravue.v1.GetConnectionRequest
-	(*GetConnectionResponse)(nil),         // 22: queravue.v1.GetConnectionResponse
-	(*CreateConnectionRequest)(nil),       // 23: queravue.v1.CreateConnectionRequest
-	(*CreateConnectionResponse)(nil),      // 24: queravue.v1.CreateConnectionResponse
-	(*UpdateConnectionRequest)(nil),       // 25: queravue.v1.UpdateConnectionRequest
-	(*UpdateConnectionResponse)(nil),      // 26: queravue.v1.UpdateConnectionResponse
-	(*DeleteConnectionRequest)(nil),       // 27: queravue.v1.DeleteConnectionRequest
-	(*DeleteConnectionResponse)(nil),      // 28: queravue.v1.DeleteConnectionResponse
-	(*TestConnectionRequest)(nil),         // 29: queravue.v1.TestConnectionRequest
-	(*TestConnectionResponse)(nil),        // 30: queravue.v1.TestConnectionResponse
-	(*TestStep)(nil),                      // 31: queravue.v1.TestStep
-	(*ParseConnectionStringRequest)(nil),  // 32: queravue.v1.ParseConnectionStringRequest
-	(*ParseConnectionStringResponse)(nil), // 33: queravue.v1.ParseConnectionStringResponse
-	nil,                                   // 34: queravue.v1.Connection.ParamsEntry
-	nil,                                   // 35: queravue.v1.ParseConnectionStringResponse.ParamsEntry
-	(*timestamppb.Timestamp)(nil),         // 36: google.protobuf.Timestamp
+	(McpAccess)(0),                        // 1: queravue.v1.McpAccess
+	(SshAuthMethod)(0),                    // 2: queravue.v1.SshAuthMethod
+	(TlsMode)(0),                          // 3: queravue.v1.TlsMode
+	(FieldKind)(0),                        // 4: queravue.v1.FieldKind
+	(ErrorKind)(0),                        // 5: queravue.v1.ErrorKind
+	(TestStage)(0),                        // 6: queravue.v1.TestStage
+	(*Connection)(nil),                    // 7: queravue.v1.Connection
+	(*SshTunnel)(nil),                     // 8: queravue.v1.SshTunnel
+	(*SshSecrets)(nil),                    // 9: queravue.v1.SshSecrets
+	(*TlsSettings)(nil),                   // 10: queravue.v1.TlsSettings
+	(*TlsSecrets)(nil),                    // 11: queravue.v1.TlsSecrets
+	(*TrustHostKeyRequest)(nil),           // 12: queravue.v1.TrustHostKeyRequest
+	(*TrustHostKeyResponse)(nil),          // 13: queravue.v1.TrustHostKeyResponse
+	(*FieldSpec)(nil),                     // 14: queravue.v1.FieldSpec
+	(*EngineInfo)(nil),                    // 15: queravue.v1.EngineInfo
+	(*ServerInfo)(nil),                    // 16: queravue.v1.ServerInfo
+	(*ConnectionError)(nil),               // 17: queravue.v1.ConnectionError
+	(*ListEnginesRequest)(nil),            // 18: queravue.v1.ListEnginesRequest
+	(*ListEnginesResponse)(nil),           // 19: queravue.v1.ListEnginesResponse
+	(*ListConnectionsRequest)(nil),        // 20: queravue.v1.ListConnectionsRequest
+	(*ListConnectionsResponse)(nil),       // 21: queravue.v1.ListConnectionsResponse
+	(*GetConnectionRequest)(nil),          // 22: queravue.v1.GetConnectionRequest
+	(*GetConnectionResponse)(nil),         // 23: queravue.v1.GetConnectionResponse
+	(*CreateConnectionRequest)(nil),       // 24: queravue.v1.CreateConnectionRequest
+	(*CreateConnectionResponse)(nil),      // 25: queravue.v1.CreateConnectionResponse
+	(*UpdateConnectionRequest)(nil),       // 26: queravue.v1.UpdateConnectionRequest
+	(*UpdateConnectionResponse)(nil),      // 27: queravue.v1.UpdateConnectionResponse
+	(*DeleteConnectionRequest)(nil),       // 28: queravue.v1.DeleteConnectionRequest
+	(*DeleteConnectionResponse)(nil),      // 29: queravue.v1.DeleteConnectionResponse
+	(*TestConnectionRequest)(nil),         // 30: queravue.v1.TestConnectionRequest
+	(*TestConnectionResponse)(nil),        // 31: queravue.v1.TestConnectionResponse
+	(*TestStep)(nil),                      // 32: queravue.v1.TestStep
+	(*ParseConnectionStringRequest)(nil),  // 33: queravue.v1.ParseConnectionStringRequest
+	(*ParseConnectionStringResponse)(nil), // 34: queravue.v1.ParseConnectionStringResponse
+	nil,                                   // 35: queravue.v1.Connection.ParamsEntry
+	nil,                                   // 36: queravue.v1.ParseConnectionStringResponse.ParamsEntry
+	(*timestamppb.Timestamp)(nil),         // 37: google.protobuf.Timestamp
 }
 var file_queravue_v1_connections_proto_depIdxs = []int32{
-	34, // 0: queravue.v1.Connection.params:type_name -> queravue.v1.Connection.ParamsEntry
+	35, // 0: queravue.v1.Connection.params:type_name -> queravue.v1.Connection.ParamsEntry
 	0,  // 1: queravue.v1.Connection.color:type_name -> queravue.v1.ColorTag
-	36, // 2: queravue.v1.Connection.created_at:type_name -> google.protobuf.Timestamp
-	36, // 3: queravue.v1.Connection.updated_at:type_name -> google.protobuf.Timestamp
-	7,  // 4: queravue.v1.Connection.ssh_tunnel:type_name -> queravue.v1.SshTunnel
-	9,  // 5: queravue.v1.Connection.tls:type_name -> queravue.v1.TlsSettings
-	1,  // 6: queravue.v1.SshTunnel.auth_method:type_name -> queravue.v1.SshAuthMethod
-	7,  // 7: queravue.v1.SshTunnel.jump_host:type_name -> queravue.v1.SshTunnel
-	2,  // 8: queravue.v1.TlsSettings.mode:type_name -> queravue.v1.TlsMode
-	3,  // 9: queravue.v1.FieldSpec.kind:type_name -> queravue.v1.FieldKind
-	13, // 10: queravue.v1.EngineInfo.fields:type_name -> queravue.v1.FieldSpec
-	4,  // 11: queravue.v1.ConnectionError.kind:type_name -> queravue.v1.ErrorKind
-	14, // 12: queravue.v1.ListEnginesResponse.engines:type_name -> queravue.v1.EngineInfo
-	6,  // 13: queravue.v1.ListConnectionsResponse.connections:type_name -> queravue.v1.Connection
-	6,  // 14: queravue.v1.GetConnectionResponse.connection:type_name -> queravue.v1.Connection
-	6,  // 15: queravue.v1.CreateConnectionRequest.connection:type_name -> queravue.v1.Connection
-	8,  // 16: queravue.v1.CreateConnectionRequest.ssh_secrets:type_name -> queravue.v1.SshSecrets
-	10, // 17: queravue.v1.CreateConnectionRequest.tls_secrets:type_name -> queravue.v1.TlsSecrets
-	6,  // 18: queravue.v1.CreateConnectionResponse.connection:type_name -> queravue.v1.Connection
-	6,  // 19: queravue.v1.UpdateConnectionRequest.connection:type_name -> queravue.v1.Connection
-	8,  // 20: queravue.v1.UpdateConnectionRequest.ssh_secrets:type_name -> queravue.v1.SshSecrets
-	10, // 21: queravue.v1.UpdateConnectionRequest.tls_secrets:type_name -> queravue.v1.TlsSecrets
-	6,  // 22: queravue.v1.UpdateConnectionResponse.connection:type_name -> queravue.v1.Connection
-	6,  // 23: queravue.v1.TestConnectionRequest.draft:type_name -> queravue.v1.Connection
-	8,  // 24: queravue.v1.TestConnectionRequest.ssh_secrets:type_name -> queravue.v1.SshSecrets
-	10, // 25: queravue.v1.TestConnectionRequest.tls_secrets:type_name -> queravue.v1.TlsSecrets
-	15, // 26: queravue.v1.TestConnectionResponse.server:type_name -> queravue.v1.ServerInfo
-	16, // 27: queravue.v1.TestConnectionResponse.error:type_name -> queravue.v1.ConnectionError
-	31, // 28: queravue.v1.TestConnectionResponse.steps:type_name -> queravue.v1.TestStep
-	5,  // 29: queravue.v1.TestStep.stage:type_name -> queravue.v1.TestStage
-	16, // 30: queravue.v1.TestStep.error:type_name -> queravue.v1.ConnectionError
-	35, // 31: queravue.v1.ParseConnectionStringResponse.params:type_name -> queravue.v1.ParseConnectionStringResponse.ParamsEntry
-	17, // 32: queravue.v1.ConnectionService.ListEngines:input_type -> queravue.v1.ListEnginesRequest
-	19, // 33: queravue.v1.ConnectionService.ListConnections:input_type -> queravue.v1.ListConnectionsRequest
-	21, // 34: queravue.v1.ConnectionService.GetConnection:input_type -> queravue.v1.GetConnectionRequest
-	23, // 35: queravue.v1.ConnectionService.CreateConnection:input_type -> queravue.v1.CreateConnectionRequest
-	25, // 36: queravue.v1.ConnectionService.UpdateConnection:input_type -> queravue.v1.UpdateConnectionRequest
-	27, // 37: queravue.v1.ConnectionService.DeleteConnection:input_type -> queravue.v1.DeleteConnectionRequest
-	29, // 38: queravue.v1.ConnectionService.TestConnection:input_type -> queravue.v1.TestConnectionRequest
-	32, // 39: queravue.v1.ConnectionService.ParseConnectionString:input_type -> queravue.v1.ParseConnectionStringRequest
-	11, // 40: queravue.v1.ConnectionService.TrustHostKey:input_type -> queravue.v1.TrustHostKeyRequest
-	18, // 41: queravue.v1.ConnectionService.ListEngines:output_type -> queravue.v1.ListEnginesResponse
-	20, // 42: queravue.v1.ConnectionService.ListConnections:output_type -> queravue.v1.ListConnectionsResponse
-	22, // 43: queravue.v1.ConnectionService.GetConnection:output_type -> queravue.v1.GetConnectionResponse
-	24, // 44: queravue.v1.ConnectionService.CreateConnection:output_type -> queravue.v1.CreateConnectionResponse
-	26, // 45: queravue.v1.ConnectionService.UpdateConnection:output_type -> queravue.v1.UpdateConnectionResponse
-	28, // 46: queravue.v1.ConnectionService.DeleteConnection:output_type -> queravue.v1.DeleteConnectionResponse
-	30, // 47: queravue.v1.ConnectionService.TestConnection:output_type -> queravue.v1.TestConnectionResponse
-	33, // 48: queravue.v1.ConnectionService.ParseConnectionString:output_type -> queravue.v1.ParseConnectionStringResponse
-	12, // 49: queravue.v1.ConnectionService.TrustHostKey:output_type -> queravue.v1.TrustHostKeyResponse
-	41, // [41:50] is the sub-list for method output_type
-	32, // [32:41] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	37, // 2: queravue.v1.Connection.created_at:type_name -> google.protobuf.Timestamp
+	37, // 3: queravue.v1.Connection.updated_at:type_name -> google.protobuf.Timestamp
+	8,  // 4: queravue.v1.Connection.ssh_tunnel:type_name -> queravue.v1.SshTunnel
+	10, // 5: queravue.v1.Connection.tls:type_name -> queravue.v1.TlsSettings
+	1,  // 6: queravue.v1.Connection.mcp_access:type_name -> queravue.v1.McpAccess
+	2,  // 7: queravue.v1.SshTunnel.auth_method:type_name -> queravue.v1.SshAuthMethod
+	8,  // 8: queravue.v1.SshTunnel.jump_host:type_name -> queravue.v1.SshTunnel
+	3,  // 9: queravue.v1.TlsSettings.mode:type_name -> queravue.v1.TlsMode
+	4,  // 10: queravue.v1.FieldSpec.kind:type_name -> queravue.v1.FieldKind
+	14, // 11: queravue.v1.EngineInfo.fields:type_name -> queravue.v1.FieldSpec
+	5,  // 12: queravue.v1.ConnectionError.kind:type_name -> queravue.v1.ErrorKind
+	15, // 13: queravue.v1.ListEnginesResponse.engines:type_name -> queravue.v1.EngineInfo
+	7,  // 14: queravue.v1.ListConnectionsResponse.connections:type_name -> queravue.v1.Connection
+	7,  // 15: queravue.v1.GetConnectionResponse.connection:type_name -> queravue.v1.Connection
+	7,  // 16: queravue.v1.CreateConnectionRequest.connection:type_name -> queravue.v1.Connection
+	9,  // 17: queravue.v1.CreateConnectionRequest.ssh_secrets:type_name -> queravue.v1.SshSecrets
+	11, // 18: queravue.v1.CreateConnectionRequest.tls_secrets:type_name -> queravue.v1.TlsSecrets
+	7,  // 19: queravue.v1.CreateConnectionResponse.connection:type_name -> queravue.v1.Connection
+	7,  // 20: queravue.v1.UpdateConnectionRequest.connection:type_name -> queravue.v1.Connection
+	9,  // 21: queravue.v1.UpdateConnectionRequest.ssh_secrets:type_name -> queravue.v1.SshSecrets
+	11, // 22: queravue.v1.UpdateConnectionRequest.tls_secrets:type_name -> queravue.v1.TlsSecrets
+	7,  // 23: queravue.v1.UpdateConnectionResponse.connection:type_name -> queravue.v1.Connection
+	7,  // 24: queravue.v1.TestConnectionRequest.draft:type_name -> queravue.v1.Connection
+	9,  // 25: queravue.v1.TestConnectionRequest.ssh_secrets:type_name -> queravue.v1.SshSecrets
+	11, // 26: queravue.v1.TestConnectionRequest.tls_secrets:type_name -> queravue.v1.TlsSecrets
+	16, // 27: queravue.v1.TestConnectionResponse.server:type_name -> queravue.v1.ServerInfo
+	17, // 28: queravue.v1.TestConnectionResponse.error:type_name -> queravue.v1.ConnectionError
+	32, // 29: queravue.v1.TestConnectionResponse.steps:type_name -> queravue.v1.TestStep
+	6,  // 30: queravue.v1.TestStep.stage:type_name -> queravue.v1.TestStage
+	17, // 31: queravue.v1.TestStep.error:type_name -> queravue.v1.ConnectionError
+	36, // 32: queravue.v1.ParseConnectionStringResponse.params:type_name -> queravue.v1.ParseConnectionStringResponse.ParamsEntry
+	18, // 33: queravue.v1.ConnectionService.ListEngines:input_type -> queravue.v1.ListEnginesRequest
+	20, // 34: queravue.v1.ConnectionService.ListConnections:input_type -> queravue.v1.ListConnectionsRequest
+	22, // 35: queravue.v1.ConnectionService.GetConnection:input_type -> queravue.v1.GetConnectionRequest
+	24, // 36: queravue.v1.ConnectionService.CreateConnection:input_type -> queravue.v1.CreateConnectionRequest
+	26, // 37: queravue.v1.ConnectionService.UpdateConnection:input_type -> queravue.v1.UpdateConnectionRequest
+	28, // 38: queravue.v1.ConnectionService.DeleteConnection:input_type -> queravue.v1.DeleteConnectionRequest
+	30, // 39: queravue.v1.ConnectionService.TestConnection:input_type -> queravue.v1.TestConnectionRequest
+	33, // 40: queravue.v1.ConnectionService.ParseConnectionString:input_type -> queravue.v1.ParseConnectionStringRequest
+	12, // 41: queravue.v1.ConnectionService.TrustHostKey:input_type -> queravue.v1.TrustHostKeyRequest
+	19, // 42: queravue.v1.ConnectionService.ListEngines:output_type -> queravue.v1.ListEnginesResponse
+	21, // 43: queravue.v1.ConnectionService.ListConnections:output_type -> queravue.v1.ListConnectionsResponse
+	23, // 44: queravue.v1.ConnectionService.GetConnection:output_type -> queravue.v1.GetConnectionResponse
+	25, // 45: queravue.v1.ConnectionService.CreateConnection:output_type -> queravue.v1.CreateConnectionResponse
+	27, // 46: queravue.v1.ConnectionService.UpdateConnection:output_type -> queravue.v1.UpdateConnectionResponse
+	29, // 47: queravue.v1.ConnectionService.DeleteConnection:output_type -> queravue.v1.DeleteConnectionResponse
+	31, // 48: queravue.v1.ConnectionService.TestConnection:output_type -> queravue.v1.TestConnectionResponse
+	34, // 49: queravue.v1.ConnectionService.ParseConnectionString:output_type -> queravue.v1.ParseConnectionStringResponse
+	13, // 50: queravue.v1.ConnectionService.TrustHostKey:output_type -> queravue.v1.TrustHostKeyResponse
+	42, // [42:51] is the sub-list for method output_type
+	33, // [33:42] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_queravue_v1_connections_proto_init() }
@@ -2727,7 +2798,7 @@ func file_queravue_v1_connections_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_queravue_v1_connections_proto_rawDesc), len(file_queravue_v1_connections_proto_rawDesc)),
-			NumEnums:      6,
+			NumEnums:      7,
 			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,

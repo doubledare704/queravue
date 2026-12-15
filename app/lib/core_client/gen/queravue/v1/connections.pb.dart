@@ -37,6 +37,7 @@ class Connection extends $pb.GeneratedMessage {
     $1.Timestamp? updatedAt,
     SshTunnel? sshTunnel,
     TlsSettings? tls,
+    McpAccess? mcpAccess,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -51,6 +52,7 @@ class Connection extends $pb.GeneratedMessage {
     if (updatedAt != null) result.updatedAt = updatedAt;
     if (sshTunnel != null) result.sshTunnel = sshTunnel;
     if (tls != null) result.tls = tls;
+    if (mcpAccess != null) result.mcpAccess = mcpAccess;
     return result;
   }
 
@@ -88,6 +90,8 @@ class Connection extends $pb.GeneratedMessage {
         subBuilder: SshTunnel.create)
     ..aOM<TlsSettings>(12, _omitFieldNames ? '' : 'tls',
         subBuilder: TlsSettings.create)
+    ..aE<McpAccess>(13, _omitFieldNames ? '' : 'mcpAccess',
+        enumValues: McpAccess.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -230,6 +234,17 @@ class Connection extends $pb.GeneratedMessage {
   void clearTls() => $_clearField(12);
   @$pb.TagNumber(12)
   TlsSettings ensureTls() => $_ensure(11);
+
+  /// MCP opt-in (ADR 0042). Ignored on production connections, which are
+  /// never served over MCP.
+  @$pb.TagNumber(13)
+  McpAccess get mcpAccess => $_getN(12);
+  @$pb.TagNumber(13)
+  set mcpAccess(McpAccess value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasMcpAccess() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearMcpAccess() => $_clearField(13);
 }
 
 /// SshTunnel describes the bastion a connection goes through. Secrets are
