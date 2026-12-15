@@ -11,17 +11,9 @@ import (
 )
 
 func TestAssistantAndMcpStubsAnswerUnimplemented(t *testing.T) {
-	assistant := NewAssistantService(nil)
 	mcp := NewMcpService()
 	ctx := context.Background()
 	calls := map[string]func() error{
-		"PreviewContext": func() error {
-			_, err := assistant.PreviewContext(ctx, &queravuev1.PreviewContextRequest{})
-			return err
-		},
-		"Generate": func() error {
-			return assistant.Generate(&queravuev1.GenerateRequest{}, nil)
-		},
 		"Session": func() error {
 			return mcp.Session(nil)
 		},
