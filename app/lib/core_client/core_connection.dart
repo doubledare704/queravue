@@ -9,6 +9,8 @@ import 'gridfs_upload.dart';
 import 'gen/queravue/v1/completion.pbgrpc.dart';
 import 'gen/queravue/v1/diagram.pbgrpc.dart';
 import 'gen/queravue/v1/agent.pbgrpc.dart';
+import 'gen/queravue/v1/assistant.pbgrpc.dart';
+import 'gen/queravue/v1/mcp.pbgrpc.dart';
 import 'gen/queravue/v1/connections.pbgrpc.dart';
 import 'gen/queravue/v1/core.pbgrpc.dart';
 import 'gen/queravue/v1/dashboard.pbgrpc.dart';
@@ -133,6 +135,10 @@ abstract interface class CoreConnection {
   /// Client for loading, saving and running dashboards.
   DashboardServiceClient get dashboardService;
 
+  AssistantServiceClient get assistantService;
+
+  McpServiceClient get mcpService;
+
   Future<UploadResponse> uploadGridFsFile(
     Stream<UploadRequest> requests,
     CancellationToken cancel,
@@ -186,6 +192,8 @@ class GrpcCoreConnection implements CoreConnection {
     compareService = CompareServiceClient(_channel, options: _auth);
     syncService = SyncServiceClient(_channel, options: _auth);
     dashboardService = DashboardServiceClient(_channel, options: _auth);
+    assistantService = AssistantServiceClient(_channel, options: _auth);
+    mcpService = McpServiceClient(_channel, options: _auth);
   }
 
   /// Connects to [handle]'s socket. The connection is lazy; the first RPC
@@ -343,6 +351,12 @@ class GrpcCoreConnection implements CoreConnection {
 
   @override
   late final DashboardServiceClient dashboardService;
+
+  @override
+  late final AssistantServiceClient assistantService;
+
+  @override
+  late final McpServiceClient mcpService;
 
   @override
   Future<UploadResponse> uploadGridFsFile(

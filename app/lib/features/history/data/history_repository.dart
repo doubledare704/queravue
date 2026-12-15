@@ -68,6 +68,8 @@ class GrpcHistoryRepository implements HistoryRepository {
         duration: duration,
         rowsAffected: e.rowsAffected.toInt(),
         error: e.error.isNotEmpty ? e.error : null,
+        source: e.source,
+        clientName: e.clientName,
       );
     }).toList();
 

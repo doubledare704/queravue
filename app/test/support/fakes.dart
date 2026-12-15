@@ -3,7 +3,9 @@ import 'package:queravue/features/connections/domain/cancellation.dart';
 import 'dart:async';
 
 import 'package:queravue/core_client/core_connection.dart';
+import 'package:queravue/core_client/gen/queravue/v1/assistant.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/compare.pbgrpc.dart';
+import 'package:queravue/core_client/gen/queravue/v1/mcp.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/completion.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/diagram.pbgrpc.dart';
 import 'package:queravue/core_client/gen/queravue/v1/agent.pbgrpc.dart';
@@ -248,6 +250,14 @@ class FakeCoreConnection implements CoreConnection {
   @override
   DashboardServiceClient get dashboardService =>
       throw UnimplementedError('use a fake dashboard repository');
+
+  @override
+  AssistantServiceClient get assistantService =>
+      throw UnimplementedError('use a fake assistant repository');
+
+  @override
+  McpServiceClient get mcpService =>
+      throw UnimplementedError('use a fake MCP repository');
 
   @override
   Future<UploadResponse> uploadGridFsFile(

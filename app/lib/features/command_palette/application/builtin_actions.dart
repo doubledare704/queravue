@@ -26,6 +26,7 @@ import '../../editor/application/editor_tabs.dart';
 import '../../editor/domain/editor_layout.dart';
 import '../../editor/domain/query_models.dart';
 import '../../gridfs/application/gridfs_actions.dart';
+import '../../assistant/presentation/assistant_settings_dialog.dart';
 import '../../history/presentation/history_dialog.dart';
 import '../../keybindings/presentation/keybindings_dialog.dart';
 import '../../keyvalue/application/key_value_actions.dart';
@@ -353,6 +354,14 @@ final builtinActionsProvider = Provider<List<AppAction>>(
       subtitle: 'Collection tab',
       category: ActionCategory.documents,
       run: (context, ref) => refreshDocuments(ref),
+    ),
+    AppAction(
+      id: 'assistant.settings',
+      title: 'Assistant and MCP settings',
+      subtitle: 'Providers, MCP access, setup, audit',
+      category: ActionCategory.view,
+      defaultChord: _primary(LogicalKeyboardKey.comma),
+      run: showAssistantSettings,
     ),
     AppAction(
       id: 'history.open',
