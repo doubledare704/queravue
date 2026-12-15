@@ -1,6 +1,7 @@
 package connections
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestFileStoreRoundTrip(t *testing.T) {
 	in := []Connection{{
 		ID: "a", Name: "Local PG", EngineID: "postgres",
 		Params: map[string]string{"host": "localhost"},
-		Folder: "Work/Clients", Color: ColorRed, Production: true,
+		Folder: "Work/Clients", Color: ColorRed, Production: true, McpAccess: McpAccessReadWrite,
 		SecretRef: "conn/a", CreatedAt: now, UpdatedAt: now,
 	}}
 	if err := s.Save(in); err != nil {
@@ -31,7 +32,7 @@ func TestFileStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Name != "Local PG" || got[0].Color != ColorRed || !got[0].Production ||
+	if len(got) != 1 || got[0].Name != "Local PG" || got[0].Color != ColorRed || !got[0].Production || got[0].McpAccess != McpAccessReadWrite ||
 		got[0].Folder != "Work/Clients" || !got[0].CreatedAt.Equal(now) {
 		t.Errorf("round trip = %+v", got)
 	}
@@ -106,5 +107,14 @@ func TestColorUnknownNameLoadsAsNone(t *testing.T) {
 	var c Color
 	if err := c.UnmarshalText([]byte("magenta")); err != nil || c != ColorNone {
 		t.Errorf("got %v, %v", c, err)
+	}
+}
+
+func TestMcpAccessUnknownOrMissingLoadsOff(t *testing.T) {
+	for _, in := range []string{`{"mcpAccess":"admin"}`, `{}`} {
+		var c Connection
+		if err := json.Unmarshal([]byte(in), &c); err != nil || c.McpAccess != McpAccessOff {
+			t.Errorf("%s -> %v, %v", in, c.McpAccess, err)
+		}
 	}
 }

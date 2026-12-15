@@ -41,6 +41,9 @@ func (s *Service) sanitize(c Connection) (Connection, error) {
 	if c.Color < ColorNone || c.Color > ColorGray {
 		c.Color = ColorNone
 	}
+	if c.McpAccess < McpAccessOff || c.McpAccess > McpAccessReadWrite {
+		c.McpAccess = McpAccessOff
+	}
 	return c, nil
 }
 
