@@ -120,9 +120,6 @@ func TestRunMongoSQLForbidsOperatorsNotLiterals(t *testing.T) {
 		if _, failure := RunMongoSQL(context.Background(), b, "shop", "SELECT * FROM orders WHERE stage = '"+op+"'", generous()); failure != nil {
 			t.Errorf("literal %s refused: %v", op, failure)
 		}
-		if got := forbiddenOperator(`[{"$match":{}},{"` + op + `":"x"}]`); got != op {
-			t.Errorf("operator %s: got %q", op, got)
-		}
 	}
 }
 

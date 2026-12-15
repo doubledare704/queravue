@@ -10,12 +10,9 @@ import (
 	"github.com/doubledare704/queravue/core/internal/engine"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/mongosql"
+	"github.com/doubledare704/queravue/core/internal/readonly"
 	"github.com/doubledare704/queravue/core/internal/transfer"
 )
-
-// SQL Mode never emits these; refusing them guards against a translator bug
-// turning a tile into a write or server-side code (ADR 0038 §3).
-var forbiddenMongoOperators = map[string]bool{"$out": true, "$merge": true, "$function": true, "$accumulator": true, "$where": true}
 
 const (
 	// Canonical EJSON is larger than the reply it becomes, so documents are
@@ -41,7 +38,7 @@ func RunMongoSQL(ctx context.Context, backend engine.ShellBackend, database, tex
 		return nil, Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_QUERY_FAILED, tr.GetError().GetMessage(), "A Mongo tile runs one SQL Mode SELECT.")
 	}
 	for _, ejson := range []string{tr.GetFilterEjson(), tr.GetPipelineEjson()} {
-		if op := forbiddenOperator(ejson); op != "" {
+		if op := readonly.ForbiddenMongoOperator(ejson); op != "" {
 			return nil, Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_NOT_READ_ONLY, "the translated query uses "+op, "")
 		}
 	}
@@ -61,38 +58,6 @@ func RunMongoSQL(ctx context.Context, backend engine.ShellBackend, database, tex
 		sink.data.RowCountSeen++
 	}
 	return sink.finish(started), nil
-}
-
-func forbiddenOperator(ejson string) string {
-	if ejson == "" {
-		return ""
-	}
-	var v any
-	if json.Unmarshal([]byte(ejson), &v) != nil {
-		return "an unreadable filter or pipeline"
-	}
-	return forbiddenKey(v)
-}
-
-func forbiddenKey(v any) string {
-	switch v := v.(type) {
-	case map[string]any:
-		for k, inner := range v {
-			if forbiddenMongoOperators[k] {
-				return k
-			}
-			if op := forbiddenKey(inner); op != "" {
-				return op
-			}
-		}
-	case []any:
-		for _, inner := range v {
-			if op := forbiddenKey(inner); op != "" {
-				return op
-			}
-		}
-	}
-	return ""
 }
 
 func cursorSpec(tr *queravuev1.TranslateMongoSqlResponse, b Bounds) engine.CursorSpec {

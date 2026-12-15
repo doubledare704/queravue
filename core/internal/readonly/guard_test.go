@@ -1,4 +1,4 @@
-package tilerun
+package readonly
 
 import (
 	"testing"
