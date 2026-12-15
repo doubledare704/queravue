@@ -1,6 +1,6 @@
-// Package tilerun runs one dashboard tile query: read-only, bounded and
-// cancellable (ADR 0038).
-package tilerun
+// Package readonly holds the checks and execution policy that keep a query
+// from changing data (ADR 0038).
+package readonly
 
 import (
 	"strings"
@@ -40,7 +40,7 @@ func wordSet(words string) map[string]bool {
 }
 
 // Guard returns the single read statement in text, without its terminator,
-// or why text cannot back a tile.
+// or why it is refused.
 func Guard(d sqlsplit.Dialect, text string) (stmt, refusal string) {
 	stmt, err := explain.SingleStatement(d, text)
 	if err != nil {

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/doubledare704/queravue/core/internal/dashboard"
-	"github.com/doubledare704/queravue/core/internal/dashboard/tilerun"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/readonly"
 	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 	"github.com/doubledare704/queravue/core/internal/workspace"
 )
@@ -50,7 +50,7 @@ func TestStartersWriteGuardCleanQueriesAndALoadableDashboard(t *testing.T) {
 				if readErr != nil {
 					t.Fatalf("tile %s: %v", tile.GetId(), readErr)
 				}
-				if _, refusal := tilerun.Guard(starterDialects[starter.GetId()], string(body)); refusal != "" {
+				if _, refusal := readonly.Guard(starterDialects[starter.GetId()], string(body)); refusal != "" {
 					t.Errorf("tile %s: guard refuses %q: %s", tile.GetId(), body, refusal)
 				}
 			}

@@ -1,3 +1,5 @@
+// Package tilerun runs one dashboard tile query: read-only, bounded and
+// cancellable (ADR 0038).
 package tilerun
 
 import (
@@ -8,6 +10,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/dashboard"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/readonly"
 	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
@@ -41,15 +44,9 @@ type Target struct {
 	Production bool
 }
 
-// Engines whose read-only context code can escape, so production tiles also
-// need a verified read-only account (ADR 0038 §3).
-var contextEscapable = map[string]bool{"oracle": true}
-
-type executeFunc func(context.Context, engine.Statement, engine.RowSink) (engine.Summary, error)
-
 // RunSQL runs text as a tile on t.
 func RunSQL(ctx context.Context, t Target, text string, b Bounds) (*queravuev1.ChartData, *queravuev1.DashboardError) {
-	stmt, refusal := Guard(t.Lexer, text)
+	stmt, refusal := readonly.Guard(t.Lexer, text)
 	if refusal != "" {
 		return nil, Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_NOT_READ_ONLY, refusal, "Aggregate with a single SELECT; tiles never change data.")
 	}
@@ -68,30 +65,17 @@ func RunSQL(ctx context.Context, t Target, text string, b Bounds) (*queravuev1.C
 	return sink.finish(started), nil
 }
 
-func executorFor(ctx context.Context, t Target) (executeFunc, *queravuev1.DashboardError) {
-	readOnly, enforced := engine.As[engine.ReadOnlyExecutor](t.Conn)
-	if t.Production && (!enforced || contextEscapable[t.DialectID]) && !accountVerified(ctx, t.Conn) {
+func executorFor(ctx context.Context, t Target) (readonly.ExecuteFunc, *queravuev1.DashboardError) {
+	execute, err := readonly.ExecutorFor(ctx, t.Conn, t.DialectID, t.Production)
+	switch {
+	case errors.Is(err, readonly.ErrUnavailable):
 		return nil, Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_READ_ONLY_UNAVAILABLE,
 			"this engine cannot enforce a read-only context and the connection's account is not verified read-only",
 			"Connect with an account that can only read (SELECT and VIEW permissions).")
-	}
-	if enforced {
-		return readOnly.ExecuteReadOnly, nil
-	}
-	ex, ok := engine.As[engine.Executor](t.Conn)
-	if !ok {
+	case errors.Is(err, readonly.ErrNoSQL):
 		return nil, Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_UNSUPPORTED_ENGINE, "this connection cannot run SQL", "")
 	}
-	return ex.Execute, nil
-}
-
-func accountVerified(ctx context.Context, c engine.Conn) bool {
-	v, ok := engine.As[engine.ReadOnlyAccountVerifier](c)
-	if !ok {
-		return false
-	}
-	readOnly, err := v.AccountIsReadOnly(ctx)
-	return err == nil && readOnly
+	return execute, nil
 }
 
 // Failure builds an in-band error.
