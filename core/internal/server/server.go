@@ -16,6 +16,7 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/agent"
 	"github.com/doubledare704/queravue/core/internal/api"
+	"github.com/doubledare704/queravue/core/internal/assistant"
 	"github.com/doubledare704/queravue/core/internal/completion"
 	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/datadiff"
@@ -64,6 +65,8 @@ type Config struct {
 	Notifications *notify.Service
 	// Agent replaces the stub AgentService and adds the "agent" capability.
 	Agent *api.LiveAgentService
+	// Assistant backs AssistantService. Nil leaves every RPC Unimplemented.
+	Assistant *assistant.Registry
 	// StateDir holds data diff files; empty leaves compare_data off.
 	StateDir string
 	// RunMode is reported by Hello. Zero means child.
@@ -213,7 +216,11 @@ func Serve(ctx context.Context, cfg Config) error {
 	if cfg.History != nil {
 		queravuev1.RegisterHistoryServiceServer(srv, api.NewHistoryService(cfg.History))
 	}
-	queravuev1.RegisterAssistantServiceServer(srv, api.NewAssistantService())
+	if cfg.Assistant != nil {
+		queravuev1.RegisterAssistantServiceServer(srv, api.NewAssistantService(cfg.Assistant))
+	} else {
+		queravuev1.RegisterAssistantServiceServer(srv, queravuev1.UnimplementedAssistantServiceServer{})
+	}
 	queravuev1.RegisterMcpServiceServer(srv, api.NewMcpService())
 
 	serveErr := make(chan error, 1)

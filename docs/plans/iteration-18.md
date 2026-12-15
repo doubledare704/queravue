@@ -112,8 +112,8 @@ Additive, protocol version 18:
 - Contract first (AGENTS.md rule 2): `buf lint` and `buf breaking` clean; generated code committed.
 
 ## Dependencies
-- `github.com/anthropics/anthropic-sdk-go` (MIT): the official SDK for the Anthropic provider (streaming, structured output, refusal fallbacks, typed errors).
-- The official MCP Go SDK (`github.com/modelcontextprotocol/go-sdk`), if S1 confirms it; licence checked in the PR.
+- `github.com/anthropics/anthropic-sdk-go` (MIT, v1.84.0, added in PR 5; about +4.9 MiB in the core binary, see `docs/perf/iteration-18.md`): the official SDK for the Anthropic provider (streaming, structured output, refusal fallbacks, typed errors).
+- The official MCP Go SDK (`github.com/modelcontextprotocol/go-sdk`, v1.9.1, Apache-2.0 with older parts MIT): confirmed by S1; added in PR 3.
 - No Dart dependency planned.
 
 ## Budgets

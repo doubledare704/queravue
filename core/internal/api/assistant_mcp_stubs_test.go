@@ -11,30 +11,10 @@ import (
 )
 
 func TestAssistantAndMcpStubsAnswerUnimplemented(t *testing.T) {
-	assistant := NewAssistantService()
+	assistant := NewAssistantService(nil)
 	mcp := NewMcpService()
 	ctx := context.Background()
 	calls := map[string]func() error{
-		"ListProviders": func() error {
-			_, err := assistant.ListProviders(ctx, &queravuev1.ListProvidersRequest{})
-			return err
-		},
-		"SaveProvider": func() error {
-			_, err := assistant.SaveProvider(ctx, &queravuev1.SaveProviderRequest{})
-			return err
-		},
-		"DeleteProvider": func() error {
-			_, err := assistant.DeleteProvider(ctx, &queravuev1.DeleteProviderRequest{})
-			return err
-		},
-		"TestProvider": func() error {
-			_, err := assistant.TestProvider(ctx, &queravuev1.TestProviderRequest{})
-			return err
-		},
-		"ListModels": func() error {
-			_, err := assistant.ListModels(ctx, &queravuev1.ListModelsRequest{})
-			return err
-		},
 		"PreviewContext": func() error {
 			_, err := assistant.PreviewContext(ctx, &queravuev1.PreviewContextRequest{})
 			return err
