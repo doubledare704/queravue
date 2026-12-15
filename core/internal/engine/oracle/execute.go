@@ -173,7 +173,7 @@ func (c *Conn) beginTransaction(conn *sql.Conn) error {
 	return nil
 }
 
-func (c *Conn) endTransaction(_ context.Context, commit bool) error {
+func (c *Conn) endTransaction(ctx context.Context, commit bool) error {
 	c.mu.Lock()
 	tx := c.tx
 	c.tx = nil
@@ -187,7 +187,9 @@ func (c *Conn) endTransaction(_ context.Context, commit bool) error {
 		}
 		return nil
 	}
-	if err := tx.Rollback(); err != nil {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+	defer cancel()
+	if err := sqlutil.RollbackContext(cleanup, tx); err != nil {
 		return classify("rollback", err, c.secret)
 	}
 	return nil

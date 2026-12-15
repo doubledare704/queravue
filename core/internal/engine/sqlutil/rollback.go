@@ -1,6 +1,7 @@
 package sqlutil
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -10,20 +11,28 @@ import (
 
 // RollbackWithTimeout rolls back tx in a background goroutine and waits at most timeout.
 func RollbackWithTimeout(tx *sql.Tx, timeout time.Duration) {
-	done := make(chan struct{})
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	_ = RollbackContext(ctx, tx)
+}
+
+// RollbackContext returns the rollback's error, or ctx's error when ctx ends
+// first; database/sql's Tx.Rollback takes no context, so it runs in a goroutine.
+func RollbackContext(ctx context.Context, tx *sql.Tx) error {
+	done := make(chan error, 1)
 	go func() {
-		defer close(done)
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("sqlutil: rollback panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+				done <- fmt.Errorf("sqlutil: rollback panic: %v", r)
 			}
 		}()
-		_ = tx.Rollback()
+		done <- tx.Rollback()
 	}()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
 	select {
-	case <-done:
-	case <-timer.C:
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("sqlutil: rollback: %w", ctx.Err())
 	}
 }
