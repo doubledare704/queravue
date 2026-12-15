@@ -44,16 +44,16 @@ func wordSet(words string) map[string]bool {
 func Guard(d sqlsplit.Dialect, text string) (stmt, refusal string) {
 	stmt, err := explain.SingleStatement(d, text)
 	if err != nil {
-		return "", "a tile runs exactly one statement"
+		return "", "exactly one statement is allowed"
 	}
 	if explain.ClassifySQL(d, stmt) != explain.ClassRead {
-		return "", "a tile runs only a read statement (SELECT, WITH, VALUES or TABLE); " + describe(explain.FirstWord(d, stmt)) + " can change data"
+		return "", "only a read statement (SELECT, WITH, VALUES or TABLE) is allowed; " + describe(explain.FirstWord(d, stmt)) + " can change data"
 	}
 	if refusal := refusedConstruct(d, text); refusal != "" {
 		return "", refusal
 	}
 	if d == sqlsplit.MSSQL && startsSecondTSQLStatement(stmt) {
-		return "", "a tile runs exactly one statement"
+		return "", "exactly one statement is allowed"
 	}
 	return stmt, ""
 }
@@ -74,21 +74,21 @@ func refusedConstruct(d sqlsplit.Dialect, text string) string {
 			continue
 		case sqlsplit.TokenComment:
 			if d == sqlsplit.MySQL && (strings.HasPrefix(tok, "/*!") || strings.HasPrefix(tok, "/*M!")) {
-				return "MySQL executable comments (/*! ... */) are not allowed in a tile"
+				return "MySQL executable comments (/*! ... */) are not allowed"
 			}
 			continue
 		case sqlsplit.TokenPunct:
 			if tok == "(" && callee != "" && deniedFunction(callee) {
-				return callee + "() has effects outside the data and is not allowed in a tile"
+				return callee + "() has effects outside the data and is not allowed"
 			}
 		case sqlsplit.TokenWord:
 			word := strings.ToUpper(tok)
 			if (prevWord == "FOR" && rowLockWords[word]) || (prevWord == "LOCK" && word == "IN") {
-				return "row locks (FOR UPDATE, FOR SHARE, LOCK IN SHARE MODE) are not allowed in a tile"
+				return "row locks (FOR UPDATE, FOR SHARE, LOCK IN SHARE MODE) are not allowed"
 			}
 			// No read uses INTO at any depth; ClassifySQL only sees it outside parentheses.
 			if word == "INTO" {
-				return "SELECT ... INTO writes a table or file and is not allowed in a tile"
+				return "SELECT ... INTO writes a table or file and is not allowed"
 			}
 			prevWord, callee = word, strings.ToLower(tok)
 			continue

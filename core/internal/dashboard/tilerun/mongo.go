@@ -42,10 +42,16 @@ func RunMongoSQL(ctx context.Context, backend engine.ShellBackend, database, tex
 			return nil, Failure(queravuev1.DashboardErrorKind_DASHBOARD_ERROR_KIND_NOT_READ_ONLY, "the translated query uses "+op, "")
 		}
 	}
+	return RunMongoCursor(ctx, backend, cursorSpec(tr, b), b)
+}
+
+// RunMongoCursor runs one find or aggregate, bounded by b. The caller has
+// already refused write and server-side-code operators in spec.
+func RunMongoCursor(ctx context.Context, backend engine.ShellBackend, spec engine.CursorSpec, b Bounds) (*queravuev1.ChartData, *queravuev1.DashboardError) {
 	runCtx, cancel := context.WithTimeout(ctx, b.Timeout)
 	defer cancel()
 	started := time.Now()
-	docs, more, err := readDocuments(runCtx, backend, cursorSpec(tr, b), b)
+	docs, more, err := readDocuments(runCtx, backend, spec, b)
 	if err != nil {
 		return nil, timeoutOr(runCtx, ctx, queryFailure(err))
 	}

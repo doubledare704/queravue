@@ -2,7 +2,9 @@ package history_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -122,5 +124,32 @@ func TestStore_CapBoundary(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStoreAddsSourceColumnsToAnOldDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Exec(`CREATE TABLE query_history (id INTEGER PRIMARY KEY AUTOINCREMENT, connection_id TEXT NOT NULL, query_text TEXT NOT NULL,
+started_at_ms INTEGER NOT NULL, duration_ns INTEGER NOT NULL, rows_affected INTEGER NOT NULL, error_text TEXT NOT NULL DEFAULT '');
+INSERT INTO query_history (connection_id, query_text, started_at_ms, duration_ns, rows_affected) VALUES ('c', 'SELECT 1', 1, 1, 0);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+	s, err := history.NewStore(path, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if _, err := s.Append(t.Context(), history.Entry{ConnectionID: "c", QueryText: "SELECT 2", Source: "mcp", ClientName: "cursor"}); err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err := s.List(t.Context(), "", "", 10, 0)
+	if err != nil || len(entries) != 2 || entries[0].Source != "mcp" || entries[0].ClientName != "cursor" || entries[1].Source != "" {
+		t.Fatalf("%v %+v", err, entries)
 	}
 }

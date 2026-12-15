@@ -26,6 +26,9 @@ type Entry struct {
 	Duration     time.Duration
 	RowsAffected uint64
 	Error        string
+	// Source is empty for the app and "mcp" for an MCP client.
+	Source     string
+	ClientName string
 }
 
 // Store persists and searches executed queries using a local SQLite database.
@@ -82,12 +85,45 @@ CREATE INDEX IF NOT EXISTS idx_query_history_conn ON query_history(connection_id
 		_ = db.Close()
 		return nil, fmt.Errorf("history: init schema: %w", err)
 	}
+	if err := addSourceColumns(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 
 	return &Store{
 		db:         db,
 		maxEntries: maxEntries,
 		log:        log,
 	}, nil
+}
+
+func addSourceColumns(db *sql.DB) error {
+	rows, err := db.Query("SELECT name FROM pragma_table_info('query_history')")
+	if err != nil {
+		return fmt.Errorf("history: read columns: %w", err)
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("history: read columns: %w", err)
+		}
+		have[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("history: read columns: %w", err)
+	}
+	_ = rows.Close()
+	for _, col := range []string{"source", "client_name"} {
+		if have[col] {
+			continue
+		}
+		if _, err := db.Exec("ALTER TABLE query_history ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''"); err != nil {
+			return fmt.Errorf("history: add %s column: %w", col, err)
+		}
+	}
+	return nil
 }
 
 // Append records a query execution and enforces the entry cap.
@@ -100,10 +136,10 @@ func (s *Store) Append(ctx context.Context, e Entry) (int64, error) {
 		startedMS = time.Now().UnixMilli()
 	}
 
-	query := `INSERT INTO query_history (connection_id, query_text, started_at_ms, duration_ns, rows_affected, error_text)
-VALUES (?, ?, ?, ?, ?, ?);`
+	query := `INSERT INTO query_history (connection_id, query_text, started_at_ms, duration_ns, rows_affected, error_text, source, client_name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);`
 
-	res, err := s.db.ExecContext(ctx, query, e.ConnectionID, e.QueryText, startedMS, e.Duration.Nanoseconds(), e.RowsAffected, e.Error)
+	res, err := s.db.ExecContext(ctx, query, e.ConnectionID, e.QueryText, startedMS, e.Duration.Nanoseconds(), e.RowsAffected, e.Error, e.Source, e.ClientName)
 	if err != nil {
 		return 0, fmt.Errorf("history: append: %w", err)
 	}
@@ -157,7 +193,7 @@ func (s *Store) List(ctx context.Context, connID, search string, limit, offset i
 	}
 
 	// Fetch entries
-	selectQuery := fmt.Sprintf(`SELECT id, connection_id, query_text, started_at_ms, duration_ns, rows_affected, error_text
+	selectQuery := fmt.Sprintf(`SELECT id, connection_id, query_text, started_at_ms, duration_ns, rows_affected, error_text, source, client_name
 FROM query_history
 WHERE %s
 ORDER BY started_at_ms DESC, id DESC
@@ -177,7 +213,7 @@ LIMIT ? OFFSET ?;`, where)
 	for rows.Next() {
 		var e Entry
 		var startedMS, durNS int64
-		if err := rows.Scan(&e.ID, &e.ConnectionID, &e.QueryText, &startedMS, &durNS, &e.RowsAffected, &e.Error); err != nil {
+		if err := rows.Scan(&e.ID, &e.ConnectionID, &e.QueryText, &startedMS, &durNS, &e.RowsAffected, &e.Error, &e.Source, &e.ClientName); err != nil {
 			return nil, 0, fmt.Errorf("history: scan: %w", err)
 		}
 		e.StartedAt = time.UnixMilli(startedMS)
