@@ -329,6 +329,10 @@ func (t *Tunnel) DialContext(ctx context.Context, network, addr string) (net.Con
 	if err := t.lostError(); err != nil {
 		return nil, err
 	}
+	// select picks at random when both cases are ready, so a fast dial could win over a done ctx.
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("netpath: open channel to %s: %w", addr, err)
+	}
 	type result struct {
 		conn net.Conn
 		err  error
