@@ -1,0 +1,78 @@
+name: Spike S1 Windows and Linux app (throwaway)
+
+# Throwaway: finds Windows/Linux app build and test breaks before iteration 19 PR 6. Delete with the spike branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/s1-win-linux]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Linux build packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - name: Build queravued
+        run: cd core && CGO_ENABLED=0 go build -trimpath -o "bin/queravued$EXE" ./cmd/queravued
+      - name: Add the runners
+        run: dev/spikes/release/add-runners.sh "$PWD/app"
+      - run: cd app && flutter pub get
+      - name: flutter analyze
+        continue-on-error: true
+        run: cd app && flutter analyze
+      - name: flutter build
+        id: build
+        continue-on-error: true
+        run: cd app && flutter build ${{ runner.os == 'Windows' && 'windows' || 'linux' }} --release -v > "$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: flutter test
+        continue-on-error: true
+        run: cd app && flutter test --no-pub
+      - name: Launcher probe against the real core (AF_UNIX, sigterm, paths)
+        continue-on-error: true
+        run: dart dev/spikes/release/afunix_probe.dart "$PWD/core/bin/queravued$EXE"
+      - name: Embed queravued next to the app executable
+        if: steps.build.outcome == 'success'
+        run: |
+          out="$(find app/build -type d -path '*release/bundle' -o -type d -path '*x64/runner/Release' | head -1)"
+          echo "bundle: $out"
+          cp "core/bin/queravued$EXE" "$out/"
+          ls "$out"
+          echo "BUNDLE=$out" >> "$GITHUB_ENV"
+      - name: Upload the build for the VM checklist
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: queravue-${{ runner.os }}
+          path: ${{ env.BUNDLE }}
+          retention-days: 14
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ runner.os }}
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
