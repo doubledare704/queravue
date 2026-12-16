@@ -310,13 +310,16 @@ func (w *bytesBuffer) String() string {
 func connect(t *testing.T, srv *mcpsdk.Server, clientName string) *mcpsdk.ClientSession {
 	t.Helper()
 	ct, st := mcpsdk.NewInMemoryTransports()
-	if _, err := srv.Connect(t.Context(), st, nil); err != nil {
+	serverSession, err := srv.Connect(t.Context(), st, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = serverSession.Close() })
 	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: clientName, Version: "1"}, nil).Connect(t.Context(), ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = session.Close() })
 	return session
 }
 
