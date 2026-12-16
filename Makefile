@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: test-integration-compare-sync db-compare-sync-up perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release perf-dashboard-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-dashboard test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: test-integration-compare-sync db-compare-sync-up perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-e2e-mcp test-e2e-assistant test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release perf-dashboard-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-dashboard test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -40,6 +40,12 @@ test-core:
 
 test-e2e-agent: ## Exit test: kill the UI, the background agent still runs a scheduled export and webhook, a new UI attaches (macOS)
 	cd dev/e2e/agentexit && go run . -repo $(CURDIR)
+
+test-e2e-mcp: db-up ## Exit test (Iteration 18): queravued mcp over stdio against the docker PostgreSQL: read, refusals, production, approvals, audit canary
+	cd core && go test -tags integration -race -count=1 -run TestE2EMcpOverStdio -v ./cmd/queravued/
+
+test-e2e-assistant: db-up core ## Exit test (Iteration 18): fake provider, ask/fix/explain land as diffs, request canary, production refused by core
+	cd app && QUERAVUE_E2E=1 QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter test integration_test/assistant_exit_test.dart -d macos
 
 test-e2e-compare: ## Gate 1 (Iteration 16): schema + data compare and apply on scratch PostgreSQL and MongoDB databases, production refusal
 	$(COMPOSE) up -d --wait postgres mongo

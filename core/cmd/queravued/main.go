@@ -166,6 +166,9 @@ type coreParams struct {
 	stdinEOF bool
 }
 
+// approvalClock is nil in production; the MCP e2e test installs a fake to expire approvals without waiting.
+var approvalClock mcp.Clock
+
 // builtinRunners are the job runners of this build; tests append fakes.
 var builtinRunners []tasks.Runner
 
@@ -233,7 +236,7 @@ func serveCore(p coreParams) error {
 		return fmt.Errorf("open mcp audit log: %w", err)
 	}
 	defer func() { _ = mcpAudit.Close() }()
-	mcpApprovals := mcp.NewApprovals(mcp.ApprovalsConfig{Notifier: notify.NewDesktopNotifier(), Log: log})
+	mcpApprovals := mcp.NewApprovals(mcp.ApprovalsConfig{Clock: approvalClock, Notifier: notify.NewDesktopNotifier(), Log: log})
 	defer mcpApprovals.Close()
 	mcpServer := mcp.NewServer(mcp.Config{
 		Backend: mcp.ServiceBackend{Connections: connSvc}, History: histStore, Audit: mcpAudit, Log: log, Approvals: mcpApprovals,
