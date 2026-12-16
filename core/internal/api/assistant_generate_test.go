@@ -16,6 +16,8 @@ import (
 	"github.com/doubledare704/queravue/core/internal/api"
 	"github.com/doubledare704/queravue/core/internal/assistant"
 	"github.com/doubledare704/queravue/core/internal/completion"
+	"github.com/doubledare704/queravue/core/internal/connections"
+	"github.com/doubledare704/queravue/core/internal/engine/engines"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/secrets"
 	"github.com/doubledare704/queravue/core/internal/session"
@@ -37,6 +39,11 @@ func (s *generateStream) Send(m *queravuev1.GenerateResponse) error {
 const secretRowValue = "jane.doe@example.com"
 
 func assistantEnv(t *testing.T, providerURL string) (*api.AssistantService, string, string) {
+	t.Helper()
+	return assistantEnvWith(t, providerURL, nil)
+}
+
+func assistantEnvWith(t *testing.T, providerURL string, conns *connections.Service) (*api.AssistantService, string, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "a.db")
 	db, err := sql.Open("sqlite", path)
@@ -69,7 +76,7 @@ func assistantEnv(t *testing.T, providerURL string) (*api.AssistantService, stri
 		t.Fatal(err)
 	}
 	svc := api.NewAssistantService(registry)
-	svc.SetContextSource(mgr, assistant.Source{Catalogs: catalogs})
+	svc.SetContextSource(mgr, assistant.Source{Connections: conns, Catalogs: catalogs})
 	return svc, sess.ID, saved.ID
 }
 
@@ -112,6 +119,32 @@ func TestGenerateStreamsReplyAndNeverSendsRows(t *testing.T) {
 		if !strings.Contains(body, strings.TrimSpace(strings.SplitN(s.GetText(), "\n", 2)[0])) {
 			t.Errorf("section %q is not in the request body", s.GetTitle())
 		}
+	}
+}
+
+func TestAssistantRefusesProductionConnections(t *testing.T) {
+	reg, err := engines.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := connections.NewFileStore(t.TempDir())
+	if err := store.Save([]connections.Connection{{ID: "c", Name: "P", EngineID: "sqlite", Production: true}}); err != nil {
+		t.Fatal(err)
+	}
+	svc, sessionID, providerID := assistantEnvWith(t, "http://127.0.0.1:1", connections.NewService(reg, store, secrets.NewMemory()))
+	req := &queravuev1.AssistantRequest{
+		ProviderId: providerID, SessionId: sessionID, Prompt: "x", Task: queravuev1.AssistantTask_ASSISTANT_TASK_GENERATE_QUERY,
+	}
+	stream := &generateStream{ctx: context.Background()}
+	if err := svc.Generate(&queravuev1.GenerateRequest{Request: req}, stream); err != nil {
+		t.Fatal(err)
+	}
+	if len(stream.events) != 1 || stream.events[0].GetError().GetKind() != queravuev1.AssistantErrorKind_ASSISTANT_ERROR_KIND_REFUSED {
+		t.Fatalf("events = %v", stream.events)
+	}
+	preview, err := svc.PreviewContext(context.Background(), &queravuev1.PreviewContextRequest{Request: req})
+	if err != nil || preview.GetError().GetKind() != queravuev1.AssistantErrorKind_ASSISTANT_ERROR_KIND_REFUSED || len(preview.GetSections()) != 0 {
+		t.Fatalf("preview = %v err=%v", preview, err)
 	}
 }
 

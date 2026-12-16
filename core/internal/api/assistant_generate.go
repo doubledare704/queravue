@@ -29,6 +29,9 @@ func (s *AssistantService) buildContext(ctx context.Context, req *queravuev1.Ass
 	if err != nil {
 		return assistant.Context{}, err
 	}
+	if isProduction(ctx, s.source.Connections, sess.ConnectionID) {
+		return assistant.Context{}, &assistant.Error{Kind: assistant.ErrRefused, Message: "the assistant is off on production connections", Hint: "Use a non-production connection."}
+	}
 	q := assistant.Question{Task: req.GetTask(), Prompt: req.GetPrompt(), Query: req.GetQueryText(), Error: req.GetErrorText(), Plan: req.GetPlan()}
 	cat, scrub, err := s.source.Load(ctx, sess, q)
 	if err != nil {

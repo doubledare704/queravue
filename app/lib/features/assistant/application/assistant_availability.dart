@@ -15,7 +15,7 @@ const productionBlockReason = 'The assistant is off on production connections.';
 const unknownConnectionReason =
     'The assistant is off until the connection details are loaded.';
 
-/// Core does not refuse production yet (ADR 0040), so the app does.
+/// Core refuses production too; the app says so before asking.
 final assistantBlockReasonProvider = Provider.family<String?, String>((
   ref,
   connectionId,
