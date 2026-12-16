@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/doubledare704/queravue/core/internal/dashboard/tilerun"
@@ -44,10 +45,29 @@ type runQueryOut struct {
 	ElapsedMS uint32      `json:"elapsed_ms"`
 }
 
-func (s *server) runQuery(ctx context.Context, req *mcpsdk.CallToolRequest, in runQueryIn) (*mcpsdk.CallToolResult, runQueryOut, error) {
+func runQuerySchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[runQueryOut](nil)
+	if err != nil {
+		panic(fmt.Sprintf("mcp: run_query output schema: %v", err))
+	}
+	return schema
+}
+
+// The reply is encoded once here: returning a typed output would have the SDK encode it, parse it back to validate it, and encode it again.
+func (s *server) runQuery(ctx context.Context, req *mcpsdk.CallToolRequest, in runQueryIn) (*mcpsdk.CallToolResult, any, error) {
 	c := s.begin("run_query", req)
 	out, terr := s.query(ctx, c, in)
-	return reply(c, out, terr)
+	if res, _, _ := reply(c, out, terr); res != nil {
+		return res, nil, nil
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshaling output: %w", err)
+	}
+	return &mcpsdk.CallToolResult{
+		Content:           []mcpsdk.Content{&mcpsdk.TextContent{Text: string(raw)}},
+		StructuredContent: json.RawMessage(raw),
+	}, nil, nil
 }
 
 func boundsFor(limit, timeoutSeconds int) (tilerun.Bounds, *toolError) {

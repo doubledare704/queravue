@@ -70,7 +70,7 @@ func NewServer(cfg Config) *mcpsdk.Server {
 		Description: "List the connections you may use: id, name, engine and access level."}, s.listConnections)
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{Name: "describe_schema",
 		Description: "Describe tables or collections with columns, keys and indexes, 100 per page. Pass next_cursor as cursor for the next page."}, s.describeSchema)
-	mcpsdk.AddTool(srv, &mcpsdk.Tool{Name: "run_query",
+	mcpsdk.AddTool(srv, &mcpsdk.Tool{Name: "run_query", OutputSchema: runQuerySchema(),
 		Description: "Run one read-only query and return up to 200 rows (1,000 max). SQL, or on MongoDB SQL Mode text or a find/aggregate command. It never changes data."}, s.runQuery)
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{Name: "explain_query",
 		Description: "Show the estimated plan of one read query without running it."}, s.explainQuery)
