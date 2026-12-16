@@ -106,3 +106,10 @@ func (r *Recency) SetClock(now func() time.Time) {
 	r.now = now
 	r.mu.Unlock()
 }
+
+// Bucket says how lately name was used: 0 within minutes, 1 within half an hour, else 2.
+func (r *Recency) Bucket(name string) int {
+	s := r.snapshot()
+	defer s.close()
+	return s.bucket(name)
+}

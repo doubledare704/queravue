@@ -133,6 +133,10 @@ func Serve(ctx context.Context, cfg Config) error {
 			}
 		}
 	}
+	var assistantSvc *api.AssistantService
+	if cfg.Assistant != nil {
+		assistantSvc = api.NewAssistantService(cfg.Assistant)
+	}
 	if cfg.Sessions != nil && cfg.Results != nil {
 		queravuev1.RegisterSessionServiceServer(srv, api.NewSessionService(cfg.Sessions))
 		querySvc := api.NewQueryService(cfg.Sessions, cfg.Results, log)
@@ -206,6 +210,10 @@ func Serve(ctx context.Context, cfg Config) error {
 		graphs := diagram.NewStore()
 		schemaCache.OnInvalidate(graphs.Invalidate)
 		queravuev1.RegisterDiagramServiceServer(srv, api.NewDiagramService(cfg.Sessions, graphs, design))
+		if assistantSvc != nil {
+			assistantSvc.SetContextSource(cfg.Sessions, assistant.Source{Connections: cfg.Connections, Catalogs: catalogs, Graphs: graphs})
+			coreSvc.AddCapability(api.CapabilityAssistant)
+		}
 		queravuev1.RegisterQueryBuilderServiceServer(srv, api.NewQueryBuilderService(cfg.Sessions))
 	}
 	if cfg.Workspace != nil {
@@ -216,8 +224,8 @@ func Serve(ctx context.Context, cfg Config) error {
 	if cfg.History != nil {
 		queravuev1.RegisterHistoryServiceServer(srv, api.NewHistoryService(cfg.History))
 	}
-	if cfg.Assistant != nil {
-		queravuev1.RegisterAssistantServiceServer(srv, api.NewAssistantService(cfg.Assistant))
+	if assistantSvc != nil {
+		queravuev1.RegisterAssistantServiceServer(srv, assistantSvc)
 	} else {
 		queravuev1.RegisterAssistantServiceServer(srv, queravuev1.UnimplementedAssistantServiceServer{})
 	}

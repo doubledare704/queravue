@@ -9,17 +9,20 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/assistant"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/session"
 )
 
-// CapabilityAssistant is reported by Hello once Generate is implemented.
+// CapabilityAssistant means AssistantService can generate.
 const CapabilityAssistant = "assistant"
 
 const providerCallTimeout = 30 * time.Second
 
-// AssistantService configures providers; Generate and PreviewContext answer Unimplemented until PR 6.
+// AssistantService configures providers and answers questions from cached schema metadata.
 type AssistantService struct {
 	queravuev1.UnimplementedAssistantServiceServer
 	registry *assistant.Registry
+	sessions *session.Manager
+	source   assistant.Source
 }
 
 // NewAssistantService returns the service over registry.
