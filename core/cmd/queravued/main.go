@@ -27,6 +27,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/engine/engines"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
+	"github.com/doubledare704/queravue/core/internal/mcp"
 	"github.com/doubledare704/queravue/core/internal/netpath"
 	"github.com/doubledare704/queravue/core/internal/notify"
 	"github.com/doubledare704/queravue/core/internal/results"
@@ -67,6 +68,9 @@ func run(args []string, getenv func(string) string, stdin io.Reader, stderr io.W
 func runCLI(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "agent" {
 		return runAgentCommand(args[1:], getenv, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "mcp" {
+		return runMcpBridge(args[1:], getenv, stdin, stdout, stderr)
 	}
 	return runChild(args, getenv, stdin, stderr)
 }
@@ -223,6 +227,16 @@ func serveCore(p coreParams) error {
 	}
 	defer func() { _ = histStore.Close() }()
 
+	mcpAuditPath := filepath.Join(actualConfigDir, "mcp-audit.ndjson")
+	mcpAudit, err := os.OpenFile(mcpAuditPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // path in the config dir
+	if err != nil {
+		return fmt.Errorf("open mcp audit log: %w", err)
+	}
+	defer func() { _ = mcpAudit.Close() }()
+	mcpServer := mcp.NewServer(mcp.Config{
+		Backend: mcp.ServiceBackend{Connections: connSvc}, History: histStore, Audit: mcpAudit, Log: log,
+	})
+
 	spools, err := results.NewManager(results.DefaultBaseDir(), *spoolCap, log)
 	if err != nil {
 		return err
@@ -335,6 +349,8 @@ func serveCore(p coreParams) error {
 		ShutdownTimeout: 5 * time.Second,
 		Logger:          log,
 		Connections:     connSvc,
+		Mcp:             mcpServer,
+		McpAuditPath:    mcpAuditPath,
 		Assistant:       assistant.NewRegistry(actualConfigDir, secretStore, nil),
 		Sessions:        sessions,
 		Results:         spools,

@@ -11,7 +11,7 @@ import (
 )
 
 func TestAssistantAndMcpStubsAnswerUnimplemented(t *testing.T) {
-	mcp := NewMcpService()
+	mcp := NewMcpService(nil, "")
 	ctx := context.Background()
 	calls := map[string]func() error{
 		"Session": func() error {
@@ -22,10 +22,6 @@ func TestAssistantAndMcpStubsAnswerUnimplemented(t *testing.T) {
 		},
 		"DecideApproval": func() error {
 			_, err := mcp.DecideApproval(ctx, &queravuev1.DecideApprovalRequest{})
-			return err
-		},
-		"ListAudit": func() error {
-			_, err := mcp.ListAudit(ctx, &queravuev1.ListAuditRequest{})
 			return err
 		},
 	}
