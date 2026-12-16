@@ -23,6 +23,7 @@ import 'package:queravue/features/explain/data/explain_repository.dart';
 import 'package:queravue/features/explain/presentation/plan_tab.dart';
 import 'package:queravue/core_client/gen/queravue/v1/explain.pb.dart';
 
+import '../../support/builder_golden_comparator.dart';
 import '../../support/fake_assistant.dart';
 import '../../support/fake_connections_repository.dart';
 import '../../support/fake_query_repository.dart';
@@ -327,6 +328,15 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('assistant-ask')));
       await tester.pumpAndSettle();
+      final current = goldenFileComparator;
+      if (current is LocalFileComparator) {
+        // Two edge pixels vary by one color level across macOS runners.
+        goldenFileComparator = BuilderGoldenComparator(
+          current.basedir.resolve('assistant_panel_test.dart'),
+          maxDiff: 2 / (360 * 560),
+        );
+        addTearDown(() => goldenFileComparator = current);
+      }
       await expectLater(
         find.byKey(const Key('frame')),
         matchesGoldenFile('goldens/panel_${brightness.name}.png'),
