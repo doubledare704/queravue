@@ -5,24 +5,13 @@ import 'package:queravue/features/assistant/data/assistant_repository.dart';
 import 'package:queravue/features/assistant/domain/assistant_models.dart';
 import 'package:queravue/features/assistant/presentation/assistant_settings_dialog.dart';
 import 'package:queravue/features/connections/domain/models.dart';
-import 'package:queravue/features/history/data/history_repository.dart';
-import 'package:queravue/features/history/domain/history_models.dart';
+import 'package:queravue/features/mcp/data/mcp_repository.dart';
+import 'package:queravue/features/mcp/domain/mcp_approval.dart';
 
 import '../../support/fake_assistant.dart';
 import '../../support/fake_connections_repository.dart';
+import '../../support/fake_mcp.dart';
 import '../../support/providers.dart';
-
-HistoryItem _entry(String text, {String source = '', String client = ''}) =>
-    HistoryItem(
-      id: text.hashCode,
-      connectionId: 'dev',
-      queryText: text,
-      startedAt: DateTime(2026, 1, 1),
-      duration: Duration.zero,
-      rowsAffected: 0,
-      source: source,
-      clientName: client,
-    );
 
 void main() {
   late FakeAssistantRepository assistant;
@@ -43,7 +32,7 @@ void main() {
     );
   });
 
-  Future<void> pump(WidgetTester tester, {List<HistoryItem>? history}) async {
+  Future<void> pump(WidgetTester tester, {FakeMcpRepository? mcp}) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -52,9 +41,7 @@ void main() {
         overrides: [
           ...fakeCoreOverrides(connections),
           assistantRepositoryProvider.overrideWithValue(assistant),
-          historyRepositoryProvider.overrideWithValue(
-            FakeHistoryRepository(history ?? const []),
-          ),
+          mcpRepositoryProvider.overrideWithValue(mcp ?? FakeMcpRepository()),
         ],
         child: const MaterialApp(
           home: Scaffold(body: AssistantSettingsDialog()),
@@ -164,19 +151,38 @@ void main() {
     expect(find.textContaining('"command": "queravued"'), findsOneWidget);
   });
 
-  testWidgets('audit lists only MCP history entries with the client', (
+  testWidgets('audit lists entries from ListAudit and pages with the token', (
     tester,
   ) async {
-    await pump(
-      tester,
-      history: [
-        _entry('select 1', source: 'mcp', client: 'claude-code'),
-        _entry('select 2'),
-      ],
+    McpAuditEntry entry(String tool, {String? error}) => McpAuditEntry(
+      time: DateTime(2026, 1, 1),
+      clientName: 'claude-code',
+      tool: tool,
+      connectionId: 'dev',
+      classification: 'read',
+      errorKind: error,
+      rows: 3,
+      duration: Duration.zero,
+      fingerprint: 'f',
     );
+    final mcp = FakeMcpRepository()
+      ..auditPages.addAll([
+        McpAuditPage(entries: [entry('run_query')], nextPageToken: 't2'),
+        McpAuditPage(
+          entries: [entry('execute', error: 'DENIED')],
+          nextPageToken: '',
+        ),
+      ]);
+    await pump(tester, mcp: mcp);
     await openTab(tester, 'MCP audit');
-    expect(find.text('select 1'), findsOneWidget);
+    expect(find.text('run_query · dev · read'), findsOneWidget);
     expect(find.textContaining('claude-code'), findsOneWidget);
-    expect(find.text('select 2'), findsNothing);
+
+    await tester.tap(find.text('Load more'));
+    await tester.pumpAndSettle();
+    expect(mcp.auditTokens, ['', 't2']);
+    expect(find.text('execute · dev · read'), findsOneWidget);
+    expect(find.textContaining('DENIED'), findsOneWidget);
+    expect(find.text('Load more'), findsNothing);
   });
 }

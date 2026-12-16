@@ -23,4 +23,8 @@ Flags: `--state-dir`, `--config-dir`, `--secrets` (as for `agent`; tests use the
 3. The call blocks until `DecideApproval` (first decision wins; the other gets `applied = false`), 120 s (`TIMEOUT`, refused), the client cancelling (`CANCELLED` event), or revocation: every 2 s core re-reads the connection, and lowering `mcp_access` below `READ_WRITE` or flagging it production resolves the approval as `REVOKED`. The policy is checked once more after an approval, so a revoke racing a click still wins.
 4. An approved statement runs on a fresh connection with the plain executor (the read-only executor `READ` uses is not used) and replies with `rows_affected`; returned rows are discarded.
 
+### App side
+
+`features/mcp/application/approvals_controller.dart` attaches `WatchApprovals` while Hello lists `mcp` and keeps the queue at app level, so it survives tab switches. When the stream ends (core drops a slow watcher with `Aborted`) the queue is cleared and the stream re-attaches with backoff; the fresh snapshot rebuilds the queue. A request resolved elsewhere stays in the dialog as a notice until dismissed. `applied = false` shows "someone else decided first". One dialog shows the head of the queue; Escape denies; shortcuts `mcp.approve`, `mcp.deny` work only while the dialog is open, and `mcp.approvals.show` reopens it after "Decide later". The audit tab pages `ListAudit` with its token.
+
 Audit and history record every outcome like the read tools; the audit line holds only the statement fingerprint. Approvals die with core, and there is no "allow always".
