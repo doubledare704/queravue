@@ -253,6 +253,7 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 - Packaging: signed + notarized macOS DMG, Windows MSIX/installer, Linux AppImage/deb; auto-update.
 - Performance pass against the PRD budgets; accessibility; docs site.
 - **Done when:** a v1.0 release candidate installs cleanly on all three OSes.
+- **Plan:** `docs/plans/iteration-19.md` (owner signed off D1 to D10 on 2026-12-16). Decisions in ADRs 0043 (users and roles capability), 0044 (packaging, signing and distribution), 0045 (updates, network calls and crash reports) and 0046 (1.0 performance budgets); protocol version 19.
 
 ## Parallel tracks (continuous)
 - Integration test matrix in CI against Docker DBs (testcontainers-go).
