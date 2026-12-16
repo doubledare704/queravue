@@ -426,7 +426,8 @@ jobs:
         run: cd app && flutter build ${{ runner.os == 'Windows' && 'windows' || 'linux' }} --release
       - name: The bundle holds the core next to the executable
         run: |
-          bundle="$(ls -d app/build/linux/x64/release/bundle app/build/windows/x64/runner/Release 2>/dev/null | head -1)"
+          bundle=app/build/linux/x64/release/bundle
+          [ -d "$bundle" ] || bundle=app/build/windows/x64/runner/Release
           test -f "$bundle/queravued$EXE"
           echo "BUNDLE=$bundle" >> "$GITHUB_ENV"
       - name: Launch the app; its core must start and the app must connect
