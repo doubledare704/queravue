@@ -2,7 +2,7 @@
 
 ## S1: MCP Go SDK, anthropic-sdk-go and Ollama (2026-12-15)
 
-The spike is in `dev/spikes/mcp` ([README](../../dev/spikes/mcp/README.md)). It is its own Go module (Go 1.27.5, grpc 1.85.0 as in core). Machine: Apple M4 Pro, 24 GiB, macOS. Tests ran with `-race` except `ollama/`.
+The spike is in `dev/spikes/mcp` ([README](https://github.com/doubledare704/queravue/blob/main/dev/spikes/mcp/README.md)). It is its own Go module (Go 1.27.5, grpc 1.85.0 as in core). Machine: Apple M4 Pro, 24 GiB, macOS. Tests ran with `-race` except `ollama/`.
 
 ### 1. MCP Go SDK over a gRPC-piped transport
 
