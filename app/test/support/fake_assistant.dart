@@ -12,6 +12,7 @@ class FakeAssistantRepository implements AssistantRepository {
     AssistantModelInfo(id: 'm-big', displayName: 'Big one'),
   ];
   var _next = 1;
+  AssistantFailure? listError;
 
   final asks = <AssistantAsk>[];
   var events = <AssistantEvent>[];
@@ -36,7 +37,10 @@ class FakeAssistantRepository implements AssistantRepository {
   }
 
   @override
-  Future<List<AssistantProviderConfig>> listProviders() async => [...providers];
+  Future<List<AssistantProviderConfig>> listProviders() async {
+    if (listError case final e?) throw e;
+    return [...providers];
+  }
 
   @override
   Future<AssistantProviderConfig> saveProvider(

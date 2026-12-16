@@ -176,6 +176,7 @@ class QueryRun extends Notifier<QueryRunState> {
   late String connectionId;
 
   SessionInfo? _session;
+  Future<SessionInfo>? _opening;
   StreamSubscription<ExecuteEvent>? _sub;
   Completer<void>? _runDone;
   Timer? _cutTimer;
@@ -191,6 +192,7 @@ class QueryRun extends Notifier<QueryRunState> {
     _repo = ref.read(queryRepositoryProvider);
     _disposed = false;
     _session = null;
+    _opening = null;
     _sub = null;
     _runDone = null;
     _cutTimer = null;
@@ -210,11 +212,31 @@ class QueryRun extends Notifier<QueryRunState> {
   /// The tab's session id, opening the session first when needed.
   Future<String?> ensureSessionId() async {
     try {
-      _session ??= await _repo.openSession(connectionId);
+      final session = await _ensureSession();
+      return _disposed ? null : session.id;
     } on QueryException {
       return null;
     }
-    return _session?.id;
+  }
+
+  Future<SessionInfo> _ensureSession() {
+    final open = _session;
+    if (open != null) return Future.value(open);
+    return _opening ??= _openSession();
+  }
+
+  Future<SessionInfo> _openSession() async {
+    try {
+      final session = await _repo.openSession(connectionId);
+      if (_disposed) {
+        unawaited(_repo.closeSession(session.id));
+      } else {
+        _session = session;
+      }
+      return session;
+    } finally {
+      _opening = null;
+    }
   }
 
   /// Runs statements of [text] according to [mode]. Resolves when the run
@@ -240,8 +262,9 @@ class QueryRun extends Notifier<QueryRunState> {
     await _closeResults();
     if (_disposed) return;
 
+    final SessionInfo session;
     try {
-      _session ??= await _repo.openSession(connectionId);
+      session = await _ensureSession();
     } on QueryException catch (e) {
       _fail(e.message);
       return;
@@ -249,7 +272,6 @@ class QueryRun extends Notifier<QueryRunState> {
     if (_disposed) {
       return;
     }
-    final session = _session!;
     state = state.copyWith(
       serverLabel: '${session.product} ${session.version}'.trim(),
     );

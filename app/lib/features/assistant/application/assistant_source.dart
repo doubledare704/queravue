@@ -29,14 +29,57 @@ class AssistantSource {
   bool get hasPlan => plan != null;
 }
 
-AssistantSource? assistantSourceFor(WidgetRef ref, EditorTab tab) {
+AssistantSource? assistantSourceFor(
+  WidgetRef ref,
+  EditorTab tab, {
+  AssistantTaskKind task = AssistantTaskKind.generateQuery,
+}) {
   if (tab.isQuery) {
     final run = ref.read(queryRunProvider(tab.id));
+    final sessionId = ref
+        .read(queryRunProvider(tab.id).notifier)
+        .ensureSessionId;
+    void openInNewTab(String sql) =>
+        ref.read(editorTabsProvider.notifier).open(tab.connectionId)
+          ..controller.text = sql;
+    final failed = run.phase == RunPhase.failed;
+    if (task == AssistantTaskKind.fixError && failed) {
+      final snapshot = run.sentText;
+      final index = run.failedStatement;
+      final statement = index == null ? null : run.statementTextOf(index);
+      final range = index != null && index < run.plan.length
+          ? run.plan[index]
+          : null;
+      final scoped = statement != null && statement.isNotEmpty && range != null;
+      return AssistantSource(
+        connectionId: tab.connectionId,
+        queryText: scoped ? statement : snapshot,
+        errorText: run.message ?? '',
+        sessionId: sessionId,
+        apply: (sql) {
+          if (tab.controller.text != snapshot) {
+            openInNewTab(sql);
+            return;
+          }
+          if (!scoped) {
+            tab.controller.text = sql;
+            return;
+          }
+          final raw = snapshot.substring(range.start, range.end);
+          final start = range.start + raw.length - raw.trimLeft().length;
+          tab.controller.text = snapshot.replaceRange(
+            start,
+            start + statement.length,
+            sql,
+          );
+        },
+      );
+    }
     return AssistantSource(
       connectionId: tab.connectionId,
       queryText: tab.controller.text,
-      errorText: run.phase == RunPhase.failed ? run.message ?? '' : '',
-      sessionId: ref.read(queryRunProvider(tab.id).notifier).ensureSessionId,
+      errorText: failed ? run.message ?? '' : '',
+      sessionId: sessionId,
       apply: (sql) => tab.controller.text = sql,
     );
   }
@@ -48,12 +91,13 @@ AssistantSource? assistantSourceFor(WidgetRef ref, EditorTab tab) {
       queryText: controller.statement,
       plan: plan.plan?.plan,
       sessionId: () async => controller.sessionId,
-      apply: (sql) {
-        final opened = ref
-            .read(editorTabsProvider.notifier)
-            .open(tab.connectionId);
-        opened.controller.text = sql;
-      },
+      apply: (sql) =>
+          ref
+                  .read(editorTabsProvider.notifier)
+                  .open(tab.connectionId)
+                  .controller
+                  .text =
+              sql,
     );
   }
   return null;

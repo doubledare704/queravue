@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
@@ -135,43 +137,58 @@ class GrpcAssistantRepository implements AssistantRepository {
   });
 
   @override
-  Stream<AssistantEvent> generate(AssistantAsk ask) async* {
+  Stream<AssistantEvent> generate(AssistantAsk ask) {
     final conn = _connection();
-    if (conn == null) throw const AssistantFailure('Core is not connected');
-    try {
-      await for (final e in conn.assistantService.generate(
-        pb.GenerateRequest(request: _askToProto(ask)),
-      )) {
-        switch (e.whichEvent()) {
-          case pb.GenerateResponse_Event.delta:
-            yield AssistantDelta(e.delta);
-          case pb.GenerateResponse_Event.final_2:
-            yield AssistantReply(
-              sql: e.final_2.sql,
-              explanation: e.final_2.explanation,
-              notes: e.final_2.notes,
-            );
-          case pb.GenerateResponse_Event.usage:
-            yield AssistantUsageInfo(
-              inputTokens: e.usage.inputTokens,
-              outputTokens: e.usage.outputTokens,
-              firstToken: Duration(milliseconds: e.usage.firstTokenMs),
-            );
-          case pb.GenerateResponse_Event.error:
-            throw AssistantFailure(e.error.message, hint: e.error.hint);
-          case pb.GenerateResponse_Event.notSet:
-            break;
-        }
-      }
-    } on GrpcError catch (e) {
-      throw AssistantFailure(
-        e.code == StatusCode.unimplemented
-            ? 'This core does not support the assistant yet'
-            : (e.message ?? 'Core call failed'),
-      );
+    if (conn == null) {
+      return Stream.error(const AssistantFailure('Core is not connected'));
     }
+    return mapGenerateStream(
+      conn.assistantService.generate(
+        pb.GenerateRequest(request: _askToProto(ask)),
+      ),
+    );
   }
 }
+
+/// Cancelling the result cancels [source] at once, which ends the gRPC call.
+Stream<AssistantEvent> mapGenerateStream(Stream<pb.GenerateResponse> source) =>
+    source
+        .map(_eventOf)
+        .where((e) => e != null)
+        .cast<AssistantEvent>()
+        .transform(
+          StreamTransformer<AssistantEvent, AssistantEvent>.fromHandlers(
+            handleError: (e, st, sink) => sink.addError(
+              e is GrpcError
+                  ? AssistantFailure(
+                      e.code == StatusCode.unimplemented
+                          ? 'This core does not support the assistant yet'
+                          : (e.message ?? 'Core call failed'),
+                    )
+                  : e,
+              st,
+            ),
+          ),
+        );
+
+AssistantEvent? _eventOf(pb.GenerateResponse e) => switch (e.whichEvent()) {
+  pb.GenerateResponse_Event.delta => AssistantDelta(e.delta),
+  pb.GenerateResponse_Event.final_2 => AssistantReply(
+    sql: e.final_2.sql,
+    explanation: e.final_2.explanation,
+    notes: e.final_2.notes,
+  ),
+  pb.GenerateResponse_Event.usage => AssistantUsageInfo(
+    inputTokens: e.usage.inputTokens,
+    outputTokens: e.usage.outputTokens,
+    firstToken: Duration(milliseconds: e.usage.firstTokenMs),
+  ),
+  pb.GenerateResponse_Event.error => throw AssistantFailure(
+    e.error.message,
+    hint: e.error.hint,
+  ),
+  pb.GenerateResponse_Event.notSet => null,
+};
 
 pb.AssistantRequest _askToProto(AssistantAsk a) => pb.AssistantRequest(
   providerId: a.providerId,

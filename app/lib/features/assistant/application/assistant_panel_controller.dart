@@ -17,6 +17,8 @@ class AssistantPanelState {
     this.reply,
     this.usage,
     this.failure,
+    this.prompt = '',
+    this.baseText = '',
   });
 
   final bool open;
@@ -27,6 +29,10 @@ class AssistantPanelState {
   final AssistantReply? reply;
   final AssistantUsageInfo? usage;
   final String? failure;
+  final String prompt;
+
+  /// What the reply is diffed against for a fix: the failed statement.
+  final String baseText;
 
   bool get busy => phase == AssistantPhase.streaming;
 
@@ -41,6 +47,8 @@ class AssistantPanelState {
     AssistantUsageInfo? usage,
     String? failure,
     bool clearFailure = false,
+    String? prompt,
+    String? baseText,
   }) => AssistantPanelState(
     open: open ?? this.open,
     phase: phase ?? this.phase,
@@ -50,6 +58,8 @@ class AssistantPanelState {
     reply: clearReply ? null : (reply ?? this.reply),
     usage: clearReply ? null : (usage ?? this.usage),
     failure: clearFailure ? null : (failure ?? this.failure),
+    prompt: prompt ?? this.prompt,
+    baseText: baseText ?? this.baseText,
   );
 }
 
@@ -88,6 +98,8 @@ class AssistantPanelController extends Notifier<AssistantPanelState> {
     );
   }
 
+  void setPrompt(String text) => state = state.copyWith(prompt: text);
+
   void selectProvider(String id) => state = state.copyWith(providerId: id);
 
   Future<void> start(AssistantAsk ask) async {
@@ -101,6 +113,7 @@ class AssistantPanelController extends Notifier<AssistantPanelState> {
       streamed: '',
       clearReply: true,
       clearFailure: true,
+      baseText: ask.queryText,
     );
     final done = _done = Completer<void>();
     _sub = ref

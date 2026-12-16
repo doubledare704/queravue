@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/core_client/core_connection.dart';
 import 'package:queravue/core_client/core_supervisor.dart';
+import 'package:queravue/features/assistant/application/assistant_flow.dart';
+import 'package:queravue/features/assistant/application/assistant_providers_controller.dart';
 import 'package:queravue/features/assistant/data/assistant_repository.dart';
 import 'package:queravue/features/assistant/domain/assistant_models.dart';
 import 'package:queravue/features/assistant/presentation/assistant_panel.dart';
@@ -85,6 +87,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     container = ProviderContainer(
+      retry: (_, _) => null,
       overrides: [
         ...fakeCoreOverrides(
           FakeConnectionsRepository(
@@ -246,6 +249,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('assistant-show-sent')));
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('assistant-show-sent-generateQuery')),
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('assistant-preview')), findsOneWidget);
     expect(assistant.asks.single.task, AssistantTaskKind.generateQuery);
     expect(find.byKey(const Key('assistant-preview-send')), findsNothing);
@@ -327,6 +334,175 @@ void main() {
     });
   }
 
+  testWidgets('the diff follows later edits and accept uses the new text', (
+    tester,
+  ) async {
+    final tab = await pumpTab(tester);
+    await ask(tester, 'big orders');
+    tab.controller.text = 'SELECT new_work';
+    await tester.pumpAndSettle();
+    expect(find.text('- SELECT new_work'), findsOneWidget);
+    expect(find.text('- SELECT * FROM orders'), findsNothing);
+  });
+
+  testWidgets('an unknown connection blocks the assistant', (tester) async {
+    await pumpTab(tester, connection: 'ghost');
+    await tester.tap(find.byKey(const Key('assistant-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-blocked')), findsOneWidget);
+    expect(assistant.asks, isEmpty);
+  });
+
+  testWidgets('fix sends the failed statement and replaces only it', (
+    tester,
+  ) async {
+    assistant.events = [const AssistantReply(sql: 'SELECT 2')];
+    queries.script = const [
+      PlanEvent([TextSpanRange(0, 8), TextSpanRange(10, 20)]),
+      StartedEvent(0, 'r0'),
+      SummaryEvent(
+        statementIndex: 0,
+        rowsAffected: 0,
+        rowsSpooled: 0,
+        duration: Duration.zero,
+        notices: [],
+        truncated: false,
+        hasRows: false,
+      ),
+      StartedEvent(1, 'r1'),
+      ErrorEvent(
+        statementIndex: 1,
+        kind: QueryErrorKind.sql,
+        message: 'column "foo" does not exist',
+      ),
+    ];
+    final tab = await pumpTab(tester);
+    const script = 'SELECT 1; SELECT foo';
+    tab.controller.text = script;
+    await tester.runAsync(
+      () => container.read(queryRunProvider(tab.id).notifier).run(text: script),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-fix-from-banner')));
+    await tester.pumpAndSettle();
+    expect(assistant.asks.single.queryText, 'SELECT foo');
+
+    await tester.tap(find.byKey(const Key('assistant-accept')));
+    await tester.pumpAndSettle();
+    expect(tab.controller.text, 'SELECT 1; SELECT 2');
+  });
+
+  testWidgets('fix opens a new tab when the buffer changed since the run', (
+    tester,
+  ) async {
+    assistant.events = [const AssistantReply(sql: 'SELECT 2')];
+    queries.script = const [
+      PlanEvent([TextSpanRange(0, 10)]),
+      StartedEvent(0, 'r0'),
+      ErrorEvent(statementIndex: 0, kind: QueryErrorKind.sql, message: 'boom'),
+    ];
+    final tab = await pumpTab(tester);
+    tab.controller.text = 'SELECT foo';
+    await tester.runAsync(
+      () => container
+          .read(queryRunProvider(tab.id).notifier)
+          .run(text: 'SELECT foo'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-fix-from-banner')));
+    await tester.pumpAndSettle();
+    tab.controller.text = 'SELECT other';
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-accept')));
+    await tester.pumpAndSettle();
+    expect(tab.controller.text, 'SELECT other');
+    expect(container.read(editorTabsProvider).tabs.length, 2);
+    expect(queries.executed.length, 1);
+  });
+
+  test(
+    'changing the endpoint under the same id changes the confirmation key',
+    () {
+      const a = AssistantProviderConfig(
+        id: 'p',
+        name: 'x',
+        kind: ProviderKind.openAiCompatible,
+        baseUrl: 'https://one.example',
+      );
+      expect(
+        confirmationKey(a),
+        isNot(confirmationKey(a.copyWith(baseUrl: 'https://two.example'))),
+      );
+    },
+  );
+
+  testWidgets('closing the tab cancels a streaming request', (tester) async {
+    final live = StreamController<AssistantEvent>();
+    addTearDown(live.close);
+    assistant.liveStream = live.stream;
+    final tab = await pumpTab(tester);
+    await tester.tap(find.byKey(const Key('assistant-toggle')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('assistant-prompt')), 'x');
+    await tester.tap(find.byKey(const Key('assistant-ask')));
+    await tester.pump();
+    await tester.pump();
+    expect(live.hasListener, isTrue);
+    container.read(editorTabsProvider.notifier).close(tab.id);
+    await tester.pump();
+    expect(live.hasListener, isFalse);
+  });
+
+  testWidgets('a failing provider list is shown without an uncaught error', (
+    tester,
+  ) async {
+    queries.script = const [
+      StartedEvent(0, 'r0'),
+      ErrorEvent(statementIndex: 0, kind: QueryErrorKind.sql, message: 'boom'),
+    ];
+    final tab = await pumpTab(tester);
+    assistant.listError = const AssistantFailure('no core');
+    container.invalidate(assistantProvidersProvider);
+    await tester.runAsync(
+      () => container.read(queryRunProvider(tab.id).notifier).run(text: 'x'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-fix-from-banner')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Could not load the providers:'),
+      findsOneWidget,
+    );
+    expect(assistant.asks, isEmpty);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('a large script builds only the visible diff rows', (
+    tester,
+  ) async {
+    final tab = await pumpTab(tester);
+    tab.controller.text = [for (var i = 0; i < 50000; i++) '-- line $i']
+        .join('\n');
+    await tester.pumpAndSettle();
+    await ask(tester, 'x');
+    final rows = tester
+        .widgetList<Text>(find.byType(Text))
+        .where((t) => (t.data ?? '').startsWith('- -- line'));
+    expect(rows.length, lessThan(200));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('assistant-accept')),
+      5000,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('assistant-panel')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      maxScrolls: 200,
+    );
+    expect(find.byKey(const Key('assistant-accept')), findsOneWidget);
+  });
+
   group('plan tab', () {
     testWidgets('explain passes the plan, accept opens a new tab', (
       tester,
@@ -346,6 +522,7 @@ void main() {
         connectionId: 'dev',
         target: ExplainTarget(sql: SqlExplainTarget(text: 'SELECT 2')),
       ), explainEstimate);
+      tester.view.physicalSize = const Size(1200, 500);
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -357,8 +534,33 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plan-assistant-optimize')));
       await tester.pumpAndSettle();
+      final scroll = find
+          .descendant(
+            of: find.byKey(const Key('assistant-panel')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('assistant-show-sent')),
+        100,
+        scrollable: scroll,
+      );
+      await tester.tap(find.byKey(const Key('assistant-show-sent')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('assistant-show-sent-optimize')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('assistant-preview-close')));
+      await tester.pumpAndSettle();
+      expect(assistant.asks.length, 2);
+      expect(assistant.asks[0].plan, assistant.asks[1].plan);
+      expect(assistant.asks[0].task, assistant.asks[1].task);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('assistant-accept')),
+        100,
+        scrollable: scroll,
+      );
 
-      final sent = assistant.asks.single;
+      final sent = assistant.asks.last;
       expect(sent.task, AssistantTaskKind.optimize);
       expect(sent.queryText, 'SELECT 2');
       expect(sent.plan, isNotNull);

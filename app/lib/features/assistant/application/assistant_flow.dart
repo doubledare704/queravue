@@ -23,12 +23,16 @@ typedef PreparedAsk = ({AssistantPreparation? ready, String? problem});
 final confirmedProvidersProvider =
     NotifierProvider<ConfirmedProviders, Set<String>>(ConfirmedProviders.new);
 
-/// Providers whose outgoing context the user has seen this run (D5).
+String confirmationKey(AssistantProviderConfig p) =>
+    '${p.id}|${p.kind.name}|${p.baseUrl}';
+
+/// Provider endpoints whose outgoing context the user has seen this run (D5).
 class ConfirmedProviders extends Notifier<Set<String>> {
   @override
   Set<String> build() => {};
 
-  void confirm(String id) => state = {...state, id};
+  void confirm(AssistantProviderConfig p) =>
+      state = {...state, confirmationKey(p)};
 }
 
 Future<PreparedAsk> prepareAsk(
@@ -44,9 +48,15 @@ Future<PreparedAsk> prepareAsk(
       case final reason?) {
     return (ready: null, problem: reason);
   }
-  final source = assistantSourceFor(ref, tab);
+  final source = assistantSourceFor(ref, tab, task: task);
   if (source == null) return (ready: null, problem: 'Open a query tab first.');
-  final providers = await ref.read(assistantProvidersProvider.future);
+  final List<AssistantProviderConfig> providers;
+  try {
+    providers = await ref.read(assistantProvidersProvider.future);
+  } catch (e) {
+    ref.invalidate(assistantProvidersProvider);
+    return (ready: null, problem: 'Could not load the providers: $e');
+  }
   final provider = firstUsableProvider(
     providers,
     ref.read(assistantPanelProvider(tab.id)).providerId,
@@ -63,6 +73,10 @@ Future<PreparedAsk> prepareAsk(
   final sessionId = await source.sessionId();
   if (sessionId == null) {
     return (ready: null, problem: 'Could not open a session for this tab.');
+  }
+  if (ref.read(assistantBlockReasonProvider(tab.connectionId))
+      case final reason?) {
+    return (ready: null, problem: reason);
   }
   final ask = AssistantAsk(
     providerId: provider.id,

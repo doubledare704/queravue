@@ -30,7 +30,9 @@ Future<void> runAssistantTask(
   }
   final provider = ready.provider;
   if (!provider.local &&
-      !ref.read(confirmedProvidersProvider).contains(provider.id)) {
+      !ref
+          .read(confirmedProvidersProvider)
+          .contains(confirmationKey(provider))) {
     if (!context.mounted) return;
     final send = await showContextPreview(
       context,
@@ -39,7 +41,7 @@ Future<void> runAssistantTask(
       confirm: true,
     );
     if (!send) return;
-    ref.read(confirmedProvidersProvider.notifier).confirm(provider.id);
+    ref.read(confirmedProvidersProvider.notifier).confirm(provider);
   }
   startAssistant(ref, tab, ready);
 }

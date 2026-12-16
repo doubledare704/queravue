@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../../assistant/application/assistant_panel_controller.dart';
 import '../../compare/application/compare_controller.dart';
 import '../../compare/application/data_compare_controller.dart';
 import '../../dashboard/application/dashboard_controller.dart';
@@ -545,6 +546,7 @@ class EditorTabs extends Notifier<EditorTabsState> {
     }
     state = EditorTabsState(tabs: remaining, activeByConnection: active);
     ref.invalidate(queryRunProvider(tabId));
+    ref.invalidate(assistantPanelProvider(tabId));
     if (tab.isCompare) {
       ref.invalidate(compareControllerProvider(tabId));
       ref.invalidate(dataCompareControllerProvider(tabId));

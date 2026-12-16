@@ -114,7 +114,16 @@ List<AppAction> assistantActions() => [
     enabledWhen: _canAsk,
     run: (context, ref) async {
       final tab = _hostTab(ref.read);
-      if (tab != null) await showWhatWillBeSent(context, ref, tab);
+      if (tab == null) return;
+      await showWhatWillBeSent(
+        context,
+        ref,
+        tab,
+        task: tab.isPlan
+            ? AssistantTaskKind.explain
+            : AssistantTaskKind.generateQuery,
+        prompt: ref.read(assistantPanelProvider(tab.id)).prompt,
+      );
     },
   ),
   AppAction(

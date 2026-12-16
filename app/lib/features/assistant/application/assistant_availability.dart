@@ -12,18 +12,19 @@ final assistantAvailableProvider = Provider<bool>((ref) {
 
 const productionBlockReason = 'The assistant is off on production connections.';
 
+const unknownConnectionReason =
+    'The assistant is off until the connection details are loaded.';
+
 /// Core does not refuse production yet (ADR 0040), so the app does.
 final assistantBlockReasonProvider = Provider.family<String?, String>((
   ref,
   connectionId,
 ) {
-  final production =
-      ref
-          .watch(connectionsControllerProvider)
-          .value
-          ?.where((c) => c.id == connectionId)
-          .firstOrNull
-          ?.production ??
-      false;
-  return production ? productionBlockReason : null;
+  final profile = ref
+      .watch(connectionsControllerProvider)
+      .value
+      ?.where((c) => c.id == connectionId)
+      .firstOrNull;
+  if (profile == null) return unknownConnectionReason;
+  return profile.production ? productionBlockReason : null;
 });
