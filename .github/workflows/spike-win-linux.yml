@@ -160,3 +160,9 @@ jobs:
             "--- stderr"; Get-Content "$env:RUNNER_TEMP\app-$agent.err" -TotalCount 30
             Get-Process queravued -ErrorAction SilentlyContinue | Stop-Process -Force
           }
+      - name: Upload the patched Windows build for the VM checklist
+        uses: actions/upload-artifact@v4
+        with:
+          name: queravue-Windows-patched
+          path: app/build/windows/x64/runner/Release
+          retention-days: 14

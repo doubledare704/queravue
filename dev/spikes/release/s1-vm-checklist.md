@@ -7,7 +7,7 @@ Result codes: **OK** as expected, **DIFF** different (describe), **SKIP** could 
 ## 0. Get the build
 
 1. Open the Actions run for the workflow "Spike S1 Windows and Linux app (throwaway)" (run it from the Actions tab with "Run workflow" on branch `spike/s1-win-linux`, or use the latest push run).
-2. Download artifact `queravue-Windows` (Windows VM) or `queravue-Linux` (Ubuntu VM). Each is the release bundle with `queravued` (`queravued.exe`) already next to the app executable. Missing artifact means that OS failed to build: stop and report which job.
+2. Download artifact `queravue-Windows-patched` (Windows VM) or `queravue-Linux` (Ubuntu VM). The plain `queravue-Windows` build cannot find its core and cannot connect to it (breaks W1 and W2 in `docs/perf/iteration-19.md`); the `-patched` one has those two lines changed in CI only. Record in 0.1 that you used it. Each is the release bundle with `queravued` (`queravued.exe`) already next to the app executable. Missing artifact means that OS failed to build: stop and report which job.
 3. Windows: unzip to `C:\spike\queravue` (any path without spaces). Linux: `mkdir ~/spike && unzip queravue-Linux.zip -d ~/spike/queravue && chmod +x ~/spike/queravue/queravue ~/spike/queravue/queravued`.
 4. Record: OS build (`winver` / `lsb_release -a`), `echo $XDG_SESSION_TYPE` on Linux, desktop (GNOME/KDE), Docker available (yes/no).
 
