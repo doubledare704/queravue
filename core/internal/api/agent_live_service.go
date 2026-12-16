@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/doubledare704/queravue/core/internal/agent"
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/version"
 )
@@ -90,6 +91,7 @@ func (s *LiveAgentService) StopAgent(_ context.Context, req *queravuev1.StopAgen
 func (s *LiveAgentService) stopAfter(drain bool, wait time.Duration) {
 	defer func() {
 		if r := recover(); r != nil {
+			crashreport.Record("stop agent", r)
 			slog.Error("stop agent panic", "panic", r)
 		}
 	}()

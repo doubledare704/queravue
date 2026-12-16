@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"runtime/debug"
+
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 )
 
 // BatchCommitter commits one batch and returns what it committed. On error it
@@ -26,6 +28,7 @@ func DriveLoad[B any](
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error(engineID+": load panic", "op", op, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			crashreport.Record(engineID+": load panic", r)
 			err = &Error{Kind: KindUnknown, Engine: engineID, Op: op, Msg: "internal error while loading"}
 		}
 	}()

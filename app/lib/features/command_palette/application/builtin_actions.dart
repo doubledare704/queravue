@@ -35,6 +35,7 @@ import '../../keyvalue/application/key_value_actions.dart';
 import '../../mock_data/application/mock_data_actions.dart';
 import '../../mongo_sql/application/mongo_sql_actions.dart';
 import '../../monitor/application/monitor_actions.dart';
+import '../../crash_reports/application/open_external.dart';
 import '../../tasks/application/task_manager_actions.dart';
 import '../../transfer/application/transfer_actions.dart';
 import '../../workspace/domain/workspace_models.dart';
@@ -566,5 +567,12 @@ final builtinActionsProvider = Provider<List<AppAction>>(
     ...assistantActions(),
     ...approvalActions(),
     ...dashboardActions(),
+    AppAction(
+      id: 'crashReports.openFolder',
+      title: 'Open crash reports folder',
+      subtitle: 'Local crash reports; nothing is uploaded',
+      category: ActionCategory.view,
+      run: (_, ref) => ref.read(openCrashReportsFolderProvider)(),
+    ),
   ],
 );

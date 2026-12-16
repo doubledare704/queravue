@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
+
 	"github.com/google/uuid"
 
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
@@ -254,6 +256,7 @@ func (s *Scheduler) launch(ctx context.Context, ar *activeRun, job *queravuev1.J
 		defer close(ar.done)
 		defer func() {
 			if r := recover(); r != nil {
+				crashreport.Record("tasks: execute", r)
 				s.cfg.Logger.Error("tasks: execute panicked", "run", ar.run.ID, "job", ar.run.JobID, "frames", panicFrames())
 				s.release(ar)
 				if logger, ok := s.cfg.Logs.Active(ar.run.ID); ok {
