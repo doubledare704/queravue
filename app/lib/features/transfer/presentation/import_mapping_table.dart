@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../schema/domain/schema_models.dart';
 import '../application/import_state.dart';

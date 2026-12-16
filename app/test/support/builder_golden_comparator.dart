@@ -5,7 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 const _maxRasterizationDiff = 0.0002;
 
 class BuilderGoldenComparator extends LocalFileComparator {
-  BuilderGoldenComparator(super.testFile);
+  BuilderGoldenComparator(
+    super.testFile, {
+    this.maxDiff = _maxRasterizationDiff,
+  });
+
+  final double maxDiff;
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
@@ -15,7 +20,7 @@ class BuilderGoldenComparator extends LocalFileComparator {
     );
     try {
       // Rasterization can differ slightly between macOS runners.
-      if (result.passed || result.diffPercent <= _maxRasterizationDiff) {
+      if (result.passed || result.diffPercent <= maxDiff) {
         return true;
       }
       throw FlutterError(await generateFailureOutput(result, golden, basedir));

@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/core_client/gen/queravue/v1/explain.pb.dart';
 import 'package:queravue/features/explain/domain/plan_compare.dart';
 import 'package:queravue/features/explain/presentation/plan_compare_view.dart';
+
+import 'plan_golden.dart';
 
 PlanNode _scan(
   String label, {
@@ -52,9 +54,9 @@ void main() {
     expect(find.byKey(const Key('plan-compare-removed')), findsOneWidget);
     expect(find.byKey(const Key('plan-compare-added')), findsOneWidget);
     expect(find.text('cost 10 → 15 (+50%)'), findsOneWidget);
-    await expectLater(
+    await expectPlanGolden(
       find.byKey(const Key('frame')),
-      matchesGoldenFile('goldens/plan_compare.png'),
+      'goldens/plan_compare.png',
     );
   });
 

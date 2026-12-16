@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'builder_golden_comparator.dart';
@@ -35,24 +35,21 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final golden = File('${directory.path}/golden.png');
       await golden.writeAsBytes(await imageWithChangedPixels(0));
-      final comparator = BuilderGoldenComparator(
-        Uri.file('${directory.path}/test.dart'),
-      );
-
-      expect(
-        await comparator.compare(
-          await imageWithChangedPixels(100),
-          Uri.parse('golden.png'),
-        ),
-        isTrue,
-      );
-      await expectLater(
-        comparator.compare(
-          await imageWithChangedPixels(300),
-          Uri.parse('golden.png'),
-        ),
-        throwsFlutterError,
-      );
+      final testFile = Uri.file('${directory.path}/test.dart');
+      final path = Uri.parse('golden.png');
+      for (final (comparator, limit) in [
+        (BuilderGoldenComparator(testFile), 200),
+        (BuilderGoldenComparator(testFile, maxDiff: 0.000012), 12),
+      ]) {
+        expect(
+          await comparator.compare(await imageWithChangedPixels(limit), path),
+          isTrue,
+        );
+        await expectLater(
+          comparator.compare(await imageWithChangedPixels(limit + 1), path),
+          throwsFlutterError,
+        );
+      }
     });
   });
 }

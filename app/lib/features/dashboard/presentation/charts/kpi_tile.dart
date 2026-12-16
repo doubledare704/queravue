@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:queravue/core_client/gen/queravue/v1/dashboard.pb.dart' as pb;
 
 import 'chart_format.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +17,7 @@ import 'package:queravue/features/workspace/domain/workspace_models.dart';
 import '../../support/fake_query_repository.dart';
 import '../../support/shell_workspace_fakes.dart';
 import 'plan_fixture.dart';
+import 'plan_golden.dart';
 
 class _Connected extends CoreStatusController {
   @override
@@ -140,9 +141,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await expectLater(
+    await expectPlanGolden(
       find.byKey(_frame),
-      matchesGoldenFile('goldens/plan_tab_read_only.png'),
+      'goldens/plan_tab_read_only.png',
     );
   });
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/core_client/gen/queravue/v1/explain.pb.dart';
@@ -8,6 +8,7 @@ import 'package:queravue/features/explain/presentation/plan_tree.dart';
 import 'package:queravue/features/explain/presentation/plan_view.dart';
 
 import 'plan_fixture.dart';
+import 'plan_golden.dart';
 
 const _frame = Key('plan-frame');
 
@@ -59,10 +60,7 @@ void main() {
           .semanticLabel,
       'Has finding',
     );
-    await expectLater(
-      find.byKey(_frame),
-      matchesGoldenFile('goldens/plan_tree.png'),
-    );
+    await expectPlanGolden(find.byKey(_frame), 'goldens/plan_tree.png');
 
     await tester.tap(find.text('Most time spent fetching documents.'));
     await tester.pumpAndSettle();
@@ -82,10 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     final canvas = tester.state<DiagramCanvasState>(find.byType(DiagramCanvas));
     final initial = canvas.scale;
-    await expectLater(
-      find.byKey(_frame),
-      matchesGoldenFile('goldens/plan_graph.png'),
-    );
+    await expectPlanGolden(find.byKey(_frame), 'goldens/plan_graph.png');
     await tester.tap(find.byTooltip('Zoom in'));
     await tester.pumpAndSettle();
     expect(canvas.scale, greaterThan(initial));
