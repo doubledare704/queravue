@@ -56,6 +56,9 @@ const (
 	CapTopology Capability = "topology"
 	// CapCollectionManager: CollectionManager (Iteration 16, ADR 0034).
 	CapCollectionManager Capability = "collection_manager"
+	// CapUserManager: UserManager (Iteration 19, ADR 0043). No engine declares
+	// it yet.
+	CapUserManager Capability = "user_manager"
 )
 
 // CapabilitiesWithoutInterface lists capabilities that core implements on its

@@ -109,7 +109,7 @@ Code explains itself through naming. Files stay small; comments do not pad them.
 
 ## Security
 - Secrets only in the OS keychain via `internal/secrets`. Config files hold references, not passwords.
-- Core listens on a Unix socket (macOS/Linux) or loopback + random token (Windows); reject requests without the token.
+- Core listens on an `AF_UNIX` socket on every OS, including Windows (ADR 0029), in a user-only `run/` directory; reject requests without the token.
 - Connections flagged `production` default to read-only in the MCP server and require confirmation for destructive statements in the UI.
 
 ## Working agreement for agents

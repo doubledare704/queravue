@@ -1,0 +1,8 @@
+Queravue
+Copyright 2026 The Queravue authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product bundles third-party software under its own licences. The Dart
+package re_editor is vendored in app/third_party/re_editor with its licence file kept next to
+it. The complete third-party list is generated in CI and shown in About.
