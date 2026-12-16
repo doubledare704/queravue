@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../../assistant/application/assistant_panel_controller.dart';
+import '../../assistant/presentation/assistant_entry_points.dart';
+import '../../assistant/presentation/assistant_panel.dart';
 import '../../dashboard/application/dashboard_tab_opener.dart';
 import '../../dashboard/presentation/dashboard_flows.dart';
 import '../../explain/presentation/explain_menu.dart';
@@ -66,6 +69,9 @@ class _QueryTabViewState extends ConsumerState<QueryTabView> {
       return SqlQueryBuilderView(tab: widget.tab);
     }
 
+    final assistantOpen = ref.watch(
+      assistantPanelProvider(widget.tab.id).select((s) => s.open),
+    );
     final cs = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return Column(
@@ -82,6 +88,7 @@ class _QueryTabViewState extends ConsumerState<QueryTabView> {
             children: [
               ExplainMenu(tab: widget.tab),
               ScheduleButton(tab: widget.tab),
+              AssistantToggle(tab: widget.tab),
             ],
           ),
           onOpenBuilder: canBuild
@@ -128,9 +135,19 @@ class _QueryTabViewState extends ConsumerState<QueryTabView> {
             ),
           ),
         Expanded(
-          child: EditorOverOutput(
-            editor: SqlEditor(tab: widget.tab),
-            output: QueryResultArea(tabId: widget.tab.id, run: run),
+          child: Row(
+            children: [
+              Expanded(
+                child: EditorOverOutput(
+                  editor: SqlEditor(tab: widget.tab),
+                  output: QueryResultArea(tabId: widget.tab.id, run: run),
+                ),
+              ),
+              if (assistantOpen) ...[
+                const VerticalDivider(width: 1),
+                SizedBox(width: 360, child: AssistantPanel(tab: widget.tab)),
+              ],
+            ],
           ),
         ),
       ],
@@ -380,11 +397,18 @@ class QueryResultArea extends ConsumerWidget {
           key: const Key('run-message'),
           color: isError ? cs.errorContainer : cs.surfaceContainerHigh,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: SelectableText(
-            message,
-            style: text.bodySmall!.copyWith(
-              color: isError ? cs.onErrorContainer : cs.onSurface,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: SelectableText(
+                  message,
+                  style: text.bodySmall!.copyWith(
+                    color: isError ? cs.onErrorContainer : cs.onSurface,
+                  ),
+                ),
+              ),
+              if (isError) FixWithAssistantButton(tabId: tabId),
+            ],
           ),
         ),
       );

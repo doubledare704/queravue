@@ -12,9 +12,35 @@ class FakeAssistantRepository implements AssistantRepository {
     AssistantModelInfo(id: 'm-big', displayName: 'Big one'),
   ];
   var _next = 1;
+  AssistantFailure? listError;
+
+  final asks = <AssistantAsk>[];
+  var events = <AssistantEvent>[];
+  Stream<AssistantEvent>? liveStream;
+  var preview = const ContextPreview(
+    sections: [(title: 'Schema', text: 'public.orders(id int)')],
+    tables: ['public.orders'],
+    estimatedTokens: 42,
+    local: false,
+  );
 
   @override
-  Future<List<AssistantProviderConfig>> listProviders() async => [...providers];
+  Future<ContextPreview> previewContext(AssistantAsk ask) async {
+    asks.add(ask);
+    return preview;
+  }
+
+  @override
+  Stream<AssistantEvent> generate(AssistantAsk ask) {
+    asks.add(ask);
+    return liveStream ?? Stream.fromIterable(events);
+  }
+
+  @override
+  Future<List<AssistantProviderConfig>> listProviders() async {
+    if (listError case final e?) throw e;
+    return [...providers];
+  }
 
   @override
   Future<AssistantProviderConfig> saveProvider(
