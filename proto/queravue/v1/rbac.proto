@@ -1,0 +1,378 @@
+syntax = "proto3";
+
+package queravue.v1;
+
+// RbacService lists, previews and changes users, roles and grants (ADR 0043).
+// It needs the "user_manager" capability on the session's engine; without it
+// every call returns RBAC_ERROR_KIND_UNSUPPORTED. Changes are structured
+// (RbacChange): the UI never sends SQL, core builds the statements. Failures
+// the user can act on are returned in-band as RbacError. Unknown sessions are
+// NOT_FOUND. RBAC is never reachable over MCP.
+service RbacService {
+  // ListPrincipals returns users and roles, paged.
+  rpc ListPrincipals(ListPrincipalsRequest) returns (ListPrincipalsResponse);
+
+  // DescribePrincipal returns one principal's attributes and memberships.
+  rpc DescribePrincipal(DescribePrincipalRequest) returns (DescribePrincipalResponse);
+
+  // ListGrants returns grants of one principal or on one object, paged.
+  rpc ListGrants(ListGrantsRequest) returns (ListGrantsResponse);
+
+  // PreviewChange validates a change and returns the redacted script it
+  // would run, plus warnings. Nothing is changed.
+  rpc PreviewChange(PreviewChangeRequest) returns (PreviewChangeResponse);
+
+  // ApplyChange runs a previewed change. On a production connection it needs
+  // confirmed; a self-lockout needs confirmed_self_lockout.
+  rpc ApplyChange(ApplyChangeRequest) returns (ApplyChangeResponse);
+}
+
+// RbacErrorKind classifies an RBAC failure.
+enum RbacErrorKind {
+  // Unclassified failure.
+  RBAC_ERROR_KIND_UNSPECIFIED = 0;
+  // The engine or server version has no RBAC support for this call.
+  RBAC_ERROR_KIND_UNSUPPORTED = 1;
+  // The session's login lacks a privilege; hint names it.
+  RBAC_ERROR_KIND_PERMISSION_DENIED = 2;
+  // The server state changed since PreviewChange, or the token is unknown or
+  // does not match the change. Preview again.
+  RBAC_ERROR_KIND_PREVIEW_STALE = 3;
+  // Production connection: nothing changed. Repeat with confirmed=true after
+  // the user agrees.
+  RBAC_ERROR_KIND_CONFIRMATION_REQUIRED = 4;
+  // The change may lock the session's own login out. Nothing changed. Repeat
+  // with confirmed_self_lockout=true after the user agrees.
+  RBAC_ERROR_KIND_SELF_LOCKOUT_CONFIRMATION_REQUIRED = 5;
+  // The target is a built-in principal and cannot be edited.
+  RBAC_ERROR_KIND_BUILT_IN = 6;
+}
+
+// RbacError describes why an RBAC call did not complete.
+message RbacError {
+  // Failure class.
+  RbacErrorKind kind = 1;
+  // Human-readable detail, safe to show. Never contains a password.
+  string message = 2;
+  // For PERMISSION_DENIED: the privilege or role that fixes it.
+  string hint = 3;
+}
+
+// PrincipalKind says what a principal is.
+enum PrincipalKind {
+  // Unset.
+  PRINCIPAL_KIND_UNSPECIFIED = 0;
+  // Can log in.
+  PRINCIPAL_KIND_USER = 1;
+  // Groups privileges; may also be able to log in on some engines.
+  PRINCIPAL_KIND_ROLE = 2;
+}
+
+// PrincipalRef names one principal.
+message PrincipalRef {
+  // User or role name.
+  string name = 1;
+  // MySQL and MariaDB host pattern, for example "%"; empty elsewhere.
+  string host = 2;
+  // Mongo authentication database; empty elsewhere.
+  string database = 3;
+}
+
+// PrincipalAttribute is one engine-specific attribute.
+message PrincipalAttribute {
+  // Stable key, for example "login", "superuser", "connection_limit",
+  // "valid_until", "account_locked".
+  string key = 1;
+  // Value as text.
+  string value = 2;
+}
+
+// Principal is a user or role.
+message Principal {
+  // Identity.
+  PrincipalRef ref = 1;
+  // User or role.
+  PrincipalKind kind = 2;
+  // True for system principals (pg_*, mysql.*, Mongo built-in roles). They
+  // are listed, grouped and locked.
+  bool built_in = 3;
+  // True for the login the session is connected as.
+  bool is_session_login = 4;
+  // Attributes in display order.
+  repeated PrincipalAttribute attributes = 5;
+}
+
+// Membership says a principal is a member of a role.
+message Membership {
+  // The role granted.
+  PrincipalRef role = 1;
+  // Member may grant the role on.
+  bool admin_option = 2;
+  // Member inherits the role's privileges automatically.
+  bool inherit = 3;
+}
+
+// GrantObjectKind says what a grant applies to.
+enum GrantObjectKind {
+  // Unset.
+  GRANT_OBJECT_KIND_UNSPECIFIED = 0;
+  // Whole server or cluster.
+  GRANT_OBJECT_KIND_GLOBAL = 1;
+  // Database.
+  GRANT_OBJECT_KIND_DATABASE = 2;
+  // Schema.
+  GRANT_OBJECT_KIND_SCHEMA = 3;
+  // Table or view.
+  GRANT_OBJECT_KIND_TABLE = 4;
+  // Column of a table.
+  GRANT_OBJECT_KIND_COLUMN = 5;
+  // Function or procedure.
+  GRANT_OBJECT_KIND_ROUTINE = 6;
+  // Sequence.
+  GRANT_OBJECT_KIND_SEQUENCE = 7;
+  // Mongo collection.
+  GRANT_OBJECT_KIND_COLLECTION = 8;
+}
+
+// GrantObject names what a grant applies to.
+message GrantObject {
+  // Object type.
+  GrantObjectKind kind = 1;
+  // Qualified path, outermost first, for example ["public", "orders"] or
+  // ["shop", "orders", "total"] for a column. Empty for GLOBAL.
+  repeated string path = 2;
+}
+
+// Grant gives one principal privileges on one object.
+message Grant {
+  // Who holds the privileges.
+  PrincipalRef grantee = 1;
+  // What they apply to.
+  GrantObject object = 2;
+  // Privilege names as the engine spells them, for example "SELECT".
+  repeated string privileges = 3;
+  // Grantee may pass the privileges on.
+  bool grant_option = 4;
+  // Set when the grant is effective through a role; empty when direct.
+  PrincipalRef inherited_from = 5;
+}
+
+// ListPrincipalsRequest pages principals.
+message ListPrincipalsRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Case-insensitive name filter; empty matches all.
+  string search = 2;
+  // Page size; 0 means 500, larger values are capped at 500.
+  uint32 page_size = 3;
+  // next_page_token of the previous response; empty for the first page.
+  string page_token = 4;
+}
+
+// ListPrincipalsResponse is one page of principals.
+message ListPrincipalsResponse {
+  // Principals ordered by name.
+  repeated Principal principals = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // Set when the call failed.
+  RbacError error = 3;
+}
+
+// DescribePrincipalRequest names the principal.
+message DescribePrincipalRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Principal to describe.
+  PrincipalRef ref = 2;
+}
+
+// DescribePrincipalResponse holds the principal and its roles.
+message DescribePrincipalResponse {
+  // The principal.
+  Principal principal = 1;
+  // Roles the principal is a direct member of.
+  repeated Membership memberships = 2;
+  // Set when the call failed.
+  RbacError error = 3;
+}
+
+// ListGrantsRequest asks for grants by principal or by object.
+message ListGrantsRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Exactly one scope.
+  oneof scope {
+    // All grants a principal holds, direct and inherited.
+    PrincipalRef principal = 2;
+    // All grants on an object.
+    GrantObject object = 3;
+  }
+  // Page size; 0 means 500, larger values are capped at 500.
+  uint32 page_size = 4;
+  // next_page_token of the previous response; empty for the first page.
+  string page_token = 5;
+}
+
+// ListGrantsResponse is one page of grants.
+message ListGrantsResponse {
+  // Grants in a stable order.
+  repeated Grant grants = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // Set when the call failed.
+  RbacError error = 3;
+}
+
+// CreatePrincipal creates a user or role.
+message CreatePrincipal {
+  // Name to create.
+  PrincipalRef ref = 1;
+  // User or role.
+  PrincipalKind kind = 2;
+  // Initial attributes.
+  repeated PrincipalAttribute attributes = 3;
+  // Initial password, if any. Excluded from history, logs, previews and
+  // audit.
+  string password = 4;
+}
+
+// AlterPrincipal changes attributes.
+message AlterPrincipal {
+  // Target.
+  PrincipalRef ref = 1;
+  // Attributes to set; others are untouched.
+  repeated PrincipalAttribute attributes = 2;
+}
+
+// DropPrincipal drops a user or role.
+message DropPrincipal {
+  // Target.
+  PrincipalRef ref = 1;
+}
+
+// GrantPrivileges grants privileges on an object.
+message GrantPrivileges {
+  // Who receives them.
+  PrincipalRef grantee = 1;
+  // What they apply to.
+  GrantObject object = 2;
+  // Privilege names.
+  repeated string privileges = 3;
+  // Grantee may pass them on.
+  bool grant_option = 4;
+}
+
+// RevokePrivileges revokes privileges on an object.
+message RevokePrivileges {
+  // Who loses them.
+  PrincipalRef grantee = 1;
+  // What they applied to.
+  GrantObject object = 2;
+  // Privilege names.
+  repeated string privileges = 3;
+}
+
+// SetMembership adds or removes a role membership.
+message SetMembership {
+  // The member.
+  PrincipalRef member = 1;
+  // The role.
+  PrincipalRef role = 2;
+  // True grants the role, false revokes it.
+  bool granted = 3;
+  // With granted: member may grant the role on.
+  bool admin_option = 4;
+}
+
+// SetPassword changes a password.
+message SetPassword {
+  // Target.
+  PrincipalRef ref = 1;
+  // New password. Excluded from history, logs, previews and audit.
+  string password = 2;
+}
+
+// RbacChange is one structured change. Core builds the statements.
+message RbacChange {
+  // Exactly one operation.
+  oneof operation {
+    // Create a user or role.
+    CreatePrincipal create_principal = 1;
+    // Alter attributes.
+    AlterPrincipal alter_principal = 2;
+    // Drop a user or role.
+    DropPrincipal drop_principal = 3;
+    // Grant privileges.
+    GrantPrivileges grant = 4;
+    // Revoke privileges.
+    RevokePrivileges revoke = 5;
+    // Add or remove a membership.
+    SetMembership set_membership = 6;
+    // Change a password.
+    SetPassword set_password = 7;
+  }
+}
+
+// RbacWarningKind classifies a preview warning.
+enum RbacWarningKind {
+  // Unset.
+  RBAC_WARNING_KIND_UNSPECIFIED = 0;
+  // The connection is flagged production; apply needs confirmed.
+  RBAC_WARNING_KIND_PRODUCTION = 1;
+  // The change may lock the session's own login out; apply needs
+  // confirmed_self_lockout.
+  RBAC_WARNING_KIND_SELF_LOCKOUT = 2;
+  // The target is built in.
+  RBAC_WARNING_KIND_BUILT_IN = 3;
+}
+
+// RbacWarning is something the user must see before applying.
+message RbacWarning {
+  // Class.
+  RbacWarningKind kind = 1;
+  // Human-readable detail.
+  string message = 2;
+}
+
+// PreviewChangeRequest carries the change to preview.
+message PreviewChangeRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // The change.
+  RbacChange change = 2;
+}
+
+// PreviewChangeResponse is the preview.
+message PreviewChangeResponse {
+  // Token to pass to ApplyChange with the same change.
+  string preview_token = 1;
+  // Statements or commands, with passwords shown as ********.
+  string script = 2;
+  // Warnings to show before applying.
+  repeated RbacWarning warnings = 3;
+  // Set when the change cannot be previewed.
+  RbacError error = 4;
+}
+
+// ApplyChangeRequest applies a previewed change.
+message ApplyChangeRequest {
+  // Session id from SessionService.
+  string session_id = 1;
+  // Token from PreviewChange.
+  string preview_token = 2;
+  // The same change that was previewed.
+  RbacChange change = 3;
+  // The user confirmed a production change.
+  bool confirmed = 4;
+  // The user confirmed a possible self-lockout.
+  bool confirmed_self_lockout = 5;
+}
+
+// ApplyChangeResponse reports the outcome.
+message ApplyChangeResponse {
+  // The redacted script that ran; also what history records.
+  string script = 1;
+  // Set when nothing was applied.
+  RbacError error = 2;
+}
