@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -79,6 +81,7 @@ func recoverStream(log *slog.Logger) grpc.StreamServerInterceptor {
 
 func panicError(log *slog.Logger, method string, r any) error {
 	log.Error("panic in handler", "method", method, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+	crashreport.Record("panic in handler", r)
 	return status.Error(codes.Internal, "internal error")
 }
 

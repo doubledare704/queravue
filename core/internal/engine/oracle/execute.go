@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/engine/sqlutil"
 	"github.com/doubledare704/queravue/core/internal/sqlsplit"
@@ -37,6 +38,7 @@ func (c *Conn) Execute(ctx context.Context, stmt engine.Statement, sink engine.R
 		sum.Duration = time.Since(start)
 		if r := recover(); r != nil {
 			slog.Error("oracle: execute panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			crashreport.Record("oracle: execute panic", r)
 			err = &engine.Error{Kind: engine.KindUnknown, Engine: ID, Op: "execute", Msg: "internal error while running the statement"}
 		}
 	}()

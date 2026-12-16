@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/doubledare704/queravue/core/internal/changesource"
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/engine/postgres/logical"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
@@ -114,6 +115,7 @@ func copyParallelWave(
 			defer func() {
 				if r := recover(); r != nil {
 					log.Error("syncpg initial copy panic", "panic", r, "stack", string(debug.Stack()))
+					crashreport.Record("syncpg initial copy panic", r)
 					setErr(fmt.Errorf("syncpg: initial copy panic: %v", r))
 				}
 			}()

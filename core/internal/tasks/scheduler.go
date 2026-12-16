@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/tasks/schedule"
 )
@@ -149,6 +150,7 @@ func (s *Scheduler) Start(ctx context.Context) error {
 		defer s.wg.Done()
 		defer func() {
 			if r := recover(); r != nil {
+				crashreport.Record("tasks: scheduler loop", r)
 				s.cfg.Logger.Error("tasks: scheduler loop panicked", "panic", fmt.Sprint(r))
 			}
 		}()

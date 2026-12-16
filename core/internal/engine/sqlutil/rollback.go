@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"time"
+
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 )
 
 // RollbackWithTimeout rolls back tx in a background goroutine and waits at most timeout.
@@ -24,6 +26,7 @@ func RollbackContext(ctx context.Context, tx *sql.Tx) error {
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("sqlutil: rollback panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+				crashreport.Record("sqlutil: rollback panic", r)
 				done <- fmt.Errorf("sqlutil: rollback panic: %v", r)
 			}
 		}()
