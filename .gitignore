@@ -46,3 +46,4 @@ dev/demo.sqlite
 
 # Dev TLS/SSH material (dev/tls/gen.sh)
 dev/tls/out/
+site/
