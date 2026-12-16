@@ -233,8 +233,10 @@ func serveCore(p coreParams) error {
 		return fmt.Errorf("open mcp audit log: %w", err)
 	}
 	defer func() { _ = mcpAudit.Close() }()
+	mcpApprovals := mcp.NewApprovals(mcp.ApprovalsConfig{Notifier: notify.NewDesktopNotifier(), Log: log})
+	defer mcpApprovals.Close()
 	mcpServer := mcp.NewServer(mcp.Config{
-		Backend: mcp.ServiceBackend{Connections: connSvc}, History: histStore, Audit: mcpAudit, Log: log,
+		Backend: mcp.ServiceBackend{Connections: connSvc}, History: histStore, Audit: mcpAudit, Log: log, Approvals: mcpApprovals,
 	})
 
 	spools, err := results.NewManager(results.DefaultBaseDir(), *spoolCap, log)
@@ -351,6 +353,7 @@ func serveCore(p coreParams) error {
 		Connections:     connSvc,
 		Mcp:             mcpServer,
 		McpAuditPath:    mcpAuditPath,
+		McpApprovals:    mcpApprovals,
 		Assistant:       assistant.NewRegistry(actualConfigDir, secretStore, nil),
 		Sessions:        sessions,
 		Results:         spools,

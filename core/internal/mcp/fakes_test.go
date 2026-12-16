@@ -171,7 +171,19 @@ func (b *fakeBackend) List(context.Context) ([]connections.Connection, error) {
 	if b.panicOnList {
 		panic("boom")
 	}
-	return b.recs, nil
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]connections.Connection(nil), b.recs...), nil
+}
+
+func (b *fakeBackend) setAccess(id string, access connections.McpAccess, production bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := range b.recs {
+		if b.recs[i].ID == id {
+			b.recs[i].McpAccess, b.recs[i].Production = access, production
+		}
+	}
 }
 func (b *fakeBackend) Descriptor(id string) (engine.Descriptor, bool) {
 	d, ok := descriptors[id]
