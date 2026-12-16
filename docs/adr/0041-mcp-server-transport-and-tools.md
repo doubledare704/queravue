@@ -1,6 +1,6 @@
 # ADR 0041 — MCP server: transport and tools
 
-**Status:** Proposed · 2026-12-15 · Owner sign-off on iteration 18 D1 and D7 (option a). §1 and §5 updated with the spike S1 result. To be implemented in iteration 18 (PR 2, PR 3).
+**Status:** Accepted · 2026-12-16 · Proposed 2026-12-15 with owner sign-off on iteration 18 D1 and D7 (option a); §1 and §5 updated with the spike S1 result (#200). Implemented in iteration 18: tools PR 2 (#206), transport and bridge PR 3 (#207), `execute` PR 4 (#211), app PR 7 (#203) and PR 9 (#212), exit tests PR 10a (#213), measurements PR 10b (#214). User guide: `docs/mcp.md`; internals: `docs/mcp-bridge.md`.
 
 ## Context
 AI clients such as Claude Code and Cursor should be able to list connections, read schemas and run read-only queries through Queravue, under the same safety rules as dashboard tiles (ADR 0038). Clients start MCP servers as a stdio child process. Core already runs as a long-lived background agent with a descriptor and a token file (ADR 0028, 0029). Related: ADR 0022, 0026, 0028, 0029, 0033, 0038, 0042.
@@ -16,5 +16,12 @@ AI clients such as Claude Code and Cursor should be able to list connections, re
 ## Consequences
 - Policy, protocol and audit live in one process; the bridge stays trivial and stateless.
 - `queravued mcp` depends on a running core; it starts the agent in process mode when none runs.
-- The MCP server allocates nothing until a client connects, so idle agent memory does not grow.
+- The MCP server allocates no heap until a client connects, but the SDK is linked into every `queravued`, so idle memory grew (see "As built").
 - The SDK sits behind one package so client and spec churn stays contained.
+
+## As built (2026-12-16)
+- **Idle memory re-baselined (owner decision, 2026-12-16).** Same-day release builds, before = `637ecfa`, after = `b1ddee7` (`docs/perf/iteration-18.md`): app plus core idle 202.5 to 210.8 MiB (+8.3; core 39.8 to 46.7, app +1.1); idle agent 35.5 to 43.5 MiB (+8.0), plain core 35.7 to 43.0. The causes are `anthropic-sdk-go` (ADR 0040; +5.4 MiB RSS, +16 MiB binary) and this SDK (+2.3 MiB RSS, +1.9 MiB binary). Package init heap grew only 0.35 MiB, so lazy construction does not help: the cost is the larger binary. **The idle budgets are now 43.5 MiB for the agent and 210.8 MiB for app plus core**, replacing 35 MiB (ADR 0028) and the iteration 17 figure; the PRD's 150 MB idle target stays unmet.
+- **One idle MCP client** costs the agent +1.4 to +1.6 MiB (budget +5). Each client also starts a `queravued mcp` bridge, a separate process of about 40 MiB RSS.
+- **`run_query`** adds p50 8.1 ms and p95 10.0 to 10.5 ms through the bridge (budget 10 ms, at the limit) and allocates 4.9 MiB per call against a 2 MiB budget, about 3.7 MiB server side (the SDK's output validation, response marshalling and row decoding). Not changed; it is churn, not retained memory.
+- **`describe_schema`** on 500 tables: first page p50 116 ms (budget 300 ms).
+- **Mongo** has no engine-enforced read-only context: safety rests on `find` or `aggregate` only and the stage allowlist.

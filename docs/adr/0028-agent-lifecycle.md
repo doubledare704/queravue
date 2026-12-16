@@ -30,5 +30,6 @@ Iteration 15 runs scheduled jobs while the UI is closed. Today `queravued` is a 
 ## Deviations from the proposal
 - Registration gained `--mode=process` (a detached child, no OS registration), `--label` and `--dry-run`, so the exit test and CI never touch the real `com.queravue.agent` label. The mode is persisted in `agent-service.json` and used by later `start`/`status`/`uninstall`.
 - The idle budget of 35 MiB is missed by a little: 36.5 MiB on a release build (Apple Silicon, `docs/perf/iteration-15.md`). Recorded as a known gap, not hidden by raising the budget here.
+- Re-baselined 2026-12-16 (iteration 18): the idle agent budget is now 43.5 MiB on a release build (35.5 MiB before iteration 18, +8.0 MiB from `anthropic-sdk-go` and the MCP Go SDK; see ADR 0041 and `docs/perf/iteration-18.md`). It replaces the 35 MiB above.
 - Only the macOS registration was run for real (`make test-agent-launchd`); the systemd unit and the Windows logon task are golden-file and CI-task tested.
 - Spike S1 amendments (no `ProcessType Background`, wall-clock slices) are in the Decision text above.

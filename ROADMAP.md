@@ -228,13 +228,27 @@ A follow-up closed the layout gaps: tabs drag between groups, `⌘1` to `⌘4` f
 - ~~Dashboard tabs are not restored after an app restart.~~ Fixed in PR 193; the exit test checks it.
 - Not built: query parameters, a dashboard time range, alerts, metric history across restarts, Mongo and SQL Server starters.
 
-### It. 18 — AI assistant + MCP server
-- Providers: Anthropic/OpenAI-compatible APIs + Ollama; keys stored in the keychain.
-- NL → SQL/MQL with schema context, explain/optimize query, fix error.
-- MCP server in core: list connections, describe schema, run read-only queries; per-connection opt-in; write access needs explicit approval.
-- **Done when:** Claude Code / Cursor can query a dev DB via Queravue's MCP server, and prod-flagged connections are refused.
+### It. 18 — AI assistant + MCP server ✅ done
+- ✅ Providers: Anthropic/OpenAI-compatible APIs + Ollama; keys stored in the keychain.
+- ✅ NL → SQL/MQL with schema context, explain/optimize query, fix error.
+- ✅ MCP server in core: list connections, describe schema, run read-only queries; per-connection opt-in; write access needs explicit approval.
+- **Status:** done (2026-12-16). Plan: `docs/plans/iteration-18.md`; ADRs 0040 to 0042 (accepted); user guides `docs/assistant.md` and `docs/mcp.md`; bridge internals `docs/mcp-bridge.md`; protocol version 18. Done: S1 spike (#200), PR 0 (contract and ADRs, #199), PR 1 (read-only guard moved to `internal/readonly`, #198; `mcp_access` and policy, #202), PR 2 (MCP tools, #206), PR 3 (`McpService.Session` and the `queravued mcp` bridge, #207), PR 4 (write approvals and `execute`, #211), PR 5 (assistant providers, #204), PR 6 (context builder, `Generate`, `PreviewContext`, #205), PR 7 (settings, #203), PR 8 (assistant panel, #208), PR 9 (approval dialog and audit tab, #212), PR 10 (exit tests and core refusal of the assistant on production, #213; measurements, quality corpus and harnesses, #214; docs and status, this PR).
+- ✅ **Done when:** Claude Code / Cursor can query a dev DB via Queravue's MCP server, and prod-flagged connections are refused. Proven with a Go MCP client over `queravued mcp`; the by-hand Claude Code and Cursor run is still open (see gaps).
 
-**Plan:** `docs/plans/iteration-18.md` (owner signed off D1 to D7 on 2026-12-15). Decisions in ADRs 0040 (assistant providers and data boundary), 0041 (MCP transport and tools) and 0042 (MCP access policy and write approval); protocol version 18.
+**Exit tests (PR 10a):** `make test-e2e-mcp` starts `queravued mcp` as a child over stdio against docker PostgreSQL: `list_connections` shows only `dev` and `rw`, `describe_schema` and `run_query` work, a `DELETE` is refused with `NOT_READ_ONLY` and changes nothing, every tool on `prod` returns `PRODUCTION_REFUSED` (config also edited by hand), `execute` runs only after approval and `deny`, a 120 s fake-clock timeout and a missing approver each refuse, and the audit log and history pass the canary check. `make test-e2e-assistant` uses a fake provider: ask, fix and explain land as diffs and run nothing, the request body passes the canary check, and core refuses the assistant on a production connection.
+
+**Performance (PR 10b, [details](docs/perf/iteration-18.md#pr-10-measurements-2026-12-16)):** same-day release builds before (`637ecfa`) and after (`b1ddee7`). Idle app plus core 202.5 to 210.8 MiB (+8.3, all in core: 39.8 to 46.7), idle agent 35.5 to 43.5 MiB (+8.0). Cause: `anthropic-sdk-go` (+5.4 MiB RSS, +16 MiB binary) and the MCP Go SDK (+2.3 MiB); init heap grew only 0.35 MiB, so lazy construction would not help. **Owner decision 2026-12-16: re-baseline** (ADRs 0028 and 0041): the agent idle budget is now 43.5 MiB, app plus core 210.8 MiB; the PRD 150 MB idle target stays unmet. One idle MCP client adds 1.4 to 1.6 MiB to the agent (budget +5). `run_query` overhead p50 8.1 ms, p95 10.0 to 10.5 ms (limit 10) and 4.9 MiB allocated per call (budget 2); `describe_schema` on 500 tables p50 116 ms (300); context builder 0.23 ms (50); panel build p95 1.5 ms, app RSS +13 MiB (+15). Ollama `gemma4:12b-it-qat`: first token p50 3.2 s, 23 of 23 corpus cases correct.
+
+**Known gaps (carry forward):**
+- **Manual client run pending the owner:** Claude Code and Cursor listing, describing and querying `dev` and refused on `prod` by hand (`docs/perf/iteration-18-mcp-run.md` does not exist). Claude Code 2.1.346 handshook with the S1 spike; Cursor has never been run.
+- **No live provider run:** Anthropic and OpenAI time to first token and quality are not measured (no key); the quality corpus has 23 cases, not the planned 40, and passed on one local model only. `TestLive*` run when a key is set.
+- **Bridge tests fail goleak with `-count` above 1** (six `TestBridge*` tests in `core/internal/mcp`); a single run passes.
+- **Lint:** 3 gosec findings make `golangci-lint` fail on two packages: G302 at `core/internal/agent/dirs.go:70` and G402 at `core/internal/netpath/tls.go:70` and `:72`.
+- **Mongo read-only is not engine-enforced:** safety rests on `find` or `aggregate` only plus the stage allowlist (no `$out`, `$merge`, `$function`, `$accumulator`, `$where`).
+- **Assistant:** the first-send confirmation to a non-local provider is kept per app run, not persisted; `AssistantRequest` has no database field (the session's catalog is used); on production it is off with no per-connection override (ADR 0040 §4 said "until enabled"); no tool loop; `EstimateTokens` undercounts large schemas by about 37% on Ollama's `gemma4`, and Ollama's default 4,096-token context rejects a 500-table prompt with HTTP 400 until `OLLAMA_CONTEXT_LENGTH` is raised.
+- **Perf, open:** `run_query` p95 sits at its 10 ms limit and allocates 4.9 MiB per call (the SDK's output validation and double JSON encoding are the first suspects, not profiled on CPU); agent wake-ups with a client attached, `run_query` under sustained load, `Source.Load` on 500 tables and panel raster time were not measured. Each MCP client runs its own `queravued mcp` process (about 40 MiB RSS).
+- **Not built:** loopback HTTP transport, `READ` on production (plan Q1), saved queries and dashboards over MCP (Q2), an assistant tool loop (Q3), Redis over MCP, "allow always" for approvals.
+- Re-checked and not reproduced on 2026-12-16 (Flutter 3.47.9): the explain plan goldens and `core_supervisor_test` pass.
 
 ### It. 19 — RBAC dashboard + release hardening
 - Users/roles/grants view and editor (Postgres, MySQL, Mongo).

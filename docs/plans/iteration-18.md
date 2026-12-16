@@ -1,6 +1,6 @@
 # Iteration 18 plan — AI assistant + MCP server
 
-**Status:** Approved · 2026-12-15 · Protocol version 18 · ADRs 0040 to 0042 (proposed). Owner signed off D1 to D7 on 2026-12-15, all as recommended (option a). S1 and PR 0 done.
+**Status:** Done · 2026-12-16 · Protocol version 18 · ADRs 0040 to 0042 (accepted). Owner signed off D1 to D7 on 2026-12-15, all as recommended (option a). S1, PR 0 to PR 10 done; the manual Claude Code and Cursor run is open (ROADMAP, known gaps). Idle budgets re-baselined 2026-12-16.
 
 ## Goal (from ROADMAP)
 - Providers: Anthropic and OpenAI-compatible APIs plus Ollama; keys stored in the keychain.
@@ -112,7 +112,7 @@ Additive, protocol version 18:
 - Contract first (AGENTS.md rule 2): `buf lint` and `buf breaking` clean; generated code committed.
 
 ## Dependencies
-- `github.com/anthropics/anthropic-sdk-go` (MIT, v1.84.0, added in PR 5; about +4.9 MiB in the core binary, see `docs/perf/iteration-18.md`): the official SDK for the Anthropic provider (streaming, structured output, refusal fallbacks, typed errors).
+- `github.com/anthropics/anthropic-sdk-go` (MIT, v1.84.0, added in PR 5; the spike read +4.9 MiB, the release core grew +5.4 MiB RSS and +16 MiB binary, see `docs/perf/iteration-18.md`): the official SDK for the Anthropic provider (streaming, structured output, refusal fallbacks, typed errors).
 - The official MCP Go SDK (`github.com/modelcontextprotocol/go-sdk`, v1.9.1, Apache-2.0 with older parts MIT): confirmed by S1; added in PR 3.
 - No Dart dependency planned.
 
@@ -141,7 +141,7 @@ S1 and PR 0 first. Then lanes run in parallel: **C** (core), **A** (app). PR 10 
 | 7 | A | Settings: providers (add, test, model pick, key), per-connection MCP access, MCP setup snippets, audit list | widget tests on fakes; production toggle disabled with its reason |
 | 8 | A | Assistant panel: ask, streamed reply, accept as diff, fix error, explain and optimize from the plan view, "Show what will be sent", cancel, palette actions and shortcuts | widget tests; goldens light and dark; nothing runs without the user pressing Run |
 | 9 | A | Approval dialog and notification; pending approvals survive tab switches; timeout shown | widget tests; e2e approve and deny with a real core · **Done:** approvals controller, queued dialog, chords and palette entries, audit tab on `ListAudit`; widget tests and goldens on fakes; the real-core approve and deny e2e needs the bridge and a macOS device and is covered by PR 10's `make test-e2e-mcp` |
-| 10 | — | Exit e2e, manual Claude Code and Cursor run, perf runs, docs (`docs/assistant.md`, `docs/mcp.md`), ROADMAP status and known gaps, ADR status | exit criteria recorded and green |
+| 10 | — | Exit e2e, manual Claude Code and Cursor run, perf runs, docs (`docs/assistant.md`, `docs/mcp.md`), ROADMAP status and known gaps, ADR status | exit criteria recorded and green | · **Done:** PR 10a (#213): `make test-e2e-mcp` and `make test-e2e-assistant`, core refuses the assistant on production; PR 10b (#214): measurements, quality corpus, harnesses; PR 10c: `docs/assistant.md`, `docs/mcp.md`, ADRs accepted, ROADMAP. Open: the by-hand Claude Code and Cursor run (`iteration-18-mcp-run.md` not written), live-provider runs (no key)
 
 Order: S1 runs while PR 0 is drafted (ADR 0041 §5 waits on it). After PR 0: PR 1 and PR 5 start together, then PR 2 and PR 6. PR 3 needs 2. PR 4 needs 3. PR 7 needs PR 0 stubs (fakes first). PR 8 needs 6 and 7. PR 9 needs 4 and 7. PR 10 needs everything.
 
