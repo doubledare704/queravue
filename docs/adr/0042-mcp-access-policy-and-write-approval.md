@@ -1,6 +1,6 @@
 # ADR 0042 — MCP access policy and write approval
 
-**Status:** Proposed · 2026-12-15 · Owner sign-off on iteration 18 D2 and D3 (option a). To be implemented in iteration 18 (PR 1, PR 4, PR 7, PR 9).
+**Status:** Accepted · 2026-12-16 · Proposed 2026-12-15 with owner sign-off on iteration 18 D2 and D3 (option a). Implemented in iteration 18: guard move PR 1a (#198), `mcp_access` and policy PR 1b (#202), settings PR 7 (#203), approvals and `execute` PR 4 (#211), approval dialog and audit tab PR 9 (#212), exit tests PR 10a (#213). User guide: `docs/mcp.md`.
 
 ## Context
 Serving databases to AI clients must be opt-in per connection, must never touch production and must never write without a person approving the exact statement. Rows returned to a client can carry prompt injection, so the client itself cannot be the one asking for approval. Related: ADR 0013, 0032, 0038, 0041.
@@ -16,3 +16,8 @@ Serving databases to AI clients must be opt-in per connection, must never touch 
 - The exit criterion "prod-flagged connections are refused" holds by construction in core, not by UI state.
 - Writes need the app running; a headless agent can only serve reads.
 - `READ` on production is a 1.x question (plan Q1), not a v1 option.
+
+## As built (2026-12-16)
+- Revocation is polled: every 2 s core re-reads the connection and resolves a waiting approval as `REVOKED`, and the policy is checked again after a decision, so a revoke racing a click wins (`docs/mcp-bridge.md`).
+- At most 20 approvals wait at once; a late watcher first receives everything still pending. `NO_APPROVER` fails at once when no `WatchApprovals` stream is attached.
+- The exit test (`make test-e2e-mcp`) covers `PRODUCTION_REFUSED` with a hand-edited config, `NOT_READ_ONLY` on `run_query`, and approve, deny, timeout and no approver on `execute`. The manual Claude Code and Cursor run is not recorded yet.
