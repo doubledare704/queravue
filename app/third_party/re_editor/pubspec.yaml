@@ -8,8 +8,10 @@ environment:
   sdk: ">=2.17.3 <4.0.0"
 
 dependencies:
+  cupertino_ui: ^1.0.0
   flutter:
     sdk: flutter
+  material_ui: ^1.1.0
   re_highlight: ^0.0.3
   isolate_manager: ^4.1.5+1
 

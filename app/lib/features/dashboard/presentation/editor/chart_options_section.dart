@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core_client/gen/queravue/v1/query.pb.dart' as q;
 import '../../domain/chart_suggestions.dart';

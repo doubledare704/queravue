@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core_client/gen/queravue/v1/keyvalue.pb.dart';

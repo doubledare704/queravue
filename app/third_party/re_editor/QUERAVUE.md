@@ -3,7 +3,12 @@
 Upstream: https://pub.dev/packages/re_editor (MIT, Reqable). Only `lib/`, the
 license and the package metadata are copied.
 
-Patches, all in `lib/src/_code_editable.dart`:
+## Local patches
+
+- `lib/src/re_editor.dart` and `pubspec.yaml` use the extracted Material and
+  Cupertino packages. The autocomplete popup and the app must share the same
+  `Material` widget type for ink responses to find their ancestor.
+
 - `_onCodeUserInputChanged` opened the autocomplete popup after
   `Future.delayed(50 ms)`. The popup now opens in the post-frame callback of the frame that
   laid out the typed text (a microtask is too early: the caret position of the new
@@ -18,5 +23,5 @@ Patches, all in `lib/src/_code_editable.dart`:
   the editor auto-inserted, as it already did for brackets. Typing `'abc'` left
   a stray `'` because the closing quote opened a new pair.
 
-To update: copy the new upstream `lib/`, re-apply the patch, bump the version
+To update: copy the new upstream `lib/`, re-apply the patches, bump the version
 here and in `pubspec.yaml`.
