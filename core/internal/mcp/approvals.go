@@ -93,6 +93,10 @@ func NewApprovals(cfg ApprovalsConfig) *Approvals {
 func (a *Approvals) Close() {
 	a.mu.Lock()
 	a.closed = true
+	for id, p := range a.pending {
+		delete(a.pending, id)
+		p.outcome <- queravuev1.ApprovalOutcome_APPROVAL_OUTCOME_CANCELLED
+	}
 	for w := range a.watchers {
 		delete(a.watchers, w)
 		close(w.events)

@@ -12,6 +12,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/doubledare704/queravue/core/internal/connections"
 	"github.com/doubledare704/queravue/core/internal/history"
 )
 
@@ -62,6 +63,9 @@ func NewServer(cfg Config) *mcpsdk.Server {
 	}
 	srv := mcpsdk.NewServer(&mcpsdk.Implementation{Name: serverName, Version: serverVersion}, &mcpsdk.ServerOptions{Instructions: serverInstructs})
 	srv.AddReceivingMiddleware(s.recoverPanics)
+	if s.approvals != nil {
+		srv.AddReceivingMiddleware(s.filterExecuteTool)
+	}
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{Name: "list_connections",
 		Description: "List the connections you may use: id, name, engine and access level."}, s.listConnections)
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{Name: "describe_schema",
@@ -88,6 +92,41 @@ func (s *server) recoverPanics(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		}()
 		return next(ctx, method, req)
 	}
+}
+
+func (s *server) filterExecuteTool(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		res, err := next(ctx, method, req)
+		if err != nil || method != "tools/list" {
+			return res, err
+		}
+		listRes, ok := res.(*mcpsdk.ListToolsResult)
+		if !ok || s.hasWritableConnection(ctx) {
+			return res, err
+		}
+		filtered := *listRes
+		filtered.Tools = make([]*mcpsdk.Tool, 0, len(listRes.Tools))
+		for _, t := range listRes.Tools {
+			if t.Name != "execute" {
+				filtered.Tools = append(filtered.Tools, t)
+			}
+		}
+		return &filtered, nil
+	}
+}
+
+func (s *server) hasWritableConnection(ctx context.Context) bool {
+	all, err := s.backend.List(ctx)
+	if err != nil {
+		s.log.Error("mcp: list connections", "err", err)
+		return false
+	}
+	for _, rec := range all {
+		if !rec.Production && rec.McpAccess == connections.McpAccessReadWrite && s.served(rec) {
+			return true
+		}
+	}
+	return false
 }
 
 type call struct {

@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/explain"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/readonly"
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 )
 
 type executeIn struct {
@@ -83,6 +83,9 @@ func (s *server) classifyForApproval(ctx context.Context, id, text string) (stat
 	if err != nil {
 		return text, "", invalid("execute takes exactly one statement")
 	}
+	if t.dialect.Lexer() == sqlsplit.MSSQL && readonly.HasSecondTSQLStatement(stmt) {
+		return text, "", invalid("execute takes exactly one statement")
+	}
 	return stmt, classify(t.dialect.Lexer(), stmt), nil
 }
 
@@ -101,12 +104,18 @@ func (s *server) awaitDecision(ctx context.Context, id string, p *pendingWrite, 
 			return outcomeError(queravuev1.ApprovalOutcome_APPROVAL_OUTCOME_CANCELLED)
 		case <-expiry.C():
 			s.approvals.resolve(id, queravuev1.ApprovalOutcome_APPROVAL_OUTCOME_TIMED_OUT)
+			return outcomeError(<-p.outcome)
 		case <-poll.C():
 			if s.stillWritable(ctx, connID) == nil {
 				poll = s.approvals.clock.NewTimer(revokeCheckPeriod)
 				continue
 			}
+			if ctx.Err() != nil {
+				s.approvals.resolve(id, queravuev1.ApprovalOutcome_APPROVAL_OUTCOME_CANCELLED)
+				return outcomeError(queravuev1.ApprovalOutcome_APPROVAL_OUTCOME_CANCELLED)
+			}
 			s.approvals.resolve(id, queravuev1.ApprovalOutcome_APPROVAL_OUTCOME_REVOKED)
+			return outcomeError(<-p.outcome)
 		}
 	}
 }
@@ -142,16 +151,15 @@ func outcomeError(o queravuev1.ApprovalOutcome) *toolError {
 
 // runWrite re-checks the live policy, so an approval never outlives a revoke.
 func (s *server) runWrite(ctx context.Context, c *call, id, statement string) (executeOut, *toolError) {
+	if terr := s.stillWritable(ctx, id); terr != nil {
+		return executeOut{}, terr
+	}
 	t, terr := s.open(ctx, c, id, true)
 	if terr != nil {
 		return executeOut{}, terr
 	}
 	defer t.close()
-	decision, err := readonly.McpPolicy(ctx, t.rec, t.conn)
-	if err != nil {
-		return executeOut{}, accessError(err)
-	}
-	if !decision.Writes {
+	if !t.writes {
 		return executeOut{}, revoked()
 	}
 	// decision.Execute may be the read-only executor; an approved write needs the plain one.
@@ -164,20 +172,10 @@ func (s *server) runWrite(ctx context.Context, c *call, id, statement string) (e
 	sink := &countingSink{}
 	sum, err := ex.Execute(runCtx, engine.Statement{SQL: statement}, sink)
 	if err != nil {
-		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-			return executeOut{}, refuse(queravuev1.McpErrorKind_MCP_ERROR_KIND_TIMEOUT, "the statement ran past its timeout and was cancelled", "")
-		}
-		return executeOut{}, refuse(queravuev1.McpErrorKind_MCP_ERROR_KIND_QUERY_FAILED, "the statement failed: "+engineMessage(err), "")
+		return executeOut{}, s.failure(runCtx, "execute", err)
 	}
 	c.rows = uint64(max(sum.RowsAffected, 0))
 	return executeOut{RowsAffected: sum.RowsAffected, ElapsedMS: uint32(sum.Duration.Milliseconds()), Notices: sum.Notices}, nil //nolint:gosec // bounded by MaxTimeout
-}
-
-func engineMessage(err error) string {
-	if e, ok := errorsAsEngine(err); ok {
-		return e.Msg
-	}
-	return "see Queravue's log"
 }
 
 type countingSink struct{}

@@ -125,3 +125,39 @@ func TestGuardRefusesEverythingElse(t *testing.T) {
 		}
 	}
 }
+
+func TestHasSecondTSQLStatement(t *testing.T) {
+	rejected := []string{
+		"SELECT 1 DROP TABLE users",
+		"UPDATE t SET a = 1 DROP TABLE users",
+		"UPDATE t SET a = 1 UPDATE t SET b = 2",
+		"DELETE FROM t DELETE FROM u",
+		"INSERT INTO t VALUES (1) EXEC sp",
+		"SELECT 1 SELECT 2",
+		"ALTER TABLE t DROP TABLE users",
+		"UPDATE t SET a = 1 SET @x = 2",
+	}
+	for _, stmt := range rejected {
+		if !HasSecondTSQLStatement(stmt) {
+			t.Errorf("HasSecondTSQLStatement(%q) = false, want true", stmt)
+		}
+	}
+
+	accepted := []string{
+		"UPDATE t SET a = 1 WHERE id = 1",
+		"DELETE FROM t WHERE id = 1",
+		"INSERT INTO t (a) VALUES (1)",
+		"INSERT INTO t (a) SELECT a FROM s",
+		"WITH c AS (SELECT 1) UPDATE t SET a = 1",
+		"ALTER TABLE t DROP COLUMN old_col",
+		"CREATE VIEW v AS SELECT 1",
+		"SELECT 1 UNION ALL SELECT 2",
+		"MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.a = s.a WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)",
+		"GRANT SELECT, UPDATE ON t TO app_user",
+	}
+	for _, stmt := range accepted {
+		if HasSecondTSQLStatement(stmt) {
+			t.Errorf("HasSecondTSQLStatement(%q) = true, want false", stmt)
+		}
+	}
+}

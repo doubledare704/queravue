@@ -11,6 +11,8 @@ import (
 
 	"github.com/doubledare704/queravue/core/internal/connections"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/sqldialect"
+	"github.com/doubledare704/queravue/core/internal/sqlsplit"
 	"github.com/doubledare704/queravue/core/internal/tasks"
 )
 
@@ -92,6 +94,12 @@ func (f *fakeNotifier) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.ns)
+}
+
+func (f *fakeNotifier) snapshot() []tasks.Notification {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]tasks.Notification(nil), f.ns...)
 }
 
 type approvalRig struct {
@@ -199,10 +207,12 @@ func TestExecuteApproved(t *testing.T) {
 	if ran := r.conn.executions(); len(ran) != 1 || ran[0] != "plain" {
 		t.Errorf("executions: %v", ran)
 	}
-	if r.notifier.count() != 1 {
-		t.Errorf("notifications: %d", r.notifier.count())
+	r.approvals.notifyGroup.Wait()
+	ns := r.notifier.snapshot()
+	if len(ns) != 1 {
+		t.Fatalf("notifications: %d", len(ns))
 	}
-	if n := r.notifier.ns[0]; strings.Contains(n.Title+n.Detail, "UPDATE") {
+	if n := ns[0]; strings.Contains(n.Title+n.Detail, "UPDATE") {
 		t.Errorf("notification holds statement text: %+v", n)
 	}
 	assertAudited(t, r, "execute", "", "write")
@@ -307,8 +317,11 @@ func TestExecuteApprovalAfterRevokeDoesNotRun(t *testing.T) {
 	p := r.pendingOne(events)
 	r.backend.setAccess("c1", connections.McpAccessRead, false)
 	r.approvals.Decide(p.GetId(), queravuev1.ApprovalDecision_APPROVAL_DECISION_APPROVE)
-	if got := errorKind(r.result(done)); got == "" {
-		t.Error("the write ran after access was lowered")
+	if got := errorKind(r.result(done)); got != "REVOKED" {
+		t.Errorf("kind %q, want REVOKED", got)
+	}
+	if r.backend.openCount() != 1 {
+		t.Errorf("openCount = %d, want 1", r.backend.openCount())
 	}
 	if len(r.conn.executions()) != 0 {
 		t.Error("the write ran after access was lowered")
@@ -432,5 +445,101 @@ func TestNotificationsAreRateLimited(t *testing.T) {
 	r.approvals.notifyGroup.Wait()
 	if got := r.notifier.count(); got != 2 {
 		t.Errorf("notifications: %d, want 2", got)
+	}
+}
+
+func TestExecuteAdvertisedOnlyWithWritableConnection(t *testing.T) {
+	toolNames := func(t *testing.T, session *mcpsdk.ClientSession) map[string]bool {
+		t.Helper()
+		res, err := session.ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatalf("ListTools: %v", err)
+		}
+		names := make(map[string]bool, len(res.Tools))
+		for _, tool := range res.Tools {
+			names[tool.Name] = true
+		}
+		return names
+	}
+
+	r := newApprovalRig(t, connections.McpAccessRead, false)
+	if names := toolNames(t, r.session); len(names) != 4 || names["execute"] {
+		t.Fatalf("read-only tools = %v", names)
+	}
+
+	r.backend.setAccess("c1", connections.McpAccessReadWrite, true)
+	if names := toolNames(t, r.session); len(names) != 4 || names["execute"] {
+		t.Fatalf("production read_write tools = %v", names)
+	}
+
+	r.backend.setAccess("c1", connections.McpAccessReadWrite, false)
+	if names := toolNames(t, r.session); len(names) != 5 || !names["execute"] {
+		t.Fatalf("non-production read_write tools = %v", names)
+	}
+
+	r.backend.setAccess("c1", connections.McpAccessRead, false)
+	if names := toolNames(t, r.session); len(names) != 4 || names["execute"] {
+		t.Fatalf("downgraded tools = %v", names)
+	}
+}
+
+func TestApprovalsCloseUnblocksPendingExecute(t *testing.T) {
+	r := newApprovalRig(t, connections.McpAccessReadWrite, false)
+	events, stop := r.approvals.Watch()
+	defer stop()
+	done := r.executeAsync(writeSQL)
+	r.pendingOne(events)
+	r.approvals.Close()
+	if got := errorKind(r.result(done)); got == "" {
+		t.Error("expected error after Close")
+	}
+	if len(r.conn.executions()) != 0 {
+		t.Error("a closed write ran")
+	}
+}
+
+func TestExecuteRefusesTSQLBatchWithoutSemicolon(t *testing.T) {
+	r := newApprovalRig(t, connections.McpAccessReadWrite, false)
+	r.conn.dialect = sqldialect.For(sqlsplit.MSSQL)
+	r.backend.mu.Lock()
+	r.backend.recs[0].EngineID = "mssql"
+	r.backend.mu.Unlock()
+	events, stop := r.approvals.Watch()
+	defer stop()
+
+	for _, sql := range []string{"SELECT 1 DROP TABLE users", "UPDATE t SET a = 1 DROP TABLE users"} {
+		if got := errorKind(r.result(r.executeAsync(sql))); got != "INVALID_ARGUMENTS" {
+			t.Errorf("execute(%q) kind = %q, want INVALID_ARGUMENTS", sql, got)
+		}
+		select {
+		case ev := <-events:
+			t.Errorf("queued %q: %+v", sql, ev)
+		default:
+		}
+	}
+}
+
+func TestExecuteCancelDuringRevokePoll(t *testing.T) {
+	r := newApprovalRig(t, connections.McpAccessReadWrite, false)
+	events, stop := r.approvals.Watch()
+	defer stop()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := r.executeAsyncCtx(ctx, writeSQL)
+	p := r.pendingOne(events)
+
+	r.backend.mu.Lock()
+	r.backend.onList = func(listCtx context.Context) error {
+		cancel()
+		<-listCtx.Done()
+		return listCtx.Err()
+	}
+	r.backend.mu.Unlock()
+
+	r.clock.advance(revokeCheckPeriod)
+	r.result(done)
+	ev := r.next(events).GetResolved()
+	if ev.GetId() != p.GetId() || ev.GetOutcome() != queravuev1.ApprovalOutcome_APPROVAL_OUTCOME_CANCELLED {
+		t.Errorf("resolved: %+v, want CANCELLED", ev)
 	}
 }

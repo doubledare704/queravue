@@ -257,6 +257,9 @@ func Serve(ctx context.Context, cfg Config) error {
 
 	log.Info("shutting down")
 	close(draining)
+	if cfg.McpApprovals != nil {
+		cfg.McpApprovals.Close()
+	}
 	stopped := make(chan struct{})
 	go func() {
 		srv.GracefulStop()
