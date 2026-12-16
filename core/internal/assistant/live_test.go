@@ -8,6 +8,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 )
 
 // Run with: go test -tags live ./internal/assistant -run Live
@@ -45,4 +47,22 @@ func TestLiveOllama(t *testing.T) {
 		t.Skip("OLLAMA_MODEL not set")
 	}
 	liveGenerate(t, newOpenAI(Config{Kind: KindOllama, Model: model}, "", http.DefaultClient))
+}
+
+func TestLiveFirstTokenWith500Tables(t *testing.T) {
+	model := os.Getenv("OLLAMA_MODEL")
+	if model == "" {
+		t.Skip("OLLAMA_MODEL not set")
+	}
+	built := Build(fixture500(), Question{Task: queravuev1.AssistantTask_ASSISTANT_TASK_GENERATE_QUERY, Prompt: "total of orders per customer"}, Scrubber{})
+	p := newOpenAI(Config{Kind: KindOllama, Model: model}, "", http.DefaultClient)
+	for i := range 4 {
+		ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+		res, err := p.Generate(ctx, built.Prompt, func(string) {})
+		cancel()
+		if err != nil {
+			t.Fatalf("generate: %v", err)
+		}
+		t.Logf("run %d: about %d prompt tokens (%d tables), first token %d ms, %d input tokens, %d output tokens", i+1, built.EstimatedTokens, len(built.Tables), res.Usage.FirstTokenMillis, res.Usage.InputTokens, res.Usage.OutputTokens)
+	}
 }
