@@ -1,7 +1,5 @@
 import 'package:queravue/features/assistant/data/assistant_repository.dart';
 import 'package:queravue/features/assistant/domain/assistant_models.dart';
-import 'package:queravue/features/history/data/history_repository.dart';
-import 'package:queravue/features/history/domain/history_models.dart';
 
 class FakeAssistantRepository implements AssistantRepository {
   final providers = <AssistantProviderConfig>[];
@@ -76,21 +74,4 @@ class FakeAssistantRepository implements AssistantRepository {
   @override
   Future<List<AssistantModelInfo>> listModels(String providerId) async =>
       models;
-}
-
-class FakeHistoryRepository implements HistoryRepository {
-  FakeHistoryRepository(this.items);
-
-  final List<HistoryItem> items;
-
-  @override
-  Future<HistoryPage> listHistory({
-    String? connectionId,
-    String? searchQuery,
-    int limit = 50,
-    int offset = 0,
-  }) async => HistoryPage(items: items, totalCount: items.length);
-
-  @override
-  Future<void> clearHistory([String? connectionId]) async {}
 }

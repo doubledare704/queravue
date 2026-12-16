@@ -8,6 +8,7 @@ import 'features/editor/application/layout_persistence.dart';
 import 'features/editor/presentation/workspace.dart';
 import 'features/gridfs/data/gridfs_preview_files.dart';
 import 'features/keybindings/application/keybindings_controller.dart';
+import 'features/mcp/presentation/approvals_flows.dart';
 import 'features/workspace/presentation/left_sidebar.dart';
 import 'shared/actions/action_shortcuts.dart';
 import 'shared/panes/pane_sizes.dart';
@@ -73,43 +74,45 @@ class HomeScreen extends ConsumerWidget {
       child: ActionShortcuts(
         registry: registry,
         enabledActionIds: enabledActionIdsProvider,
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            body: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (panes.sidebarVisible) ...[
-                  SizedBox(
-                    width: panes.sidebarWidth,
-                    child: const LeftSidebar(),
-                  ),
-                  MouseRegion(
-                    cursor: SystemMouseCursors.resizeColumn,
-                    child: GestureDetector(
-                      key: const Key('sidebar-divider'),
-                      behavior: HitTestBehavior.opaque,
-                      onHorizontalDragUpdate: (d) => ref
-                          .read(paneSizesProvider.notifier)
-                          .dragSidebar(d.delta.dx),
-                      onDoubleTap: ref
-                          .read(paneSizesProvider.notifier)
-                          .toggleSidebar,
-                      child: SizedBox(
-                        width: 5,
-                        child: VerticalDivider(
+        child: ApprovalsHost(
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              body: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (panes.sidebarVisible) ...[
+                    SizedBox(
+                      width: panes.sidebarWidth,
+                      child: const LeftSidebar(),
+                    ),
+                    MouseRegion(
+                      cursor: SystemMouseCursors.resizeColumn,
+                      child: GestureDetector(
+                        key: const Key('sidebar-divider'),
+                        behavior: HitTestBehavior.opaque,
+                        onHorizontalDragUpdate: (d) => ref
+                            .read(paneSizesProvider.notifier)
+                            .dragSidebar(d.delta.dx),
+                        onDoubleTap: ref
+                            .read(paneSizesProvider.notifier)
+                            .toggleSidebar,
+                        child: SizedBox(
                           width: 5,
-                          thickness: 1,
-                          color: Theme.of(context).colorScheme.outlineVariant,
+                          child: VerticalDivider(
+                            width: 5,
+                            thickness: 1,
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
+                  const Expanded(child: Workspace()),
                 ],
-                const Expanded(child: Workspace()),
-              ],
+              ),
+              bottomNavigationBar: const StatusBar(),
             ),
-            bottomNavigationBar: const StatusBar(),
           ),
         ),
       ),

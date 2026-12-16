@@ -29,6 +29,7 @@ import '../../gridfs/application/gridfs_actions.dart';
 import '../../assistant/application/assistant_actions.dart';
 import '../../assistant/presentation/assistant_settings_dialog.dart';
 import '../../history/presentation/history_dialog.dart';
+import '../../mcp/application/approvals_actions.dart';
 import '../../keybindings/presentation/keybindings_dialog.dart';
 import '../../keyvalue/application/key_value_actions.dart';
 import '../../mock_data/application/mock_data_actions.dart';
@@ -563,6 +564,7 @@ final builtinActionsProvider = Provider<List<AppAction>>(
     ...explainActions(),
     ...planFileActions(),
     ...assistantActions(),
+    ...approvalActions(),
     ...dashboardActions(),
   ],
 );
