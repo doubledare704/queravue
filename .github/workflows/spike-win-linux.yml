@@ -85,6 +85,8 @@ jobs:
           foreach ($agent in 'off','on') {
             "=== QUERAVUE_AGENT=$agent"
             $env:QUERAVUE_AGENT = $agent
+            # The default lookup misses queravued.exe (first run proved it); point at it to find the next break.
+            $env:QUERAVUE_CORE_BIN = (Resolve-Path "$env:BUNDLE\\queravued.exe").Path
             $exe = Resolve-Path "$env:BUNDLE\queravue.exe"
             $p = Start-Process $exe -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\app-$agent.out" -RedirectStandardError "$env:RUNNER_TEMP\app-$agent.err"
             Start-Sleep 20
