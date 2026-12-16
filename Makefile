@@ -118,6 +118,17 @@ test-perf-diagram: core ## Diagram budget: open, pan and zoom the 500-table sche
 test-e2e-transfer: db-up core ## CSV import, grid and CSV export on SQLite and the docker PostgreSQL
 	cd app && QUERAVUE_E2E=1 QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter test integration_test/transfer_test.dart -d macos
 
+test-perf-assistant: db-up core ## Iteration 18: assistant panel frame times while a fake provider streams 2,000 tokens (profile build)
+	cd app && QUERAVUE_E2E=1 QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter drive --profile -d macos --driver=test_driver/perf_driver.dart --target=integration_test/assistant_perf_test.dart
+
+perf-mcp: ## Iteration 18: agent RSS with and without an MCP client, run_query overhead, describe_schema on 500 tables
+	docker compose -f dev/docker-compose.yml --profile large-schema up -d --wait postgres
+	docker compose -f dev/docker-compose.yml --profile large-schema up postgres-large-seed
+	cd core && MCP_PERF=1 go test -tags integration -count=1 -v -timeout 20m -run 'TestIntegrationPerf(McpBridge|RunQueryOverhead)' ./cmd/queravued ./internal/mcp
+
+test-assistant-quality: db-up ## Iteration 18: NL-to-SQL corpus against OLLAMA_MODEL and/or ANTHROPIC_API_KEY (not a gate)
+	cd core && go test -tags quality -count=1 -v -timeout 30m -run 'TestQuality' ./internal/assistant
+
 test-perf-plan-graph: ## Plan graph budget: pan and zoom a 500-node plan (profile build, no core)
 	cd app && flutter drive --profile -d macos --driver=test_driver/perf_driver.dart --target=integration_test/plan_graph_perf_test.dart
 
@@ -145,6 +156,9 @@ perf-sync: ## Iteration 16: sync throughput, lag, RSS, retained WAL (about 20 mi
 
 perf-idle-core: ## Idle core RSS for REF (default HEAD); run for two refs to compare, e.g. make perf-idle-core REF=7d8a132
 	dev/perf-idle-core.sh $(REF)
+
+perf-idle-agent: ## Idle agent RSS for REF (default HEAD); run for two refs to compare
+	dev/perf-idle-agent.sh $(REF)
 
 perf-db-down: ## Remove the perf compose project and its volumes
 	dev/perf-compare-db.sh down
