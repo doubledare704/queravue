@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"time"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc"
 
 	"github.com/doubledare704/queravue/core/internal/agent"
@@ -67,6 +68,10 @@ type Config struct {
 	Agent *api.LiveAgentService
 	// Assistant backs AssistantService. Nil leaves every RPC Unimplemented.
 	Assistant *assistant.Registry
+	// Mcp serves McpService.Session and adds the "mcp" capability. Nil leaves Session Unimplemented.
+	Mcp *mcpsdk.Server
+	// McpAuditPath is the NDJSON audit log ListAudit reads.
+	McpAuditPath string
 	// StateDir holds data diff files; empty leaves compare_data off.
 	StateDir string
 	// RunMode is reported by Hello. Zero means child.
@@ -229,7 +234,10 @@ func Serve(ctx context.Context, cfg Config) error {
 	} else {
 		queravuev1.RegisterAssistantServiceServer(srv, queravuev1.UnimplementedAssistantServiceServer{})
 	}
-	queravuev1.RegisterMcpServiceServer(srv, api.NewMcpService())
+	queravuev1.RegisterMcpServiceServer(srv, api.NewMcpService(cfg.Mcp, cfg.McpAuditPath))
+	if cfg.Mcp != nil {
+		coreSvc.AddCapability(api.CapabilityMcp)
+	}
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(serveLis) }()
