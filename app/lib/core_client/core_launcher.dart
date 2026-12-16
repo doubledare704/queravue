@@ -42,6 +42,19 @@ class CoreLaunchException implements Exception {
   String toString() => 'CoreLaunchException: $message';
 }
 
+/// Where the build puts `queravued`: next to the app executable.
+@visibleForTesting
+String bundledCoreBinaryPath({
+  required String appExecutable,
+  required String operatingSystem,
+}) {
+  final windows = operatingSystem == 'windows';
+  final separator = windows ? r'\' : '/';
+  final dirEnd = appExecutable.lastIndexOf(separator);
+  final dir = dirEnd < 0 ? '.' : appExecutable.substring(0, dirEnd);
+  return '$dir$separator${windows ? 'queravued.exe' : 'queravued'}';
+}
+
 /// Launches the real `queravued` binary.
 ///
 /// The binary is looked up in `$QUERAVUE_CORE_BIN`, then next to the app
@@ -69,8 +82,10 @@ class ProcessCoreLauncher implements CoreLauncher {
   String resolveBinary() {
     final override = _binaryPath ?? Platform.environment['QUERAVUE_CORE_BIN'];
     if (override != null && override.isNotEmpty) return override;
-    final exeDir = File(Platform.resolvedExecutable).parent.path;
-    return '$exeDir/queravued';
+    return bundledCoreBinaryPath(
+      appExecutable: Platform.resolvedExecutable,
+      operatingSystem: Platform.operatingSystem,
+    );
   }
 
   @override
@@ -102,7 +117,13 @@ class ProcessCoreLauncher implements CoreLauncher {
       throw CoreLaunchException('spawn $binary: ${e.message}');
     }
 
-    final handle = _ProcessCoreHandle(process, dir, socketPath, token);
+    final handle = ProcessCoreHandle(
+      process,
+      dir,
+      socketPath,
+      token,
+      stopByClosingStdin: Platform.isWindows,
+    );
     try {
       await _waitForSocket(socketPath, handle.exitCode);
     } catch (_) {
@@ -145,8 +166,15 @@ class ProcessCoreLauncher implements CoreLauncher {
   }
 }
 
-class _ProcessCoreHandle implements CoreHandle {
-  _ProcessCoreHandle(this._process, this._dir, this.socketPath, this.token) {
+@visibleForTesting
+class ProcessCoreHandle implements CoreHandle {
+  ProcessCoreHandle(
+    this._process,
+    this._dir,
+    this.socketPath,
+    this.token, {
+    required this.stopByClosingStdin,
+  }) {
     // Core logs are structured JSON on stderr and never include secrets.
     _process.stderr
         .transform(utf8.decoder)
@@ -159,6 +187,9 @@ class _ProcessCoreHandle implements CoreHandle {
 
   final Process _process;
   final Directory _dir;
+
+  // Windows has no SIGTERM (Dart maps it to TerminateProcess); stdin EOF stops the core.
+  final bool stopByClosingStdin;
 
   @override
   final String socketPath;
@@ -184,7 +215,11 @@ class _ProcessCoreHandle implements CoreHandle {
 
   @override
   Future<void> shutdown({Duration timeout = const Duration(seconds: 3)}) async {
-    _process.kill(ProcessSignal.sigterm);
+    if (stopByClosingStdin) {
+      unawaited(_process.stdin.close().catchError((Object _) {}));
+    } else {
+      _process.kill(ProcessSignal.sigterm);
+    }
     try {
       await _process.exitCode.timeout(timeout);
       await _deleteDir(_dir);

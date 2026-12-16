@@ -87,11 +87,6 @@ class CoreEndpoint {
         return CoreEndpoint(address, port: port);
       }
     }
-    if (Platform.isWindows) {
-      throw ArgumentError(
-        'Windows core endpoint must be a loopback host:port address',
-      );
-    }
     return CoreEndpoint(
       InternetAddress(trimmed, type: InternetAddressType.unix),
     );
