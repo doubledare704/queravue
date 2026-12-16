@@ -42,7 +42,13 @@ class McpAuditController extends Notifier<McpAuditState> {
     return const McpAuditState(loading: true);
   }
 
+  Future<void> reload() {
+    state = const McpAuditState(loading: true);
+    return loadMore();
+  }
+
   Future<void> loadMore() async {
+    if (!ref.mounted) return;
     final before = state;
     if (before.entries.isNotEmpty && !before.hasMore) return;
     state = McpAuditState(

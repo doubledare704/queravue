@@ -19,7 +19,10 @@ class McpAuditTab extends ConsumerWidget {
       if (state.loading) {
         return const Center(child: CircularProgressIndicator());
       }
-      return Center(child: Text(state.error ?? 'No MCP calls yet.'));
+      if (state.error == null) {
+        return const Center(child: Text('No MCP calls yet.'));
+      }
+      return _Failed(message: state.error!);
     }
     final error = Theme.of(context).colorScheme.error;
     return ListView.builder(
@@ -68,7 +71,7 @@ class _Footer extends ConsumerWidget {
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (state.error != null) return Center(child: Text(state.error!));
+    if (state.error != null) return _Failed(message: state.error!);
     if (!state.hasMore) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -80,4 +83,24 @@ class _Footer extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _Failed extends ConsumerWidget {
+  const _Failed({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message),
+        TextButton(
+          onPressed: ref.read(mcpAuditProvider.notifier).reload,
+          child: const Text('Reload'),
+        ),
+      ],
+    ),
+  );
 }

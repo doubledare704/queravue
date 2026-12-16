@@ -12,13 +12,23 @@ String formatCountdown(Duration d) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+void _closeOwnRoute(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  if (route.isCurrent) {
+    Navigator.of(context).pop();
+  } else {
+    Navigator.of(context).removeRoute(route);
+  }
+}
+
 class ApprovalsDialog extends ConsumerWidget {
   const ApprovalsDialog({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(approvalsProvider.select((s) => s.queue.isEmpty), (_, empty) {
-      if (empty) Navigator.of(context).pop();
+      if (empty) _closeOwnRoute(context);
     });
     final state = ref.watch(approvalsProvider);
     final item = state.head;
@@ -44,27 +54,30 @@ class ApprovalsDialog extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 580),
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _Header(item: item, total: state.queue.length),
-                const SizedBox(height: 12),
-                _Details(request: item.request),
-                const SizedBox(height: 12),
-                _StatementBox(statement: item.request.statement),
-                if (state.error != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    state.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+            child: KeyedSubtree(
+              key: ValueKey(id),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Header(item: item, total: state.queue.length),
+                  const SizedBox(height: 12),
+                  _Details(request: item.request),
+                  const SizedBox(height: 12),
+                  _StatementBox(statement: item.request.statement),
+                  if (state.error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      state.error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
-                  ),
+                  ],
+                  const SizedBox(height: 16),
+                  _Actions(item: item, onDeny: deny),
                 ],
-                const SizedBox(height: 16),
-                _Actions(item: item, onDeny: deny),
-              ],
+              ),
             ),
           ),
         ),
@@ -226,6 +239,7 @@ class _Actions extends ConsumerWidget {
         ref.watch(approvalsNowProvider).value ??
         ref.watch(approvalsClockProvider)();
     final expired = item.request.remaining(now) == Duration.zero;
+    final busy = ref.watch(approvalsProvider.select((s) => s.headSubmitting));
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
@@ -246,13 +260,13 @@ class _Actions extends ConsumerWidget {
           FilledButton(
             key: const Key('approvals.deny'),
             autofocus: true,
-            onPressed: onDeny,
+            onPressed: busy ? null : onDeny,
             child: const Text('Deny'),
           ),
           const SizedBox(width: 8),
           OutlinedButton(
             key: const Key('approvals.approve'),
-            onPressed: expired
+            onPressed: expired || busy
                 ? null
                 : () => controller.decide(item.request.id, approve: true),
             child: const Text('Approve'),

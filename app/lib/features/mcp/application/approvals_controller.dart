@@ -30,26 +30,33 @@ class ApprovalsState {
   const ApprovalsState({
     this.queue = const [],
     this.dialogOpen = false,
+    this.submitting = const {},
     this.error,
   });
 
   final List<ApprovalItem> queue;
   final bool dialogOpen;
+  final Set<String> submitting;
   final String? error;
 
   ApprovalItem? get head => queue.firstOrNull;
 
   int get pendingCount => queue.where((i) => !i.ended).length;
 
-  bool get canDecide => head != null && !head!.ended;
+  bool get headSubmitting =>
+      head != null && submitting.contains(head!.request.id);
+
+  bool get canDecide => head != null && !head!.ended && !headSubmitting;
 
   ApprovalsState copyWith({
     List<ApprovalItem>? queue,
     bool? dialogOpen,
+    Set<String>? submitting,
     String? Function()? error,
   }) => ApprovalsState(
     queue: queue ?? this.queue,
     dialogOpen: dialogOpen ?? this.dialogOpen,
+    submitting: submitting ?? this.submitting,
     error: error == null ? this.error : error(),
   );
 }
@@ -61,6 +68,7 @@ class ApprovalsController extends Notifier<ApprovalsState> {
   StreamSubscription<ApprovalEvent>? _sub;
   Timer? _retry;
   var _attempt = 0;
+  var _generation = 0;
   DateTime? _attachedAt;
   final _outcomes = <String, ApprovalOutcome?>{};
 
@@ -74,7 +82,9 @@ class ApprovalsController extends Notifier<ApprovalsState> {
   }
 
   void _attach() {
-    if (_sub != null || !ref.mounted) return;
+    if (_sub != null || !ref.mounted || !ref.read(mcpAvailableProvider)) {
+      return;
+    }
     _attachedAt = ref.read(approvalsClockProvider)();
     try {
       _sub = ref
@@ -87,6 +97,7 @@ class ApprovalsController extends Notifier<ApprovalsState> {
   }
 
   void _detach() {
+    _generation++;
     _retry?.cancel();
     _retry = null;
     _sub?.cancel();
@@ -101,7 +112,12 @@ class ApprovalsController extends Notifier<ApprovalsState> {
     if (_attachedAt != null && now.difference(_attachedAt!) > _stableAfter) {
       _attempt = 0;
     }
-    state = state.copyWith(queue: const []);
+    _generation++;
+    state = state.copyWith(
+      queue: const [],
+      submitting: const {},
+      error: () => null,
+    );
     _retry = Timer(ref.read(approvalsBackoffProvider)(_attempt++), () {
       _retry = null;
       _attach();
@@ -119,6 +135,7 @@ class ApprovalsController extends Notifier<ApprovalsState> {
         state = state.copyWith(queue: queue);
       case ApprovalResolved(:final id, :final outcome):
         _remember(id, outcome);
+        if (state.submitting.contains(id)) return;
         state = state.copyWith(
           queue: [
             for (final i in state.queue)
@@ -136,35 +153,45 @@ class ApprovalsController extends Notifier<ApprovalsState> {
   }
 
   Future<void> decide(String id, {required bool approve}) async {
-    final index = state.queue.indexWhere((i) => i.request.id == id && !i.ended);
-    if (index < 0) return;
-    final item = state.queue[index];
+    final item = state.queue.where((i) => i.request.id == id).firstOrNull;
+    if (item == null || item.ended || state.submitting.contains(id)) return;
+    final now = ref.read(approvalsClockProvider)();
+    if (approve && item.request.remaining(now) == Duration.zero) return;
+    final generation = _generation;
     _outcomes.remove(id);
     state = state.copyWith(
-      queue: [...state.queue]..removeAt(index),
+      submitting: {...state.submitting, id},
       error: () => null,
     );
+    bool? applied;
+    Object? failure;
     try {
-      final applied = await ref
+      applied = await ref
           .read(mcpRepositoryProvider)
           .decide(id, approve: approve);
-      if (!applied) _insert(index, item.endedWith(_outcomes[id]));
     } catch (e) {
-      _insert(
-        index,
-        _outcomes.containsKey(id) ? item.endedWith(_outcomes[id]) : item,
-      );
-      if (ref.mounted) {
-        state = state.copyWith(error: () => 'Could not send the decision: $e');
-      }
+      failure = e;
     }
-  }
-
-  void _insert(int index, ApprovalItem item) {
-    if (!ref.mounted) return;
-    final queue = [...state.queue];
-    queue.insert(index.clamp(0, queue.length), item);
-    state = state.copyWith(queue: queue);
+    if (!ref.mounted || generation != _generation) return;
+    final submitting = {...state.submitting}..remove(id);
+    final queue = [
+      for (final i in state.queue)
+        if (i.request.id != id)
+          i
+        else if (applied ?? false)
+          null
+        else if (applied == false || _outcomes.containsKey(id))
+          i.endedWith(_outcomes[id])
+        else
+          i,
+    ].nonNulls.toList();
+    state = state.copyWith(
+      queue: queue,
+      submitting: submitting,
+      error: failure == null
+          ? null
+          : () => 'Could not send the decision: $failure',
+    );
   }
 
   void dismiss(String id) {
@@ -177,7 +204,8 @@ class ApprovalsController extends Notifier<ApprovalsState> {
   }
 
   void setDialogOpen(bool open) {
-    if (state.dialogOpen != open) state = state.copyWith(dialogOpen: open);
+    if (!ref.mounted || state.dialogOpen == open) return;
+    state = state.copyWith(dialogOpen: open);
   }
 }
 

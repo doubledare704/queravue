@@ -185,4 +185,36 @@ void main() {
     expect(find.textContaining('DENIED'), findsOneWidget);
     expect(find.text('Load more'), findsNothing);
   });
+
+  testWidgets('audit failure offers a reload from the first page', (
+    tester,
+  ) async {
+    final mcp = FakeMcpRepository()
+      ..auditError = StateError('stale token')
+      ..auditPages.add(
+        McpAuditPage(
+          entries: [
+            McpAuditEntry(
+              time: DateTime(2026, 1, 1),
+              clientName: 'cursor',
+              tool: 'run_query',
+              connectionId: 'dev',
+              classification: 'read',
+              errorKind: null,
+              rows: 1,
+              duration: Duration.zero,
+              fingerprint: 'f',
+            ),
+          ],
+          nextPageToken: '',
+        ),
+      );
+    await pump(tester, mcp: mcp);
+    await openTab(tester, 'MCP audit');
+    expect(find.textContaining('stale token'), findsOneWidget);
+    await tester.tap(find.text('Reload'));
+    await tester.pumpAndSettle();
+    expect(find.text('run_query · dev · read'), findsOneWidget);
+    expect(mcp.auditTokens, ['', '']);
+  });
 }

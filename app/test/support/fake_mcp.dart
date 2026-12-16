@@ -26,6 +26,7 @@ class FakeMcpRepository implements McpRepository {
   Completer<void>? decideGate;
   final auditPages = <McpAuditPage>[];
   final auditTokens = <String>[];
+  Object? auditError;
 
   StreamController<ApprovalEvent> get watcher => watchers.last;
 
@@ -51,6 +52,10 @@ class FakeMcpRepository implements McpRepository {
     String pageToken = '',
   }) async {
     auditTokens.add(pageToken);
-    return auditPages[auditTokens.length - 1];
+    if (auditError case final e?) {
+      auditError = null;
+      throw e;
+    }
+    return auditPages.removeAt(0);
   }
 }

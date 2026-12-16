@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,6 +267,121 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Could not send the decision'), findsOneWidget);
     expect(find.byKey(const Key('approvals.deny')), findsOneWidget);
+  });
+
+  testWidgets('the request stays put while its decision is in flight', (
+    tester,
+  ) async {
+    repo.applied = false;
+    repo.decideGate = Completer<void>();
+    await pump(tester);
+    await emit(tester, pending('a1'));
+    await emit(tester, pending('a2'));
+    await tester.tap(find.byKey(const Key('approvals.approve')));
+    await tester.pump();
+    expect(find.text('2 in queue'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('approvals.deny')))
+          .onPressed,
+      isNull,
+    );
+    repo.decideGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Someone else decided first.'), findsOneWidget);
+    expect(repo.decisions, [('a1', true)]);
+  });
+
+  testWidgets('a single request does not close the dialog while deciding', (
+    tester,
+  ) async {
+    repo.decideGate = Completer<void>();
+    repo.decideError = StateError('boom');
+    await pump(tester);
+    await emit(tester, pending('a1'));
+    await tester.tap(find.byKey(const Key('approvals.deny')));
+    await tester.pump();
+    expect(find.byType(Dialog), findsOneWidget);
+    repo.decideGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.textContaining('Could not send the decision'), findsOneWidget);
+  });
+
+  testWidgets('a decision finishing after a stream drop is ignored', (
+    tester,
+  ) async {
+    repo.decideGate = Completer<void>();
+    repo.decideError = StateError('connection lost');
+    await pump(tester);
+    await emit(tester, pending('a1'));
+    await tester.tap(find.byKey(const Key('approvals.deny')));
+    await tester.pump();
+    repo.watcher.addError(StateError('aborted'));
+    await tester.pump();
+    repo.decideGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    final state = container.read(approvalsProvider);
+    expect(state.queue, isEmpty);
+    expect(state.error, isNull);
+    await tester.pump(const Duration(seconds: 1));
+    await emit(tester, pending('b1'));
+    expect(state.queue, isEmpty);
+    expect(container.read(approvalsProvider).queue.single.request.id, 'b1');
+  });
+
+  testWidgets('Deny takes focus again when the queue advances', (tester) async {
+    await pump(tester);
+    await emit(tester, pending('a1'));
+    await emit(tester, pending('a2'));
+    Focus.of(tester.element(find.text('Approve'))).requestFocus();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('approvals.approve')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 in queue'), findsNothing);
+    expect(Focus.of(tester.element(find.text('Deny'))).hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('the approve chord does nothing once the countdown is zero', (
+    tester,
+  ) async {
+    await pump(tester);
+    await emit(tester, pending('a1', ttl: const Duration(seconds: 1)));
+    await tick(tester, const Duration(seconds: 1));
+    final chord = container
+        .read(actionRegistryProvider)
+        .bindings
+        .entries
+        .firstWhere((e) => e.value.id == 'mcp.approve')
+        .key;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.alt);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(chord.key);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.alt);
+    await tester.pump();
+    expect(repo.decisions, isEmpty);
+  });
+
+  testWidgets('closing leaves a route pushed above the dialog alone', (
+    tester,
+  ) async {
+    await pump(tester);
+    await emit(tester, pending('a1'));
+    final nav = Navigator.of(tester.element(find.byType(Dialog)));
+    nav.push(MaterialPageRoute<void>(builder: (_) => const Text('settings')));
+    await tester.pumpAndSettle();
+    repo.watcher.addError(StateError('aborted'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('settings'), findsOneWidget);
+    nav.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('home'), findsOneWidget);
   });
 
   testWidgets('a reconnect snapshot replaces what was pending', (tester) async {
