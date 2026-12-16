@@ -228,7 +228,7 @@ func serveCore(p coreParams) error {
 	defer func() { _ = histStore.Close() }()
 
 	mcpAuditPath := filepath.Join(actualConfigDir, "mcp-audit.ndjson")
-	mcpAudit, err := os.OpenFile(mcpAuditPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // path in the config dir
+	mcpAudit, err := agent.OpenRotatingFile(mcpAuditPath, mcp.AuditFileBytes, mcp.AuditFiles)
 	if err != nil {
 		return fmt.Errorf("open mcp audit log: %w", err)
 	}

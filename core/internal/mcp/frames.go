@@ -68,7 +68,7 @@ func ServeSession(ctx context.Context, srv *mcpsdk.Server, frames FrameFuncs) er
 		return fmt.Errorf("mcp: attach session: %w", err)
 	}
 	err = ss.Wait()
-	if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 		return nil
 	}
 	return fmt.Errorf("mcp: session: %w", err)

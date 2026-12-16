@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -183,5 +184,184 @@ func TestBridgeReportsDialFailureAsJSONRPCError(t *testing.T) {
 	_ = inW.Close()
 	if err := <-done; err != nil {
 		t.Error(err)
+	}
+}
+
+type rawBridge struct {
+	in   *io.PipeWriter
+	out  *bufio.Reader
+	done chan error
+}
+
+func startRawBridge(t *testing.T, dial func(context.Context) (*Link, error)) *rawBridge {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	b := &Bridge{Dial: dial, In: inR, Out: outW, Log: slog.New(slog.DiscardHandler)}
+	rb := &rawBridge{in: inW, out: bufio.NewReader(outR), done: make(chan error, 1)}
+	go func() { rb.done <- b.Run(t.Context()); _ = outW.Close() }()
+	return rb
+}
+
+func (r *rawBridge) send(t *testing.T, line string) {
+	t.Helper()
+	if _, err := r.in.Write([]byte(line + "\n")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *rawBridge) next(t *testing.T) string {
+	t.Helper()
+	got := make(chan string, 1)
+	go func() { l, _ := r.out.ReadString('\n'); got <- l }()
+	select {
+	case l := <-got:
+		return l
+	case <-time.After(5 * time.Second):
+		t.Fatal("no reply")
+		return ""
+	}
+}
+
+func (r *rawBridge) expectSilence(t *testing.T) {
+	t.Helper()
+	got := make(chan string, 1)
+	go func() { l, _ := r.out.ReadString('\n'); got <- l }()
+	select {
+	case l := <-got:
+		if l != "" {
+			t.Fatalf("unexpected extra frame %q", l)
+		}
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+const (
+	initLine = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"1"}}}`
+	doneLine = `{"jsonrpc":"2.0","method":"notifications/initialized"}`
+)
+
+func TestBridgeForwardsFirstInitializeOnce(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	srv, _ := newProbeServer()
+	agent := &fakeAgent{srv: srv}
+	rb := startRawBridge(t, agent.dial)
+	rb.send(t, initLine)
+	if got := rb.next(t); !strings.Contains(got, `"result"`) {
+		t.Fatalf("initialize reply = %q", got)
+	}
+	rb.expectSilence(t)
+	rb.send(t, doneLine)
+	_ = rb.in.Close()
+	if err := <-rb.done; err != nil {
+		t.Error(err)
+	}
+	agent.wg.Wait()
+}
+
+func TestBridgeClientIDMatchingReplayIDIsOrdinaryTraffic(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	srv, _ := newProbeServer()
+	agent := &fakeAgent{srv: srv}
+	rb := startRawBridge(t, agent.dial)
+	rb.send(t, initLine)
+	_ = rb.next(t)
+	rb.send(t, doneLine)
+	for range 2 {
+		rb.send(t, `{"jsonrpc":"2.0","id":"queravue-reattach","method":"ping"}`)
+		if got := rb.next(t); !strings.Contains(got, `queravue-reattach`) {
+			t.Fatalf("ping reply = %q", got)
+		}
+	}
+	_ = rb.in.Close()
+	if err := <-rb.done; err != nil {
+		t.Error(err)
+	}
+	agent.wg.Wait()
+}
+
+type stalledLink struct {
+	closed  chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func newStalledLink() *stalledLink {
+	return &stalledLink{closed: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (s *stalledLink) link() *Link {
+	return &Link{
+		Frames: FrameFuncs{
+			Recv: func() ([]byte, error) { <-s.closed; return nil, io.EOF },
+			Send: func([]byte) error {
+				select {
+				case <-s.release:
+				case <-s.closed:
+				}
+				return io.EOF
+			},
+		},
+		CloseSend: func() {},
+		Close:     func() { s.once.Do(func() { close(s.closed) }) },
+	}
+}
+
+func TestBridgeFailsARequestOnceWhenRecvAndSendBothFail(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	stalled := newStalledLink()
+	rb := startRawBridge(t, func(context.Context) (*Link, error) { return stalled.link(), nil })
+	rb.send(t, `{"jsonrpc":"2.0","id":5,"method":"ping"}`)
+	time.Sleep(50 * time.Millisecond)
+	stalled.link().Close()
+	stalled.once.Do(func() { close(stalled.closed) })
+	if got := rb.next(t); !strings.Contains(got, `"id":5`) || !strings.Contains(got, "error") {
+		t.Fatalf("reply = %q", got)
+	}
+	close(stalled.release)
+	rb.expectSilence(t)
+	_ = rb.in.Close()
+	if err := <-rb.done; err != nil {
+		t.Error(err)
+	}
+}
+
+func TestBridgeCancelUnblocksStalledSendAndStdinReader(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	stalled := newStalledLink()
+	inR, inW := io.Pipe()
+	b := &Bridge{
+		Dial: func(context.Context) (*Link, error) { return stalled.link(), nil },
+		In:   inR, Out: io.Discard, Log: slog.New(slog.DiscardHandler),
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- b.Run(ctx) }()
+	go func() {
+		_, _ = inW.Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}` + "\n"))
+		_, _ = inW.Write([]byte(`{"jsonrpc":"2.0","id":2,"method":"ping"}` + "\n"))
+	}()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run stayed blocked in Send after cancel")
+	}
+	close(stalled.release)
+	_ = inW.Close()
+}
+
+func TestServeSessionReturnsNilOnCleanHalfClose(t *testing.T) {
+	srv, _ := newProbeServer()
+	err := ServeSession(t.Context(), srv, FrameFuncs{
+		Recv: func() ([]byte, error) { return nil, io.EOF },
+		Send: func([]byte) error { return nil },
+	})
+	if err != nil {
+		t.Errorf("ServeSession = %v, want nil", err)
 	}
 }

@@ -67,7 +67,7 @@ func openAgentSession(ctx context.Context, dirs agent.Dirs) (*mcp.Link, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dial agent: %w", err)
 	}
-	streamCtx, cancel := context.WithCancel(metadata.AppendToOutgoingContext(context.WithoutCancel(ctx), "authorization", "Bearer "+token))
+	streamCtx, cancel := context.WithCancel(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token))
 	stream, err := queravuev1.NewMcpServiceClient(cc).Session(streamCtx)
 	if err != nil {
 		cancel()

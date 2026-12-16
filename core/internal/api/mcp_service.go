@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -48,7 +49,13 @@ func (s *McpService) Session(stream queravuev1.McpService_SessionServer) error {
 func (s *McpService) ListAudit(_ context.Context, req *queravuev1.ListAuditRequest) (*queravuev1.ListAuditResponse, error) {
 	resp, err := mcp.ReadAudit(s.auditPath, req.GetConnectionId(), req.GetLimit(), req.GetPageToken())
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+		switch {
+		case errors.Is(err, mcp.ErrInvalidAuditToken):
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		case errors.Is(err, mcp.ErrStaleAuditToken):
+			return nil, status.Error(codes.FailedPrecondition, err.Error())
+		}
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 	return resp, nil
 }

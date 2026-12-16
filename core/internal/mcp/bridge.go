@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -44,7 +45,6 @@ type Bridge struct {
 	outMu   sync.Mutex
 	mu      sync.Mutex
 	cur     *liveLink
-	pending map[string]struct{}
 	initReq []byte
 	initAck []byte
 	wg      sync.WaitGroup
@@ -54,6 +54,10 @@ type liveLink struct {
 	*Link
 	ready chan struct{}
 	done  chan struct{}
+	// replaying is true only while the internal handshake replay is outstanding.
+	replaying atomic.Bool
+	// pending holds the ids of requests sent on this link and not yet answered; guarded by Bridge.mu.
+	pending map[string]struct{}
 }
 
 type frameHead struct {
@@ -66,9 +70,18 @@ func (b *Bridge) Run(ctx context.Context) error {
 	if b.Log == nil {
 		b.Log = slog.Default()
 	}
-	b.pending = map[string]struct{}{}
 	lines := make(chan []byte)
-	go b.readLines(lines)
+	go b.readLines(ctx, lines)
+	runDone := make(chan struct{})
+	defer close(runDone)
+	go func() {
+		defer b.recoverLog("bridge cancel watcher")
+		select {
+		case <-ctx.Done():
+			b.closeNow()
+		case <-runDone:
+		}
+	}()
 	defer b.closeLink()
 	for {
 		select {
@@ -83,15 +96,20 @@ func (b *Bridge) Run(ctx context.Context) error {
 	}
 }
 
-func (b *Bridge) readLines(out chan<- []byte) {
+func (b *Bridge) readLines(ctx context.Context, out chan<- []byte) {
 	defer close(out)
 	defer b.recoverLog("bridge stdin reader")
 	sc := bufio.NewScanner(b.In)
 	sc.Buffer(make([]byte, 64<<10), maxFrameBytes)
 	for sc.Scan() {
 		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) > 0 {
-			out <- bytes.Clone(line)
+		if len(line) == 0 {
+			continue
+		}
+		select {
+		case out <- bytes.Clone(line):
+		case <-ctx.Done():
+			return
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -103,36 +121,47 @@ func (b *Bridge) forward(ctx context.Context, line []byte) {
 	var head frameHead
 	_ = json.Unmarshal(line, &head)
 	isRequest := head.Method != "" && len(head.ID) > 0
-	switch head.Method {
-	case methodInitialize:
-		b.initReq = line
-		b.initAck = nil
-	case methodInitDone:
-		b.initAck = line
-	}
-	l, err := b.link(ctx)
+	// A client that sends its own handshake needs no replay of the old one.
+	isHandshake := head.Method == methodInitialize || head.Method == methodInitDone
+	l, err := b.link(ctx, !isHandshake)
 	if err == nil {
 		if isRequest {
 			b.mu.Lock()
-			b.pending[string(head.ID)] = struct{}{}
+			l.pending[string(head.ID)] = struct{}{}
 			b.mu.Unlock()
 		}
 		if err = l.Frames.Send(line); err != nil {
-			b.mu.Lock()
-			delete(b.pending, string(head.ID))
-			b.mu.Unlock()
 			b.drop(l, "send failed")
+		} else {
+			switch head.Method {
+			case methodInitialize:
+				b.initReq, b.initAck = line, nil
+			case methodInitDone:
+				b.initAck = line
+			}
+			return
 		}
 	}
-	if err != nil {
-		b.Log.Error("mcp bridge: forward", "err", err)
-		if isRequest {
-			b.writeError(head.ID, "queravue: "+err.Error())
-		}
+	b.Log.Error("mcp bridge: forward", "err", err)
+	if isRequest && b.claim(l, head.ID) {
+		b.writeError(head.ID, "queravue: "+err.Error())
 	}
 }
 
-func (b *Bridge) link(ctx context.Context) (*liveLink, error) {
+// claim removes id from l's pending set and reports whether the caller now owns its reply.
+// A nil l means the request never reached a link.
+func (b *Bridge) claim(l *liveLink, id json.RawMessage) bool {
+	if l == nil {
+		return true
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, owned := l.pending[string(id)]
+	delete(l.pending, string(id))
+	return owned
+}
+
+func (b *Bridge) link(ctx context.Context, replay bool) (*liveLink, error) {
 	b.mu.Lock()
 	cur := b.cur
 	b.mu.Unlock()
@@ -143,12 +172,16 @@ func (b *Bridge) link(ctx context.Context) (*liveLink, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &liveLink{Link: raw, ready: make(chan struct{}), done: make(chan struct{})}
+	l := &liveLink{Link: raw, ready: make(chan struct{}), done: make(chan struct{}), pending: map[string]struct{}{}}
 	b.mu.Lock()
 	b.cur = l
 	b.mu.Unlock()
 	b.wg.Add(1)
 	go b.receive(l)
+	if !replay {
+		close(l.ready)
+		return l, nil
+	}
 	if err := b.replayHandshake(ctx, l); err != nil {
 		b.drop(l, "handshake failed")
 		return nil, err
@@ -168,6 +201,7 @@ func (b *Bridge) replayHandshake(ctx context.Context, l *liveLink) error {
 	}
 	m["id"] = json.RawMessage(reattachID)
 	frame, _ := json.Marshal(m)
+	l.replaying.Store(true)
 	if err := l.Frames.Send(frame); err != nil {
 		return err
 	}
@@ -192,6 +226,7 @@ func (b *Bridge) receive(l *liveLink) {
 	defer b.wg.Done()
 	defer b.recoverLog("bridge receiver")
 	defer close(l.done)
+	defer b.drop(l, "receiver stopped")
 	for {
 		frame, err := l.Frames.Recv()
 		if err != nil {
@@ -201,13 +236,13 @@ func (b *Bridge) receive(l *liveLink) {
 		var head frameHead
 		_ = json.Unmarshal(frame, &head)
 		if head.Method == "" && len(head.ID) > 0 {
-			if string(head.ID) == reattachID {
+			if string(head.ID) == reattachID && l.replaying.CompareAndSwap(true, false) {
 				close(l.ready)
 				continue
 			}
-			b.mu.Lock()
-			delete(b.pending, string(head.ID))
-			b.mu.Unlock()
+			if !b.claim(l, head.ID) {
+				continue
+			}
 		}
 		b.write(frame)
 	}
@@ -221,16 +256,26 @@ func (b *Bridge) drop(l *liveLink, reason string) {
 		return
 	}
 	b.cur = nil
-	ids := make([]string, 0, len(b.pending))
-	for id := range b.pending {
+	ids := make([]string, 0, len(l.pending))
+	for id := range l.pending {
 		ids = append(ids, id)
 	}
-	clear(b.pending)
+	clear(l.pending)
 	b.mu.Unlock()
 	b.Log.Warn("mcp bridge: link dropped", "reason", reason, "in_flight", len(ids))
 	l.Close()
 	for _, id := range ids {
 		b.writeError(json.RawMessage(id), "queravue: connection to the agent was lost; retry the call")
+	}
+}
+
+// closeNow unblocks a Send or Recv stuck on a stalled agent.
+func (b *Bridge) closeNow() {
+	b.mu.Lock()
+	l := b.cur
+	b.mu.Unlock()
+	if l != nil {
+		l.Close()
 	}
 }
 
