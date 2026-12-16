@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
+	"github.com/doubledare704/queravue/core/internal/mcp"
 )
 
 const testToken = "s3cret-token"
@@ -196,5 +197,58 @@ func TestRecoverTurnsPanicIntoInternal(t *testing.T) {
 		func(any, grpc.ServerStream) error { panic("boom") })
 	if status.Code(err) != codes.Internal {
 		t.Fatalf("stream code = %v, want Internal", status.Code(err))
+	}
+}
+
+func TestShutdownClosesWatchApprovals(t *testing.T) {
+	sock := shortSocketPath(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- Serve(ctx, Config{
+			SocketPath:      sock,
+			Token:           testToken,
+			ShutdownTimeout: 5 * time.Second,
+			Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+			McpApprovals:    mcp.NewApprovals(mcp.ApprovalsConfig{}),
+			OnListening:     func() { close(ready) },
+		})
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("Serve exited early: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not start")
+	}
+
+	conn, err := grpc.NewClient("unix://"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	stream, err := queravuev1.NewMcpServiceClient(conn).WatchApprovals(withToken(context.Background(), testToken), &queravuev1.WatchApprovalsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recvErr := make(chan error, 1)
+	go func() {
+		_, err := stream.Recv()
+		recvErr <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+
+	start := time.Now()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed >= 2*time.Second {
+		t.Fatalf("Serve took %v to shut down with WatchApprovals open", elapsed)
+	}
+	if got := status.Code(<-recvErr); got != codes.Aborted {
+		t.Fatalf("WatchApprovals code = %v, want Aborted", got)
 	}
 }

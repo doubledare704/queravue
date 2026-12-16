@@ -149,3 +149,114 @@ func startsSecondTSQLStatement(stmt string) bool {
 	}
 	return false
 }
+
+// HasSecondTSQLStatement reports whether a single T-SQL batch holds a second
+// statement without a semicolon terminator.
+func HasSecondTSQLStatement(stmt string) bool {
+	var toks []string
+	depth := 0
+	for _, t := range sqlsplit.Tokenize(sqlsplit.MSSQL, stmt) {
+		switch t.Kind {
+		case sqlsplit.TokenSpace, sqlsplit.TokenComment:
+			continue
+		case sqlsplit.TokenPunct:
+			switch t.Text(stmt) {
+			case "(":
+				depth++
+				continue
+			case ")":
+				depth--
+				if depth == 0 {
+					toks = append(toks, "")
+				}
+				continue
+			}
+		case sqlsplit.TokenWord:
+			if depth == 0 {
+				toks = append(toks, strings.ToUpper(t.Text(stmt)))
+			}
+			continue
+		}
+		if depth == 0 {
+			toks = append(toks, "")
+		}
+	}
+
+	var first, effective, cteMain string
+	selects := 0
+	seenOnOrTarget, seenUpdateSet := false, false
+	for i, word := range toks {
+		if word == "" {
+			continue
+		}
+		if first == "" {
+			first, effective = word, word
+			if word == "SELECT" {
+				selects = 1
+			}
+			continue
+		}
+		prev := toks[i-1]
+		next := ""
+		if i+1 < len(toks) {
+			next = toks[i+1]
+		}
+		if first == "WITH" && cteMain == "" && isCTEMainWord(word) {
+			cteMain, effective = word, word
+			if word == "SELECT" {
+				selects = 1
+			}
+			continue
+		}
+		if (effective == "GRANT" || effective == "REVOKE" || effective == "DENY") && !seenOnOrTarget {
+			if word == "ON" || word == "TO" || word == "FROM" {
+				seenOnOrTarget = true
+			}
+			continue
+		}
+		switch {
+		case word == "SELECT":
+			allowed := (selects > 0 && setOperators[prev]) ||
+				(selects == 0 && (effective == "INSERT" || ((effective == "CREATE" || effective == "ALTER") && prev == "AS")))
+			if !allowed {
+				return true
+			}
+			selects++
+		case tsqlStatementWords[word]:
+			if !allowedTSQLClauseWord(effective, word, prev, next, &seenUpdateSet) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isCTEMainWord(word string) bool {
+	return word == "SELECT" || word == "INSERT" || word == "UPDATE" || word == "DELETE" || word == "MERGE"
+}
+
+func allowedTSQLClauseWord(effective, word, prev, next string, seenUpdateSet *bool) bool {
+	switch word {
+	case "SET":
+		if effective == "UPDATE" && !*seenUpdateSet {
+			*seenUpdateSet = true
+			return true
+		}
+		if effective == "MERGE" && prev == "UPDATE" {
+			return true
+		}
+		return prev == "DELETE" || prev == "UPDATE"
+	case "UPDATE", "INSERT", "DELETE":
+		if effective == "MERGE" && prev == "THEN" {
+			return true
+		}
+		return (word == "DELETE" || word == "UPDATE") && prev == "ON"
+	case "DROP":
+		return effective == "ALTER" && (next == "COLUMN" || next == "CONSTRAINT")
+	case "ALTER":
+		return effective == "ALTER" && next == "COLUMN"
+	case "ENABLE", "DISABLE":
+		return effective == "ALTER" && (next == "TRIGGER" || next == "CONSTRAINT" || next == "CHANGE_TRACKING")
+	}
+	return false
+}

@@ -27,20 +27,26 @@ const (
 )
 
 type sqlConn struct {
-	mu     sync.Mutex
-	cols   []engine.Column
-	rows   [][]engine.Value
-	ran    []string
-	tables []string
-	plan   string
+	mu      sync.Mutex
+	cols    []engine.Column
+	rows    [][]engine.Value
+	ran     []string
+	tables  []string
+	plan    string
+	dialect sqldialect.Dialect
 }
 
 func (*sqlConn) Ping(context.Context) error { return nil }
 func (*sqlConn) ServerInfo(context.Context) (engine.ServerInfo, error) {
 	return engine.ServerInfo{}, nil
 }
-func (*sqlConn) Close() error                { return nil }
-func (*sqlConn) Dialect() sqldialect.Dialect { return sqldialect.For(sqlsplit.Postgres) }
+func (*sqlConn) Close() error { return nil }
+func (c *sqlConn) Dialect() sqldialect.Dialect {
+	if c.dialect != nil {
+		return c.dialect
+	}
+	return sqldialect.For(sqlsplit.Postgres)
+}
 
 func (c *sqlConn) Execute(_ context.Context, _ engine.Statement, sink engine.RowSink) (engine.Summary, error) {
 	c.record("plain")
@@ -159,19 +165,40 @@ type fakeBackend struct {
 	conns       map[string]engine.Conn
 	opened      []string
 	panicOnList bool
+	onList      func(context.Context) error
 }
 
 var descriptors = map[string]engine.Descriptor{
 	"postgres": {ID: "postgres", Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapExplain}},
+	"mssql":    {ID: "mssql", Capabilities: []engine.Capability{engine.CapConnect, engine.CapExecute, engine.CapSchemaInspector, engine.CapExplain}},
 	"mongo":    {ID: "mongo", Capabilities: []engine.Capability{engine.CapConnect, engine.CapSchemaInspector, engine.CapShell}},
 	"redis":    {ID: "redis", Capabilities: []engine.Capability{engine.CapConnect, engine.CapKeyValueStore}},
 }
 
-func (b *fakeBackend) List(context.Context) ([]connections.Connection, error) {
+func (b *fakeBackend) List(ctx context.Context) ([]connections.Connection, error) {
 	if b.panicOnList {
 		panic("boom")
 	}
-	return b.recs, nil
+	b.mu.Lock()
+	onList := b.onList
+	recs := append([]connections.Connection(nil), b.recs...)
+	b.mu.Unlock()
+	if onList != nil {
+		if err := onList(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return recs, nil
+}
+
+func (b *fakeBackend) setAccess(id string, access connections.McpAccess, production bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := range b.recs {
+		if b.recs[i].ID == id {
+			b.recs[i].McpAccess, b.recs[i].Production = access, production
+		}
+	}
 }
 func (b *fakeBackend) Descriptor(id string) (engine.Descriptor, bool) {
 	d, ok := descriptors[id]

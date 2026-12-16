@@ -24,6 +24,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/diagram"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
+	"github.com/doubledare704/queravue/core/internal/mcp"
 	"github.com/doubledare704/queravue/core/internal/notify"
 	"github.com/doubledare704/queravue/core/internal/results"
 	"github.com/doubledare704/queravue/core/internal/schema"
@@ -72,6 +73,8 @@ type Config struct {
 	Mcp *mcpsdk.Server
 	// McpAuditPath is the NDJSON audit log ListAudit reads.
 	McpAuditPath string
+	// McpApprovals serves WatchApprovals and DecideApproval. Nil leaves them Unimplemented.
+	McpApprovals *mcp.Approvals
 	// StateDir holds data diff files; empty leaves compare_data off.
 	StateDir string
 	// RunMode is reported by Hello. Zero means child.
@@ -234,7 +237,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	} else {
 		queravuev1.RegisterAssistantServiceServer(srv, queravuev1.UnimplementedAssistantServiceServer{})
 	}
-	queravuev1.RegisterMcpServiceServer(srv, api.NewMcpService(cfg.Mcp, cfg.McpAuditPath))
+	queravuev1.RegisterMcpServiceServer(srv, api.NewMcpService(cfg.Mcp, cfg.McpAuditPath, cfg.McpApprovals))
 	if cfg.Mcp != nil {
 		coreSvc.AddCapability(api.CapabilityMcp)
 	}
@@ -254,6 +257,9 @@ func Serve(ctx context.Context, cfg Config) error {
 
 	log.Info("shutting down")
 	close(draining)
+	if cfg.McpApprovals != nil {
+		cfg.McpApprovals.Close()
+	}
 	stopped := make(chan struct{})
 	go func() {
 		srv.GracefulStop()

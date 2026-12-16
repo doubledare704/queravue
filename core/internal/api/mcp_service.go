@@ -16,16 +16,17 @@ import (
 // CapabilityMcp means McpService.Session serves MCP clients.
 const CapabilityMcp = "mcp"
 
-// McpService serves MCP sessions and the audit log. Approvals are Unimplemented until iteration 18 PR 4.
+// McpService serves MCP sessions and the audit log. Approvals are Unimplemented without a queue.
 type McpService struct {
 	queravuev1.UnimplementedMcpServiceServer
 	server    *mcpsdk.Server
 	auditPath string
+	approvals *mcp.Approvals
 }
 
-// NewMcpService returns the service; a nil server leaves Session Unimplemented.
-func NewMcpService(server *mcpsdk.Server, auditPath string) *McpService {
-	return &McpService{server: server, auditPath: auditPath}
+// NewMcpService returns the service; a nil server leaves Session Unimplemented and a nil queue the approval RPCs.
+func NewMcpService(server *mcpsdk.Server, auditPath string, approvals *mcp.Approvals) *McpService {
+	return &McpService{server: server, auditPath: auditPath, approvals: approvals}
 }
 
 // Session implements McpServiceServer.
@@ -58,4 +59,37 @@ func (s *McpService) ListAudit(_ context.Context, req *queravuev1.ListAuditReque
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	return resp, nil
+}
+
+// WatchApprovals implements McpServiceServer.
+func (s *McpService) WatchApprovals(_ *queravuev1.WatchApprovalsRequest, stream queravuev1.McpService_WatchApprovalsServer) error {
+	if s.approvals == nil {
+		return status.Error(codes.Unimplemented, "approvals are not available")
+	}
+	events, stop := s.approvals.Watch()
+	defer stop()
+	for {
+		select {
+		case <-stream.Context().Done():
+			return nil
+		case ev, ok := <-events:
+			if !ok {
+				return status.Error(codes.Aborted, "approval watcher fell behind or core is stopping; attach again")
+			}
+			if err := stream.Send(ev); err != nil {
+				return fmt.Errorf("mcp: send approval event: %w", err)
+			}
+		}
+	}
+}
+
+// DecideApproval implements McpServiceServer.
+func (s *McpService) DecideApproval(_ context.Context, req *queravuev1.DecideApprovalRequest) (*queravuev1.DecideApprovalResponse, error) {
+	if s.approvals == nil {
+		return nil, status.Error(codes.Unimplemented, "approvals are not available")
+	}
+	if req.GetDecision() == queravuev1.ApprovalDecision_APPROVAL_DECISION_UNSPECIFIED {
+		return nil, status.Error(codes.InvalidArgument, "decision is required")
+	}
+	return &queravuev1.DecideApprovalResponse{Applied: s.approvals.Decide(req.GetId(), req.GetDecision())}, nil
 }
