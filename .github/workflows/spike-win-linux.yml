@@ -114,3 +114,49 @@ jobs:
           name: build-log-${{ runner.os }}
           path: ${{ runner.temp }}/build.log
           if-no-files-found: ignore
+
+  windows-patched-probe:
+    name: Windows probe with the two known launch breaks patched in the CI checkout only
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: cd core && CGO_ENABLED=0 go build -trimpath -o bin/queravued.exe ./cmd/queravued
+      - run: dev/spikes/release/add-runners.sh "$PWD/app"
+      - name: Patch the checkout (not committed) to look past the two known breaks
+        run: |
+          cd app
+          sed -i "s#return '\$exeDir/queravued';#return '\$exeDir/queravued.exe';#" lib/core_client/core_launcher.dart
+          sed -i "/if (Platform.isWindows) {/,/^    }/d" lib/core_client/grpc_stream.dart
+          git diff --stat -- lib; git diff -- lib
+      - run: cd app && flutter pub get && flutter build windows --release
+      - name: Smoke launch
+        shell: pwsh
+        run: |
+          $bundle = "app\build\windows\x64\runner\Release"
+          Copy-Item core\bin\queravued.exe $bundle
+          foreach ($agent in 'off','on') {
+            "=== QUERAVUE_AGENT=$agent"
+            $env:QUERAVUE_AGENT = $agent
+            $p = Start-Process (Resolve-Path "$bundle\queravue.exe") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\app-$agent.out" -RedirectStandardError "$env:RUNNER_TEMP\app-$agent.err"
+            Start-Sleep 25
+            "app alive: $(-not $p.HasExited)"
+            Get-Process queravued -ErrorAction SilentlyContinue | Format-Table Id, Path
+            Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+            Start-Sleep 5
+            "queravued after app exit: $((Get-Process queravued -ErrorAction SilentlyContinue | Measure-Object).Count)"
+            "--- stdout"; Get-Content "$env:RUNNER_TEMP\app-$agent.out" -TotalCount 30
+            "--- stderr"; Get-Content "$env:RUNNER_TEMP\app-$agent.err" -TotalCount 30
+            Get-Process queravued -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
