@@ -4,7 +4,8 @@ theme:
   name: material
 strict: true
 nav:
-  - Home: SETUP.md
+  - Home: index.md
+  - Setup: SETUP.md
   - Guides:
     - editor: editor.md
     - dashboards: dashboards.md
