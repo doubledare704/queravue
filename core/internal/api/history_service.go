@@ -46,6 +46,8 @@ func (h *HistoryService) ListHistory(ctx context.Context, req *queravuev1.ListHi
 			Duration:     durationpb.New(e.Duration),
 			RowsAffected: e.RowsAffected,
 			Error:        e.Error,
+			Source:       e.Source,
+			ClientName:   e.ClientName,
 		}
 	}
 
