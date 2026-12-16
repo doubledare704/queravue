@@ -207,6 +207,16 @@ class QueryRun extends Notifier<QueryRunState> {
   /// Binds the tab to a connection. Call once, right after creating the tab.
   void bind(String connectionId) => this.connectionId = connectionId;
 
+  /// The tab's session id, opening the session first when needed.
+  Future<String?> ensureSessionId() async {
+    try {
+      _session ??= await _repo.openSession(connectionId);
+    } on QueryException {
+      return null;
+    }
+    return _session?.id;
+  }
+
   /// Runs statements of [text] according to [mode]. Resolves when the run
   /// ends (finished, failed or cancelled); never throws.
   Future<void> run({

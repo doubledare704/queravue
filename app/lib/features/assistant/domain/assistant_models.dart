@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core_client/gen/queravue/v1/explain.pb.dart' show Plan;
+
 enum ProviderKind {
   anthropic('Anthropic'),
   openAiCompatible('OpenAI-compatible'),
@@ -78,4 +80,69 @@ class AssistantFailure implements Exception {
 
   @override
   String toString() => hint.isEmpty ? message : '$message ($hint)';
+}
+
+enum AssistantTaskKind { generateQuery, explain, optimize, fixError }
+
+@immutable
+class AssistantAsk {
+  const AssistantAsk({
+    required this.providerId,
+    required this.task,
+    required this.sessionId,
+    this.prompt = '',
+    this.queryText = '',
+    this.errorText = '',
+    this.plan,
+  });
+
+  final String providerId;
+  final AssistantTaskKind task;
+  final String sessionId;
+  final String prompt;
+  final String queryText;
+  final String errorText;
+  final Plan? plan;
+}
+
+sealed class AssistantEvent {
+  const AssistantEvent();
+}
+
+class AssistantDelta extends AssistantEvent {
+  const AssistantDelta(this.text);
+  final String text;
+}
+
+class AssistantReply extends AssistantEvent {
+  const AssistantReply({this.sql = '', this.explanation = '', this.notes = ''});
+  final String sql;
+  final String explanation;
+  final String notes;
+}
+
+class AssistantUsageInfo extends AssistantEvent {
+  const AssistantUsageInfo({
+    required this.inputTokens,
+    required this.outputTokens,
+    required this.firstToken,
+  });
+  final int inputTokens;
+  final int outputTokens;
+  final Duration firstToken;
+}
+
+@immutable
+class ContextPreview {
+  const ContextPreview({
+    required this.sections,
+    required this.tables,
+    required this.estimatedTokens,
+    required this.local,
+  });
+
+  final List<({String title, String text})> sections;
+  final List<String> tables;
+  final int estimatedTokens;
+  final bool local;
 }

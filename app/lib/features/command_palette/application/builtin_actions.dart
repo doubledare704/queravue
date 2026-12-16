@@ -26,6 +26,7 @@ import '../../editor/application/editor_tabs.dart';
 import '../../editor/domain/editor_layout.dart';
 import '../../editor/domain/query_models.dart';
 import '../../gridfs/application/gridfs_actions.dart';
+import '../../assistant/application/assistant_actions.dart';
 import '../../assistant/presentation/assistant_settings_dialog.dart';
 import '../../history/presentation/history_dialog.dart';
 import '../../keybindings/presentation/keybindings_dialog.dart';
@@ -561,6 +562,7 @@ final builtinActionsProvider = Provider<List<AppAction>>(
     ),
     ...explainActions(),
     ...planFileActions(),
+    ...assistantActions(),
     ...dashboardActions(),
   ],
 );

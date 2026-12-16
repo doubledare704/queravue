@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core_client/gen/queravue/v1/explain.pb.dart';
+import '../../assistant/application/assistant_panel_controller.dart';
+import '../../assistant/presentation/assistant_entry_points.dart';
+import '../../assistant/presentation/assistant_panel.dart';
+import '../../editor/application/editor_tabs.dart';
 import '../../workspace/domain/workspace_models.dart';
 import '../application/plan_controller.dart';
 import 'plan_compare_flows.dart';
@@ -17,6 +21,14 @@ class PlanTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(planControllerProvider(tabId));
     final controller = ref.read(planControllerProvider(tabId).notifier);
+    final assistantTab = ref
+        .watch(editorTabsProvider)
+        .tabs
+        .where((t) => t.id == tabId)
+        .firstOrNull;
+    final assistantOpen = ref.watch(
+      assistantPanelProvider(tabId).select((s) => s.open),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -53,11 +65,18 @@ class PlanTab extends ConsumerWidget {
         if (state.plan != null && !state.busy)
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const Key('plan-compare-with'),
-              onPressed: () => comparePlanWithAnotherFlow(context, ref, tabId),
-              icon: const Icon(Icons.compare_arrows, size: 18),
-              label: const Text('Compare with another plan…'),
+            child: Wrap(
+              children: [
+                TextButton.icon(
+                  key: const Key('plan-compare-with'),
+                  onPressed: () =>
+                      comparePlanWithAnotherFlow(context, ref, tabId),
+                  icon: const Icon(Icons.compare_arrows, size: 18),
+                  label: const Text('Compare with another plan…'),
+                ),
+                if (assistantTab != null && !state.isReadOnly)
+                  PlanAssistantButtons(tab: assistantTab),
+              ],
             ),
           ),
         if (state.busy) const LinearProgressIndicator(),
@@ -79,8 +98,13 @@ class PlanTab extends ConsumerWidget {
           )
         else if (state.plan case final scene?)
           Expanded(
+            flex: 3,
             child: PlanView(key: ObjectKey(scene), scene: scene),
           ),
+        if (assistantTab != null && assistantOpen) ...[
+          const Divider(height: 1),
+          Expanded(flex: 2, child: AssistantPanel(tab: assistantTab)),
+        ],
       ],
     );
   }

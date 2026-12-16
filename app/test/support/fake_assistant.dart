@@ -13,6 +13,28 @@ class FakeAssistantRepository implements AssistantRepository {
   ];
   var _next = 1;
 
+  final asks = <AssistantAsk>[];
+  var events = <AssistantEvent>[];
+  Stream<AssistantEvent>? liveStream;
+  var preview = const ContextPreview(
+    sections: [(title: 'Schema', text: 'public.orders(id int)')],
+    tables: ['public.orders'],
+    estimatedTokens: 42,
+    local: false,
+  );
+
+  @override
+  Future<ContextPreview> previewContext(AssistantAsk ask) async {
+    asks.add(ask);
+    return preview;
+  }
+
+  @override
+  Stream<AssistantEvent> generate(AssistantAsk ask) {
+    asks.add(ask);
+    return liveStream ?? Stream.fromIterable(events);
+  }
+
   @override
   Future<List<AssistantProviderConfig>> listProviders() async => [...providers];
 

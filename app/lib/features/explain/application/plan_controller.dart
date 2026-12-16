@@ -237,6 +237,8 @@ class PlanController extends Notifier<PlanState> {
     }
   }
 
+  String? get sessionId => _session;
+
   String get statement {
     final target = _target;
     if (target == null) return '';
