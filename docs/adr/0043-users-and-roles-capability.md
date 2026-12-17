@@ -1,6 +1,6 @@
 # ADR 0043 — Users and roles capability
 
-**Status:** Proposed · 2026-12-16 · Owner signed off iteration 19 D10 (option a) on 2026-12-16. Plan: `docs/plans/iteration-19.md`. Related: ADR 0003 (engine interface), 0008 (SQL dialect layer), 0013 (DDL), 0042 (MCP access policy).
+**Status:** Accepted · 2026-12-17 · Owner signed off iteration 19 D10 (option a) on 2026-12-16. Plan: `docs/plans/iteration-19.md`. Related: ADR 0003 (engine interface), 0008 (SQL dialect layer), 0013 (DDL), 0042 (MCP access policy).
 
 ## Context
 AGENTS.md rule 3 names `UserManager` as a planned capability, but no interface, proto or engine code exists. The ROADMAP asks for a users, roles and grants view and editor for PostgreSQL, MySQL and MongoDB. Changes are destructive and have no undo, and a revoke can lock the session's own login out.
