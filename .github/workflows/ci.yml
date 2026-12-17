@@ -26,7 +26,7 @@ jobs:
       core: ${{ steps.diff.outputs.core }}
       app: ${{ steps.diff.outputs.app }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -52,7 +52,7 @@ jobs:
     if: needs.changes.outputs.proto == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: bufbuild/buf-action@v1
@@ -81,8 +81,8 @@ jobs:
       run:
         working-directory: core
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -92,7 +92,7 @@ jobs:
         run: GOOS=darwin CGO_ENABLED=0 go vet ./...
       - name: The default build does not link DuckDB
         run: "! go list -deps ./cmd/queravued | grep -q duckdb"
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@v9.3.0
         with:
           version: v2.15.0
           working-directory: core
@@ -115,8 +115,8 @@ jobs:
       run:
         working-directory: core
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -124,7 +124,7 @@ jobs:
       - run: go test $RACE -tags duckdb $PACKAGES
         shell: bash
       - if: runner.os == 'Linux'
-        uses: golangci/golangci-lint-action@v8
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
           version: v2.15.0
           working-directory: core
@@ -139,8 +139,8 @@ jobs:
         working-directory: core
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -178,8 +178,8 @@ jobs:
       MONGO_IMAGE: mongo:7.0.45
       CGO_ENABLED: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -190,8 +190,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -211,8 +211,8 @@ jobs:
       # Same kernel constraint as the integration job (SERVER-121912).
       QV_SYNC_ROLLOVER_MONGO_IMAGE: mongo:7.0.45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -242,8 +242,8 @@ jobs:
       # (SERVER-121912); 7.0 starts. Local dev stays on the compose default.
       MONGO_IMAGE: mongo:7.0.45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -347,8 +347,8 @@ jobs:
       # Same kernel constraint as the integration job (SERVER-121912).
       MONGO_IMAGE: mongo:7.0.45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -371,7 +371,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -406,8 +406,8 @@ jobs:
     env:
       EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -475,8 +475,8 @@ jobs:
       QUERAVUE_SECRETS: memory
       QUERAVUE_E2E: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
@@ -557,8 +557,8 @@ jobs:
       QUERAVUE_SECRETS: memory
       QUERAVUE_E2E: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
