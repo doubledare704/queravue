@@ -390,6 +390,72 @@ jobs:
           path: app/test/**/failures/
           if-no-files-found: ignore
 
+  app-desktop:
+    name: App bundle and launch (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.app == 'true' || needs.changes.outputs.core == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Linux build packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb
+      - name: Build the core
+        run: cd core && CGO_ENABLED=0 go build -trimpath -o "bin/queravued$EXE" ./cmd/queravued
+      - run: cd app && flutter pub get
+      - name: Build the app (the core is embedded by the runner's install rule)
+        run: cd app && flutter build ${{ runner.os == 'Windows' && 'windows' || 'linux' }} --release
+      - name: The bundle holds the core next to the executable
+        run: |
+          bundle=app/build/linux/x64/release/bundle
+          [ -d "$bundle" ] || bundle=app/build/windows/x64/runner/Release
+          test -f "$bundle/queravued$EXE"
+          echo "BUNDLE=$bundle" >> "$GITHUB_ENV"
+      - name: Launch the app; its core must start and the app must connect
+        if: runner.os == 'Linux'
+        run: |
+          QUERAVUE_AGENT=off xvfb-run -a "$BUNDLE/queravue" > "$RUNNER_TEMP/app.log" 2>&1 &
+          sleep 20
+          pgrep -x queravued
+          pkill -x queravue
+          sleep 5
+          ! pgrep -x queravued
+          cat "$RUNNER_TEMP/app.log"
+          ! grep -q "core lost" "$RUNNER_TEMP/app.log"
+      - name: Launch the app; its core must start and the app must connect
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:QUERAVUE_AGENT = 'off'
+          $p = Start-Process (Resolve-Path "$env:BUNDLE\queravue.exe") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\app.out" -RedirectStandardError "$env:RUNNER_TEMP\app.err"
+          Start-Sleep 20
+          if (-not (Get-Process queravued -ErrorAction SilentlyContinue)) { throw 'queravued is not running' }
+          Stop-Process -Id $p.Id
+          Start-Sleep 5
+          $left = Get-Process queravued -ErrorAction SilentlyContinue
+          Get-Content "$env:RUNNER_TEMP\app.out"
+          if ($left) { $left | Stop-Process -Force; throw 'queravued outlived the app' }
+          if (Select-String -Path "$env:RUNNER_TEMP\app.out" -Pattern 'core lost') { throw 'the app lost its core' }
+
   shell-e2e:
     name: Shell + workspace (real app and core)
     if: github.event_name == 'workflow_dispatch'
@@ -520,7 +586,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, proto, core, core-duckdb, agent-windows, connectivity, cosmos, mongo-oplog-rollover, integration, compare-sync, app, shell-e2e, completion-perf]
+    needs: [changes, proto, core, core-duckdb, agent-windows, connectivity, cosmos, mongo-oplog-rollover, integration, compare-sync, app, app-desktop, shell-e2e, completion-perf]
     runs-on: ubuntu-latest
     steps:
       - name: No job failed or was cancelled

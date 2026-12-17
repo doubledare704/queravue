@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/shortcuts.dart';
 import '../../compare/application/compare_actions.dart';
 import '../../compare/application/compare_capabilities.dart';
 import '../../compare/domain/compare_models.dart';
@@ -39,7 +40,7 @@ class ConnectionSidebar extends ConsumerWidget {
                 ),
                 IconButton(
                   key: const Key('sidebar-new-connection'),
-                  tooltip: 'New connection (⌘N)',
+                  tooltip: 'New connection (${primaryLabel}N)',
                   icon: const Icon(Icons.add, size: 20),
                   onPressed: () => showConnectionDialog(context, ref),
                 ),

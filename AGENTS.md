@@ -50,6 +50,8 @@ cd core && CGO_ENABLED=1 go build -tags duckdb ./... && CGO_ENABLED=1 go test -t
 # app
 cd app && flutter pub get && flutter analyze && flutter test
 cd app && flutter run -d macos
+make app-build-linux    # Linux bundle with the core embedded (CMake install rule)
+make app-build-windows  # Windows bundle, from Git Bash
 ```
 
 ## Architecture rules

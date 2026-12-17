@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/shortcuts.dart';
 import '../../keyvalue/application/key_value_actions.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../application/connection_session.dart';
@@ -27,7 +28,7 @@ class ConnectionDetails extends ConsumerWidget {
             Text('Queravue', style: text.headlineMedium),
             const SizedBox(height: 8),
             Text(
-              '⌘N new connection  ·  ⌘K command palette',
+              '${primaryLabel}N new connection  ·  ${primaryLabel}K command palette',
               style: text.bodyMedium,
             ),
           ],
