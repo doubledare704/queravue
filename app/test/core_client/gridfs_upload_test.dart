@@ -314,7 +314,6 @@ void main() {
           Header.ascii('grpc-message', 'invalid token $secret'),
         ], endStream: true);
         await stream.outgoingMessages.done;
-        stream.terminate();
         await sub.cancel();
       });
       addTearDown(server.close);
@@ -722,7 +721,6 @@ void main() {
             Header.ascii('grpc-status', '0'),
           ], endStream: true);
           await stream.outgoingMessages.done;
-          stream.terminate();
           await sub.cancel();
         });
         addTearDown(server.close);
