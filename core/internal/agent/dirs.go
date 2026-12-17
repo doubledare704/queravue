@@ -67,7 +67,7 @@ func (d Dirs) EnsureRun() error {
 	if err := os.MkdirAll(d.Run(), RunDirMode); err != nil {
 		return fmt.Errorf("agent: create run dir: %w", err)
 	}
-	if err := os.Chmod(d.Run(), RunDirMode); err != nil { //nolint:gosec // directories need the execute bit; 0700 is owner-only
+	if err := os.Chmod(d.Run(), RunDirMode); err != nil {
 		return fmt.Errorf("agent: restrict run dir: %w", err)
 	}
 	return nil
