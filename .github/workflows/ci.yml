@@ -432,6 +432,13 @@ jobs:
           [ -d "$bundle" ] || bundle=app/build/windows/x64/runner/Release
           test -f "$bundle/queravued$EXE"
           echo "BUNDLE=$bundle" >> "$GITHUB_ENV"
+      - name: Keep the bundle for manual checks on a VM
+        uses: actions/upload-artifact@v4
+        with:
+          name: queravue-${{ runner.os }}
+          path: ${{ env.BUNDLE }}
+          retention-days: 7
+
       - name: Launch the app; its core must start and the app must connect
         if: runner.os == 'Linux'
         run: |
