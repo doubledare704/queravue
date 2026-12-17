@@ -440,14 +440,7 @@ void main() {
       );
       await emit(tester, pending('a2'));
       await tester.pump(const Duration(milliseconds: 500));
-      final current = goldenFileComparator;
-      if (current is LocalFileComparator) {
-        goldenFileComparator = BuilderGoldenComparator(
-          current.basedir.resolve('approvals_test.dart'),
-          maxDiff: 2 / (1000 * 800),
-        );
-        addTearDown(() => goldenFileComparator = current);
-      }
+      useBuilderGoldenComparator();
       await expectLater(
         find.byType(Dialog),
         matchesGoldenFile('goldens/dialog_${brightness.name}.png'),

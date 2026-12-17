@@ -67,9 +67,9 @@ func (s TLSSettings) Build(host string) (*tls.Config, error) {
 	}
 	switch s.Mode {
 	case TLSPrefer, TLSRequire:
-		cfg.InsecureSkipVerify = true //nolint:gosec // libpq-style sslmode that the user chose: encrypt without verifying
+		cfg.InsecureSkipVerify = true
 	case TLSVerifyCA:
-		cfg.InsecureSkipVerify = true //nolint:gosec // default verification replaced by VerifyConnection, which checks the chain but not the hostname
+		cfg.InsecureSkipVerify = true
 		cfg.VerifyConnection = verifyChainOnly(cfg.RootCAs)
 	}
 	return cfg, nil
