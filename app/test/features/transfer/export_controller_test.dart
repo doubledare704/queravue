@@ -120,7 +120,9 @@ void main() {
       expect(state.bytes, 14);
       expect(state.destinationName, 'people.csv');
       expect(repository.exportCalls.single.settings.format, TransferFormat.csv);
-      expect(dir.listSync().map((e) => e.path.split('/').last), ['people.csv']);
+      expect(dir.listSync().map((e) => e.uri.pathSegments.last), [
+        'people.csv',
+      ]);
     },
   );
 

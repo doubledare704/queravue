@@ -365,7 +365,7 @@ jobs:
     name: App (Flutter)
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    # The golden PNGs are rendered on macOS; on Linux about 50 golden tests differ by 1-2% of pixels.
+    # The golden PNGs are rendered on macOS and compared only there (test/support/golden_platform.dart).
     runs-on: macos-latest
     defaults:
       run:
@@ -422,6 +422,8 @@ jobs:
       - name: Build the core
         run: cd core && CGO_ENABLED=0 go build -trimpath -o "bin/queravued$EXE" ./cmd/queravued
       - run: cd app && flutter pub get
+      - name: Unit and widget tests (goldens render but are compared on macOS only)
+        run: cd app && flutter test
       - name: Build the app (the core is embedded by the runner's install rule)
         run: cd app && flutter build ${{ runner.os == 'Windows' && 'windows' || 'linux' }} --release
       - name: The bundle holds the core next to the executable
