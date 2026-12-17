@@ -93,6 +93,10 @@ nav:
       - 0040-ai-assistant-providers-and-data-boundary: adr/0040-ai-assistant-providers-and-data-boundary.md
       - 0041-mcp-server-transport-and-tools: adr/0041-mcp-server-transport-and-tools.md
       - 0042-mcp-access-policy-and-write-approval: adr/0042-mcp-access-policy-and-write-approval.md
+      - 0043-users-and-roles-capability: adr/0043-users-and-roles-capability.md
+      - 0044-packaging-signing-distribution: adr/0044-packaging-signing-distribution.md
+      - 0045-updates-network-calls-crash-reports: adr/0045-updates-network-calls-crash-reports.md
+      - 0046-1-0-performance-budgets: adr/0046-1-0-performance-budgets.md
     - Plans:
       - iteration-12-batch-2: plans/iteration-12-batch-2.md
       - iteration-12-batch-3: plans/iteration-12-batch-3.md
@@ -117,6 +121,7 @@ nav:
       - iteration-17-ui-run: perf/iteration-17-ui-run.md
       - iteration-17: perf/iteration-17.md
       - iteration-18: perf/iteration-18.md
+      - iteration-19: perf/iteration-19.md
       - iteration-2: perf/iteration-2.md
       - iteration-6: perf/iteration-6.md
       - iteration-8: perf/iteration-8.md
