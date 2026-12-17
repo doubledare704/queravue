@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/explain"
 	"github.com/doubledare704/queravue/core/internal/sqlsplit"
@@ -29,6 +30,7 @@ func (c *Conn) Explain(ctx context.Context, req engine.ExplainRequest) (plan eng
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("postgres: explain panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			crashreport.Record("postgres: explain panic", r)
 			err = &engine.Error{Kind: engine.KindUnknown, Engine: c.id, Op: "explain", Msg: "internal error while reading the plan"}
 		}
 	}()

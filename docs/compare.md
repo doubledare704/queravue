@@ -84,7 +84,7 @@ The plan comes from a selection (all, a kind, or checked rows) and a direction. 
 - Settings: source and target connection and database, schema, data or both, up to 200 table pairs, a drift threshold and "notify on drift".
 - Schema compare needs the same family on both sides; data compare needs two SQL connections or two document stores. A job cannot compare a connection and database with itself, nor a table with itself.
 - The run's result is a count of differences: schema changes plus differing rows. It notifies only when notify is on and the total is above the threshold; at or below it the notification is suppressed.
-- The run log holds counts by kind and risk and per-pair row counts. It never holds row values (canary test in [Iteration 16 e2e](../dev/e2e/README.md)).
+- The run log holds counts by kind and risk and per-pair row counts. It never holds row values (canary test in [Iteration 16 e2e](https://github.com/doubledare704/queravue/blob/main/dev/e2e/README.md)).
 - A COMPARE job writes nothing, so saving it asks for no production confirmation. A production-flagged side is scanned at 20,000 rows per second and, on PostgreSQL and MySQL, in a read-only transaction.
 
 ## Production behaviour
@@ -106,6 +106,6 @@ Not part of the Compare tab. "Compare with another plan…" in the plan viewer (
 ## What is verified
 
 - **Go tests:** schema apply-then-re-diff against PostgreSQL, MySQL, MariaDB and SQL Server and MongoDB (docker, `integration` tag), SQLite in unit tests; data diff exact counts per engine, PostgreSQL to MySQL with an integer key, text-key refusal, unmapped columns, production read-only; data sync round trips and an independent hash oracle for SQL and MongoDB; a PostgreSQL COMPARE job.
-- **End to end:** `make test-e2e-compare` drives the real app through schema diff, migration, data diff 500 / 300 / 700 and sync with deletes on PostgreSQL and MongoDB, with equal independent hashes at the end. See [dev/e2e/README.md](../dev/e2e/README.md).
+- **End to end:** `make test-e2e-compare` drives the real app through schema diff, migration, data diff 500 / 300 / 700 and sync with deletes on PostgreSQL and MongoDB, with equal independent hashes at the end. See [dev/e2e/README.md](https://github.com/doubledare704/queravue/blob/main/dev/e2e/README.md).
 - **Budgets:** [Iteration 16 performance](perf/iteration-16.md).
 - **Not verified:** engines other than PostgreSQL, MySQL, SQL Server, SQLite and MongoDB are labelled so in the data-sync doc; the e2e runs cover PostgreSQL and MongoDB only and ran on macOS only.

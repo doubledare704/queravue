@@ -14,6 +14,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/engine"
 )
 
@@ -114,6 +115,7 @@ func parseRange(docs []engine.Document, out []bson.Raw, from, to int) (failedAt 
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("mongo: parse panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			crashreport.Record("mongo: parse panic", r)
 			failedAt, err = i, errors.New("internal error while parsing")
 		}
 	}()

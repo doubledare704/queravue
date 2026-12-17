@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:queravue/core_client/agent_launcher.dart';
 import 'package:queravue/core_client/core_launcher.dart';
 import 'package:queravue/core_client/core_supervisor.dart';
 
@@ -216,5 +217,51 @@ void main() {
   test('ProcessCoreLauncher reports a missing binary', () async {
     final launcher = ProcessCoreLauncher(binaryPath: '/nonexistent/queravued');
     await expectLater(launcher.launch(), throwsA(isA<CoreLaunchException>()));
+  });
+
+  group('bundledCoreBinaryPath', () {
+    for (final (os, exe, want) in [
+      (
+        'macos',
+        '/A/Queravue.app/Contents/MacOS/queravue',
+        '/A/Queravue.app/Contents/MacOS/queravued',
+      ),
+      ('linux', '/opt/queravue/queravue', '/opt/queravue/queravued'),
+      (
+        'windows',
+        r'C:\Program Files\Queravue\queravue.exe',
+        r'C:\Program Files\Queravue\queravued.exe',
+      ),
+    ]) {
+      test(os, () {
+        expect(
+          bundledCoreBinaryPath(appExecutable: exe, operatingSystem: os),
+          want,
+        );
+      });
+    }
+  });
+
+  test('ProcessCoreHandle stops a child that exits on stdin EOF', () async {
+    final dir = await Directory.systemTemp.createTemp('queravue-handle-test-');
+    final process = await Process.start('cat', const []);
+    final handle = ProcessCoreHandle(
+      process,
+      dir,
+      '${dir.path}/core.sock',
+      'token',
+      stopByClosingStdin: true,
+    );
+    await handle.shutdown(timeout: const Duration(seconds: 5));
+    expect(await process.exitCode, 0);
+    expect(dir.existsSync(), isFalse);
+  }, skip: Platform.isWindows);
+
+  test('sameBinaryPath ignores case and separators only on Windows', () {
+    const a = r'C:\App\queravued.exe';
+    const b = 'c:/app/Queravued.exe';
+    expect(sameBinaryPath(a, b, windows: true), isTrue);
+    expect(sameBinaryPath(a, b, windows: false), isFalse);
+    expect(sameBinaryPath(a, a, windows: false), isTrue);
   });
 }

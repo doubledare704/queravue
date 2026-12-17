@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/engine"
 	"github.com/doubledare704/queravue/core/internal/explain"
 	"github.com/doubledare704/queravue/core/internal/sqlsplit"
@@ -25,6 +26,7 @@ func (c *Conn) Explain(ctx context.Context, req engine.ExplainRequest) (plan eng
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("sqlite: explain panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			crashreport.Record("sqlite: explain panic", r)
 			err = &engine.Error{Kind: engine.KindUnknown, Engine: ID, Op: "explain", Msg: "internal error while reading the plan"}
 		}
 	}()

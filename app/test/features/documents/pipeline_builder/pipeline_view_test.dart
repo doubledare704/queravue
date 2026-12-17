@@ -3,6 +3,9 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../support/golden_platform.dart';
+
 import 'package:queravue/features/documents/pipeline_builder/presentation/pipeline_builder_view.dart';
 
 import 'pipeline_harness.dart';
@@ -12,6 +15,7 @@ class _TolerantComparator extends LocalFileComparator {
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    if (!goldensAreComparable) return true;
     final result = await GoldenFileComparator.compareLists(
       imageBytes,
       await getGoldenBytes(golden),

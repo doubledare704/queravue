@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/redact"
 )
@@ -48,6 +49,7 @@ func (s *Scheduler) runAttempt(ar *activeRun, job *queravuev1.Job, logger *RunLo
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
+				crashreport.Record("tasks: runner", r)
 				s.cfg.Logger.Error("tasks: runner panicked", "run", ar.run.ID, "kind", string(ar.run.Kind), "frames", panicFrames())
 				done <- outcome{err: &RunError{Kind: ErrorInternal, Message: "the runner failed unexpectedly"}}
 			}

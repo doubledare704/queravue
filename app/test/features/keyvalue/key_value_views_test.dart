@@ -5,6 +5,9 @@ import 'package:fixnum/fixnum.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/golden_platform.dart';
+
 import 'package:queravue/core_client/gen/queravue/v1/keyvalue.pb.dart';
 import 'package:queravue/features/keyvalue/application/key_scan_controller.dart';
 import 'package:queravue/features/keyvalue/presentation/key_tree.dart';
@@ -17,6 +20,7 @@ class _KeyTreeGoldenComparator extends LocalFileComparator {
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    if (!goldensAreComparable) return true;
     final result = await GoldenFileComparator.compareLists(
       imageBytes,
       await getGoldenBytes(golden),

@@ -38,8 +38,15 @@ void main() {
       final testFile = Uri.file('${directory.path}/test.dart');
       final path = Uri.parse('golden.png');
       for (final (comparator, limit) in [
-        (BuilderGoldenComparator(testFile), 200),
-        (BuilderGoldenComparator(testFile, maxDiff: 0.000012), 12),
+        (BuilderGoldenComparator(testFile, comparable: true), 200),
+        (
+          BuilderGoldenComparator(
+            testFile,
+            maxDiff: 0.000012,
+            comparable: true,
+          ),
+          12,
+        ),
       ]) {
         expect(
           await comparator.compare(await imageWithChangedPixels(limit), path),

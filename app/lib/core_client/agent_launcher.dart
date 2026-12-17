@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart';
 
@@ -273,7 +274,8 @@ class AgentLauncher implements CoreLauncher, AgentAttachControl {
       if (await _probe.probe(handle) == null) break;
       await Future<void>.delayed(pollInterval);
     }
-    if (old.binaryPath.isNotEmpty && old.binaryPath != _bundledBinary()) {
+    if (old.binaryPath.isNotEmpty &&
+        !sameBinaryPath(old.binaryPath, _bundledBinary())) {
       try {
         await _cli.install();
       } on AgentCliException {
@@ -289,6 +291,14 @@ class AgentLauncher implements CoreLauncher, AgentAttachControl {
     _skew = value;
     if (changed && !_skewController.isClosed) _skewController.add(value);
   }
+}
+
+/// Windows paths differ by case and by `/` versus `\` for the same file.
+@visibleForTesting
+bool sameBinaryPath(String a, String b, {bool? windows}) {
+  if (!(windows ?? Platform.isWindows)) return a == b;
+  String normal(String p) => p.replaceAll('/', r'\').toLowerCase();
+  return normal(a) == normal(b);
 }
 
 final agentCliProvider = Provider<AgentCli>(

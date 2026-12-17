@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 )
 
 const (
@@ -313,5 +315,6 @@ func (b *Bridge) write(frame []byte) {
 func (b *Bridge) recoverLog(where string) {
 	if r := recover(); r != nil {
 		b.Log.Error(where+" panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+		crashreport.Record(where+" panic", r)
 	}
 }

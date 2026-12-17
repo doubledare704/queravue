@@ -24,6 +24,7 @@ import (
 	"github.com/doubledare704/queravue/core/internal/assistant"
 	"github.com/doubledare704/queravue/core/internal/completion"
 	"github.com/doubledare704/queravue/core/internal/connections"
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/engine/engines"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/history"
@@ -224,6 +225,7 @@ func serveCore(p coreParams) error {
 	}
 
 	startedAt := time.Now()
+	crashreport.Install(filepath.Join(p.dirs.State, agent.LogDirName))
 	histStore, err := history.NewStore(filepath.Join(actualConfigDir, "history.db"), history.DefaultCap, log)
 	if err != nil {
 		return fmt.Errorf("open history store: %w", err)
@@ -319,6 +321,7 @@ func serveCore(p coreParams) error {
 		defer bg.Done()
 		defer func() {
 			if r := recover(); r != nil {
+				crashreport.Record("notifier", r)
 				log.Error("notifier panic", "panic", r)
 			}
 		}()

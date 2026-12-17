@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/doubledare704/queravue/core/internal/connections"
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/history"
 )
 
@@ -87,6 +88,7 @@ func (s *server) recoverPanics(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		defer func() {
 			if r := recover(); r != nil {
 				s.log.Error("mcp: handler panic", "method", method, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+				crashreport.Record("mcp: handler panic", r)
 				res, err = nil, fmt.Errorf("internal error in %s", method)
 			}
 		}()

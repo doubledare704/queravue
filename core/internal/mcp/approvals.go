@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	queravuev1 "github.com/doubledare704/queravue/core/internal/gen/queravue/v1"
 	"github.com/doubledare704/queravue/core/internal/tasks"
 )
@@ -222,6 +223,7 @@ func (a *Approvals) notifyLocked(q queued, now time.Time) {
 		defer func() {
 			if r := recover(); r != nil {
 				a.log.Error("mcp: approval notification panic", "panic", r, "stack", string(debug.Stack()))
+				crashreport.Record("mcp: approval notification panic", r)
 			}
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), notifyTimeout)

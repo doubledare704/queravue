@@ -65,7 +65,8 @@ the darwin-only files (keychain, peer credentials, launchd) are checked on every
 | `core-duckdb` on macOS, `shell-e2e`, `completion-perf`, `cosmos` | | | yes |
 
 `app` is the only macOS job that starts on its own: its golden images are rendered on macOS
-and differ by 1-2% of pixels on Linux. When a golden test fails, the job uploads the `failures/`
+and differ by 1-2% of pixels on Linux and Windows. The Windows and Linux `app-desktop` jobs run the same tests but
+only render goldens, never compare them (`test/support/golden_platform.dart`; set `QUERAVUE_RENDER_ONLY_GOLDENS=1` to try it on a Mac). When a golden test fails, the job uploads the `failures/`
 folders as the `golden-failures` artifact; `<name>_testImage.png` there is the runner's
 rendering, and copying it over `goldens/<name>.png` makes the runner the reference. A free account runs at most 5 macOS jobs at a time.
 GitHub turns the nightly schedule off after 60 days without activity in the repository;

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/actions/app_action.dart';
 import '../../../shared/actions/key_chord.dart';
+import '../../../shared/shortcuts.dart';
 import '../../connections/application/connections_controller.dart';
 import '../../editor/application/editor_tabs.dart';
 import '../../editor/application/query_run.dart';
@@ -107,7 +108,7 @@ List<AppAction> dashboardActions() => [
   AppAction(
     id: 'dashboard.undoLayout',
     title: 'Undo layout change',
-    subtitle: '⌘Z in a dashboard in edit mode',
+    subtitle: '${primaryLabel}Z in a dashboard in edit mode',
     category: ActionCategory.view,
     hideWhenDisabled: true,
     enabledWhen: (watch) => _layoutCan(watch, (s) => s.canUndo),
@@ -116,7 +117,7 @@ List<AppAction> dashboardActions() => [
   AppAction(
     id: 'dashboard.redoLayout',
     title: 'Redo layout change',
-    subtitle: '⇧⌘Z in a dashboard in edit mode',
+    subtitle: '⇧${primaryLabel}Z in a dashboard in edit mode',
     category: ActionCategory.view,
     hideWhenDisabled: true,
     enabledWhen: (watch) => _layoutCan(watch, (s) => s.canRedo),

@@ -73,12 +73,16 @@ UploadResponse _okResponse([String id = '"1"']) => UploadResponse(
 void main() {
   group('CoreEndpoint', () {
     test('accepts Unix paths, IPv4 loopback, and bracketed IPv6 loopback', () {
-      if (!Platform.isWindows) {
-        final unix = CoreEndpoint.parse('/tmp/queravue/core.sock');
-        expect(unix.address.type, InternetAddressType.unix);
-        expect(unix.port, 0);
-        expect(unix.authority, 'localhost');
-      }
+      final unix = CoreEndpoint.parse('/tmp/queravue/core.sock');
+      expect(unix.address.type, InternetAddressType.unix);
+      expect(unix.port, 0);
+      expect(unix.authority, 'localhost');
+
+      final windowsSocket = CoreEndpoint.parse(
+        r'C:\Users\me\AppData\Local\Temp\queravue-ab12\core.sock',
+      );
+      expect(windowsSocket.address.type, InternetAddressType.unix);
+      expect(windowsSocket.authority, 'localhost');
 
       final v4 = CoreEndpoint.parse('127.0.0.1:43210');
       expect(v4.address, InternetAddress.loopbackIPv4);
@@ -310,7 +314,6 @@ void main() {
           Header.ascii('grpc-message', 'invalid token $secret'),
         ], endStream: true);
         await stream.outgoingMessages.done;
-        stream.terminate();
         await sub.cancel();
       });
       addTearDown(server.close);
@@ -718,7 +721,6 @@ void main() {
             Header.ascii('grpc-status', '0'),
           ], endStream: true);
           await stream.outgoingMessages.done;
-          stream.terminate();
           await sub.cancel();
         });
         addTearDown(server.close);

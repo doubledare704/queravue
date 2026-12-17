@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/doubledare704/queravue/core/internal/changesource"
+	"github.com/doubledare704/queravue/core/internal/crashreport"
 	"github.com/doubledare704/queravue/core/internal/engine/postgres/logical"
 	"github.com/doubledare704/queravue/core/internal/sqldialect"
 )
@@ -119,6 +120,7 @@ func (a *Applier) Run(ctx context.Context, src changesource.Source, spec changes
 		defer func() {
 			if r := recover(); r != nil {
 				a.log.Error("syncpg stream panic", "panic", r, "stack", string(debug.Stack()))
+				crashreport.Record("syncpg stream panic", r)
 				streamErrCh <- fmt.Errorf("syncpg: stream panic: %v", r)
 			}
 		}()

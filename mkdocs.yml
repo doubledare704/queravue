@@ -1,0 +1,123 @@
+site_name: Queravue
+docs_dir: docs
+theme:
+  name: material
+strict: true
+nav:
+  - Home: index.md
+  - Setup: SETUP.md
+  - Guides:
+    - editor: editor.md
+    - dashboards: dashboards.md
+    - assistant: assistant.md
+    - builders: builders.md
+    - compare: compare.md
+    - connectivity: connectivity.md
+    - diagrams: diagrams.md
+    - explain: explain.md
+    - import-export: import-export.md
+    - mcp: mcp.md
+    - mcp-bridge: mcp-bridge.md
+    - mock-data: mock-data.md
+    - monitoring: monitoring.md
+    - sync: sync.md
+    - tasks: tasks.md
+    - tasks-schedule: tasks-schedule.md
+    - tasks-notifications: tasks-notifications.md
+    - tasks-scheduler: tasks-scheduler.md
+    - workspace: workspace.md
+    - agent: agent.md
+  - Engines:
+    - bulk-loading: engines/bulk-loading.md
+    - clickhouse: engines/clickhouse.md
+    - cockroachdb: engines/cockroachdb.md
+    - cosmosdb: engines/cosmosdb.md
+    - data-sync: engines/data-sync.md
+    - documentdb: engines/documentdb.md
+    - duckdb: engines/duckdb.md
+    - explain-plans: engines/explain-plans.md
+    - mongo-sync: engines/mongo-sync.md
+    - mongodb: engines/mongodb.md
+    - monitoring-grants: engines/monitoring-grants.md
+    - mssql: engines/mssql.md
+    - mysql: engines/mysql.md
+    - oracle: engines/oracle.md
+    - redis: engines/redis.md
+    - schema-compare: engines/schema-compare.md
+    - slow-queries-and-topology: engines/slow-queries-and-topology.md
+  - Project:
+    - testing: testing.md
+    - mock-data-app: mock-data-app.md
+    - agent-spike: agent-spike.md
+    - compare-spike: compare-spike.md
+    - ADRs:
+      - 0001-tech-stack: adr/0001-tech-stack.md
+      - 0002-state-management-riverpod: adr/0002-state-management-riverpod.md
+      - 0003-engine-interface: adr/0003-engine-interface.md
+      - 0004-result-grid: adr/0004-result-grid.md
+      - 0005-code-editor: adr/0005-code-editor.md
+      - 0006-query-execution-sessions-spool: adr/0006-query-execution-sessions-spool.md
+      - 0007-schema-model: adr/0007-schema-model.md
+      - 0008-sql-dialect-layer: adr/0008-sql-dialect-layer.md
+      - 0009-document-model: adr/0009-document-model.md
+      - 0010-mongo-shell-runtime: adr/0010-mongo-shell-runtime.md
+      - 0011-workspace-saved-queries: adr/0011-workspace-saved-queries.md
+      - 0012-indexes-and-stats: adr/0012-indexes-and-stats.md
+      - 0013-ddl-table-design-and-validation: adr/0013-ddl-table-design-and-validation.md
+      - 0014-sqlite-column-alter-by-rebuild: adr/0014-sqlite-column-alter-by-rebuild.md
+      - 0015-completion-and-formatting: adr/0015-completion-and-formatting.md
+      - 0016-editor-groups-and-detached-windows: adr/0016-editor-groups-and-detached-windows.md
+      - 0017-schema-diagrams: adr/0017-schema-diagrams.md
+      - 0018-network-paths-ssh-tls: adr/0018-network-paths-ssh-tls.md
+      - 0019-duckdb-cgo: adr/0019-duckdb-cgo.md
+      - 0020-key-value-model: adr/0020-key-value-model.md
+      - 0021-visual-query-builders: adr/0021-visual-query-builders.md
+      - 0022-mongo-sql-mode: adr/0022-mongo-sql-mode.md
+      - 0023-gridfs: adr/0023-gridfs.md
+      - 0024-import-export: adr/0024-import-export.md
+      - 0025-mock-data: adr/0025-mock-data.md
+      - 0026-explain-plans: adr/0026-explain-plans.md
+      - 0027-monitoring-and-topology: adr/0027-monitoring-and-topology.md
+      - 0028-agent-lifecycle: adr/0028-agent-lifecycle.md
+      - 0029-agent-security: adr/0029-agent-security.md
+      - 0030-jobs: adr/0030-jobs.md
+      - 0031-jobs-on-production: adr/0031-jobs-on-production.md
+      - 0032-notifications: adr/0032-notifications.md
+      - 0033-run-logs-and-task-contract: adr/0033-run-logs-and-task-contract.md
+      - 0034-schema-diff-and-migration: adr/0034-schema-diff-and-migration.md
+      - 0035-data-diff-and-sync-plan: adr/0035-data-diff-and-sync-plan.md
+      - 0036-real-time-sync: adr/0036-real-time-sync.md
+      - 0037-dashboard-model-and-file-format: adr/0037-dashboard-model-and-file-format.md
+      - 0038-tile-execution-safety-and-refresh: adr/0038-tile-execution-safety-and-refresh.md
+      - 0039-chart-rendering: adr/0039-chart-rendering.md
+      - 0040-ai-assistant-providers-and-data-boundary: adr/0040-ai-assistant-providers-and-data-boundary.md
+      - 0041-mcp-server-transport-and-tools: adr/0041-mcp-server-transport-and-tools.md
+      - 0042-mcp-access-policy-and-write-approval: adr/0042-mcp-access-policy-and-write-approval.md
+    - Plans:
+      - iteration-12-batch-2: plans/iteration-12-batch-2.md
+      - iteration-12-batch-3: plans/iteration-12-batch-3.md
+      - iteration-12: plans/iteration-12.md
+      - iteration-13: plans/iteration-13.md
+      - iteration-14: plans/iteration-14.md
+      - iteration-15: plans/iteration-15.md
+      - iteration-16: plans/iteration-16.md
+      - iteration-17-ui-testing: plans/iteration-17-ui-testing.md
+      - iteration-17: plans/iteration-17.md
+      - iteration-18: plans/iteration-18.md
+      - iteration-19: plans/iteration-19.md
+    - Performance:
+      - backlog: perf/backlog.md
+      - iteration-10: perf/iteration-10.md
+      - iteration-12-app-idle: perf/iteration-12-app-idle.md
+      - iteration-12: perf/iteration-12.md
+      - iteration-13: perf/iteration-13.md
+      - iteration-14: perf/iteration-14.md
+      - iteration-15: perf/iteration-15.md
+      - iteration-16: perf/iteration-16.md
+      - iteration-17-ui-run: perf/iteration-17-ui-run.md
+      - iteration-17: perf/iteration-17.md
+      - iteration-18: perf/iteration-18.md
+      - iteration-2: perf/iteration-2.md
+      - iteration-6: perf/iteration-6.md
+      - iteration-8: perf/iteration-8.md
+      - iteration-9: perf/iteration-9.md
