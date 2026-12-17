@@ -61,10 +61,14 @@ class TestH2Server {
   Future<void> close() async {
     await _sub?.cancel();
     for (final conn in _connections) {
-      await conn
-          .terminate()
-          .then<void>((_) {}, onError: (Object _) {})
-          .timeout(const Duration(milliseconds: 100), onTimeout: () {});
+      try {
+        await conn.terminate().timeout(
+          const Duration(milliseconds: 100),
+          onTimeout: () {},
+        );
+      } on Object {
+        // package:http2 asserts when queued messages remain at terminate; the sockets are destroyed below anyway.
+      }
     }
     for (final s in _rawSockets) {
       s.destroy();
