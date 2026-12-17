@@ -1,13 +1,13 @@
 # S1 VM checklist: Windows 11 x64 and Ubuntu 24.04
 
-Pending owner input. Fill the **Observed** column and send the file back (or paste it into the PR). Builds come from the throwaway workflow `.github/workflows/spike-win-linux.yml` on branch `spike/s1-win-linux`. If a step fails, write what you saw and keep going; later steps are independent unless noted.
+Pending owner input. Fill the **Observed** column and send the file back (or paste it into the PR). Builds come from the `app-desktop` job of the CI workflow (artifacts `queravue-Windows` and `queravue-Linux`, kept 7 days).
 
 Result codes: **OK** as expected, **DIFF** different (describe), **SKIP** could not run (why).
 
 ## 0. Get the build
 
-1. Open the Actions run for the workflow "Spike S1 Windows and Linux app (throwaway)" (run it from the Actions tab with "Run workflow" on branch `spike/s1-win-linux`, or use the latest push run).
-2. Download artifact `queravue-Windows-patched` (Windows VM) or `queravue-Linux` (Ubuntu VM). The plain `queravue-Windows` build cannot find its core and cannot connect to it (breaks W1 and W2 in `docs/perf/iteration-19.md`); the `-patched` one has those two lines changed in CI only. Record in 0.1 that you used it. Each is the release bundle with `queravued` (`queravued.exe`) already next to the app executable. Missing artifact means that OS failed to build: stop and report which job.
+1. Open a recent CI run of `main` (Actions tab, workflow CI) and find the job "App bundle and launch" for each OS. If the artifacts expired, re-run the workflow.
+2. Download artifact `queravue-Windows` (Windows VM) or `queravue-Linux` (Ubuntu VM). Each is the release bundle with `queravued` (`queravued.exe`) next to the app executable. Missing artifact means that OS failed to build: stop and report which job.
 3. Windows: unzip to `C:\spike\queravue` (any path without spaces). Linux: `mkdir ~/spike && unzip queravue-Linux.zip -d ~/spike/queravue && chmod +x ~/spike/queravue/queravue ~/spike/queravue/queravued`.
 4. Record: OS build (`winver` / `lsb_release -a`), `echo $XDG_SESSION_TYPE` on Linux, desktop (GNOME/KDE), Docker available (yes/no).
 
@@ -25,7 +25,7 @@ Result codes: **OK** as expected, **DIFF** different (describe), **SKIP** could 
 | 1.2 | Core status indicator (bottom bar or Core status panel) | Shows connected, protocol version, no error | |
 | 1.3 | Windows: Task Manager Details tab; Linux: `pgrep -a queravued` | One `queravued` process, parent is the app (or the agent, see section 6) | |
 | 1.4 | Terminal output on Linux (or `queravued` logs) | JSON logs on stderr, no panics | |
-| 1.5 | Close the app window normally | `queravued` process disappears within about 4 s. Note if it lingers (known risk: no SIGTERM on Windows) | |
+| 1.5 | Close the app window normally | `queravued` process disappears within about 4 s. Note if it lingers (Windows stops the core by closing its stdin) | |
 | 1.6 | Windows: `dir %TEMP%\queravue-*`; Linux: `ls /tmp/queravue-*` | No leftover socket directory after a clean close | |
 | 1.7 | Kill the app from Task Manager / `kill -9 <app pid>`, then check the core | `queravued` exits by itself (stdin EOF) within a few seconds | |
 | 1.8 | Window scaling at 150 % (Windows) / 200 % HiDPI (Linux) | Text sharp, layout not clipped | |
