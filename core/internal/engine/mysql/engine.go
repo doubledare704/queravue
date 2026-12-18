@@ -73,7 +73,7 @@ func New(v Variant) *Engine {
 		id, name, port = IDTiDB, "TiDB", "4000"
 		example = "tidb://root@localhost:4000/test"
 	}
-	var insights []engine.Capability
+	insights := []engine.Capability{engine.CapUserManager}
 	if v != VariantTiDB {
 		insights = append(insights, engine.CapSlowQueries, engine.CapTopology)
 	}
