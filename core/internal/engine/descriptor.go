@@ -56,8 +56,7 @@ const (
 	CapTopology Capability = "topology"
 	// CapCollectionManager: CollectionManager (Iteration 16, ADR 0034).
 	CapCollectionManager Capability = "collection_manager"
-	// CapUserManager: UserManager (Iteration 19, ADR 0043). No engine declares
-	// it yet.
+	// CapUserManager: UserManager (Iteration 19, ADR 0043).
 	CapUserManager Capability = "user_manager"
 )
 
@@ -87,6 +86,7 @@ var CapabilityInterfaces = map[Capability]reflect.Type{
 	CapSlowQueries:       reflect.TypeFor[SlowQueryLister](),
 	CapTopology:          reflect.TypeFor[TopologyInspector](),
 	CapCollectionManager: reflect.TypeFor[CollectionManager](),
+	CapUserManager:       reflect.TypeFor[UserManager](),
 }
 
 // CapabilityAlternatives lists further Conn interfaces that provide a
