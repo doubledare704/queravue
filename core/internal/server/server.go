@@ -237,7 +237,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	} else {
 		queravuev1.RegisterAssistantServiceServer(srv, queravuev1.UnimplementedAssistantServiceServer{})
 	}
-	queravuev1.RegisterRbacServiceServer(srv, api.NewRbacService())
+	queravuev1.RegisterRbacServiceServer(srv, api.NewRbacService(cfg.Sessions, cfg.Connections, cfg.History, log))
 	queravuev1.RegisterMcpServiceServer(srv, api.NewMcpService(cfg.Mcp, cfg.McpAuditPath, cfg.McpApprovals))
 	if cfg.Mcp != nil {
 		coreSvc.AddCapability(api.CapabilityMcp)
