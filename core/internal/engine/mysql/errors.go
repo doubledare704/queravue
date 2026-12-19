@@ -13,28 +13,32 @@ import (
 // Server error numbers we map. See
 // https://dev.mysql.com/doc/mysql-errors/8.4/en/server-error-reference.html.
 const (
-	errDBAccessDenied  = 1044
-	errAccessDenied    = 1045
-	errUnknownDB       = 1049
-	errTooManyConns    = 1040
-	errHostNotAllowed  = 1130
-	errQueryInterrupt  = 1317
-	errMaxExecTime     = 3024 // MySQL max_execution_time
-	errMaxStatementMS  = 1969 // MariaDB max_statement_time
-	errConnKilled      = 1927
-	errServerGoneAway  = 2006
-	errServerLost      = 2013
-	errLockWaitTimeout = 1205
+	errDBAccessDenied       = 1044
+	errAccessDenied         = 1045
+	errUnknownDB            = 1049
+	errTooManyConns         = 1040
+	errHostNotAllowed       = 1130
+	errTableAccessDenied    = 1142
+	errSpecificAccessDenied = 1227
+	errQueryInterrupt       = 1317
+	errMaxExecTime          = 3024 // MySQL max_execution_time
+	errMaxStatementMS       = 1969 // MariaDB max_statement_time
+	errConnKilled           = 1927
+	errServerGoneAway       = 2006
+	errServerLost           = 2013
+	errLockWaitTimeout      = 1205
 )
 
 var errorKinds = map[uint16]engine.Kind{
-	errDBAccessDenied: engine.KindAuth,
-	errAccessDenied:   engine.KindAuth,
-	errHostNotAllowed: engine.KindAuth,
-	errUnknownDB:      engine.KindNotFound,
-	errTooManyConns:   engine.KindNetwork,
-	errMaxExecTime:    engine.KindTimeout,
-	errMaxStatementMS: engine.KindTimeout,
+	errDBAccessDenied:       engine.KindAuth,
+	errAccessDenied:         engine.KindAuth,
+	errHostNotAllowed:       engine.KindAuth,
+	errTableAccessDenied:    engine.KindAuth,
+	errSpecificAccessDenied: engine.KindAuth,
+	errUnknownDB:            engine.KindNotFound,
+	errTooManyConns:         engine.KindNetwork,
+	errMaxExecTime:          engine.KindTimeout,
+	errMaxStatementMS:       engine.KindTimeout,
 }
 
 // classify turns a driver error into a typed *engine.Error with a message
