@@ -27,6 +27,7 @@ import 'gen/queravue/v1/index.pbgrpc.dart';
 import 'gen/queravue/v1/keyvalue.pbgrpc.dart';
 import 'gen/queravue/v1/compare.pbgrpc.dart';
 import 'gen/queravue/v1/query.pbgrpc.dart';
+import 'gen/queravue/v1/rbac.pbgrpc.dart';
 import 'gen/queravue/v1/querybuilder.pbgrpc.dart';
 import 'gen/queravue/v1/schema.pbgrpc.dart';
 import 'gen/queravue/v1/session.pbgrpc.dart';
@@ -123,6 +124,8 @@ abstract interface class CoreConnection {
 
   MonitorServiceClient get monitorService;
 
+  RbacServiceClient get rbacService;
+
   TaskServiceClient get taskService;
 
   AgentServiceClient get agentService;
@@ -187,6 +190,7 @@ class GrpcCoreConnection implements CoreConnection {
     mockDataService = MockDataServiceClient(_channel, options: _auth);
     explainService = ExplainServiceClient(_channel, options: _auth);
     monitorService = MonitorServiceClient(_channel, options: _auth);
+    rbacService = RbacServiceClient(_channel, options: _auth);
     taskService = TaskServiceClient(_channel, options: _auth);
     agentService = AgentServiceClient(_channel, options: _auth);
     compareService = CompareServiceClient(_channel, options: _auth);
@@ -336,6 +340,9 @@ class GrpcCoreConnection implements CoreConnection {
 
   @override
   late final MonitorServiceClient monitorService;
+
+  @override
+  late final RbacServiceClient rbacService;
 
   @override
   late final TaskServiceClient taskService;

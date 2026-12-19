@@ -8,6 +8,8 @@ import '../../compare/domain/compare_models.dart';
 import '../../keyvalue/application/key_value_actions.dart';
 import '../../monitor/application/monitor_actions.dart';
 import '../../monitor/application/monitor_capabilities.dart';
+import '../../rbac/application/rbac_actions.dart';
+import '../../rbac/application/rbac_providers.dart';
 import '../../schema/application/schema_controller.dart';
 import '../../schema/presentation/schema_tree_view.dart';
 import '../application/connection_session.dart';
@@ -164,6 +166,7 @@ enum _MenuAction {
   connect,
   disconnect,
   monitor,
+  users,
   compare,
   refresh,
   edit,
@@ -189,6 +192,12 @@ class _ConnectionTile extends ConsumerWidget {
           await connectTo(context, ref, p);
         }
         if (context.mounted) openMonitorTab(ref, p.id);
+      case _MenuAction.users:
+        ref.read(selectedConnectionProvider.notifier).select(p.id);
+        if (!ref.read(connectionSessionProvider(p.id)).isConnected) {
+          await connectTo(context, ref, p);
+        }
+        if (context.mounted) openRbacTab(ref, p.id);
       case _MenuAction.compare:
         compareWithSide(ref, CompareSideRef(connectionId: p.id));
       case _MenuAction.refresh:
@@ -229,6 +238,11 @@ class _ConnectionTile extends ConsumerWidget {
         const PopupMenuItem(
           value: _MenuAction.monitor,
           child: Text('Monitor server'),
+        ),
+      if (ref.read(rbacAvailableProvider(row.profile.id)))
+        const PopupMenuItem(
+          value: _MenuAction.users,
+          child: Text('Users and roles'),
         ),
       if (ref.read(compareAvailableProvider))
         const PopupMenuItem(
@@ -363,6 +377,11 @@ class _ConnectionTile extends ConsumerWidget {
                         const PopupMenuItem(
                           value: _MenuAction.monitor,
                           child: Text('Monitor server'),
+                        ),
+                      if (ref.watch(rbacAvailableProvider(p.id)))
+                        const PopupMenuItem(
+                          value: _MenuAction.users,
+                          child: Text('Users and roles'),
                         ),
                       if (ref.watch(compareAvailableProvider))
                         const PopupMenuItem(

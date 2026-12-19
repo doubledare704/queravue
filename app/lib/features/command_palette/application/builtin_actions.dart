@@ -35,6 +35,7 @@ import '../../keyvalue/application/key_value_actions.dart';
 import '../../mock_data/application/mock_data_actions.dart';
 import '../../mongo_sql/application/mongo_sql_actions.dart';
 import '../../monitor/application/monitor_actions.dart';
+import '../../rbac/application/rbac_actions.dart';
 import '../../crash_reports/application/open_external.dart';
 import '../../tasks/application/task_manager_actions.dart';
 import '../../transfer/application/transfer_actions.dart';
@@ -133,6 +134,7 @@ final builtinActionsProvider = Provider<List<AppAction>>(
     ...mockDataActions(),
     ...mongoSqlActions(),
     ...monitorActions(),
+    ...rbacActions(),
     ...taskManagerActions(),
     ...compareActions(),
     ...transferActions(),
