@@ -126,11 +126,6 @@ func TestIntegrationRowLoaderRejectsNonTransactionalTable(t *testing.T) {
 	}
 }
 
-type nopSink struct{}
-
-func (nopSink) Columns([]engine.Column) error { return nil }
-func (nopSink) Batch([][]engine.Value) error  { return nil }
-
 type firstValueSink struct{ value int64 }
 
 func (*firstValueSink) Columns([]engine.Column) error { return nil }

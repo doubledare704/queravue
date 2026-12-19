@@ -41,7 +41,9 @@ nav:
     - monitoring-grants: engines/monitoring-grants.md
     - mssql: engines/mssql.md
     - mysql: engines/mysql.md
+    - mysql-rbac: engines/mysql-rbac.md
     - oracle: engines/oracle.md
+    - postgres-rbac: engines/postgres-rbac.md
     - redis: engines/redis.md
     - schema-compare: engines/schema-compare.md
     - slow-queries-and-topology: engines/slow-queries-and-topology.md
