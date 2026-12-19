@@ -38,6 +38,7 @@ nav:
     - explain-plans: engines/explain-plans.md
     - mongo-sync: engines/mongo-sync.md
     - mongodb: engines/mongodb.md
+    - mongodb-rbac: engines/mongodb-rbac.md
     - monitoring-grants: engines/monitoring-grants.md
     - mssql: engines/mssql.md
     - mysql: engines/mysql.md

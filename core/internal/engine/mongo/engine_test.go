@@ -143,7 +143,7 @@ func TestBuildURIX509AndSRV(t *testing.T) {
 func TestDescriptors(t *testing.T) {
 	for _, v := range []Variant{VariantMongoDB, VariantCosmos, VariantDocumentDB} {
 		d := New(v).Descriptor()
-		if !d.HasCapability(engine.CapDocumentStore) || !d.HasCapability(engine.CapGridFS) || d.HasCapability(engine.CapExecute) {
+		if !d.HasCapability(engine.CapDocumentStore) || !d.HasCapability(engine.CapGridFS) || !d.HasCapability(engine.CapUserManager) || d.HasCapability(engine.CapExecute) {
 			t.Errorf("%s: capabilities = %v", d.ID, d.Capabilities)
 		}
 		pw := 0
@@ -164,6 +164,9 @@ func TestDescriptors(t *testing.T) {
 	}
 	if _, ok := any(&Conn{}).(engine.GridFS); !ok {
 		t.Fatal("Conn is not a GridFS")
+	}
+	if _, ok := any(&Conn{}).(engine.UserManager); !ok {
+		t.Fatal("Conn is not a UserManager")
 	}
 }
 

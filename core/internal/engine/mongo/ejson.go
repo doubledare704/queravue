@@ -196,6 +196,15 @@ func CanonicalEJSON(doc any) (string, error) {
 	return string(b), nil
 }
 
+// RelaxedEJSON renders a document value as relaxed EJSON while preserving bson.D key order.
+func RelaxedEJSON(doc any) (string, error) {
+	b, err := bson.MarshalExtJSON(doc, false, false)
+	if err != nil {
+		return "", fmt.Errorf("mongo: encode document: %w", err)
+	}
+	return string(b), nil
+}
+
 // TranscodeEJSON changes the flavor without the editor's UTF-16 offset pass.
 func TranscodeEJSON(data []byte, requireCanonical, emitCanonical bool) (string, error) {
 	bare, trailingOff, err := scanJSON(bytes.NewReader(data), requireCanonical)
