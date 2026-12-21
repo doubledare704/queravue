@@ -26,24 +26,30 @@ func isProduction(ctx context.Context, conns *connections.Service, connID string
 }
 
 func recordHistory(store *history.Store, connID, text string, started time.Time, rows uint64, err error) {
+	var errText string
+	if err != nil {
+		errText = "failed"
+		var ee *engine.Error
+		if errors.As(err, &ee) {
+			errText = ee.Msg
+		}
+	}
+	recordHistoryWithSource(store, connID, "", text, started, rows, errText)
+}
+
+func recordHistoryWithSource(store *history.Store, connID, source, text string, started time.Time, rows uint64, errText string) {
 	if store == nil || text == "" {
 		return
 	}
-	e := history.Entry{
+	_, _ = store.Append(context.Background(), history.Entry{
 		ConnectionID: connID,
 		QueryText:    text,
 		StartedAt:    started,
 		Duration:     time.Since(started),
 		RowsAffected: rows,
-	}
-	if err != nil {
-		e.Error = "failed"
-		var ee *engine.Error
-		if errors.As(err, &ee) {
-			e.Error = ee.Msg
-		}
-	}
-	_, _ = store.Append(context.Background(), e)
+		Error:        errText,
+		Source:       source,
+	})
 }
 
 func getSession(sessions *session.Manager, id string) (*session.Session, error) {

@@ -1,6 +1,6 @@
 # Iteration 19 plan — RBAC dashboard + release hardening
 
-**Status:** Approved · 2026-12-16 · Protocol version 19 · ADRs 0043 to 0046 (proposed in PR 0). Owner signed off D1 to D10 on 2026-12-16, all as recommended (option a; D9: Apache-2.0). Done: PR 0 (#219), S1 (#222), PR 6a (#223), PR 6b (#224), PR 11 (#221), PR 13 (#218, #220). In progress: PR 1 (`UserManager` and PostgreSQL). Start the Apple and Windows signing accounts now.
+**Status:** Approved · 2026-12-16 · Protocol version 19 · ADRs 0043 to 0046 (proposed in PR 0). Owner signed off D1 to D10 on 2026-12-16, all as recommended (option a; D9: Apache-2.0). Done: PR 0 (#219), S1 (#222), PR 6a (#223), PR 6b (#224), PR 11 (#221), PR 13 (#218, #220), CI fixes (#226, #227, #228), PR 1 (#229), PR 2 (#230), PR 3 (#231). In progress: PR 4 (`RbacService`). Start the Apple and Windows signing accounts now.
 
 ## Goal (from ROADMAP)
 - Users/roles/grants view and editor (Postgres, MySQL, Mongo).

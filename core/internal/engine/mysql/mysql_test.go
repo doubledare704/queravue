@@ -80,6 +80,8 @@ func TestClassify(t *testing.T) {
 		want engine.Kind
 	}{
 		{"access denied", &drv.MySQLError{Number: 1045, Message: "Access denied for user 'u'@'h' (using password: YES)"}, engine.KindAuth},
+		{"table access denied", &drv.MySQLError{Number: 1142, Message: "SELECT command denied to user 'u'@'h' for table 'user'"}, engine.KindAuth},
+		{"specific access denied", &drv.MySQLError{Number: 1227, Message: "Access denied; you need (at least one of) the CREATE USER privilege(s) for this operation"}, engine.KindAuth},
 		{"unknown db", &drv.MySQLError{Number: 1049, Message: "Unknown database 'x'"}, engine.KindNotFound},
 		{"wrapped", fmt.Errorf("wrap: %w", &drv.MySQLError{Number: 1045}), engine.KindAuth},
 		{"max exec time", &drv.MySQLError{Number: 3024}, engine.KindTimeout},

@@ -86,6 +86,10 @@ func (s *server) classifyForApproval(ctx context.Context, id, text string) (stat
 	if t.dialect.Lexer() == sqlsplit.MSSQL && readonly.HasSecondTSQLStatement(stmt) {
 		return text, "", invalid("execute takes exactly one statement")
 	}
+	if refusal := rbacSQLRefusal(t.dialect.Lexer(), text); refusal != "" {
+		// Return empty statement so a password in CREATE USER / SET PASSWORD never reaches history.
+		return "", "rbac", refuse(queravuev1.McpErrorKind_MCP_ERROR_KIND_ACCESS_DENIED, refusal, "Manage users, roles and grants in Queravue's Users & Roles panel.")
+	}
 	return stmt, classify(t.dialect.Lexer(), stmt), nil
 }
 
