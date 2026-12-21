@@ -6,9 +6,6 @@
 // Creates a role through the editor (preview, then apply), finds it in the
 // list, drops it, and checks it is gone. Connection settings: PG_HOST,
 // PG_PORT, PG_DB, PG_USER, PG_PASSWORD (defaults match dev/docker-compose.yml).
-//
-// Skipped until PR 4 (RbacService) is merged: the core on main still answers
-// every RbacService call with UNSUPPORTED. Set rbacServiceMerged to true then.
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,8 +22,6 @@ import 'package:queravue/features/core_status/core_status_controller.dart';
 import 'package:queravue/features/editor/application/editor_tabs.dart';
 import 'package:queravue/features/editor/data/query_repository.dart';
 import 'package:queravue/features/editor/domain/query_models.dart';
-
-const rbacServiceMerged = false;
 
 const _role = 'qv_e2e_role';
 
@@ -53,7 +48,6 @@ void main() {
 
   testWidgets(
     'PostgreSQL: create a role, find it, drop it',
-    skip: !rbacServiceMerged,
     timeout: const Timeout(Duration(minutes: 3)),
     (tester) async {
       tester.view.physicalSize = const Size(1440, 1000);

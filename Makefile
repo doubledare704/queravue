@@ -179,7 +179,7 @@ test-perf-compare-rowview: ## Iteration 16: scroll a 1M-row data diff in the row
 test-perf-rbac: ## Iteration 19: scroll 5,000 principals (profile build, fake repository, no core)
 	cd app && flutter drive --profile -d macos --driver=test_driver/rbac_perf_driver.dart --target=integration_test/rbac_perf_test.dart
 
-test-e2e-rbac: db-up core ## Users and roles against the docker PostgreSQL (needs RbacService from PR 4)
+test-e2e-rbac: db-up core ## Users and roles against the docker PostgreSQL
 	cd app && QUERAVUE_E2E=1 QUERAVUE_CONFIG_DIR=$$(mktemp -d) flutter test integration_test/rbac_postgres_test.dart -d macos
 
 perf-idle-release: ## App memory on a macOS release build with the real core and docker Mongo (seeded)
