@@ -32,6 +32,7 @@ enum TabKind {
   taskManager,
   compare,
   dashboard,
+  rbac,
 }
 
 /// One workspace tab (SQL editor or Table browser/editor).
@@ -80,6 +81,7 @@ class EditorTab {
   bool get isTaskManager => kind == TabKind.taskManager;
   bool get isCompare => kind == TabKind.compare;
   bool get isDashboard => kind == TabKind.dashboard;
+  bool get isRbac => kind == TabKind.rbac;
 
   /// The same tab, with its editor kept, under a new title.
   EditorTab withTitle(String newTitle) =>
@@ -413,6 +415,29 @@ class EditorTabs extends Notifier<EditorTabsState> {
       connectionId: connectionId,
       title: title,
       kind: TabKind.monitor,
+    );
+    _live.add(tab);
+    state = EditorTabsState(
+      tabs: [...state.tabs, tab],
+      activeByConnection: {...state.activeByConnection, connectionId: tab.id},
+    );
+    return tab;
+  }
+
+  /// Opens or focuses the users and roles tab for [connectionId].
+  EditorTab openRbac(String connectionId, {String title = 'Users and roles'}) {
+    final existing = state.tabs
+        .where((t) => t.isRbac && t.connectionId == connectionId)
+        .firstOrNull;
+    if (existing != null) {
+      select(existing.id);
+      return existing;
+    }
+    final tab = EditorTab(
+      id: 'tab-${++_seq}',
+      connectionId: connectionId,
+      title: title,
+      kind: TabKind.rbac,
     );
     _live.add(tab);
     state = EditorTabsState(

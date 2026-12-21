@@ -10,6 +10,7 @@ import '../../explain/presentation/plan_tab.dart';
 import '../../gridfs/presentation/gridfs_tab.dart';
 import '../../mock_data/presentation/mock_data_tab.dart';
 import '../../monitor/application/monitor_capabilities.dart';
+import '../../rbac/presentation/rbac_tab_view.dart';
 import '../../monitor/presentation/monitor_tab_view.dart';
 import '../../tasks/presentation/task_manager_tab_view.dart';
 import '../../../shared/panes/pane_sizes.dart';
@@ -576,6 +577,8 @@ class _TabView extends StatelessWidget {
       ? CompareTabView(tabId: tab.id)
       : tab.isDashboard
       ? DashboardTabView(tab: tab)
+      : tab.isRbac
+      ? RbacTabView(connectionId: tab.connectionId)
       : tab.isCollection
       ? AdminHost(
           tab: tab,
@@ -667,6 +670,8 @@ class _TabButton extends StatelessWidget {
                   ? Icons.compare_arrows
                   : tab.isDashboard
                   ? Icons.dashboard_outlined
+                  : tab.isRbac
+                  ? Icons.admin_panel_settings_outlined
                   : tab.isCollection
                   ? Icons.data_object
                   : tab.isTable
