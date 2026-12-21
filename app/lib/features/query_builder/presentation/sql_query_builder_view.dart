@@ -73,6 +73,7 @@ class SqlQueryBuilderView extends ConsumerWidget {
                   ),
                   IconButton(
                     key: const Key('qb-comments-dropped-dismiss'),
+                    tooltip: 'Dismiss',
                     visualDensity: VisualDensity.compact,
                     iconSize: 16,
                     icon: const Icon(Icons.close),

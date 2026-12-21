@@ -16,6 +16,7 @@ import '../application/connection_session.dart';
 import '../application/connections_controller.dart';
 import '../domain/models.dart';
 import 'connection_actions.dart';
+import '../../../shared/theme.dart';
 
 /// Left sidebar: the connection tree.
 class ConnectionSidebar extends ConsumerWidget {
@@ -135,27 +136,33 @@ class _FolderTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return InkWell(
-      key: Key('folder-${row.path}'),
-      onTap: () => ref.read(collapsedFoldersProvider.notifier).toggle(row.path),
-      child: Padding(
-        padding: EdgeInsets.only(left: 8 + row.depth * 16.0, right: 8),
-        child: Row(
-          children: [
-            Icon(
-              row.expanded ? Icons.expand_more : Icons.chevron_right,
-              size: 18,
-            ),
-            const SizedBox(width: 2),
-            Icon(
-              row.expanded ? Icons.folder_open : Icons.folder,
-              size: 16,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            Expanded(child: Text(row.name, overflow: TextOverflow.ellipsis)),
-            Text('${row.count}', style: Theme.of(context).textTheme.labelSmall),
-          ],
+    return MergeSemantics(
+      child: InkWell(
+        key: Key('folder-${row.path}'),
+        onTap: () =>
+            ref.read(collapsedFoldersProvider.notifier).toggle(row.path),
+        child: Padding(
+          padding: EdgeInsets.only(left: 8 + row.depth * 16.0, right: 8),
+          child: Row(
+            children: [
+              Icon(
+                row.expanded ? Icons.expand_more : Icons.chevron_right,
+                size: 18,
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                row.expanded ? Icons.folder_open : Icons.folder,
+                size: 16,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(child: Text(row.name, overflow: TextOverflow.ellipsis)),
+              Text(
+                '${row.count}',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -290,62 +297,65 @@ class _ConnectionTile extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         GestureDetector(
+          excludeFromSemantics: true,
           onSecondaryTapUp: (d) =>
               _showMenu(context, ref, d.globalPosition, isConnected),
           child: Material(
             color: selected ? scheme.secondaryContainer : Colors.transparent,
             child: SizedBox(
-              height: 32,
+              height: scaledExtent(context, 32),
               child: Row(
                 children: [
                   Expanded(
-                    child: InkWell(
-                      key: Key('connection-${p.id}'),
-                      onTap: () {
-                        ref
-                            .read(selectedConnectionProvider.notifier)
-                            .select(p.id);
-                        if (isConnected) {
+                    child: MergeSemantics(
+                      child: InkWell(
+                        key: Key('connection-${p.id}'),
+                        onTap: () {
                           ref
-                              .read(collapsedConnectionsProvider.notifier)
-                              .toggle(p.id);
-                        }
-                      },
-                      onDoubleTap: () => connectTo(context, ref, p),
-                      child: Padding(
-                        padding: EdgeInsets.only(left: 12 + row.depth * 16.0),
-                        child: Row(
-                          children: [
-                            if (isConnected)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Icon(
-                                  isExpanded
-                                      ? Icons.expand_more
-                                      : Icons.chevron_right,
-                                  size: 16,
-                                  color: scheme.onSurfaceVariant,
+                              .read(selectedConnectionProvider.notifier)
+                              .select(p.id);
+                          if (isConnected) {
+                            ref
+                                .read(collapsedConnectionsProvider.notifier)
+                                .toggle(p.id);
+                          }
+                        },
+                        onDoubleTap: () => connectTo(context, ref, p),
+                        child: Padding(
+                          padding: EdgeInsets.only(left: 12 + row.depth * 16.0),
+                          child: Row(
+                            children: [
+                              if (isConnected)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: Icon(
+                                    isExpanded
+                                        ? Icons.expand_more
+                                        : Icons.chevron_right,
+                                    size: 16,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              Container(
+                                key: Key('color-dot-${p.id}'),
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: dot ?? Colors.transparent,
                                 ),
                               ),
-                            Container(
-                              key: Key('color-dot-${p.id}'),
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: dot ?? Colors.transparent,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  p.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                p.name,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (p.production) const _ProdBadge(),
-                            _StatusIcon(status: status),
-                          ],
+                              if (p.production) const _ProdBadge(),
+                              _StatusIcon(status: status),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -460,9 +470,13 @@ class _StatusIcon extends StatelessWidget {
       ),
       Connected(result: final TestPassed ok) => Tooltip(
         message: ok.summary,
-        child: const Padding(
-          padding: EdgeInsets.only(left: 6),
-          child: Icon(Icons.check_circle, size: 14, color: Colors.green),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Icon(
+            Icons.check_circle,
+            size: 14,
+            color: Theme.of(context).colorScheme.success,
+          ),
         ),
       ),
       Connected(result: final TestFailed err) => Tooltip(

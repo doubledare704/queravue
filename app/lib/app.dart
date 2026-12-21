@@ -86,7 +86,7 @@ class HomeScreen extends ConsumerWidget {
                     if (panes.sidebarVisible) ...[
                       SizedBox(
                         width: panes.sidebarWidth,
-                        child: const LeftSidebar(),
+                        child: FocusTraversalGroup(child: const LeftSidebar()),
                       ),
                       MouseRegion(
                         cursor: SystemMouseCursors.resizeColumn,
@@ -112,10 +112,14 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       ),
                     ],
-                    const Expanded(child: Workspace()),
+                    Expanded(
+                      child: FocusTraversalGroup(child: const Workspace()),
+                    ),
                   ],
                 ),
-                bottomNavigationBar: const StatusBar(),
+                bottomNavigationBar: FocusTraversalGroup(
+                  child: const StatusBar(),
+                ),
               ),
             ),
           ),

@@ -347,11 +347,11 @@ class _Notice extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       color: cs.secondaryContainer,
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: Text(text, style: TextStyle(color: cs.onSecondaryContainer)),
-          ),
+          Text(text, style: TextStyle(color: cs.onSecondaryContainer)),
           ?action,
         ],
       ),

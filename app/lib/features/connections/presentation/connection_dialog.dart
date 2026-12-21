@@ -9,6 +9,7 @@ import '../domain/network_settings.dart';
 import 'connection_actions.dart';
 import 'connection_network_fields.dart';
 import 'ssh_host_key_dialog.dart';
+import '../../../shared/theme.dart';
 
 /// New / edit / duplicate connection dialog. The form is built entirely from
 /// the engine's [FieldSpec]s.
@@ -383,7 +384,11 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
       FormTested(result: final TestPassed ok) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.check_circle, color: Colors.green, size: 18),
+          Icon(
+            Icons.check_circle,
+            color: Theme.of(context).colorScheme.success,
+            size: 18,
+          ),
           const SizedBox(width: 6),
           Text(ok.summary, key: const Key('test-result')),
         ],

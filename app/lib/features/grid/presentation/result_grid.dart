@@ -19,6 +19,7 @@ import '../domain/cell_format.dart';
 import '../domain/selection.dart';
 import 'fixed_grid_view.dart';
 import 'value_viewer.dart';
+import '../../../shared/theme.dart';
 
 /// Uniform row height; long and multi-line values are truncated in the cell
 /// and opened in the value viewer (ADR 0004).
@@ -59,6 +60,8 @@ class ResultGrid extends ConsumerStatefulWidget {
 }
 
 class _ResultGridState extends ConsumerState<ResultGrid> {
+  double get _rowHeight => scaledExtent(context, kGridRowHeight);
+
   final _v = ScrollController();
   final _h = ScrollController();
   final _focus = FocusNode(debugLabel: 'result-grid');
@@ -129,11 +132,8 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
     if (!_v.hasClients) return;
     final total = ref.read(resultWindowProvider(widget.resultId)).rowCount;
     if (total == 0) return;
-    final top = (_v.offset ~/ kGridRowHeight).clamp(0, total - 1);
-    final rows = math.max(
-      1,
-      (_v.position.viewportDimension ~/ kGridRowHeight) - 1,
-    );
+    final top = (_v.offset ~/ _rowHeight).clamp(0, total - 1);
+    final rows = math.max(1, (_v.position.viewportDimension ~/ _rowHeight) - 1);
     final bottom = math.min(total - 1, top + rows);
     _win.setViewport(top, bottom);
     ref.read(viewportProvider(widget.resultId).notifier).set(top, bottom);
@@ -157,14 +157,12 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
 
   void _ensureVisible(int r, int c) {
     if (!_v.hasClients || !_h.hasClients) return;
-    final top = r * kGridRowHeight;
-    final view = _v.position.viewportDimension - kGridRowHeight;
+    final top = r * _rowHeight;
+    final view = _v.position.viewportDimension - _rowHeight;
     if (top < _v.offset) {
       _v.jumpTo(top);
-    } else if (top + kGridRowHeight > _v.offset + view) {
-      _v.jumpTo(
-        math.min(top + kGridRowHeight - view, _v.position.maxScrollExtent),
-      );
+    } else if (top + _rowHeight > _v.offset + view) {
+      _v.jumpTo(math.min(top + _rowHeight - view, _v.position.maxScrollExtent));
     }
     var left = 0.0;
     for (var i = 0; i < c && i < _widths.length; i++) {
@@ -184,7 +182,7 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
   /// Scrolls so [row] is at the top. Used by tests and "go to row".
   void jumpToRow(int row) {
     if (!_v.hasClients) return;
-    _v.jumpTo(math.min(row * kGridRowHeight, _v.position.maxScrollExtent));
+    _v.jumpTo(math.min(row * _rowHeight, _v.position.maxScrollExtent));
   }
 
   // ---- keyboard ----
@@ -195,7 +193,7 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
     final shift = k.isShiftPressed;
     final mod = k.isMetaPressed || k.isControlPressed;
     final page = _v.hasClients
-        ? math.max(1, (_v.position.viewportDimension ~/ kGridRowHeight) - 2)
+        ? math.max(1, (_v.position.viewportDimension ~/ _rowHeight) - 2)
         : 20;
     final lastRow = _rows - 1, lastCol = _cols - 1;
     final cur = _sel ?? const GridSelection.cell(0, 0);
@@ -250,8 +248,8 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
   // ---- pointer ----
 
   (int, int)? _hit(Offset p) {
-    if (p.dy < kGridRowHeight) return null;
-    final r = (p.dy - kGridRowHeight + _v.offset) ~/ kGridRowHeight;
+    if (p.dy < _rowHeight) return null;
+    final r = (p.dy - _rowHeight + _v.offset) ~/ _rowHeight;
     if (r >= _rows) return null;
     if (p.dx < _rowHeaderWidth) return (r, -1);
     var x = p.dx - _rowHeaderWidth + _h.offset;
@@ -549,7 +547,7 @@ class _ResultGridState extends ConsumerState<ResultGrid> {
     final grid = FixedGridView(
       verticalDetails: ScrollableDetails.vertical(controller: _v),
       horizontalDetails: ScrollableDetails.horizontal(controller: _h),
-      rowHeight: kGridRowHeight,
+      rowHeight: _rowHeight,
       columnWidths: [rowHeaderW, ..._widths],
       colors: GridPaintColors(
         line: cs.outlineVariant,
@@ -738,7 +736,7 @@ class _GridToolbar extends StatelessWidget {
     final sel = selection;
     final label = Theme.of(context).textTheme.labelSmall;
     return SizedBox(
-      height: 32,
+      height: scaledExtent(context, 32),
       child: Row(
         children: [
           const SizedBox(width: 8),

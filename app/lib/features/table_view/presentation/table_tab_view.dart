@@ -15,6 +15,7 @@ import '../application/table_tab_controller.dart';
 import '../domain/table_models.dart';
 import 'commit_preview_dialog.dart';
 import 'filter_bar.dart';
+import '../../../shared/theme.dart';
 
 /// Table tab: filter bar, click-to-sort headers, page size selector,
 /// read-only badge when no PK, inline editing, and commit workflow.
@@ -59,7 +60,7 @@ class _TableTabViewState extends ConsumerState<TableTabView> {
         ),
         // Secondary Toolbar: Controls & Edit Actions
         Container(
-          height: 40,
+          height: scaledExtent(context, 40),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHigh,

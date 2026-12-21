@@ -13,6 +13,7 @@ import '../application/workspace_controller.dart';
 import '../domain/workspace_models.dart';
 import 'workspace_dialogs.dart';
 import 'workspace_flows.dart';
+import '../../../shared/theme.dart';
 
 /// Sidebar panel: folder tree of the workspace, search, and file actions.
 class WorkspacePanel extends ConsumerStatefulWidget {
@@ -186,7 +187,7 @@ class _Tree extends ConsumerWidget {
     return ListView.builder(
       key: const Key('ws-tree'),
       itemCount: rows.length,
-      itemExtent: 30,
+      itemExtent: scaledExtent(context, 30),
       itemBuilder: (_, i) => WorkspaceRowTile(row: rows[i]),
     );
   }
@@ -257,6 +258,7 @@ class WorkspaceRowTile extends ConsumerWidget {
               key: Key('ws-menu-${isRoot ? row.file.root : path}'),
               iconSize: 16,
               padding: EdgeInsets.zero,
+              tooltip: 'Actions',
               icon: const Icon(Icons.more_vert, size: 16),
               onSelected: (a) => unawaited(_run(context, ref, a)),
               itemBuilder: (_) => [

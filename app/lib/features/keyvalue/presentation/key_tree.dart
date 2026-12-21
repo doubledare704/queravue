@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core_client/gen/queravue/v1/keyvalue.pb.dart';
 import '../application/key_scan_controller.dart';
 import '../domain/key_value_text.dart';
+import '../../../shared/theme.dart';
 
 class KeyTree extends ConsumerStatefulWidget {
   const KeyTree({
@@ -100,7 +101,7 @@ class _KeyTreeState extends ConsumerState<KeyTree> {
     if (_rows.isEmpty) return const Center(child: Text('No keys found'));
     return ListView.builder(
       itemCount: _rows.length,
-      itemExtent: 48,
+      itemExtent: scaledExtent(context, 48),
       itemBuilder: (context, index) {
         final row = _rows[index];
         final indent = (row.depth * 12.0).clamp(0.0, 96.0);

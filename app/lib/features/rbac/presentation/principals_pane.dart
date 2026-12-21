@@ -6,6 +6,7 @@ import '../application/principal_detail_controller.dart';
 import '../application/principals_controller.dart';
 import '../domain/rbac_models.dart';
 import 'rbac_failure_banner.dart';
+import '../../../shared/theme.dart';
 
 const principalRowExtent = 40.0;
 
@@ -160,7 +161,7 @@ class _PrincipalsPaneState extends ConsumerState<PrincipalsPane> {
             child: ListView.builder(
               key: const Key('rbac-principals'),
               controller: _scroll,
-              itemExtent: principalRowExtent,
+              itemExtent: scaledExtent(context, principalRowExtent),
               itemCount: entries.length,
               itemBuilder: (context, i) => switch (entries[i]) {
                 _PrincipalEntry(:final principal) => _PrincipalRow(

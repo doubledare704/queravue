@@ -3,6 +3,7 @@ import 'package:re_editor/re_editor.dart';
 
 import '../application/completion_engine.dart';
 import '../domain/completion_models.dart';
+import '../../../shared/theme.dart';
 
 /// A prompt backed by a [Suggestion]. The editor inserts [Suggestion.insertText]
 /// in place of the typed prefix.
@@ -65,6 +66,8 @@ class CompletionList extends StatefulWidget {
 }
 
 class _CompletionListState extends State<CompletionList> {
+  double get _scaledRowHeight => scaledExtent(context, _rowHeight);
+
   final _scroll = ScrollController();
 
   @override
@@ -82,8 +85,8 @@ class _CompletionListState extends State<CompletionList> {
 
   void _keepSelectedVisible() {
     if (!_scroll.hasClients) return;
-    final top = widget.notifier.value.index * _rowHeight;
-    final bottom = top + _rowHeight;
+    final top = widget.notifier.value.index * _scaledRowHeight;
+    final bottom = top + _scaledRowHeight;
     final view = _scroll.position;
     if (top < view.pixels) {
       _scroll.jumpTo(top);
@@ -118,14 +121,15 @@ class _CompletionListState extends State<CompletionList> {
             children: [
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: _rowHeight * _visibleRows,
+                  maxHeight: _scaledRowHeight * _visibleRows,
                 ),
                 child: SizedBox(
                   height:
-                      _rowHeight * (rows < _visibleRows ? rows : _visibleRows),
+                      _scaledRowHeight *
+                      (rows < _visibleRows ? rows : _visibleRows),
                   child: ListView.builder(
                     controller: _scroll,
-                    itemExtent: _rowHeight,
+                    itemExtent: _scaledRowHeight,
                     itemCount: rows,
                     itemBuilder: (context, i) =>
                         _row(context, value, i, scheme),
@@ -135,7 +139,7 @@ class _CompletionListState extends State<CompletionList> {
               if (warming)
                 Container(
                   key: const Key('completion-loading'),
-                  height: 20,
+                  height: scaledExtent(context, 20),
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(

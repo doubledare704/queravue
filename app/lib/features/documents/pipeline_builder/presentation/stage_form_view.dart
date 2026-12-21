@@ -106,6 +106,7 @@ class StageFormView extends StatelessWidget {
         children: [
           Checkbox(
             key: ValueKey('$stageId-preserve'),
+            semanticLabel: 'Preserve null and empty arrays',
             value: f.preserveNullAndEmpty,
             onChanged: (v) => onChanged(
               UnwindForm(

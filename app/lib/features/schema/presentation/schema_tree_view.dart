@@ -20,6 +20,8 @@ import '../../transfer/application/transfer_capabilities.dart';
 import '../../transfer/presentation/transfer_flows.dart';
 import '../application/schema_controller.dart';
 import '../domain/schema_models.dart';
+import '../../../shared/theme.dart';
+import '../../../shared/widgets/keyboard_access.dart';
 
 /// Formats row count estimate (e.g. ~1M rows).
 String formatRowCount(int count, {String unit = 'rows'}) {
@@ -111,22 +113,7 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
 
     return Focus(
       focusNode: _focusNode,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent) {
-          if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-            _selectNext(1);
-            return KeyEventResult.handled;
-          } else if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-            _selectNext(-1);
-            return KeyEventResult.handled;
-          } else if (event.logicalKey == LogicalKeyboardKey.enter &&
-              _selectedKey != null) {
-            _handleEnter(_selectedKey!);
-            return KeyEventResult.handled;
-          }
-        }
-        return KeyEventResult.ignored;
-      },
+      canRequestFocus: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -134,7 +121,7 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
             child: SizedBox(
-              height: 28,
+              height: scaledExtent(context, 28),
               child: TextField(
                 key: const Key('schema-tree-filter'),
                 controller: _searchController,
@@ -142,12 +129,13 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
                 decoration: InputDecoration(
                   hintText: 'Filter schema…',
                   hintStyle: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                    color: scheme.onSurfaceVariant,
                   ),
                   prefixIcon: const Icon(Icons.search, size: 14),
                   prefixIconConstraints: const BoxConstraints(minWidth: 24),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
+                          tooltip: 'Clear filter',
                           icon: const Icon(Icons.clear, size: 14),
                           onPressed: () {
                             _searchController.clear();
@@ -178,46 +166,6 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
         ],
       ),
     );
-  }
-
-  void _selectNext(int delta) {
-    // Basic navigation helper
-  }
-
-  void _handleEnter(String key) {
-    final controller = ref.read(
-      schemaTreeProvider(widget.connectionId).notifier,
-    );
-    if (key.startsWith('gridfs-bucket:')) {
-      final bucket = _findNode<GridFsBucketNode>(key);
-      if (bucket != null) _openBucket(bucket.database, bucket.label);
-    } else if (key.startsWith('coll:')) {
-      final node = _findNode<ObjectNode>(key);
-      if (node != null) _openObject(node);
-    } else if (key.startsWith('table:')) {
-      final raw = key.substring(6);
-      final parts = raw.split('.');
-      final schema = parts.length > 1 ? parts[0] : '';
-      final table = parts.length > 1 ? parts[1] : parts[0];
-      ref
-          .read(editorTabsProvider.notifier)
-          .openTable(
-            widget.connectionId,
-            TableRef(schema: schema, table: table),
-          );
-    } else {
-      controller.toggleExpand(key);
-    }
-  }
-
-  T? _findNode<T extends SchemaTreeNode>(String key) {
-    final all = ref.read(schemaTreeProvider(widget.connectionId)).childrenByKey;
-    for (final list in all.values) {
-      for (final n in list) {
-        if (n is T && n.key == key) return n;
-      }
-    }
-    return null;
   }
 
   /// Opens a table tab, or a document tab for document engines.
@@ -253,98 +201,113 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final Widget tile = InkWell(
-      key: Key('tree-node-${node.key}'),
-      onTap: () {
-        setState(() => _selectedKey = node.key);
-        if (node is GridFsBucketNode) {
-          _openBucket(node.database, node.label);
-        } else if (node is ObjectNode) {
-          _openObject(node);
-        } else {
-          controller.toggleExpand(node.key);
-        }
+    final Widget tile = ContextMenuKeys(
+      onOpen: (position) {
+        if (node is GridFsGroupNode || node is GridFsBucketNode) return;
+        _showContextMenu(context, position, node, controller);
       },
-      onSecondaryTapUp: node is GridFsGroupNode || node is GridFsBucketNode
-          ? null
-          : (d) =>
-                _showContextMenu(context, d.globalPosition, node, controller),
-      child: Container(
-        height: 26,
-        padding: EdgeInsets.only(left: 8.0 + depth * 14.0, right: 6),
-        color: isSelected
-            ? scheme.primaryContainer.withValues(alpha: 0.3)
-            : Colors.transparent,
-        child: Row(
-          children: [
-            if (_canExpand(node))
-              SizedBox(
-                width: 14,
-                height: 14,
-                child: isLoading
-                    ? const Padding(
-                        padding: EdgeInsets.all(2),
-                        child: CircularProgressIndicator(strokeWidth: 1.5),
-                      )
-                    : Icon(
-                        isExpanded ? Icons.expand_more : Icons.chevron_right,
-                        size: 14,
-                        color: scheme.onSurfaceVariant,
+      child: InkWell(
+        key: Key('tree-node-${node.key}'),
+        onFocusChange: (focused) {
+          if (focused) setState(() => _selectedKey = node.key);
+        },
+        onTap: () {
+          setState(() => _selectedKey = node.key);
+          if (node is GridFsBucketNode) {
+            _openBucket(node.database, node.label);
+          } else if (node is ObjectNode) {
+            _openObject(node);
+          } else {
+            controller.toggleExpand(node.key);
+          }
+        },
+        onSecondaryTapUp: node is GridFsGroupNode || node is GridFsBucketNode
+            ? null
+            : (d) =>
+                  _showContextMenu(context, d.globalPosition, node, controller),
+        child: Container(
+          height: scaledExtent(context, 26),
+          padding: EdgeInsets.only(left: 8.0 + depth * 14.0, right: 6),
+          color: isSelected
+              ? scheme.primaryContainer.withValues(alpha: 0.3)
+              : Colors.transparent,
+          child: Row(
+            children: [
+              if (_canExpand(node))
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: isLoading
+                      ? const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: CircularProgressIndicator(strokeWidth: 1.5),
+                        )
+                      : Icon(
+                          isExpanded ? Icons.expand_more : Icons.chevron_right,
+                          size: 14,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                )
+              else
+                const SizedBox(width: 14),
+              const SizedBox(width: 4),
+              _iconFor(node, scheme),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  node.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: node is ObjectNode || node is DatabaseNode
+                        ? FontWeight.w500
+                        : FontWeight.normal,
+                  ),
+                ),
+              ),
+              if (node is GridFsGroupNode)
+                GridFsTreeMenu(
+                  showCollections: state.showGridFsCollections.contains(
+                    node.database,
+                  ),
+                  onToggleCollections: () =>
+                      controller.toggleGridFsCollections(node.database),
+                  onOpenBucket: (bucket) => _openBucket(node.database, bucket),
+                  onRefresh: () => controller.refresh(node.key),
+                  error: node.error,
+                ),
+              if (node is ObjectNode && node.rowCountEstimate >= 0)
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      formatRowCount(
+                        node.rowCountEstimate,
+                        unit: state.documentStore ? 'docs' : 'rows',
                       ),
-              )
-            else
-              const SizedBox(width: 14),
-            const SizedBox(width: 4),
-            _iconFor(node, scheme),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                node.label,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: node is ObjectNode || node is DatabaseNode
-                      ? FontWeight.w500
-                      : FontWeight.normal,
-                ),
-              ),
-            ),
-            if (node is GridFsGroupNode)
-              GridFsTreeMenu(
-                showCollections: state.showGridFsCollections.contains(
-                  node.database,
-                ),
-                onToggleCollections: () =>
-                    controller.toggleGridFsCollections(node.database),
-                onOpenBucket: (bucket) => _openBucket(node.database, bucket),
-                onRefresh: () => controller.refresh(node.key),
-                error: node.error,
-              ),
-            if (node is ObjectNode && node.rowCountEstimate >= 0)
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  formatRowCount(
-                    node.rowCountEstimate,
-                    unit: state.documentStore ? 'docs' : 'rows',
-                  ),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-                    fontSize: 10,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            if (node is ColumnNode)
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  node.column.typeName + (node.column.nullable ? '?' : ''),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-                    fontSize: 10,
+              if (node is ColumnNode)
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      node.column.typeName + (node.column.nullable ? '?' : ''),
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -382,7 +345,7 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
     return SizedBox(
       height: matching.length.clamp(0, 8) * 26.0,
       child: ListView.builder(
-        itemExtent: 26,
+        itemExtent: scaledExtent(context, 26),
         itemCount: matching.length,
         primary: false,
         itemBuilder: (context, index) =>
@@ -454,7 +417,11 @@ class _SchemaTreeViewState extends ConsumerState<SchemaTreeView> {
       },
       ColumnNode(:final column) =>
         column.isPrimaryKey
-            ? const Icon(Icons.vpn_key_outlined, size: 13, color: Colors.amber)
+            ? Icon(
+                Icons.vpn_key_outlined,
+                size: 13,
+                color: Theme.of(context).colorScheme.warning,
+              )
             : Icon(
                 Icons.view_column_outlined,
                 size: 13,

@@ -192,6 +192,7 @@ class FilterBuilderView extends ConsumerWidget {
                     ).group.children.length >
                     1)
               IconButton(
+                tooltip: 'Remove condition',
                 onPressed: () => change(
                   (m) => at(
                     m,
@@ -315,6 +316,7 @@ class FilterBuilderView extends ConsumerWidget {
               ),
             ),
           Checkbox(
+            semanticLabel: 'Not',
             value: field.negated,
             onChanged: (v) =>
                 change((m) => at(m, path).field_1.negated = v ?? false),
@@ -327,6 +329,7 @@ class FilterBuilderView extends ConsumerWidget {
                   ).group.children.length >
                   1)
             IconButton(
+              tooltip: 'Remove group',
               onPressed: () => change(
                 (m) => at(
                   m,
@@ -422,6 +425,7 @@ class FilterBuilderView extends ConsumerWidget {
                 },
               ),
               IconButton(
+                tooltip: 'Remove field',
                 onPressed: () =>
                     change((m) => m.projection.removeAt(i), resetFields: true),
                 icon: const Icon(Icons.delete_outline),
@@ -465,12 +469,14 @@ class FilterBuilderView extends ConsumerWidget {
                   ),
                 ),
               Checkbox(
+                semanticLabel: 'Descending',
                 value: model.sort[i].descending,
                 onChanged: (v) =>
                     change((m) => m.sort[i].descending = v ?? false),
               ),
               const Text('Descending'),
               IconButton(
+                tooltip: 'Remove sort',
                 onPressed: () =>
                     change((m) => m.sort.removeAt(i), resetFields: true),
                 icon: const Icon(Icons.delete_outline),

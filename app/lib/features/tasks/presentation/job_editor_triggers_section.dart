@@ -107,9 +107,12 @@ class _TriggerCard extends StatelessWidget {
                   TriggerKind.once => 'Once',
                 }),
                 const Spacer(),
-                Switch(
-                  value: trigger.enabled,
-                  onChanged: (v) => onChanged(_with(enabled: v)),
+                Semantics(
+                  label: 'Trigger enabled',
+                  child: Switch(
+                    value: trigger.enabled,
+                    onChanged: (v) => onChanged(_with(enabled: v)),
+                  ),
                 ),
                 IconButton(
                   key: Key('trigger-remove-${trigger.id}'),

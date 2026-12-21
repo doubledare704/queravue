@@ -112,7 +112,12 @@ class _Field extends StatelessWidget {
         children: [
           SizedBox(
             width: 84,
-            child: Text(label, style: style?.copyWith(color: Colors.grey)),
+            child: Text(
+              label,
+              style: style?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
           Expanded(
             child: SelectableText(

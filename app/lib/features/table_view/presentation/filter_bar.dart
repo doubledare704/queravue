@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../schema/domain/schema_models.dart';
 import '../domain/table_models.dart';
+import '../../../shared/theme.dart';
 
 /// Filter bar widget: builder UI for column predicates, generated WHERE preview,
 /// and a raw WHERE escape hatch with a warning.
@@ -232,10 +233,13 @@ class _FilterBarState extends State<FilterBar> {
                             style: TextStyle(fontSize: 12),
                           ),
                           const SizedBox(width: 4),
-                          Switch(
-                            key: const Key('filter-raw-switch'),
-                            value: _rawMode,
-                            onChanged: (v) => setState(() => _rawMode = v),
+                          Semantics(
+                            label: 'Raw WHERE',
+                            child: Switch(
+                              key: const Key('filter-raw-switch'),
+                              value: _rawMode,
+                              onChanged: (v) => setState(() => _rawMode = v),
+                            ),
                           ),
                         ],
                       ),
@@ -367,7 +371,7 @@ class _FilterBarState extends State<FilterBar> {
           // Column dropdown
           SizedBox(
             width: 140,
-            height: 32,
+            height: scaledExtent(context, 32),
             child: DropdownButtonFormField<String>(
               key: Key('filter-col-$index'),
               initialValue: cols.contains(cond.column)
@@ -399,7 +403,7 @@ class _FilterBarState extends State<FilterBar> {
           // Operator dropdown
           SizedBox(
             width: 130,
-            height: 32,
+            height: scaledExtent(context, 32),
             child: DropdownButtonFormField<FilterOp>(
               key: Key('filter-op-$index'),
               initialValue: cond.op,
@@ -429,7 +433,7 @@ class _FilterBarState extends State<FilterBar> {
           else if (cond.op.requiresTwoValues) ...[
             Expanded(
               child: SizedBox(
-                height: 32,
+                height: scaledExtent(context, 32),
                 child: TextFormField(
                   key: Key('filter-val1-$index'),
                   initialValue: cond.value1,
@@ -450,7 +454,7 @@ class _FilterBarState extends State<FilterBar> {
             const SizedBox(width: 4),
             Expanded(
               child: SizedBox(
-                height: 32,
+                height: scaledExtent(context, 32),
                 child: TextFormField(
                   key: Key('filter-val2-$index'),
                   initialValue: cond.value2,
@@ -471,7 +475,7 @@ class _FilterBarState extends State<FilterBar> {
           ] else ...[
             Expanded(
               child: SizedBox(
-                height: 32,
+                height: scaledExtent(context, 32),
                 child: TextFormField(
                   key: Key('filter-val1-$index'),
                   initialValue: cond.value1,

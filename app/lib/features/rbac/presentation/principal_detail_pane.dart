@@ -8,6 +8,7 @@ import 'attribute_catalog.dart';
 import 'rbac_editor_dialog.dart';
 import 'rbac_failure_banner.dart';
 import 'rbac_grant_forms.dart' show grantObjectKindLabels;
+import '../../../shared/theme.dart';
 
 sealed class _GrantLine {
   const _GrantLine();
@@ -116,7 +117,7 @@ class _PrincipalDetailPaneState extends ConsumerState<PrincipalDetailPane> {
         ),
         SliverFixedExtentList(
           key: const Key('rbac-grants'),
-          itemExtent: 36,
+          itemExtent: scaledExtent(context, 36),
           delegate: SliverChildBuilderDelegate(
             childCount: lines.length,
             (context, i) => switch (lines[i]) {

@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import '../../grid/presentation/fixed_grid_view.dart';
 import '../domain/ejson.dart';
 import '../domain/models.dart';
+import '../../../shared/theme.dart';
+import '../../../shared/widgets/keyboard_access.dart';
 
 /// Row height of the table and tree views.
 const double kDocRowHeight = 26;
@@ -150,6 +152,19 @@ class _DocTableViewState extends State<DocTableView> {
       _widths[name] ??
       (name == '_id' ? 220 : math.max(130, name.length * 9.0 + 28));
 
+  void _moveTo(int row) {
+    widget.onSelect?.call(row);
+    if (!_v.hasClients) return;
+    final height = scaledExtent(context, kDocRowHeight);
+    final top = row * height;
+    final view = _v.position.viewportDimension - height * 2;
+    if (top < _v.offset) {
+      _v.jumpTo(top);
+    } else if (top > _v.offset + view) {
+      _v.jumpTo(math.min(top - view, _v.position.maxScrollExtent));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -259,22 +274,28 @@ class _DocTableViewState extends State<DocTableView> {
       );
     }
 
-    return Semantics(
-      container: true,
-      label: 'Documents table, ${widget.docs.length} documents',
-      child: FixedGridView(
-        verticalDetails: ScrollableDetails.vertical(controller: _v),
-        horizontalDetails: ScrollableDetails.horizontal(controller: _h),
-        rowHeight: kDocRowHeight,
-        columnWidths: [rowHeaderW, for (final n in names) _widthOf(n)],
-        colors: GridPaintColors(
-          line: cs.outlineVariant,
-          stripe: cs.surfaceContainerLowest,
-        ),
-        delegate: TwoDimensionalChildBuilderDelegate(
-          maxXIndex: names.length,
-          maxYIndex: widget.docs.length,
-          builder: (_, v) => cell(v.yIndex, v.xIndex),
+    return RowSelectionKeys(
+      rowCount: widget.docs.length,
+      selected: widget.selected.lastOrNull,
+      onSelect: _moveTo,
+      onActivate: widget.onEdit,
+      child: Semantics(
+        container: true,
+        label: 'Documents table, ${widget.docs.length} documents',
+        child: FixedGridView(
+          verticalDetails: ScrollableDetails.vertical(controller: _v),
+          horizontalDetails: ScrollableDetails.horizontal(controller: _h),
+          rowHeight: scaledExtent(context, kDocRowHeight),
+          columnWidths: [rowHeaderW, for (final n in names) _widthOf(n)],
+          colors: GridPaintColors(
+            line: cs.outlineVariant,
+            stripe: cs.surfaceContainerLowest,
+          ),
+          delegate: TwoDimensionalChildBuilderDelegate(
+            maxXIndex: names.length,
+            maxYIndex: widget.docs.length,
+            builder: (_, v) => cell(v.yIndex, v.xIndex),
+          ),
         ),
       ),
     );
@@ -319,7 +340,7 @@ class _DocTreeViewState extends State<DocTreeView> {
       label: 'Documents tree',
       child: ListView.builder(
         key: const Key('doc-tree-list'),
-        itemExtent: kDocRowHeight,
+        itemExtent: scaledExtent(context, kDocRowHeight),
         itemCount: rows.length,
         itemBuilder: (context, i) {
           final row = rows[i];
@@ -431,24 +452,35 @@ class DocJsonView extends StatelessWidget {
           final hint = onEdit == null ? '' : '; Edit shows the whole document';
           text = '${text.substring(0, kJsonViewMaxChars)}\n… (cut$hint)';
         }
-        return GestureDetector(
-          key: Key('doc-json-$i'),
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => onSelect?.call(i),
-          onDoubleTap: onEdit == null ? null : () => onEdit!(i),
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: selected.contains(i)
-                  ? cs.primaryContainer.withValues(alpha: 0.4)
-                  : cs.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: cs.outlineVariant),
-            ),
-            child: SelectableText(
-              text,
-              style: const TextStyle(fontFamily: 'Menlo', fontSize: 12),
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.enter): () =>
+                onEdit?.call(i),
+          },
+          child: Focus(
+            onFocusChange: (focused) {
+              if (focused) onSelect?.call(i);
+            },
+            child: GestureDetector(
+              key: Key('doc-json-$i'),
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => onSelect?.call(i),
+              onDoubleTap: onEdit == null ? null : () => onEdit!(i),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: selected.contains(i)
+                      ? cs.primaryContainer.withValues(alpha: 0.4)
+                      : cs.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                child: SelectableText(
+                  text,
+                  style: const TextStyle(fontFamily: 'Menlo', fontSize: 12),
+                ),
+              ),
             ),
           ),
         );

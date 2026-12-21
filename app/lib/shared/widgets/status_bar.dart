@@ -7,6 +7,7 @@ import '../../features/connections/application/connections_controller.dart';
 import '../../features/connections/application/connection_session.dart';
 import '../../features/editor/application/query_status.dart';
 import '../../features/tasks/presentation/task_status_item.dart';
+import '../../shared/theme.dart';
 
 /// Bottom status bar showing the core sidecar's state.
 class StatusBar extends ConsumerWidget {
@@ -19,7 +20,7 @@ class StatusBar extends ConsumerWidget {
     final (color, tooltip) = switch (status) {
       CoreStarting() => (scheme.outline, 'Launching queravued'),
       CoreConnected(:final info) => (
-        Colors.green,
+        scheme.success,
         'queravued ${info.version} · protocol ${info.protocolVersion}',
       ),
       CoreReconnecting(:final reason) => (Colors.orange, reason),
@@ -28,7 +29,7 @@ class StatusBar extends ConsumerWidget {
     return Material(
       color: scheme.surfaceContainerHighest,
       child: SizedBox(
-        height: 24,
+        height: scaledExtent(context, 24),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(

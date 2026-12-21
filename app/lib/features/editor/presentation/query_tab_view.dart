@@ -25,6 +25,7 @@ import '../application/query_run.dart';
 import '../domain/query_models.dart';
 import '../domain/text_offsets.dart';
 import 'sql_editor.dart';
+import '../../../shared/theme.dart';
 
 /// One editor tab: run bar, SQL editor and the result area under it.
 class QueryTabView extends ConsumerStatefulWidget {
@@ -125,6 +126,7 @@ class _QueryTabViewState extends ConsumerState<QueryTabView> {
                   ),
                   IconButton(
                     key: const Key('qb-unsupported-dismiss'),
+                    tooltip: 'Dismiss',
                     visualDensity: VisualDensity.compact,
                     iconSize: 16,
                     icon: const Icon(Icons.close),
@@ -182,7 +184,7 @@ class _RunBar extends StatelessWidget {
   Widget _build(BuildContext context, {required bool compact}) {
     final text = Theme.of(context).textTheme;
     return SizedBox(
-      height: 40,
+      height: scaledExtent(context, 40),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
@@ -367,7 +369,7 @@ class QueryResultArea extends ConsumerWidget {
     if (run.results.length > 1) {
       children.add(
         SizedBox(
-          height: 36,
+          height: scaledExtent(context, 36),
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8),
