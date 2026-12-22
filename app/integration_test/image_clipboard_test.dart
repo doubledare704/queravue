@@ -60,15 +60,13 @@ Future<void> _expectSamePixels(
   for (var px = 0; px < _width * _height; px++) {
     final opaque = expected[px * 4 + 3] == 255;
     if (ignoreAlpha && !opaque) {
-      // Alpha-blind readers must not see black: alpha kept, or clearly lighter.
-      final rgba = actual.sublist(px * 4, px * 4 + 4);
-      // ignore: avoid_print
-      print('bitmap readback of translucent pixel $px: $rgba');
-      if (expected[px * 4 + 3] == 0 && rgba[3] == 255) {
+      final a = expected[px * 4 + 3];
+      for (var c = 0; c < 3; c++) {
+        final overWhite = (expected[px * 4 + c] * a + 255 * (255 - a)) / 255;
         expect(
-          rgba.take(3).every((c) => c > 200),
-          isTrue,
-          reason: 'clear pixel $px read back as $rgba',
+          (actual[px * 4 + c] - overWhite).abs(),
+          lessThanOrEqualTo(2),
+          reason: 'pixel $px channel $c over white',
         );
       }
       continue;
@@ -188,7 +186,7 @@ void main() {
     ]);
     expect(r.exitCode, 0, reason: '${r.stderr}');
     await _expectSamePixels(File(pngFile).readAsBytesSync());
-    // .NET's bitmap conversion of the DIB may drop alpha; colours and rows must match.
+    // The bitmap format carries no alpha: translucent pixels are composited over white.
     await _expectSamePixels(
       File(bitmapFile).readAsBytesSync(),
       ignoreAlpha: true,

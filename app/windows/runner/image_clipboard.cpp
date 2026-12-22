@@ -75,36 +75,7 @@ HGLOBAL GlobalCopy(const void* head, size_t head_size, const void* body,
   return memory;
 }
 
-// DIBs are bottom-up unless the height is negative; many readers ignore that.
-HGLOBAL BuildDibV5(const BgraImage& image) {
-  BITMAPV5HEADER header = {};
-  header.bV5Size = sizeof(header);
-  header.bV5Width = static_cast<LONG>(image.width);
-  header.bV5Height = static_cast<LONG>(image.height);
-  header.bV5Planes = 1;
-  header.bV5BitCount = 32;
-  header.bV5Compression = BI_BITFIELDS;
-  header.bV5SizeImage = static_cast<DWORD>(image.top_down_straight_alpha.size());
-  header.bV5RedMask = 0x00FF0000;
-  header.bV5GreenMask = 0x0000FF00;
-  header.bV5BlueMask = 0x000000FF;
-  header.bV5AlphaMask = 0xFF000000;
-  header.bV5CSType = LCS_sRGB;
-  header.bV5Intent = LCS_GM_IMAGES;
-
-  std::vector<uint8_t> bottom_up(image.top_down_straight_alpha.size());
-  const size_t stride = static_cast<size_t>(image.width) * 4;
-  for (UINT row = 0; row < image.height; ++row) {
-    std::memcpy(bottom_up.data() + row * stride,
-                image.top_down_straight_alpha.data() +
-                    (image.height - 1 - row) * stride,
-                stride);
-  }
-  return GlobalCopy(&header, sizeof(header), bottom_up.data(),
-                    bottom_up.size());
-}
-
-// Readers that take CF_DIB ignore alpha, so give them the image over white.
+// Bottom-up, over white: DIB readers ignore alpha, and apps that want it use the PNG format.
 HGLOBAL BuildDibOverWhite(const BgraImage& image) {
   BITMAPINFOHEADER header = {};
   header.biSize = sizeof(header);
@@ -155,25 +126,21 @@ bool WritePng(HWND owner, const std::vector<uint8_t>& png) {
   if (png.empty() || !DecodePng(png, &image)) return false;
   const UINT png_format = RegisterClipboardFormatW(L"PNG");
   HGLOBAL png_memory = GlobalCopy(nullptr, 0, png.data(), png.size());
-  HGLOBAL dib_memory = BuildDibV5(image);
-  HGLOBAL plain_dib_memory = BuildDibOverWhite(image);
+  HGLOBAL dib_memory = BuildDibOverWhite(image);
   if (!png_format || !OpenClipboardWithRetry(owner)) {
     if (png_memory) GlobalFree(png_memory);
     if (dib_memory) GlobalFree(dib_memory);
-    if (plain_dib_memory) GlobalFree(plain_dib_memory);
     return false;
   }
   // An owner is required: SetClipboardData fails after EmptyClipboard with none.
   bool stored = EmptyClipboard();
   if (stored) {
     const bool png_set = SetFormat(png_format, png_memory);
-    const bool dib_set = SetFormat(CF_DIBV5, dib_memory);
-    const bool plain_set = SetFormat(CF_DIB, plain_dib_memory);
-    stored = png_set || dib_set || plain_set;
+    const bool plain_set = SetFormat(CF_DIB, dib_memory);
+    stored = png_set || plain_set;
   } else {
     if (png_memory) GlobalFree(png_memory);
     if (dib_memory) GlobalFree(dib_memory);
-    if (plain_dib_memory) GlobalFree(plain_dib_memory);
   }
   CloseClipboard();
   return stored;
