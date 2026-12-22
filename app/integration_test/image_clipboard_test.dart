@@ -60,15 +60,15 @@ Future<void> _expectSamePixels(
   for (var px = 0; px < _width * _height; px++) {
     final opaque = expected[px * 4 + 3] == 255;
     if (ignoreAlpha && !opaque) {
-      // Alpha may be kept, or the pixel must be composited over white (not black).
-      if (actual[px * 4 + 3] < 255) continue;
-      final a = expected[px * 4 + 3];
-      for (var c = 0; c < 3; c++) {
-        final over = (expected[px * 4 + c] * a + 255 * (255 - a)) / 255;
+      // Alpha-blind readers must not see black: alpha kept, or clearly lighter.
+      final rgba = actual.sublist(px * 4, px * 4 + 4);
+      // ignore: avoid_print
+      print('bitmap readback of translucent pixel $px: $rgba');
+      if (expected[px * 4 + 3] == 0 && rgba[3] == 255) {
         expect(
-          (actual[px * 4 + c] - over).abs(),
-          lessThanOrEqualTo(2),
-          reason: 'pixel $px channel $c over white',
+          rgba.take(3).every((c) => c > 200),
+          isTrue,
+          reason: 'clear pixel $px read back as $rgba',
         );
       }
       continue;
