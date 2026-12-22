@@ -12,7 +12,7 @@ A dashboard is a grid of tiles. Each tile runs one read query and draws its resu
 - **Layout:** in edit mode, drag a tile to move it and drag its corner to resize. Tiles snap to 12 columns of 80 px rows and push others down rather than overlap; the smallest tile is 2×2. Arrow keys move the selected tile and shift+arrow resizes it. ⌘Z and ⇧⌘Z undo and redo layout edits. View mode hides the handles.
 - **Refresh:** the toolbar's interval picker sets the dashboard default; a tile may override it. F5 refreshes every tile now, ⇧F5 turns auto-refresh off or back on.
 - **Save:** ⌘S or the toolbar button. Closing a dashboard with unsaved edits asks Save, Discard or Cancel. Removing a tile asks first.
-- **Other:** "Show as table" on any chart, and Copy as PNG on a tile (macOS).
+- **Other:** "Show as table" on any chart, and Copy as PNG on a tile (macOS, Windows and Linux; native clipboard code in each runner).
 - Dashboard tabs come back after a restart, like other tabs.
 
 ## File format
