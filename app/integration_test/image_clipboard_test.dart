@@ -48,7 +48,9 @@ Future<Uint8List> _rgbaOf(Uint8List png) async {
   final codec = await ui.instantiateImageCodec(png);
   final image = (await codec.getNextFrame()).image;
   expect([image.width, image.height], [_width, _height]);
-  return (await image.toByteData())!.buffer.asUint8List();
+  return (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!
+      .buffer
+      .asUint8List();
 }
 
 Future<void> _expectSamePixels(
