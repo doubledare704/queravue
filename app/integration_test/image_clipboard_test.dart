@@ -59,7 +59,20 @@ Future<void> _expectSamePixels(
   final actual = await _rgbaOf(actualPng);
   for (var px = 0; px < _width * _height; px++) {
     final opaque = expected[px * 4 + 3] == 255;
-    if (ignoreAlpha && !opaque) continue;
+    if (ignoreAlpha && !opaque) {
+      // Alpha may be kept, or the pixel must be composited over white (not black).
+      if (actual[px * 4 + 3] < 255) continue;
+      final a = expected[px * 4 + 3];
+      for (var c = 0; c < 3; c++) {
+        final over = (expected[px * 4 + c] * a + 255 * (255 - a)) / 255;
+        expect(
+          (actual[px * 4 + c] - over).abs(),
+          lessThanOrEqualTo(2),
+          reason: 'pixel $px channel $c over white',
+        );
+      }
+      continue;
+    }
     final channels = ignoreAlpha ? 3 : 4;
     for (var c = 0; c < channels; c++) {
       final tolerance = c == 3 ? 1 : 0;
@@ -91,12 +104,61 @@ $png = [Windows.Forms.Clipboard]::GetData('PNG')
 [Windows.Forms.Clipboard]::GetImage().Save($args[1], [Drawing.Imaging.ImageFormat]::Png)
 ''';
 
+Uint8List _solidGrayPng(int side) {
+  final crcTable = List<int>.generate(256, (n) {
+    var c = n;
+    for (var k = 0; k < 8; k++) {
+      c = c & 1 == 1 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+    }
+    return c;
+  });
+  int crc(List<int> bytes) {
+    var c = 0xFFFFFFFF;
+    for (final b in bytes) {
+      c = crcTable[(c ^ b) & 0xFF] ^ (c >> 8);
+    }
+    return c ^ 0xFFFFFFFF;
+  }
+
+  List<int> chunk(String type, List<int> data) {
+    final body = [...type.codeUnits, ...data];
+    return [
+      ...(ByteData(4)..setUint32(0, data.length)).buffer.asUint8List(),
+      ...body,
+      ...(ByteData(4)..setUint32(0, crc(body))).buffer.asUint8List(),
+    ];
+  }
+
+  final header = ByteData(13)
+    ..setUint32(0, side)
+    ..setUint32(4, side)
+    ..setUint8(8, 8);
+  final row = Uint8List(side + 1);
+  final raw = BytesBuilder();
+  for (var i = 0; i < side; i++) {
+    raw.add(row);
+  }
+  return Uint8List.fromList([
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+    ...chunk('IHDR', header.buffer.asUint8List()),
+    ...chunk('IDAT', ZLibCodec().encode(raw.toBytes())),
+    ...chunk('IEND', const []),
+  ]);
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   test('writePng returns false for an undecodable PNG', () async {
     expect(
       await const PlatformImageClipboard().writePng(Uint8List.fromList([1, 2])),
+      isFalse,
+    );
+  }, skip: !(Platform.isLinux || Platform.isWindows));
+
+  test('writePng refuses an image over the pixel cap', () async {
+    expect(
+      await const PlatformImageClipboard().writePng(_solidGrayPng(8200)),
       isFalse,
     );
   }, skip: !(Platform.isLinux || Platform.isWindows));

@@ -12,7 +12,7 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-constexpr UINT kMaxPixels = 1u << 28;
+constexpr UINT kMaxPixels = 1u << 26;
 
 struct BgraImage {
   UINT width = 0;
@@ -104,6 +104,36 @@ HGLOBAL BuildDibV5(const BgraImage& image) {
                     bottom_up.size());
 }
 
+// Readers that take CF_DIB ignore alpha, so give them the image over white.
+HGLOBAL BuildDibOverWhite(const BgraImage& image) {
+  BITMAPINFOHEADER header = {};
+  header.biSize = sizeof(header);
+  header.biWidth = static_cast<LONG>(image.width);
+  header.biHeight = static_cast<LONG>(image.height);
+  header.biPlanes = 1;
+  header.biBitCount = 32;
+  header.biCompression = BI_RGB;
+  header.biSizeImage = static_cast<DWORD>(image.top_down_straight_alpha.size());
+
+  std::vector<uint8_t> bottom_up(image.top_down_straight_alpha.size());
+  const size_t stride = static_cast<size_t>(image.width) * 4;
+  for (UINT row = 0; row < image.height; ++row) {
+    const uint8_t* source = image.top_down_straight_alpha.data() +
+                            (image.height - 1 - row) * stride;
+    uint8_t* dest = bottom_up.data() + row * stride;
+    for (size_t x = 0; x < stride; x += 4) {
+      const unsigned alpha = source[x + 3];
+      for (int c = 0; c < 3; ++c) {
+        dest[x + c] =
+            static_cast<uint8_t>((source[x + c] * alpha + 255 * (255 - alpha) + 127) / 255);
+      }
+      dest[x + 3] = 255;
+    }
+  }
+  return GlobalCopy(&header, sizeof(header), bottom_up.data(),
+                    bottom_up.size());
+}
+
 bool OpenClipboardWithRetry(HWND owner) {
   for (int attempt = 0; attempt < 10; ++attempt) {
     if (OpenClipboard(owner)) return true;
@@ -126,9 +156,11 @@ bool WritePng(HWND owner, const std::vector<uint8_t>& png) {
   const UINT png_format = RegisterClipboardFormatW(L"PNG");
   HGLOBAL png_memory = GlobalCopy(nullptr, 0, png.data(), png.size());
   HGLOBAL dib_memory = BuildDibV5(image);
+  HGLOBAL plain_dib_memory = BuildDibOverWhite(image);
   if (!png_format || !OpenClipboardWithRetry(owner)) {
     if (png_memory) GlobalFree(png_memory);
     if (dib_memory) GlobalFree(dib_memory);
+    if (plain_dib_memory) GlobalFree(plain_dib_memory);
     return false;
   }
   // An owner is required: SetClipboardData fails after EmptyClipboard with none.
@@ -136,10 +168,12 @@ bool WritePng(HWND owner, const std::vector<uint8_t>& png) {
   if (stored) {
     const bool png_set = SetFormat(png_format, png_memory);
     const bool dib_set = SetFormat(CF_DIBV5, dib_memory);
-    stored = png_set || dib_set;
+    const bool plain_set = SetFormat(CF_DIB, plain_dib_memory);
+    stored = png_set || dib_set || plain_set;
   } else {
     if (png_memory) GlobalFree(png_memory);
     if (dib_memory) GlobalFree(dib_memory);
+    if (plain_dib_memory) GlobalFree(plain_dib_memory);
   }
   CloseClipboard();
   return stored;

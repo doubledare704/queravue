@@ -3,16 +3,30 @@
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <gtk/gtk.h>
 
+static const int kMaxPixels = 1 << 26;
+
+static void size_prepared_cb(GdkPixbufLoader* loader, gint width, gint height,
+                             gpointer too_large) {
+  if (static_cast<gint64>(width) * height > kMaxPixels) {
+    *static_cast<gboolean*>(too_large) = TRUE;
+    // Shrinks the allocation; the result is rejected below.
+    gdk_pixbuf_loader_set_size(loader, 1, 1);
+  }
+}
+
 static gboolean write_png(const guint8* png, gsize length) {
   if (length == 0) return FALSE;
   g_autoptr(GdkPixbufLoader) loader =
       gdk_pixbuf_loader_new_with_mime_type("image/png", nullptr);
   if (loader == nullptr) return FALSE;
+  gboolean too_large = FALSE;
+  g_signal_connect(loader, "size-prepared", G_CALLBACK(size_prepared_cb),
+                   &too_large);
   const gboolean decoded =
       gdk_pixbuf_loader_write(loader, png, length, nullptr);
   const gboolean closed = gdk_pixbuf_loader_close(loader, nullptr);
   GdkPixbuf* pixbuf = gdk_pixbuf_loader_get_pixbuf(loader);
-  if (!decoded || !closed || pixbuf == nullptr) return FALSE;
+  if (too_large || !decoded || !closed || pixbuf == nullptr) return FALSE;
 
   GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   gtk_clipboard_set_image(clipboard, pixbuf);
