@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import '../../../../core_client/gen/queravue/v1/dashboard.pb.dart' as pb;
 import '../../domain/dashboard_models.dart';
 import '../charts/dashboard_chart.dart';
+import '../../../../shared/theme.dart';
 
 class TileFrame extends StatefulWidget {
   const TileFrame({
@@ -256,7 +257,7 @@ class _TileHeader extends StatelessWidget {
     );
 
     return Container(
-      height: 34,
+      height: scaledExtent(context, 34),
       padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
       child: Row(
@@ -276,7 +277,10 @@ class _TileHeader extends StatelessWidget {
                         onPanUpdate: onMoveUpdate,
                         onPanEnd: onMoveEnd,
                         onPanCancel: onMoveCancel,
-                        child: SizedBox(height: 34, child: headerContent),
+                        child: SizedBox(
+                          height: scaledExtent(context, 34),
+                          child: headerContent,
+                        ),
                       ),
                     ),
                   )

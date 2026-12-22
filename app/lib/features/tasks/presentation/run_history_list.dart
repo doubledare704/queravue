@@ -5,6 +5,7 @@ import '../application/task_manager_controller.dart';
 import '../domain/task_format.dart';
 import '../domain/task_models.dart';
 import 'jobs_list.dart';
+import '../../../shared/theme.dart';
 
 const runRowHeight = 40.0;
 
@@ -68,7 +69,7 @@ class RunHistoryList extends ConsumerWidget {
               ? const Center(key: Key('runs-empty'), child: Text('No runs yet'))
               : ListView.builder(
                   key: const Key('runs-list'),
-                  itemExtent: runRowHeight,
+                  itemExtent: scaledExtent(context, runRowHeight),
                   itemCount: rows,
                   itemBuilder: (context, i) {
                     if (i >= state.runs.length) {

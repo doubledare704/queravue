@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/run_log_controller.dart';
 import '../domain/task_models.dart';
+import '../../../shared/theme.dart';
 
 const logRowHeight = 18.0;
 
@@ -117,7 +118,7 @@ class _RunLogViewState extends ConsumerState<RunLogView> {
               : ListView.builder(
                   key: const Key('log-list'),
                   controller: _scroll,
-                  itemExtent: logRowHeight,
+                  itemExtent: scaledExtent(context, logRowHeight),
                   itemCount: log.rows.length,
                   itemBuilder: (context, i) {
                     final row = log.rows[i];

@@ -6,6 +6,7 @@ strict: true
 nav:
   - Home: index.md
   - Setup: SETUP.md
+  - Accessibility: accessibility.md
   - Guides:
     - editor: editor.md
     - dashboards: dashboards.md
@@ -125,6 +126,7 @@ nav:
       - iteration-17: perf/iteration-17.md
       - iteration-18: perf/iteration-18.md
       - iteration-19: perf/iteration-19.md
+      - iteration-19-a11y-run: perf/iteration-19-a11y-run.md
       - iteration-2: perf/iteration-2.md
       - iteration-6: perf/iteration-6.md
       - iteration-8: perf/iteration-8.md

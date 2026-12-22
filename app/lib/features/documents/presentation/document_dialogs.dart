@@ -14,6 +14,7 @@ import '../application/document_tab_controller.dart';
 import '../domain/doc_diff.dart';
 import '../domain/ejson.dart';
 import '../domain/models.dart';
+import '../../../shared/widgets/keyboard_access.dart';
 
 /// Template for a new document.
 const String kNewDocumentTemplate = '{\n  \n}';
@@ -288,33 +289,36 @@ class _EditorState extends ConsumerState<DocumentEditorDialog> {
         ],
       );
     } else {
-      body = CodeEditor(
-        key: const Key('doc-code-editor'),
-        controller: _code,
-        autofocus: true,
-        wordWrap: false,
-        style: CodeEditorStyle(
-          fontSize: 13,
-          fontFamily: 'Menlo',
-          backgroundColor: cs.surface,
-          codeTheme: CodeHighlightTheme(
-            languages: {'json': CodeHighlightThemeMode(mode: langJson)},
-            theme: dark ? atomOneDarkTheme : atomOneLightTheme,
+      body = EditorFocusExit(
+        label: 'Document editor',
+        child: CodeEditor(
+          key: const Key('doc-code-editor'),
+          controller: _code,
+          autofocus: true,
+          wordWrap: false,
+          style: CodeEditorStyle(
+            fontSize: 13,
+            fontFamily: 'Menlo',
+            backgroundColor: cs.surface,
+            codeTheme: CodeHighlightTheme(
+              languages: {'json': CodeHighlightThemeMode(mode: langJson)},
+              theme: dark ? atomOneDarkTheme : atomOneLightTheme,
+            ),
           ),
-        ),
-        indicatorBuilder: (context, editing, chunk, notifier) => Row(
-          children: [
-            DefaultCodeLineNumber(
-              controller: editing,
-              notifier: notifier,
-              minNumberCount: 2,
-            ),
-            DefaultCodeChunkIndicator(
-              width: 18,
-              controller: chunk,
-              notifier: notifier,
-            ),
-          ],
+          indicatorBuilder: (context, editing, chunk, notifier) => Row(
+            children: [
+              DefaultCodeLineNumber(
+                controller: editing,
+                notifier: notifier,
+                minNumberCount: 2,
+              ),
+              DefaultCodeChunkIndicator(
+                width: 18,
+                controller: chunk,
+                notifier: notifier,
+              ),
+            ],
+          ),
         ),
       );
     }

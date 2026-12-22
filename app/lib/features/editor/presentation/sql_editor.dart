@@ -10,6 +10,7 @@ import '../../completion/presentation/completion_host.dart';
 import '../application/editor_tabs.dart';
 import '../application/query_run.dart';
 import '../domain/text_offsets.dart';
+import '../../../shared/widgets/keyboard_access.dart';
 
 /// The SQL editor of one tab: re_editor with SQL highlighting, run and
 /// cancel shortcuts, and gutter marks for the statement that ran or failed.
@@ -125,37 +126,41 @@ class SqlCodeEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return CodeEditor(
-      key: editorKey,
-      controller: controller,
-      focusNode: focusNode,
-      autofocus: true,
-      wordWrap: false,
-      style: CodeEditorStyle(
-        fontSize: 13,
-        fontFamily: 'Menlo',
-        backgroundColor: theme.colorScheme.surface,
-        codeTheme: CodeHighlightTheme(
-          languages: {'sql': CodeHighlightThemeMode(mode: langSql)},
-          theme: theme.brightness == Brightness.dark
-              ? atomOneDarkTheme
-              : atomOneLightTheme,
+    return EditorFocusExit(
+      label: 'SQL editor',
+      child: CodeEditor(
+        key: editorKey,
+        controller: controller,
+        focusNode: focusNode,
+        autofocus: true,
+        wordWrap: false,
+        style: CodeEditorStyle(
+          fontSize: 13,
+          fontFamily: 'Menlo',
+          backgroundColor: theme.colorScheme.surface,
+          codeTheme: CodeHighlightTheme(
+            languages: {'sql': CodeHighlightThemeMode(mode: langSql)},
+            theme: theme.brightness == Brightness.dark
+                ? atomOneDarkTheme
+                : atomOneLightTheme,
+          ),
         ),
-      ),
-      indicatorBuilder: (context, editing, chunk, notifier) => Row(
-        children: [
-          DefaultCodeLineNumber(
-            controller: editing,
-            notifier: notifier,
-            minNumberCount: 3,
-            customLineIndex2Text: (i) => '${lineMark?.call(i) ?? ' '}${i + 1}',
-          ),
-          DefaultCodeChunkIndicator(
-            width: 18,
-            controller: chunk,
-            notifier: notifier,
-          ),
-        ],
+        indicatorBuilder: (context, editing, chunk, notifier) => Row(
+          children: [
+            DefaultCodeLineNumber(
+              controller: editing,
+              notifier: notifier,
+              minNumberCount: 3,
+              customLineIndex2Text: (i) =>
+                  '${lineMark?.call(i) ?? ' '}${i + 1}',
+            ),
+            DefaultCodeChunkIndicator(
+              width: 18,
+              controller: chunk,
+              notifier: notifier,
+            ),
+          ],
+        ),
       ),
     );
   }

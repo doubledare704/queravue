@@ -5,6 +5,7 @@ import '../../editor/application/editor_tabs.dart';
 import '../application/dashboard_controller.dart';
 import '../application/refresh_scheduler.dart';
 import 'refresh/production_badge.dart';
+import '../../../shared/theme.dart';
 
 const refreshIntervalChoices = [0, 5, 10, 30, 60, 300];
 
@@ -47,7 +48,7 @@ class DashboardToolbar extends ConsumerWidget {
       interval,
     }.toList()..sort();
     return SizedBox(
-      height: 40,
+      height: scaledExtent(context, 40),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(

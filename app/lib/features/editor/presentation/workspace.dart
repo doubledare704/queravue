@@ -36,6 +36,8 @@ import '../application/editor_layout_controller.dart';
 import '../application/layout_persistence.dart';
 import '../domain/editor_layout.dart';
 import 'query_tab_view.dart';
+import '../../../shared/theme.dart';
+import '../../../shared/widgets/keyboard_access.dart';
 
 /// Right-hand pane: the editor groups of the selected connection, or its
 /// details when no tab is open.
@@ -175,7 +177,7 @@ class _KeyValueWorkspaceHost extends ConsumerWidget {
           Material(
             color: cs.surfaceContainerLow,
             child: SizedBox(
-              height: 36,
+              height: scaledExtent(context, 36),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
@@ -427,7 +429,7 @@ class _GroupPane extends ConsumerWidget {
           color: cs.surfaceContainerLow,
           child: Container(
             key: Key('group-bar-$index'),
-            height: 36,
+            height: scaledExtent(context, 36),
             decoration: BoxDecoration(
               border: Border(
                 top: BorderSide(
@@ -638,63 +640,66 @@ class _TabButton extends StatelessWidget {
   }
 
   Widget _button(BuildContext context, ColorScheme cs) {
-    return InkWell(
-      key: Key('tab-${tab.id}'),
-      onTap: onSelect,
-      onSecondaryTapDown: (d) => onContextMenu(d.globalPosition),
-      child: Container(
-        padding: const EdgeInsets.only(left: 12, right: 4),
-        decoration: BoxDecoration(
-          color: selected ? cs.surface : null,
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? cs.primary : Colors.transparent,
-              width: 2,
+    return ContextMenuKeys(
+      onOpen: onContextMenu,
+      child: InkWell(
+        key: Key('tab-${tab.id}'),
+        onTap: onSelect,
+        onSecondaryTapDown: (d) => onContextMenu(d.globalPosition),
+        child: Container(
+          padding: const EdgeInsets.only(left: 12, right: 4),
+          decoration: BoxDecoration(
+            color: selected ? cs.surface : null,
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? cs.primary : Colors.transparent,
+                width: 2,
+              ),
             ),
           ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              tab.isShell
-                  ? Icons.terminal
-                  : tab.isGridFs
-                  ? Icons.folder_outlined
-                  : tab.isMockData
-                  ? Icons.auto_awesome_outlined
-                  : tab.isMonitor
-                  ? Icons.monitor_heart_outlined
-                  : tab.isTaskManager
-                  ? Icons.schedule_outlined
-                  : tab.isCompare
-                  ? Icons.compare_arrows
-                  : tab.isDashboard
-                  ? Icons.dashboard_outlined
-                  : tab.isRbac
-                  ? Icons.admin_panel_settings_outlined
-                  : tab.isCollection
-                  ? Icons.data_object
-                  : tab.isTable
-                  ? Icons.table_chart_outlined
-                  : tab.isPlan
-                  ? Icons.analytics_outlined
-                  : tab.isDiagram
-                  ? Icons.account_tree_outlined
-                  : Icons.code,
-              size: 14,
-              color: selected ? cs.primary : cs.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            _TabTitle(tab: tab),
-            IconButton(
-              key: Key('close-${tab.id}'),
-              tooltip: 'Close tab (${primaryLabel}W)',
-              visualDensity: VisualDensity.compact,
-              iconSize: 14,
-              icon: const Icon(Icons.close),
-              onPressed: () => unawaited(Future.sync(onClose)),
-            ),
-          ],
+          child: Row(
+            children: [
+              Icon(
+                tab.isShell
+                    ? Icons.terminal
+                    : tab.isGridFs
+                    ? Icons.folder_outlined
+                    : tab.isMockData
+                    ? Icons.auto_awesome_outlined
+                    : tab.isMonitor
+                    ? Icons.monitor_heart_outlined
+                    : tab.isTaskManager
+                    ? Icons.schedule_outlined
+                    : tab.isCompare
+                    ? Icons.compare_arrows
+                    : tab.isDashboard
+                    ? Icons.dashboard_outlined
+                    : tab.isRbac
+                    ? Icons.admin_panel_settings_outlined
+                    : tab.isCollection
+                    ? Icons.data_object
+                    : tab.isTable
+                    ? Icons.table_chart_outlined
+                    : tab.isPlan
+                    ? Icons.analytics_outlined
+                    : tab.isDiagram
+                    ? Icons.account_tree_outlined
+                    : Icons.code,
+                size: 14,
+                color: selected ? cs.primary : cs.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              _TabTitle(tab: tab),
+              IconButton(
+                key: Key('close-${tab.id}'),
+                tooltip: 'Close tab (${primaryLabel}W)',
+                visualDensity: VisualDensity.compact,
+                iconSize: 14,
+                icon: const Icon(Icons.close),
+                onPressed: () => unawaited(Future.sync(onClose)),
+              ),
+            ],
+          ),
         ),
       ),
     );

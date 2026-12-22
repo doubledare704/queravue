@@ -13,6 +13,7 @@ import '../domain/sync_format.dart';
 import '../domain/task_format.dart';
 import '../domain/task_models.dart';
 import 'task_manager_flows.dart';
+import '../../../shared/theme.dart';
 
 const jobRowHeight = 64.0;
 
@@ -28,7 +29,7 @@ IconData jobKindIcon(JobKind kind) => switch (kind) {
 Color runStatusColor(BuildContext context, RunStatus status) {
   final cs = Theme.of(context).colorScheme;
   return switch (status) {
-    RunStatus.succeeded => Colors.green,
+    RunStatus.succeeded => cs.success,
     RunStatus.running || RunStatus.queued => cs.primary,
     RunStatus.failed ||
     RunStatus.timedOut ||
@@ -94,13 +95,19 @@ class JobsList extends ConsumerWidget {
             children: [
               Text('Jobs', style: Theme.of(context).textTheme.titleSmall),
               const Spacer(),
-              TextButton.icon(
-                key: const Key('new-job'),
-                onPressed: opener == null
-                    ? null
-                    : () => opener(context, jobId: null, duplicate: false),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('New job…'),
+              Flexible(
+                flex: 4,
+                child: TextButton.icon(
+                  key: const Key('new-job'),
+                  onPressed: opener == null
+                      ? null
+                      : () => opener(context, jobId: null, duplicate: false),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text(
+                    'New job…',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ],
           ),
@@ -110,7 +117,7 @@ class JobsList extends ConsumerWidget {
               ? const Center(key: Key('jobs-empty'), child: Text('No jobs yet'))
               : ListView.builder(
                   key: const Key('jobs-list'),
-                  itemExtent: jobRowHeight,
+                  itemExtent: scaledExtent(context, jobRowHeight),
                   itemCount: tasks.jobs.length,
                   itemBuilder: (context, i) {
                     final job = tasks.jobs[i];
@@ -207,17 +214,20 @@ class JobTile extends ConsumerWidget {
                     color: runStatusColor(context, status),
                   ),
                 ),
-              Switch(
-                key: Key('job-enabled-${job.id}'),
-                value: job.enabled,
-                onChanged: job.isInvalid
-                    ? null
-                    : (value) => setJobEnabledFlow(
-                        context,
-                        ref,
-                        job.id,
-                        enabled: value,
-                      ),
+              Semantics(
+                label: 'Enable ${job.name}',
+                child: Switch(
+                  key: Key('job-enabled-${job.id}'),
+                  value: job.enabled,
+                  onChanged: job.isInvalid
+                      ? null
+                      : (value) => setJobEnabledFlow(
+                          context,
+                          ref,
+                          job.id,
+                          enabled: value,
+                        ),
+                ),
               ),
             ],
           ),

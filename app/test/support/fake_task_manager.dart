@@ -228,6 +228,7 @@ class TaskHarness {
     WidgetTester tester, {
     Set<String> capabilities = const {'tasks', 'agent'},
     Widget? home,
+    ThemeData? theme,
     Size size = const Size(1280, 800),
     List<Override> extraOverrides = const [],
   }) async {
@@ -247,7 +248,9 @@ class TaskHarness {
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+          theme:
+              theme ??
+              ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
           home: Scaffold(
             body: RepaintBoundary(
               key: const Key('task-golden'),

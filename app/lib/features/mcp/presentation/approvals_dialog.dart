@@ -54,7 +54,7 @@ class ApprovalsDialog extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 580),
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: KeyedSubtree(
+            child: SingleChildScrollView(
               key: ValueKey(id),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -240,15 +240,17 @@ class _Actions extends ConsumerWidget {
         ref.watch(approvalsClockProvider)();
     final expired = item.request.remaining(now) == Duration.zero;
     final busy = ref.watch(approvalsProvider.select((s) => s.headSubmitting));
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.end,
+      spacing: 8,
+      overflowSpacing: 8,
       children: [
         TextButton(
           key: const Key('approvals.later'),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Decide later'),
         ),
-        const Spacer(),
         if (item.ended)
           FilledButton(
             key: const Key('approvals.dismiss'),
@@ -256,22 +258,26 @@ class _Actions extends ConsumerWidget {
             onPressed: onDeny,
             child: const Text('Dismiss'),
           )
-        else ...[
-          FilledButton(
-            key: const Key('approvals.deny'),
-            autofocus: true,
-            onPressed: busy ? null : onDeny,
-            child: const Text('Deny'),
+        else
+          OverflowBar(
+            spacing: 8,
+            overflowSpacing: 8,
+            children: [
+              FilledButton(
+                key: const Key('approvals.deny'),
+                autofocus: true,
+                onPressed: busy ? null : onDeny,
+                child: const Text('Deny'),
+              ),
+              OutlinedButton(
+                key: const Key('approvals.approve'),
+                onPressed: expired || busy
+                    ? null
+                    : () => controller.decide(item.request.id, approve: true),
+                child: const Text('Approve'),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            key: const Key('approvals.approve'),
-            onPressed: expired || busy
-                ? null
-                : () => controller.decide(item.request.id, approve: true),
-            child: const Text('Approve'),
-          ),
-        ],
       ],
     );
   }

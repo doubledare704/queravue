@@ -209,6 +209,7 @@ class _HistoryDialogState extends ConsumerState<HistoryDialog> {
                       prefixIcon: const Icon(Icons.search, size: 18),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
+                              tooltip: 'Clear search',
                               icon: const Icon(Icons.clear, size: 16),
                               onPressed: () {
                                 _searchController.clear();
