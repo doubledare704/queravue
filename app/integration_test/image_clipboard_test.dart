@@ -14,11 +14,11 @@ const _height = 3;
 const _opaqueRed = 0xFFFF0000;
 const _opaqueGreen = 0xFF00FF00;
 const _opaqueBlue = 0xFF0000FF;
-const _halfAlphaWhite = 0x80FFFFFF;
+const _halfAlphaWhite = 0x80808080;
 const _clear = 0x00000000;
 const _opaqueMid = 0xFF336699;
 
-// Row-major ARGB: distinct corners, one translucent and one clear pixel.
+// Row-major premultiplied ARGB (what ImageDescriptor.raw takes; the translucent pixel is white at 50 %): distinct corners, one translucent and one clear pixel.
 const _argb = <int>[
   _opaqueRed, _opaqueMid, _opaqueMid, _opaqueGreen, //
   _opaqueMid, _halfAlphaWhite, _clear, _opaqueMid,
