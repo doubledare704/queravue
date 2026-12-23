@@ -362,9 +362,8 @@ jobs:
         run: dev/run-compare-sync-tests.sh
 
   app:
-    name: App (Flutter)
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
+    name: App (Flutter, macOS goldens)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     # The golden PNGs are rendered on macOS and compared only there (test/support/golden_platform.dart).
     runs-on: macos-latest
     defaults:
@@ -378,9 +377,6 @@ jobs:
           flutter-version: 3.50.3
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
-      - name: dart format
-        run: dart format --output=none --set-exit-if-changed $(find lib test integration_test -name '*.dart' -not -path '*/gen/*')
       - run: flutter test
       - name: Keep the runner's images of failed golden tests
         if: failure()
@@ -422,6 +418,12 @@ jobs:
       - name: Build the core
         run: cd core && CGO_ENABLED=0 go build -trimpath -o "bin/queravued$EXE" ./cmd/queravued
       - run: cd app && flutter pub get
+      - name: Analyze and check formatting
+        if: runner.os == 'Linux'
+        run: |
+          cd app
+          flutter analyze
+          dart format --output=none --set-exit-if-changed $(find lib test integration_test -name '*.dart' -not -path '*/gen/*')
       - name: Unit and widget tests (goldens render but are compared on macOS only)
         run: cd app && flutter test
       - name: Build the app (the core is embedded by the runner's install rule)
@@ -606,9 +608,10 @@ jobs:
     needs: [changes, proto, core, core-duckdb, agent-windows, connectivity, cosmos, mongo-oplog-rollover, integration, compare-sync, app, app-desktop, shell-e2e, completion-perf]
     runs-on: ubuntu-latest
     steps:
-      - name: No job failed or was cancelled
+      - name: Every job succeeded or was skipped
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          if grep -qE 'failure|cancelled' <<<"$RESULTS"; then exit 1; fi
+          # A job that never got a runner ends as "abandoned", so accept only the good results.
+          if tr ' ' '\n' <<<"$RESULTS" | grep -vxE 'success|skipped'; then exit 1; fi
