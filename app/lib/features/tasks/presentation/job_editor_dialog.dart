@@ -260,6 +260,7 @@ class _OnlyWhileOpenBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
+    final error = ref.watch(agentControllerProvider.select((a) => a.error));
     return Container(
       key: const Key('job-agent-banner'),
       margin: const EdgeInsets.only(bottom: 12),
@@ -269,8 +270,11 @@ class _OnlyWhileOpenBanner extends ConsumerWidget {
         children: [
           const Icon(Icons.info_outline, size: 16),
           const SizedBox(width: 8),
-          const Expanded(
-            child: Text('This job runs only while Queravue is open.'),
+          Expanded(
+            child: Text(
+              'This job runs only while Queravue is open.'
+              '${error == null ? '' : ' $error'}',
+            ),
           ),
           TextButton(
             key: const Key('job-enable-agent'),

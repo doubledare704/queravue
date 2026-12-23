@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:queravue/core_client/agent_cli.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/features/editor/domain/query_models.dart'
     show ColumnKind;
@@ -187,6 +188,17 @@ void main() {
       expect(find.byKey(const Key('job-agent-banner')), findsNothing);
     },
   );
+
+  testWidgets('a refused agent install shows why', (tester) async {
+    h.tasks.agent.installFailure = AgentCliException('move Queravue');
+    await h.pumpEditor(tester, request: scriptRequest());
+
+    await tester.tap(find.byKey(const Key('job-enable-agent')));
+    await h.settle(tester);
+
+    expect(find.textContaining('move Queravue'), findsOneWidget);
+    expect(find.textContaining('AgentCliException'), findsNothing);
+  });
 
   testWidgets('save is blocked with a reason until the job is complete', (
     tester,

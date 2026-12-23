@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core_client/agent_cli.dart';
 import '../../../core_client/agent_launcher.dart';
 import '../../core_status/core_status_controller.dart';
 import '../data/agent_repository.dart';
@@ -107,6 +108,8 @@ class AgentController extends Notifier<AgentState> {
     try {
       await _repository.install();
       await _repository.stop(drain: true);
+    } on AgentCliException catch (e) {
+      state = state.copyWith(error: e.message);
     } on Object catch (e) {
       state = state.copyWith(error: '$e');
     }

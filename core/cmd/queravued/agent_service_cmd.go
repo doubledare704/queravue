@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/doubledare704/queravue/core/internal/agent"
@@ -135,6 +136,9 @@ func runAgentInstall(args []string, getenv func(string) string, stdout, stderr i
 	}
 	s, err := flags.setup(getenv, stdout, stderr, true)
 	if err != nil {
+		return err
+	}
+	if err := service.CheckBinaryPath(runtime.GOOS, s.spec.Binary); err != nil {
 		return err
 	}
 	if !s.dryRun {

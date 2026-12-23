@@ -2,9 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Sandbox off during development so the app can spawn the queravued sidecar
-	     and talk to it over a Unix socket. Revisit before distribution (It. 19). -->
+	<!-- No app sandbox: the app spawns queravued, registers a LaunchAgent and opens Unix sockets (ADR 0028). -->
 	<key>com.apple.security.app-sandbox</key>
 	<false/>
+	<!-- A self-signed certificate has no Team ID, so library validation would refuse our frameworks (ADR 0044). -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
 </dict>
 </plist>

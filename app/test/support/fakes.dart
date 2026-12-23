@@ -388,6 +388,7 @@ class FakeAgentRepository implements AgentRepository {
   final calls = <String>[];
   int activeRunsOnStop = 0;
   void Function()? onStop;
+  Object? installFailure;
 
   @override
   Future<AgentInstallStatus> installStatus() async => install$;
@@ -398,6 +399,7 @@ class FakeAgentRepository implements AgentRepository {
   @override
   Future<void> install() async {
     calls.add('install');
+    if (installFailure != null) throw installFailure!;
     install$ = const AgentInstallStatus(registered: true, running: true);
   }
 

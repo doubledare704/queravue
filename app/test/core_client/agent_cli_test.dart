@@ -74,6 +74,20 @@ void main() {
     ]);
   });
 
+  test('a refused install carries the message of the core', () async {
+    await expectLater(
+      cli(ProcessResult(1, 1, '', 'log line\nqueravued: move Queravue\n'))
+          .install(),
+      throwsA(
+        isA<AgentCliException>().having(
+          (e) => e.message,
+          'message',
+          'move Queravue',
+        ),
+      ),
+    );
+  });
+
   test('a failing command and unreadable output throw', () async {
     await expectLater(
       cli(ProcessResult(1, 2, '', 'boom')).status(),

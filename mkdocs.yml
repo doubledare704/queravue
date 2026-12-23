@@ -6,6 +6,7 @@ strict: true
 nav:
   - Home: index.md
   - Setup: SETUP.md
+  - Install on macOS: install-macos.md
   - Accessibility: accessibility.md
   - Guides:
     - editor: editor.md
@@ -51,6 +52,7 @@ nav:
     - slow-queries-and-topology: engines/slow-queries-and-topology.md
   - Project:
     - testing: testing.md
+    - releasing-macos: releasing-macos.md
     - mock-data-app: mock-data-app.md
     - agent-spike: agent-spike.md
     - compare-spike: compare-spike.md
