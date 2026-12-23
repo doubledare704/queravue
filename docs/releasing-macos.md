@@ -58,4 +58,4 @@ A local core is built for your Mac's architecture only, and the DMG is named aft
 
 ## App icon
 
-The app still has the default Flutter icon. Replace the seven PNG files in `app/macos/Runner/Assets.xcassets/AppIcon.appiconset/` (16, 32, 64, 128, 256, 512 and 1024 pixels), keeping their names. Nothing else needs to change.
+The Queravue icon uses seven PNG files in `app/macos/Runner/Assets.xcassets/AppIcon.appiconset/` (16, 32, 64, 128, 256, 512 and 1024 pixels). Keep the filenames when updating the artwork.

@@ -68,7 +68,7 @@ Static findings still to confirm in the VMs:
 - **Keychain access does not depend on the app's signature.** Reads and writes go through `/usr/bin/security` (ADR 0029), so a new certificate or an update should not cause Keychain prompts.
 - **Agent path.** `agent install` records the path of the running binary, and nothing checks that it is a stable one. Started from the quarantined DMG, macOS runs the app from a random `/private/var/folders/.../AppTranslocation/` path (seen in this run). An agent registered from there would point at a path that goes away, so it would break later. PR 7 should refuse and ask the user to move the app to Applications.
 - **A self-signed DMG is itself blocked.** Opening the quarantined DMG shows "Not Opened: Apple could not verify ... is free of malware", before the user ever sees the app. The same DMG without its own signature opens, so only the app needs approval. Do not sign the DMG.
-- **App icon.** The macOS app still has the default Flutter icon; PR 7 needs a real one, as PR 8 does for Windows (W10).
+- **App icon.** The macOS app uses the Queravue icon. Windows still needs an icon in PR 8 (W10).
 
 ### First launch by hand
 Same Mac, quarantined DMG without its own signature:
