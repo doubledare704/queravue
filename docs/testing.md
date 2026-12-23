@@ -51,8 +51,8 @@ MySQL and PostgreSQL init scripts (`dev/seed/mysql/`, `dev/seed/postgres/init/`)
 skips the jobs whose area the PR does not touch: proto (`proto/` and the generated code in
 `core/internal/gen/` and `app/lib/core_client/gen/`), core (`core/`, `dev/`, `Makefile`,
 `proto/`) and app (`app/`, `proto/`); a change to the workflow runs everything. A skipped
-job counts as passed, so the required check is `CI result`: it fails when any job failed or
-was cancelled, including `changes` itself. A new push to a pull request cancels its older
+job counts as passed, so the check to look at is `CI result`: it fails unless every job, including
+`changes` itself, succeeded or was skipped. That covers `abandoned`, the result of a job that never got a runner. A new push to a pull request cancels its older
 run; runs on `main` (push, nightly, manual) never cancel or wait for each other.
 
 The `core` job runs on Linux and also vets the macOS build (`GOOS=darwin go vet ./...`), so
@@ -60,13 +60,16 @@ the darwin-only files (keychain, peer credentials, launchd) are checked on every
 
 | Jobs | Pull request, push to `main` | Nightly | Manual |
 |---|---|---|---|
-| `proto`, `core`, `core-duckdb` on Linux, `integration` matrix, `compare-sync`, `mongo-oplog-rollover`, `app` (macOS) | yes | yes | yes |
-| `core-duckdb` on Windows, `agent-windows`, `connectivity` (engines × direct / TLS / SSH) | | yes | yes |
+| `proto`, `core`, `core-duckdb` on Linux, `integration` matrix, `compare-sync`, `mongo-oplog-rollover`, `app-desktop` (Linux and Windows) | yes | yes | yes |
+| `app` (macOS), `core-duckdb` on Windows, `agent-windows`, `connectivity` (engines × direct / TLS / SSH) | | yes | yes |
 | `core-duckdb` on macOS, `shell-e2e`, `completion-perf`, `cosmos` | | | yes |
 
-`app` is the only macOS job that starts on its own: its golden images are rendered on macOS
-and differ by 1-2% of pixels on Linux and Windows. The Windows and Linux `app-desktop` jobs run the same tests but
-only render goldens, never compare them (`test/support/golden_platform.dart`; set `QUERAVUE_RENDER_ONLY_GOLDENS=1` to try it on a Mac). When a golden test fails, the job uploads the `failures/`
+`app` is the only macOS job that starts on its own, and only nightly: GitHub cancels a job that
+has waited 15 minutes for a macOS runner, which happened to 8 of 11 runs on 22-23 December 2026.
+It is the only job that compares golden images: they are rendered on macOS
+and differ by 1-2% of pixels on Linux and Windows. After a visual change run `flutter test` on a Mac, or start CI
+by hand on the branch. The Windows and Linux `app-desktop` jobs run the same tests on every pull request (Linux also
+runs `flutter analyze` and `dart format`) but only render goldens, never compare them (`test/support/golden_platform.dart`; set `QUERAVUE_RENDER_ONLY_GOLDENS=1` to try it on a Mac). When a golden test fails, the job uploads the `failures/`
 folders as the `golden-failures` artifact; `<name>_testImage.png` there is the runner's
 rendering, and copying it over `goldens/<name>.png` makes the runner the reference. A free account runs at most 5 macOS jobs at a time.
 GitHub turns the nightly schedule off after 60 days without activity in the repository;
