@@ -15,6 +15,7 @@ import 'package:queravue/features/transfer/application/transfer_capabilities.dar
 import 'package:queravue/features/transfer/data/transfer_repository.dart';
 import 'package:queravue/features/transfer/domain/transfer_models.dart';
 
+import '../../support/document_harness.dart' show waitFor;
 import '../../support/fake_transfer_repository.dart';
 
 const _people = TableRef(schema: 'public', table: 'people');
@@ -529,12 +530,11 @@ void main() {
     await h.controller.next();
 
     final running = h.controller.run();
-    await _settle();
     expect(h.state.running, isTrue);
     expect(h.state.cancelVisible, isFalse);
-    expect(h.state.rowsCommitted, 1000);
 
     await Future<void>.delayed(const Duration(milliseconds: 350));
+    await waitFor(() => h.state.rowsCommitted == 1000);
     expect(h.state.cancelVisible, isTrue);
 
     h.controller.cancel();
