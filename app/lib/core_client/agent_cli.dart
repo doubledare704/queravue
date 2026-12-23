@@ -76,9 +76,18 @@ class ProcessAgentCli implements AgentCli {
     }
     if (result.exitCode != 0) {
       throw AgentCliException(
-        'agent ${arguments.first} exited with ${result.exitCode}',
+        _coreError('${result.stderr}') ??
+            'agent ${arguments.first} exited with ${result.exitCode}',
       );
     }
     return '${result.stdout}';
+  }
+
+  static String? _coreError(String stderr) {
+    const prefix = 'queravued: ';
+    for (final line in const LineSplitter().convert(stderr).reversed) {
+      if (line.startsWith(prefix)) return line.substring(prefix.length);
+    }
+    return null;
   }
 }

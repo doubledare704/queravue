@@ -1,0 +1,61 @@
+# Releasing for macOS
+
+`.github/workflows/release.yml` builds `Queravue-<version>-macos-universal.dmg` (ADR 0044). A `v*` tag signs it with the release certificate and creates a **draft** GitHub Release. A manual run of the workflow is a dry run: it signs with a throwaway certificate and only uploads the DMG as a workflow artifact.
+
+## Once: the signing certificate
+
+One certificate signs every release, so the app keeps the same identity. Do not create a second one unless the first is lost or leaked.
+
+In a checkout on your Mac, outside any synced folder:
+
+```bash
+read -rs P12_PASSWORD && export P12_PASSWORD
+```
+
+```bash
+dev/macos-keychain.sh cert ~/queravue-signing.p12 "Queravue" 7300
+```
+
+Use a long random password from your password manager. The certificate is valid for 20 years, is not marked as trusted and does not need to be in your login keychain.
+
+Back up `queravue-signing.p12` and its password offline, in two places, before anything else.
+
+## Once: the GitHub environment
+
+1. In the repository settings, create the environment `release`. Require your approval, and limit deployment to tags matching `v*`.
+2. Store the secrets in that environment, not in the repository:
+
+```bash
+base64 -i ~/queravue-signing.p12 | gh secret set MACOS_CERT_P12_BASE64 --env release
+```
+
+```bash
+gh secret set MACOS_CERT_PASSWORD --env release
+```
+
+3. Delete `~/queravue-signing.p12` once the backup is verified, and `unset P12_PASSWORD`.
+
+## Each release
+
+1. Run the workflow manually (Actions, Release, **Run workflow**) and try the DMG.
+2. Push the tag, for example `v1.0.0-rc.1`, and approve the `release` environment.
+3. Download the DMG from the draft release, install it as in [Install on macOS](install-macos.md), then publish the draft.
+
+If a tag run fails after the draft exists, delete the draft before running it again.
+
+## Local build
+
+This puts a temporary keychain with a throwaway certificate on your keychain search list; `delete` removes it again.
+
+```bash
+KEYCHAIN="$(mktemp -d)/test.keychain-db"
+IDENTITY="$(dev/macos-keychain.sh create "$KEYCHAIN")"
+make dmg-macos IDENTITY="$IDENTITY" KEYCHAIN="$KEYCHAIN" VERSION=0.0.0-dev
+dev/macos-keychain.sh delete "$KEYCHAIN"
+```
+
+A local core is built for your Mac's architecture only, and the DMG is named after it. `make dmg-macos` signs the app in `app/build/` in place.
+
+## App icon
+
+The app still has the default Flutter icon. Replace the seven PNG files in `app/macos/Runner/Assets.xcassets/AppIcon.appiconset/` (16, 32, 64, 128, 256, 512 and 1024 pixels), keeping their names. Nothing else needs to change.

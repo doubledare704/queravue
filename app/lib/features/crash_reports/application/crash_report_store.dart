@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../agent/application/agent_log_reveal.dart';
 import 'crash_report_text.dart';
+import '../../../shared/app_version.dart';
 
-const appVersion = '0.1.0';
 const _filePrefix = 'crash-';
 const _fileSuffix = '.txt';
 const _seenMarkerName = 'crash-reports.seen';

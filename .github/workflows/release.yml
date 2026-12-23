@@ -1,0 +1,140 @@
+name: Release
+
+# A v* tag builds a signed DMG and a draft release; a manual run is a dry run that only uploads the DMG.
+# Secrets and setup: docs/releasing-macos.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the dry run, without "v"
+        default: 0.0.0-dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then version="${GITHUB_REF_NAME#v}"; else version="$INPUT"; fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::'$version' is not MAJOR.MINOR.PATCH[-suffix]"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  macos-core:
+    name: macOS core (${{ matrix.arch }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        include:
+          - {arch: arm64, os: macos-latest}
+          - {arch: x64, os: macos-15-intel}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache: false
+      - run: make core-duckdb VERSION="$VERSION"
+      - name: The binary runs and carries the tag's version
+        run: core/bin/queravued --version 2>&1 | tee /dev/stderr | grep -qxF "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-macos-${{ matrix.arch }}
+          path: core/bin/queravued
+          if-no-files-found: error
+
+  macos:
+    name: macOS DMG
+    needs: [version, macos-core]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    # Only a tag build can reach the certificate; a dry run signs with a throwaway one.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      KEYCHAIN: ${{ github.workspace }}/../release.keychain-db
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: core-macos-*
+          path: ${{ runner.temp }}/cores
+      - name: Join the cores into a universal binary
+        run: |
+          lipo -create "$RUNNER_TEMP"/cores/core-macos-*/queravued -output "$RUNNER_TEMP/queravued"
+          chmod +x "$RUNNER_TEMP/queravued"
+      - name: Import the certificate into a temporary keychain
+        env:
+          MACOS_CERT_P12_BASE64: ${{ github.event_name == 'push' && secrets.MACOS_CERT_P12_BASE64 || '' }}
+          MACOS_CERT_PASSWORD: ${{ github.event_name == 'push' && secrets.MACOS_CERT_PASSWORD || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$MACOS_CERT_PASSWORD" ]; }; then
+            echo "::error::a tag build needs MACOS_CERT_P12_BASE64 and MACOS_CERT_PASSWORD in the release environment"
+            exit 1
+          fi
+          identity="$(dev/macos-keychain.sh create "$KEYCHAIN")"
+          echo "IDENTITY=$identity" >> "$GITHUB_ENV"
+      - run: cd app && flutter pub get
+      - name: Build, sign and package
+        run: |
+          make dmg-macos QUERAVUE_CORE_BUILD="$RUNNER_TEMP/queravued" IDENTITY="$IDENTITY" \
+            KEYCHAIN="$KEYCHAIN" VERSION="$VERSION" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+          test -f "dist/Queravue-$VERSION-macos-universal.dmg"
+      - name: Delete the temporary keychain
+        if: always()
+        run: if [ -f "$KEYCHAIN" ]; then dev/macos-keychain.sh delete "$KEYCHAIN"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  # A new platform job uploads a release-<os> artifact and is added to needs.
+  draft-release:
+    name: Draft release
+    if: github.event_name == 'push'
+    needs: [version, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Create the draft; publishing it is a manual step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          prerelease=()
+          [[ "$VERSION" != *-* ]] || prerelease=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag "${prerelease[@]}" \
+            --title "Queravue $VERSION" --generate-notes

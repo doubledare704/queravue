@@ -1,4 +1,5 @@
 # macOS
+/dist/
 .DS_Store
 .AppleDouble
 .LSOverride

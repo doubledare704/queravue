@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:grpc/grpc.dart';
 
 import '../features/connections/domain/cancellation.dart';
+import '../shared/app_version.dart';
 import 'core_launcher.dart';
 import 'grpc_stream.dart';
 import 'gridfs_upload.dart';
@@ -222,7 +223,6 @@ class GrpcCoreConnection implements CoreConnection {
     );
   }
 
-  static const _clientVersion = '0.1.0';
   static const _importIdleTimeout = Duration(minutes: 30);
 
   final ClientChannel _channel;
@@ -396,7 +396,7 @@ class GrpcCoreConnection implements CoreConnection {
   @override
   Future<CoreInfo> hello() async {
     final resp = await _client.hello(
-      HelloRequest(clientVersion: _clientVersion),
+      HelloRequest(clientVersion: appVersion),
       options: _auth.mergedWith(
         CallOptions(timeout: const Duration(seconds: 3)),
       ),
