@@ -1,16 +1,16 @@
 # Iteration 19 plan — RBAC dashboard + release hardening
 
-**Status:** Approved · 2026-12-16 · Protocol version 19 · ADRs 0043 to 0046 (proposed in PR 0). Owner signed off D1 to D10 on 2026-12-16, all as recommended (option a; D9: Apache-2.0). Done: PR 0 (#219), S1 (#222), PR 6a (#223), PR 6b (#224), PR 11 (#221), PR 13 (#218, #220), CI fixes (#226, #227, #228), PR 1 (#229), PR 2 (#230), PR 3 (#231), PR 4 (#232), PR 5 (#233), PR 10 (#234), PR 6c (W4 image clipboard, native code in the Windows and Linux runners). Next: S2, S3 and PRs 7 to 9 wait on the signing accounts and a Windows VM. Start the Apple and Windows signing accounts now.
+**Status:** Approved · 2026-12-16 · Protocol version 19 · ADRs 0043 to 0046 (proposed in PR 0). Owner signed off D1 to D10 on 2026-12-16, all as recommended (option a; D9: Apache-2.0). Done: PR 0 (#219), S1 (#222), PR 6a (#223), PR 6b (#224), PR 11 (#221), PR 13 (#218, #220), CI fixes (#226, #227, #228), PR 1 (#229), PR 2 (#230), PR 3 (#231), PR 4 (#232), PR 5 (#233), PR 10 (#234), PR 6c (#235), CI fixes (#236, #237). D2 changed on 2026-12-23: the macOS 1.0 is self-signed, with no paid Apple account (ADR 0044). S2 is done (findings in `docs/perf/iteration-19.md`). Next: PR 7 and PR 8 Linux can start; PR 8 Windows and the Windows half of S3 wait on the signing certificate and a Windows VM.
 
 ## Goal (from ROADMAP)
 - Users/roles/grants view and editor (Postgres, MySQL, Mongo).
-- Packaging: signed + notarized macOS DMG, Windows MSIX/installer, Linux AppImage/deb; auto-update.
+- Packaging: self-signed macOS DMG (D2 as changed on 2026-12-23; the ROADMAP asked for notarized), Windows MSIX/installer, Linux AppImage/deb; auto-update.
 - Performance pass against the PRD budgets; accessibility; docs site.
 - **Done when:** a v1.0 release candidate installs cleanly on all three OSes.
 
 The exit criterion as a test (PR 14, details under "Exit test"):
 - A tag `v1.0.0-rc.1` makes CI build, sign and publish the macOS DMG, the Windows installer, and the Linux AppImage and `.deb`.
-- Each installs on a clean machine (macOS 15 arm64, Windows 11 x64, Ubuntu 24.04 x64) without a Gatekeeper or SmartScreen block or a manual `chmod`, opens a connection to a docker database and runs a query in under 5 s from launch (PRD §3.4).
+- Each installs on a clean machine (macOS 15 arm64, Windows 11 x64, Ubuntu 24.04 x64) without a SmartScreen block or a manual `chmod` (macOS: after the documented one-time "Open Anyway", D2), opens a connection to a docker database and runs a query in under 5 s from launch (PRD §3.4).
 - `v1.0.0-rc.2` reaches an rc.1 install through the in-app update on macOS and Windows, with the background agent running, and the agent comes back on the new binary.
 - Uninstall leaves no agent registration (LaunchAgent, logon task, systemd unit) and no running process.
 
@@ -44,12 +44,12 @@ Carry-forward gaps this iteration meets:
 | `run_query` allocations and the bridge goleak flake (It. 18) | Being fixed in the It. 18 carry-overs PR; not repeated here. |
 
 ## Owner decisions
-Signed off by the owner on 2026-12-16: D1 to D10 as recommended (option a in each row). Signing (D2, D3) has lead time measured in days to weeks; start those accounts now.
+Signed off by the owner on 2026-12-16: D1 to D10 as recommended (option a in each row). D2 was changed on 2026-12-23. Windows signing (D3) has lead time measured in days to weeks.
 
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Platforms for 1.0 | (a) All three, as the ROADMAP says: macOS universal (arm64 + x64), Windows x64, Linux x64. Release cores are built natively per OS and arch in CI with the `duckdb` tag. (b) macOS 1.0, Windows and Linux as public betas: cuts PRs 6 and 8 from the exit, but contradicts the ROADMAP exit. ADR 0044. |
-| D2 | macOS distribution | (a) Developer ID outside the Mac App Store: hardened runtime, notarized and stapled DMG, app sandbox stays off (the app spawns `queravued`, registers a LaunchAgent and opens Unix sockets; the sandbox forbids the agent model of ADR 0028). Needs an Apple Developer Program membership (owner), a Developer ID Application certificate and an App Store Connect API key stored as CI secrets. (b) Mac App Store: needs the sandbox and an XPC helper instead of the agent; out of scope. ADR 0044. |
+| D2 | macOS distribution | **Changed by the owner on 2026-12-23: (c).** (c) Self-signed DMG outside the Mac App Store, not notarized, free. Users approve the first launch once in System Settings, Privacy & Security, "Open Anyway". One long-lived certificate, kept as a CI secret with an offline backup. App sandbox stays off (ADR 0028). Was: (a) Developer ID, hardened runtime, notarized and stapled DMG; needs the paid Apple Developer Program and stays possible later. (b) Mac App Store: needs the sandbox and an XPC helper instead of the agent; out of scope. ADR 0044. |
 | D3 | Windows packaging and signing | (a) A per-user installer (Inno Setup, free and permissively licensed) into `%LocalAppData%\Programs\Queravue`, no admin rights, signed with Azure Trusted Signing (cheapest current option that clears SmartScreen reputation; identity validation takes days) or an OV certificate. The installer registers and removes the agent logon task and sets the ACL on `run\` (ADR 0029). (b) MSIX: installs to a versioned `WindowsApps` path that changes on each update, which breaks the logon task's program path, and restricts spawning helpers; not recommended for 1.0. ADR 0044. |
 | D4 | Linux packaging | (a) AppImage and `.deb` (Ubuntu 22.04+, Debian 12+), unsigned packages with a signed `SHA256SUMS` (minisign). `.deb` installs to `/opt/queravue`; AppImage registers the `systemd --user` unit from its stable `$APPIMAGE` path. Secret Service is required; without it the app says so and refuses to save passwords (no plaintext fallback). (b) Also Flatpak/Snap: sandboxing conflicts with the agent unit; a 1.x question. ADR 0044. |
 | D5 | Updates | (a) In-app updates on macOS (Sparkle 2) and Windows (WinSparkle), fed by an EdDSA-signed appcast attached to GitHub Releases. The updater stops the agent, swaps the bundle, and the new app restarts the agent; a protocol mismatch between a new app and an old agent already makes the app restart it (ADR 0028). Linux: check-only, links to the release page. One check a day, never on the start path. Adds the `auto_updater` Flutter plugin (MIT) or a thin platform channel, decided in S3. (b) Check-only on all three: simpler, but the ROADMAP asks for auto-update. ADR 0045. |
@@ -82,7 +82,7 @@ Signed off by the owner on 2026-12-16: D1 to D10 as recommended (option a in eac
 
 ## Spikes (findings only, in `dev/spikes/release/`, results in `docs/perf/iteration-19.md`)
 - **S1 — Windows and Linux app.** `flutter create --platforms=windows,linux` in a scratch copy; build and launch with the embedded core; check `re_editor` (vendored), `material_ui`, `file_selector`, the clipboard image path, the agent launcher, `AF_UNIX` from Dart on Windows 11 and Ubuntu, Secret Service on a desktop Ubuntu and a headless one. List every break.
-- **S2 — macOS signing and notarization.** With the owner's Developer ID (or a temporary one): hardened runtime, sign `queravued` and the app, notarize, staple, launch from a quarantined DMG, register the LaunchAgent, confirm the agent runs the signed embedded binary and Keychain prompts name Queravue. Blocked on D2 credentials; can start with a local self-signed run to find entitlement issues.
+- **S2 — macOS self-signing.** Sign `queravued` and the app with a self-signed certificate, build a DMG, launch it from quarantine, register the LaunchAgent, confirm the agent runs the signed embedded binary, check Keychain access. Notarization is out (D2).
 - **S3 — Update with the agent running.** Sparkle 2 and WinSparkle through `auto_updater` or a platform channel: replace a running bundle while the agent holds `queravued` open (Windows file locks), confirm the agent restarts on the new binary and the app reattaches.
 
 ## The app (PRs 5, 6, 10)
@@ -120,7 +120,7 @@ Lanes: **C** core, **A** app, **P** platform and release.
 | PR | Lane | Scope | Done when |
 |---|---|---|---|
 | S1 | P | Windows and Linux app spike | findings list in `docs/perf/iteration-19.md` |
-| S2 | P | macOS signing and notarization spike | a notarized, stapled DMG launches from quarantine and registers the agent; findings recorded |
+| S2 | P | macOS self-signing spike | a self-signed DMG launches from quarantine after "Open Anyway" and registers the agent; findings recorded |
 | S3 | P | Update with a running agent spike | update swaps the bundle and the agent restarts on the new binary on macOS and Windows; library choice recorded |
 | 0 | — | ADRs 0043 to 0046, licence files (D9), `rbac.proto`, Go stubs, capability `user_manager`, protocol 19, AGENTS.md Windows transport line | owner signed off D1 to D10; `buf lint` and `buf breaking` clean; Hello reports 19 |
 | 1 | C | `engine.UserManager` and PostgreSQL (CockroachDB read-only check): principals, attributes, memberships, effective grants incl. default privileges, change script via `sqldialect`, apply in a transaction | integration tests on docker PostgreSQL and CockroachDB; self-lockout detection test; password canary |
@@ -129,7 +129,7 @@ Lanes: **C** core, **A** app, **P** platform and release.
 | 4 | C | `RbacService`: preview token, production confirmation, self-lockout confirmation, history source `rbac`, redaction, MCP never routes here | api tests; canary over history, logs and preview; production refusal without `confirmed` |
 | 5 | A | RBAC dashboard UI (list, detail, editor, preview, apply) | widget tests on fakes; goldens light and dark; e2e on docker PostgreSQL |
 | 6 | P | Windows and Linux runners for the app: launcher and agent paths, keychain behaviour, platform gaps from S1; CI builds and unit tests on `windows-latest` and `ubuntu-latest` | app builds and `flutter test` passes on both in CI; manual launch and query on each |
-| 7 | P | macOS release pipeline: universal core with DuckDB per arch, hardened runtime entitlements, sign, notarize, staple, DMG; tag-triggered workflow with secrets | a tag on a fork or a test tag produces a notarized DMG |
+| 7 | P | macOS release pipeline: universal core with DuckDB per arch, hardened runtime and entitlements as in ADR 0044, self-sign, DMG, refuse agent registration outside a stable path; install instructions; tag-triggered workflow with secrets | a test tag produces a self-signed DMG that installs with the documented steps |
 | 8 | P | Windows installer (signed, per-user, agent task and ACL, clean uninstall) and Linux AppImage and `.deb` (systemd unit, desktop file, signed checksums) | install, run, uninstall on Windows 11 and Ubuntu 24.04 leave nothing behind |
 | 9 | P | Updates: appcast generation and signing in the release workflow, in-app check and install (macOS, Windows), check-only on Linux, first-launch prompt, Settings | rc.1 → rc.2 update on macOS and Windows with the agent running |
 | 10 | A | Accessibility pass: semantics labels, focus order and traversal, contrast in both themes, 200 % text scale, guideline tests for main screens | guideline tests green; VoiceOver, Narrator and Orca smoke run recorded |
@@ -138,7 +138,7 @@ Lanes: **C** core, **A** app, **P** platform and release.
 | 13 | — | Docs site: user docs from `docs/` (guides, engine notes, MCP, assistant) built with MkDocs Material on GitHub Pages, published by CI on `main`; internal docs (plans, ADRs, perf) linked, not themed | site builds in CI and publishes; broken-link check |
 | 14 | — | Exit: RC tags, clean-machine install, update and uninstall runs on all three OSes, MCP manual run, release notes, ROADMAP, ADR status | exit criteria recorded and green |
 
-Order: S1 to S3 run while PR 0 is drafted (ADR 0044 and 0045 wait on them). After PR 0: PRs 1, 2, 3 and 6 start together; PR 11 and PR 13 any time. PR 4 needs 1 (2 and 3 plug in). PR 5 needs PR 0 stubs (fakes first) and 4 for its e2e. PR 7 needs S2 and the D2 credentials. PR 8 needs 6 and the D3 certificate. PR 9 needs 7 and 8. PR 10 after PR 5 lands (it covers the RBAC screens too). PR 12 needs 6 and 7. PR 14 needs everything.
+Order: S1 to S3 run while PR 0 is drafted (ADR 0044 and 0045 wait on them). After PR 0: PRs 1, 2, 3 and 6 start together; PR 11 and PR 13 any time. PR 4 needs 1 (2 and 3 plug in). PR 5 needs PR 0 stubs (fakes first) and 4 for its e2e. PR 7 needs S2. PR 8 needs 6 and the D3 certificate. PR 9 needs 7 and 8. PR 10 after PR 5 lands (it covers the RBAC screens too). PR 12 needs 6 and 7. PR 14 needs everything.
 
 ## Testing
 - RBAC: table-driven unit tests for script generation per engine (quoting, host patterns, partial revokes, default privileges); integration tests behind `//go:build integration` on docker PostgreSQL, CockroachDB, MySQL, MariaDB, TiDB, MongoDB; a test that logs in as the created user to prove the grant works and that revoke removes it.
@@ -169,7 +169,7 @@ Release run, by hand, recorded in `docs/perf/iteration-19-release-run.md`:
 S1 to S3 findings; idle app, core and agent memory, cold start and query-from-launch per OS from release builds; DuckDB RSS on Linux and Windows; RBAC list and grants timings; artifact sizes; update download size and install time.
 
 ## Risks
-- **Certificates and accounts take time.** Apple Developer enrolment and Windows signing identity validation can take days to weeks and need the owner. Start them on sign-off; PR 7 and PR 8 block on them, the rest does not.
+- **Certificates and accounts take time.** Windows signing identity validation can take days to weeks and needs the owner; the Windows half of PR 8 blocks on it. macOS no longer does (D2).
 - **Flutter plugins on Windows and Linux.** The vendored `re_editor` and `material_ui` may have desktop gaps; S1 finds them before PR 6 is sized.
 - **Updating a running agent.** Windows locks a running `queravued.exe`; the updater must stop the agent first and the agent must not restart from the old path mid-update. S3 proves the order.
 - **Self-lockout and destructive RBAC changes.** A revoke or drop can lock the user, or others, out of a production database. Preview, production confirmation, self-lockout detection and no MCP access are the mitigations; there is no undo, and the docs say so.

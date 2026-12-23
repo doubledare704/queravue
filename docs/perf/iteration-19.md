@@ -44,3 +44,38 @@ Static findings still to confirm in the VMs:
 - **Desktop notification:** core has `notify/desktop_windows.go` and `desktop_linux.go` (D-Bus `org.freedesktop.Notifications`); nothing exercised them here.
 - **Agent registration:** golden-tested only (`core/internal/agent/service`); the existing `agent-windows` CI job covers Task Scheduler create and delete. A real logon and linger run is in the checklist.
 - **Linux Wayland and HiDPI file dialogs**, and Explorer returning exit code 1 on success (`agent_log_reveal.dart` ignores the result, `pdf_previewer.dart` throws on non-zero for `rundll32`).
+
+## S2 — macOS self-signing
+
+2026-12-23, macOS 27.3.1 arm64, Xcode 27.3. A release build with a universal DuckDB core, signed with a throwaway self-signed certificate in a temporary keychain. No Apple account was used and no certificate was marked as trusted. No change to `app/` or `core/`.
+
+| Check | Result |
+|---|---|
+| Universal core with DuckDB, cross-built on arm64 (`clang -arch x86_64`) and joined with `lipo` | Builds, 291 MB. The x64 half was not run |
+| `codesign` with an untrusted self-signed certificate | Works; `codesign --verify --deep --strict` passes, also for the app inside the DMG |
+| Launch, no hardened runtime | App and embedded core start |
+| Launch, hardened runtime, no extra entitlement | **Crashes at start:** dyld refuses `FlutterMacOS.framework` ("different Team IDs"; a self-signed certificate has none) |
+| Launch, hardened runtime and `disable-library-validation` | App and embedded core start |
+| DuckDB under hardened runtime without that entitlement | The 9 Parquet tests of `internal/api` and the `internal/engine/duckdb` tests pass |
+| LaunchAgent from the signed bundle (own label) | Registers and runs; the process carries the certificate's identity; uninstall leaves no job, plist or process |
+| Bundle replaced while the agent runs, same certificate | The agent keeps running the old binary; after stop and start it runs the new one |
+| Keychain | The agent reports the secret store reachable, without a prompt |
+| DMG (`hdiutil`, ULFO) | 114 MB, app 349 MB |
+| `spctl` on the app and on the DMG | Rejected, as expected without notarization |
+
+### Findings
+- **`get-task-allow` is in today's Release build.** `flutter build macos --release` with ad hoc signing leaves this debugging entitlement in; signing again with `Release.entitlements` removes it.
+- **Keychain access does not depend on the app's signature.** Reads and writes go through `/usr/bin/security` (ADR 0029), so a new certificate or an update should not cause Keychain prompts.
+- **Agent path.** `agent install` records the path of the running binary, and nothing checks that it is a stable one. Started from the quarantined DMG, macOS runs the app from a random `/private/var/folders/.../AppTranslocation/` path (seen in this run). An agent registered from there would point at a path that goes away, so it would break later. PR 7 should refuse and ask the user to move the app to Applications.
+- **A self-signed DMG is itself blocked.** Opening the quarantined DMG shows "Not Opened: Apple could not verify ... is free of malware", before the user ever sees the app. The same DMG without its own signature opens, so only the app needs approval. Do not sign the DMG.
+- **App icon.** The macOS app still has the default Flutter icon; PR 7 needs a real one, as PR 8 does for Windows (W10).
+
+### First launch by hand
+Same Mac, quarantined DMG without its own signature:
+1. The DMG opens with no block. Started from its window, the app is refused ("Queravue Not Opened"); only **Done** is offered.
+2. After dragging it to Applications, the first launch is refused the same way.
+3. System Settings, Privacy & Security, **Open Anyway** starts the app and its embedded core from `/Applications/Queravue.app`, not from a translocated path.
+
+The install page needs these steps with pictures: the refusal does not mention Open Anyway.
+
+Not tested: macOS 15 (the exit-test version), an Intel Mac, and updating an approved app.
