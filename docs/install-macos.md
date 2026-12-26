@@ -12,20 +12,24 @@ Download `Queravue-<version>-macos-universal.dmg` only from the [GitHub Releases
 
 Do not run it from the DMG: the background agent cannot be enabled from there.
 
-> Screenshot placeholder: the DMG window with Queravue and Applications.
+![The open DMG window with the Applications folder and the Queravue app](images/install-macos/dmg-window.png)
 
 ## Approve the first launch
 
 The first start shows **"Queravue" Not Opened** and offers no way to continue.
 
-> Screenshot placeholder: the "Not Opened" warning.
+![macOS warning: Queravue Not Opened, with the buttons Move to Trash and Done](images/install-macos/not-opened.png)
 
 1. Click **Done** (not "Move to Trash").
 2. Open **System Settings**, then **Privacy & Security**.
 3. Scroll to **Security** and click **Open Anyway** next to the message about Queravue.
 4. Confirm with **Open Anyway** and your password or Touch ID.
 
-> Screenshot placeholder: the "Open Anyway" button in Privacy & Security.
+![Security section of Privacy & Security: Queravue was blocked to protect your Mac, with the Open Anyway button](images/install-macos/open-anyway.png)
+
+![Confirmation dialog: Open Queravue?, with the buttons Move to Trash, Open Anyway and Done](images/install-macos/confirm-open.png)
+
+![Password prompt: Touch ID or an administrator password is needed to continue, with the buttons Use Password and Cancel](images/install-macos/touch-id.png)
 
 Queravue starts normally from then on. A managed Mac may not offer **Open Anyway**; ask your administrator.
 
