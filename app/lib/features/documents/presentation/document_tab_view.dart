@@ -70,7 +70,7 @@ class DocumentTabView extends ConsumerWidget {
         : ' of ${state.count!.exact ? '' : '~'}${formatCount(state.count!.count)}';
 
     final Widget body;
-    if (state.error != null && state.docs.isEmpty) {
+    if (state.error != null) {
       body = Center(
         child: Text(
           state.error!,
@@ -78,6 +78,8 @@ class DocumentTabView extends ConsumerWidget {
           style: TextStyle(color: cs.error),
         ),
       );
+    } else if (state.queryError != null) {
+      body = const SizedBox.shrink();
     } else if (!state.loaded && state.docs.isEmpty) {
       body = const Center(child: CircularProgressIndicator(strokeWidth: 2));
     } else if (state.docs.isEmpty) {
@@ -205,11 +207,6 @@ class DocumentTabView extends ConsumerWidget {
             ],
           ),
         ),
-        if (state.error != null && state.docs.isNotEmpty)
-          MaterialBanner(
-            content: Text(state.error!),
-            actions: const [SizedBox.shrink()],
-          ),
         const Divider(height: 1),
         Expanded(child: body),
       ],

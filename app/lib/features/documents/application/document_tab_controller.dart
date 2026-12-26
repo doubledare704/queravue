@@ -374,6 +374,12 @@ class DocumentTabController extends Notifier<DocumentTabState> {
 
   void _fail(Completer<void> done, Object e) {
     _cancelTimer?.cancel();
+    final canceled =
+        e is DocumentFailure && e.error.kind == DocErrorKind.canceled;
+    // The previous page must not look like the result of the failed query.
+    if (!canceled) {
+      state = state.copyWith(docs: const [], hasNext: false, selected: const {});
+    }
     if (e is DocumentFailure && e.error.kind == DocErrorKind.parse) {
       state = state.copyWith(
         isLoading: false,
@@ -381,7 +387,7 @@ class DocumentTabController extends Notifier<DocumentTabState> {
         loaded: true,
         queryError: e.error,
       );
-    } else if (e is DocumentFailure && e.error.kind == DocErrorKind.canceled) {
+    } else if (canceled) {
       state = state.copyWith(isLoading: false, showCancel: false);
     } else {
       state = state.copyWith(

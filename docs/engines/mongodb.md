@@ -24,7 +24,7 @@ mongodb://x509user@host:27017/?tls=true&authMechanism=MONGODB-X509&tlsCertificat
 ## Behaviour
 - **Tree:** databases → collections and views. Time-series and capped collections are marked. `system.*` collections are hidden. Counts are estimates from collection metadata.
 - **Documents** travel as canonical Extended JSON v2, so every BSON type survives a round trip (`Int32` stays `Int32`, `Date` stays `Date`). Filter, sort and projection also accept relaxed EJSON. Documents from the editor must be canonical: a bare number is rejected with a message naming `$numberInt`, `$numberLong` and `$numberDouble`.
-- **Query bar:** filter, sort, projection, skip, limit; parse errors point at the failing character. Results stream in batches of at most 500 documents and about 2 MiB; paging re-queries with skip/limit. 1M documents stream in about 4 s with the core heap growing by about 3 MB.
+- **Query bar:** filter, sort, projection, skip, limit; parse errors point at the failing character. Results stream in batches of at most 500 documents and about 2 MiB; paging re-queries with skip/limit. 1M documents stream in about 4 s with the core heap growing by about 3 MB. A failed query clears the previous page; the query bar keeps its text.
 - **Editing:** insert, replace and field update. Edits send the document as loaded; if the stored document changed meanwhile the write is refused with a conflict that carries the current document (reload, or overwrite). The check is compare-then-guarded-write, not a single atomic operation, so two writers racing inside the same few milliseconds can still lose an update.
 - **Production connections** require a confirmation for deletes (enforced in the core).
 - **Cancel:** every find is cancellable; the server cursor is closed.
