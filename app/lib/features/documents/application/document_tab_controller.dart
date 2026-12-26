@@ -378,7 +378,11 @@ class DocumentTabController extends Notifier<DocumentTabState> {
         e is DocumentFailure && e.error.kind == DocErrorKind.canceled;
     // The previous page must not look like the result of the failed query.
     if (!canceled) {
-      state = state.copyWith(docs: const [], hasNext: false, selected: const {});
+      state = state.copyWith(
+        docs: const [],
+        hasNext: false,
+        selected: const {},
+      );
     }
     if (e is DocumentFailure && e.error.kind == DocErrorKind.parse) {
       state = state.copyWith(

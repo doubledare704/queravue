@@ -49,8 +49,7 @@ class _Schema extends FakeSchemaRepository {
     String? schema,
     bool refresh = false,
   }) async => [
-    for (final t in tables)
-      SchemaObject(name: t, type: SchemaObjectType.table),
+    for (final t in tables) SchemaObject(name: t, type: SchemaObjectType.table),
   ];
 
   @override
