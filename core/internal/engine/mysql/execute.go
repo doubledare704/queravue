@@ -201,12 +201,15 @@ func (c *Conn) killConnectionQuery(connID uint64) error {
 // execError classifies a statement failure.
 func (c *Conn) execError(ctx context.Context, err error) error {
 	var me *drv.MySQLError
-	if ctx.Err() != nil || (errors.As(err, &me) && me.Number == errQueryInterrupt) {
+	if isMySQL := errors.As(err, &me); ctx.Err() != nil || (isMySQL && me.Number == errQueryInterrupt) {
 		return &engine.Error{Kind: engine.KindCanceled, Engine: c.id, Op: "execute", Msg: "statement cancelled", Err: err}
 	}
 	e := classify(c.id, "execute", err, c.secret)
-	if errors.As(err, &me) && e.Kind == engine.KindUnknown {
-		e.Kind = engine.KindSQL
+	if me != nil {
+		e.Msg = redactQualifier(me, c.database, e.Msg, c.secret)
+		if e.Kind == engine.KindUnknown {
+			e.Kind = engine.KindSQL
+		}
 	}
 	return e
 }

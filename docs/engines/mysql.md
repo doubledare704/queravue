@@ -15,6 +15,7 @@ Connection form: host, port, database (optional), user, password (keychain), TLS
 - **Schema:** a MySQL schema is a database. The tree is databases → one schema named like the database → tables/views. System schemas are hidden. Row estimates come from `information_schema.tables.table_rows` (an estimate for InnoDB). Views show no estimate.
 - **Editing:** tables need a primary key or a unique index whose columns are all `NOT NULL`; otherwise they are read-only with a reason.
 - **Streaming and cancel:** rows are read from the socket as the grid consumes them. Cancelling (or closing a result early) sends `KILL QUERY <id>` on a second connection, so the server stops and the session stays usable. If the kill itself fails the socket is cut.
+- **Redaction:** the password is removed from every error. One exception: the leading database name of a "no such table" message stays, even when it equals the password.
 - **Time zone:** sessions run in UTC, so `TIMESTAMP` values arrive as UTC. `DATETIME` is shown as stored (treated as UTC wall-clock).
 
 ## Types

@@ -185,7 +185,8 @@ func (h *QueryService) runStatement(ctx context.Context, stream queravuev1.Query
 		}
 		return false, send(errEvent(idx, kind, msg, pos, sum.Duration))
 	}
-	if h.schemaChanged != nil && sess.Dialect != nil && completion.IsSchemaChange(sess.Dialect.Lexer(), r.Text(text)) {
+	schemaChanged := sess.Dialect != nil && completion.IsSchemaChange(sess.Dialect.Lexer(), r.Text(text))
+	if schemaChanged && h.schemaChanged != nil {
 		h.schemaChanged(sess.ID)
 	}
 	if err := send(&queravuev1.ExecuteResponse{Event: &queravuev1.ExecuteResponse_Progress{
@@ -201,6 +202,7 @@ func (h *QueryService) runStatement(ctx context.Context, stream queravuev1.Query
 		Notices:        sum.Notices,
 		Truncated:      truncated,
 		HasRows:        sum.HasRows,
+		SchemaChanged:  schemaChanged,
 	}}})
 }
 

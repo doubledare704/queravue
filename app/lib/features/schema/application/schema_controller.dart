@@ -206,13 +206,47 @@ class SchemaTreeController extends Notifier<SchemaTreeState> {
 
   SchemaRepository get _repo => ref.read(schemaRepositoryProvider);
 
-  Future<void> _loadRoot(String sessionId) async {
+  /// Fetches again what was already loaded, keeping expanded nodes and filter.
+  Future<void> reload() async {
+    final sessionId = state.sessionId;
+    final loaded = state.childrenByKey.keys.toSet();
+    if (sessionId == null || !loaded.contains('root')) return;
+    try {
+      await _repo.refreshSchema(sessionId);
+    } catch (e) {
+      if (ref.mounted) state = state.copyWith(error: e);
+      return;
+    }
+    if (!ref.mounted || state.sessionId != sessionId) return;
+    await _loadRoot(sessionId, reload: true);
+    // Parents come before children, so dropped objects are never requested.
+    final present = <String>{'root'};
+    final queue = [...?state.childrenByKey['root']];
+    for (var i = 0; i < queue.length; i++) {
+      final key = queue[i].key;
+      if (!loaded.contains(key)) continue;
+      await _fetchChildren(key);
+      if (!ref.mounted || state.sessionId != sessionId) return;
+      present.add(key);
+      queue.addAll(state.childrenByKey[key] ?? const []);
+    }
+    state = state.copyWith(
+      childrenByKey: {
+        for (final e in state.childrenByKey.entries)
+          if (present.contains(e.key) || e.key.startsWith('gridfs:'))
+            e.key: e.value,
+      },
+    );
+  }
+
+  Future<void> _loadRoot(String sessionId, {bool reload = false}) async {
     try {
       final dbs = await _repo.listDatabases(sessionId);
       if (state.documentStore || state.gridFs) {
         state = state.copyWith(
           isLoading: false,
           childrenByKey: {
+            if (reload) ...state.childrenByKey,
             'root': [
               for (final db in dbs) DatabaseNode(key: 'db:$db', label: db),
             ],
@@ -227,10 +261,12 @@ class SchemaTreeController extends Notifier<SchemaTreeState> {
         ];
         state = state.copyWith(
           isLoading: false,
-          childrenByKey: {'root': nodes},
-          expandedKeys: {if (schemas.length == 1) 'schema:${schemas.first}'},
+          childrenByKey: {if (reload) ...state.childrenByKey, 'root': nodes},
+          expandedKeys: reload
+              ? null
+              : {if (schemas.length == 1) 'schema:${schemas.first}'},
         );
-        if (schemas.length == 1) {
+        if (schemas.length == 1 && !reload) {
           await _loadSchemaObjects(sessionId, '', schemas.first);
         }
       } else {
@@ -240,7 +276,7 @@ class SchemaTreeController extends Notifier<SchemaTreeState> {
         ];
         state = state.copyWith(
           isLoading: false,
-          childrenByKey: {'root': nodes},
+          childrenByKey: {if (reload) ...state.childrenByKey, 'root': nodes},
         );
       }
     } catch (e) {

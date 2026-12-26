@@ -247,6 +247,9 @@ message Summary {
   bool truncated = 6;
   // True if the statement returned a result set (even an empty one).
   bool has_rows = 7;
+  // True if the statement may have changed the schema, so clients should
+  // reload what they show of it.
+  bool schema_changed = 8;
 }
 
 // ExecuteError ends an Execute call with a failed statement.

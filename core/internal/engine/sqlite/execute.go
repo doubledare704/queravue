@@ -182,6 +182,10 @@ func convert(decl string, v any) engine.Value {
 	case []byte:
 		return engine.Bytes(append([]byte(nil), x...))
 	case time.Time:
+		// The driver parses DATE text into midnight UTC; show the stored date back.
+		if decl == "DATE" && isMidnightUTC(x) {
+			return engine.Text(x.Format(time.DateOnly))
+		}
 		return engine.Timestamptz(x)
 	case string:
 		if strings.Contains(decl, "JSON") {
@@ -190,4 +194,9 @@ func convert(decl string, v any) engine.Value {
 		return engine.Text(x)
 	}
 	return engine.Text(fmt.Sprint(v))
+}
+
+func isMidnightUTC(t time.Time) bool {
+	_, offset := t.Zone()
+	return offset == 0 && t.Equal(t.Truncate(24*time.Hour))
 }
