@@ -63,7 +63,7 @@ func (s *Session) runInSlot(ctx context.Context, f func(context.Context) error) 
 }
 
 // A driver connection that serves another request answers "conn busy"; the
-// schema browser reaches the connection without the statement slot.
+// some callers still reach the connection without the statement slot.
 func isBusy(err error) bool {
 	return errors.Is(err, ErrBusy) || strings.Contains(err.Error(), "conn busy")
 }

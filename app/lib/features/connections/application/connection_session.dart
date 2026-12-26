@@ -109,6 +109,7 @@ class ConnectionSessionController extends Notifier<ConnectionSessionState> {
     final repo = _repo;
     _session = null;
     state = const ConnectionSessionState();
+    ref.read(connectionTestsProvider.notifier).forget(connectionId);
     if (s != null && repo != null) {
       try {
         await repo.closeSession(s.id);

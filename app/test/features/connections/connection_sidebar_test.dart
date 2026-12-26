@@ -4,9 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:queravue/features/command_palette/presentation/command_palette.dart';
 import 'package:queravue/features/connections/domain/models.dart';
+import 'package:queravue/features/connections/presentation/connection_details.dart';
 import 'package:queravue/features/connections/presentation/connection_sidebar.dart';
+import 'package:queravue/features/editor/data/query_repository.dart';
+import 'package:queravue/features/schema/data/schema_repository.dart';
 
 import '../../support/fake_connections_repository.dart';
+import '../../support/fake_query_repository.dart';
+import '../../support/fake_schema_repository.dart';
 import '../../support/providers.dart';
 
 const _prod = ConnectionProfile(
@@ -105,6 +110,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.testCalls.single.id, 'l');
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
+  });
+
+  testWidgets('disconnect drops the connected mark', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...fakeCoreOverrides(FakeConnectionsRepository(initial: [_local])),
+          queryRepositoryProvider.overrideWithValue(FakeQueryRepository()),
+          schemaRepositoryProvider.overrideWithValue(FakeSchemaRepository()),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                SizedBox(width: 260, child: ConnectionSidebar()),
+                Expanded(child: ConnectionDetails()),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('connection-l')));
+    await tester.pump(kDoubleTapMinTime + const Duration(milliseconds: 1));
+    await tester.tap(find.byKey(const Key('connection-l')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('details-status')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('connection-menu-l')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+    expect(find.byKey(const Key('details-status')), findsNothing);
   });
 
   test('palette fuzzy match', () {

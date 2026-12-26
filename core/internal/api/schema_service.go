@@ -34,6 +34,18 @@ func (s *SchemaService) getInspector(sessionID string) (*session.Session, engine
 	return getCapability[engine.SchemaInspector](s.sessions, sessionID, true, "connection does not support schema inspection")
 }
 
+// A driver connection serves one request at a time; a second one can break it.
+func inSlot[T any](ctx context.Context, sess *session.Session, op string, f func(context.Context) (T, error)) (out T, err error) {
+	err = sess.RunWhenFree(ctx, func(ctx context.Context) (err error) {
+		out, err = f(ctx)
+		return err
+	})
+	if err != nil {
+		return out, status.Errorf(codes.Internal, "%s: %v", op, err)
+	}
+	return out, nil
+}
+
 // ListDatabases implements the RPC.
 func (s *SchemaService) ListDatabases(ctx context.Context, req *queravuev1.ListDatabasesRequest) (*queravuev1.ListDatabasesResponse, error) {
 	sess, inspector, err := s.getInspector(req.GetSessionId())
@@ -47,9 +59,9 @@ func (s *SchemaService) ListDatabases(ctx context.Context, req *queravuev1.ListD
 		}
 	}
 
-	dbs, err := inspector.ListDatabases(ctx)
+	dbs, err := inSlot(ctx, sess, "list databases", inspector.ListDatabases)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "list databases: %v", err)
+		return nil, err
 	}
 
 	s.cache.SetDatabases(sess.ID, dbs)
@@ -69,9 +81,11 @@ func (s *SchemaService) ListSchemas(ctx context.Context, req *queravuev1.ListSch
 		}
 	}
 
-	schemas, err := inspector.ListSchemas(ctx, req.GetDatabase())
+	schemas, err := inSlot(ctx, sess, "list schemas", func(ctx context.Context) ([]string, error) {
+		return inspector.ListSchemas(ctx, req.GetDatabase())
+	})
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "list schemas: %v", err)
+		return nil, err
 	}
 
 	s.cache.SetSchemas(sess.ID, req.GetDatabase(), schemas)
@@ -91,9 +105,11 @@ func (s *SchemaService) ListObjects(ctx context.Context, req *queravuev1.ListObj
 		}
 	}
 
-	objs, err := inspector.ListObjects(ctx, req.GetDatabase(), req.GetSchema())
+	objs, err := inSlot(ctx, sess, "list objects", func(ctx context.Context) ([]engine.SchemaObject, error) {
+		return inspector.ListObjects(ctx, req.GetDatabase(), req.GetSchema())
+	})
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "list objects: %v", err)
+		return nil, err
 	}
 
 	s.cache.SetObjects(sess.ID, req.GetDatabase(), req.GetSchema(), objs)
@@ -134,9 +150,11 @@ func (s *SchemaService) GetTableDetails(ctx context.Context, req *queravuev1.Get
 		}
 	}
 
-	td, err := inspector.DescribeTable(ctx, ref.GetDatabase(), ref.GetSchema(), ref.GetTable())
+	td, err := inSlot(ctx, sess, "describe table", func(ctx context.Context) (engine.TableDetails, error) {
+		return inspector.DescribeTable(ctx, ref.GetDatabase(), ref.GetSchema(), ref.GetTable())
+	})
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "describe table: %v", err)
+		return nil, err
 	}
 
 	s.cache.SetTableDetails(sess.ID, ref.GetDatabase(), ref.GetSchema(), ref.GetTable(), td)
