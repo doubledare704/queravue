@@ -110,6 +110,7 @@ The menu bar items have no key equivalent on purpose: a native one is handled be
 - `WarmCatalog` streams progress for the "loading columns…" hint.
 - The SQL editor sends no database, so MySQL-family engines resolve an empty database to the connection's current one.
 - The catalog is dropped when the schema cache is invalidated (refresh, designer, index changes, session close) and after `CREATE`/`ALTER`/`DROP`/`RENAME` run from the editor. The run also reports `Summary.schema_changed`, and the app then reloads the loaded part of the connection's schema tree.
+- SQLite: a `DATE` column value at midnight UTC is returned as the text `YYYY-MM-DD`; a value with a time keeps it.
 
 ### Seeds and benchmarks
 - `docker compose -f dev/docker-compose.yml --profile large-schema up postgres-large-seed` loads schema `large`: 500 tables, about 7,500 columns, 480 foreign keys.
