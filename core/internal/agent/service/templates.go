@@ -126,6 +126,8 @@ Description=Queravue background agent
 
 [Service]
 ExecStart={{systemd .Binary}}{{range .Args}} {{systemd .}}{{end}}
+# mixed: an AppImage's FUSE process must outlive the agent while it drains.
+KillMode=mixed
 Restart=on-failure
 RestartSec=5
 

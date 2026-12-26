@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Queravue
+Comment=Database client for SQL and NoSQL
+Exec=queravue
+Icon=dev.queravue.queravue
+Categories=Development;Database;
+Terminal=false
+StartupWMClass=dev.queravue.queravue

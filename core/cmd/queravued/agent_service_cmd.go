@@ -78,7 +78,7 @@ func (f serviceFlags) setup(getenv func(string) string, stdout, stderr io.Writer
 	if !install && recErr == nil && *f.label == service.DefaultLabel && rec.Label != "" {
 		s.label = rec.Label
 	}
-	if s.spec, err = f.spec(dirs, s.label); err != nil {
+	if s.spec, err = f.spec(getenv, dirs, s.label); err != nil {
 		return serviceSetup{}, err
 	}
 	if !install && recErr == nil && len(rec.Args) > 0 {
@@ -97,7 +97,7 @@ func (f serviceFlags) setup(getenv func(string) string, stdout, stderr io.Writer
 	return s, err
 }
 
-func (f serviceFlags) spec(dirs agent.Dirs, label string) (service.Spec, error) {
+func (f serviceFlags) spec(getenv func(string) string, dirs agent.Dirs, label string) (service.Spec, error) {
 	binary, err := os.Executable()
 	if err != nil {
 		return service.Spec{}, fmt.Errorf("locate own binary: %w", err)
@@ -105,6 +105,7 @@ func (f serviceFlags) spec(dirs agent.Dirs, label string) (service.Spec, error) 
 	if resolved, err := filepath.EvalSymlinks(binary); err == nil {
 		binary = resolved
 	}
+	binary = service.StableBinary(binary, getenv("APPDIR"), getenv("APPIMAGE"))
 	args := []string{"agent", "run"}
 	if *f.common.stateDir != "" {
 		args = append(args, "--state-dir", dirs.State)

@@ -1,0 +1,7 @@
+#!/bin/sh
+here="$(dirname "$(readlink -f "$0")")"
+# The systemd unit and MCP clients call the AppImage with queravued's subcommands.
+case "${1:-}" in
+  agent | mcp) exec "$here/usr/bin/queravued" "$@" ;;
+esac
+exec "$here/usr/bin/queravue" "$@"
