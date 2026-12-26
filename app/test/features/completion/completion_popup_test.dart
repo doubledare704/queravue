@@ -137,6 +137,23 @@ void main() {
     expect(find.byKey(const Key('completion-popup')), findsNothing);
   });
 
+  editorTest('Enter after a semicolon starts a new line', (tester) async {
+    final (_, controller) = await pumpEditor(tester);
+    await typeInEditor(tester, 'select 1');
+    await tester.pump(const Duration(milliseconds: 10));
+    for (final typed in [';', ' ']) {
+      await typeInEditor(tester, typed);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.byKey(const Key('completion-popup')), findsNothing);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.text, 'select 1; \n');
+
+    await typeInEditor(tester, 'o');
+    expect(find.text('orders'), findsOneWidget);
+  });
+
   editorTest('arrow keys move the selection', (tester) async {
     final (_, controller) = await pumpEditor(tester);
     await typeInEditor(tester, 'from ');

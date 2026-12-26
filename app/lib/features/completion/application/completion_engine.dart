@@ -177,6 +177,7 @@ class CompletionEngine {
     final prefix = text.substring(rs, cursor);
     if (!prefix.startsWith(cache.prefix) || prefix.contains('\n')) return null;
     if (!_extendsWithWordChars(prefix, cache.prefix.length)) return null;
+    if (prefix.isEmpty && _followsSemicolon(text, rs)) return null;
     final rel = rs - window.start;
     if (window.text.length < rel ||
         cache.windowText.length < rel ||
@@ -252,6 +253,9 @@ String _withoutOpeningQuote(String prefix) =>
     prefix.isNotEmpty && '"\'`['.contains(prefix[0])
     ? prefix.substring(1)
     : prefix;
+
+bool _followsSemicolon(String text, int at) =>
+    text.substring(0, at).trimRight().endsWith(';');
 
 int _identifierStart(String text, int at) {
   var i = at.clamp(0, text.length).toInt();
