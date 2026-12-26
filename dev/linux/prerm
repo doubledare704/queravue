@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+[ "$1" = remove ] || exit 0
+
+# Per-user agent registrations of this install; an AppImage's unit is left alone.
+getent passwd | while IFS=: read -r user _ uid _ _ home _; do
+  units="$home/.config/systemd/user"
+  runuser -u "$user" -- grep -qs '^ExecStart="/opt/queravue/' "$units/queravue-agent.service" </dev/null || continue
+  if [ -S "/run/user/$uid/bus" ]; then
+    runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+      systemctl --user disable --now queravue-agent.service </dev/null || true
+  fi
+  runuser -u "$user" -- rm -f "$units/queravue-agent.service" \
+    "$units/default.target.wants/queravue-agent.service" </dev/null || true
+done
+
+for proc in /proc/[0-9]*; do
+  case "$(readlink "$proc/exe" 2>/dev/null)" in
+    /opt/queravue/*) kill "${proc#/proc/}" 2>/dev/null || true ;;
+  esac
+done

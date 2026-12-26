@@ -3,6 +3,8 @@ Description=Queravue background agent
 
 [Service]
 ExecStart="/Applications/Queravue & Co.app/Contents/MacOS/queravued" "agent" "run" "--state-dir" "/Users/a b/State" "--log-level" "info"
+# mixed: an AppImage's FUSE process must outlive the agent while it drains.
+KillMode=mixed
 Restart=on-failure
 RestartSec=5
 

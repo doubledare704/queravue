@@ -27,3 +27,20 @@ func TestCheckBinaryPath(t *testing.T) {
 		})
 	}
 }
+
+func TestStableBinary(t *testing.T) {
+	const inside = "/tmp/.mount_Qa1/usr/bin/queravued"
+	const appImage = "/home/a/Queravue.AppImage"
+	cases := []struct{ name, path, appDir, appImage, want string }{
+		{"inside appimage", inside, "/tmp/.mount_Qa1", appImage, appImage},
+		{"no appimage", inside, "", "", inside},
+		{"another appimage's environment", "/opt/queravue/queravued", "/tmp/.mount_Zz9", appImage, "/opt/queravue/queravued"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := StableBinary(tc.path, tc.appDir, tc.appImage); got != tc.want {
+				t.Fatalf("StableBinary = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -16,3 +16,11 @@ func CheckBinaryPath(goos, path string) error {
 	}
 	return nil
 }
+
+// StableBinary replaces a path inside a mounted AppImage with the AppImage file, which survives the unmount.
+func StableBinary(path, appDir, appImage string) string {
+	if appImage != "" && appDir != "" && strings.HasPrefix(path, appDir+"/") {
+		return appImage
+	}
+	return path
+}

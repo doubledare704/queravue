@@ -1,7 +1,7 @@
 name: Release
 
-# A v* tag builds a signed DMG and a draft release; a manual run is a dry run that only uploads the DMG.
-# Secrets and setup: docs/releasing-macos.md.
+# A v* tag builds the packages and a draft release; a manual run is a dry run that only uploads artifacts.
+# Secrets and setup: docs/releasing-macos.md and docs/releasing-linux.md.
 on:
   push:
     tags: ['v*']
@@ -114,11 +114,98 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
 
+  linux:
+    name: Linux AppImage and .deb
+    needs: version
+    # The oldest supported glibc (Ubuntu 22.04).
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: false
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - name: Fetch appimagetool and the AppImage runtime
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSLo runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c <<SUMS
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime
+          SUMS
+          chmod +x appimagetool
+          echo "APPIMAGETOOL=$PWD/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_RUNTIME=$PWD/runtime" >> "$GITHUB_ENV"
+      - run: cd app && flutter pub get
+      - run: make linux-packages VERSION="$VERSION" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/*
+          if-no-files-found: error
+
+  linux-verify:
+    name: Linux install, run, uninstall
+    needs: [version, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: dist
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: dev/verify-linux-packages.sh dist "${{ needs.version.outputs.version }}"
+
+  checksums:
+    name: Signed checksums
+    needs: [version, macos, linux]
+    runs-on: ubuntu-latest
+    # Only a tag build can reach the signing key; a dry run signs with a throwaway one.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Sign SHA256SUMS
+        env:
+          MINISIGN_SECRET_KEY: ${{ github.event_name == 'push' && secrets.MINISIGN_SECRET_KEY || '' }}
+          MINISIGN_PASSWORD: ${{ github.event_name == 'push' && secrets.MINISIGN_PASSWORD || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            MINISIGN_PASSWORD=dry-run
+            printf '%s\n%s\n' "$MINISIGN_PASSWORD" "$MINISIGN_PASSWORD" | minisign -G -p "$RUNNER_TEMP/dry.pub" -s "$RUNNER_TEMP/dry.key"
+            MINISIGN_SECRET_KEY="$(cat "$RUNNER_TEMP/dry.key")"
+            export MINISIGN_SECRET_KEY MINISIGN_PASSWORD
+          fi
+          dev/sign-checksums.sh dist
+          if [ "$GITHUB_EVENT_NAME" != push ]; then minisign -V -p "$RUNNER_TEMP/dry.pub" -m dist/SHA256SUMS; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: dist/SHA256SUMS*
+          if-no-files-found: error
+
   # A new platform job uploads a release-<os> artifact and is added to needs.
   draft-release:
     name: Draft release
     if: github.event_name == 'push'
-    needs: [version, macos]
+    needs: [version, macos, linux-verify, checksums]
     runs-on: ubuntu-latest
     permissions:
       contents: write

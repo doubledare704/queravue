@@ -20,7 +20,9 @@ There is no release pipeline: macOS builds are signed ad hoc with the sandbox of
 7. **Build tools** (not shipped as libraries): Inno Setup, `appimagetool`, `dpkg-deb`, `minisign`, `create-dmg` or `hdiutil`. Licences are checked in the PR that adds each.
 
 ## To confirm
-Windows and Linux app gaps (S1); the exact paths the Linux packages register.
+Windows and Linux app gaps (S1).
+
+Linux paths (PR 8): the `.deb` installs `/opt/queravue` with links in `/usr/bin`, and its unit runs `/opt/queravue/queravued`. The AppImage's unit runs the AppImage file itself, which passes `agent` and `mcp` on to `queravued`. Removing the `.deb` removes every user's unit that points into `/opt/queravue`; an AppImage has no uninstall hook, so the agent is turned off in the app before the file is deleted.
 
 ## Consequences
 - The Windows half of PR 8 blocks on the owner's signing account; macOS and Linux do not.

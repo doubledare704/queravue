@@ -7,6 +7,7 @@ nav:
   - Home: index.md
   - Setup: SETUP.md
   - Install on macOS: install-macos.md
+  - Install on Linux: install-linux.md
   - Accessibility: accessibility.md
   - Guides:
     - editor: editor.md
@@ -53,6 +54,7 @@ nav:
   - Project:
     - testing: testing.md
     - releasing-macos: releasing-macos.md
+    - releasing-linux: releasing-linux.md
     - mock-data-app: mock-data-app.md
     - agent-spike: agent-spike.md
     - compare-spike: compare-spike.md

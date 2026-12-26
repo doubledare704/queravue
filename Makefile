@@ -7,7 +7,7 @@ COMPOSE    := docker compose -f dev/docker-compose.yml
 DART_FILES  = $(shell find app/lib app/test app/integration_test app/test_driver -name '*.dart' -not -path '*/gen/*')
 
 .DEFAULT_GOAL := help
-.PHONY: dmg-macos test-integration-compare-sync db-compare-sync-up perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-perf-rbac test-e2e-rbac test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-e2e-mcp test-e2e-assistant test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release perf-dashboard-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug app-build-linux app-build-windows test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-dashboard test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
+.PHONY: linux-packages dmg-macos test-integration-compare-sync db-compare-sync-up perf-compare perf-compare-10m perf-sync perf-idle-core perf-db-down test-perf-compare-pages test-perf-compare-rowview test-perf-rbac test-e2e-rbac test-e2e-compare test-e2e-sync test-e2e-sync-abort db-reset-mysql db-reset-mariadb test-seed-utf8 test-e2e-agent test-e2e-mcp test-e2e-assistant test-agent-launchd perf-idle-release perf-transfer-release perf-monitor-release perf-dashboard-release test-perf-completion help proto core core-duckdb test-core-duckdb lint-core-duckdb app-run app-build app-build-debug app-build-linux app-build-windows test test-core test-app test-integration test-e2e test-e2e-mongo test-e2e-shell test-e2e-dashboard test-e2e-workload test-integration-workload test-perf-plan-graph workload test-e2e-designer test-e2e-designer-postgres test-e2e-diagram-design test-e2e-panels test-e2e-mock-data test-e2e-transfer test-perf lint lint-proto lint-core lint-app db-up db-down db-only db-postgres-replica-up db-postgres-replica-down db-postgres-logical-up db-postgres-logical-down db-mongo-rs3-up db-mongo-rs3-down db-mongo-sharded-up db-mongo-sharded-down db-redis-cluster-up db-redis-cluster-down test-docdb test-cosmos seed-sqlite
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-26s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -35,6 +35,10 @@ dmg-macos: $(if $(QUERAVUE_CORE_BUILD),,core-duckdb) ## Self-signed DMG in dist/
 	@test -n "$(IDENTITY)" -a -n "$(KEYCHAIN)" || { echo "usage: make dmg-macos IDENTITY=<hash> KEYCHAIN=<path>"; exit 2; }
 	cd app && flutter build macos --release --build-name=$(firstword $(subst -, ,$(VERSION))) --build-number=$(BUILD_NUMBER) --dart-define=QUERAVUE_VERSION=$(VERSION)
 	dev/package-macos.sh app/build/macos/Build/Products/Release/Queravue.app "$(IDENTITY)" "$(KEYCHAIN)" "$(VERSION)" dist
+
+linux-packages: $(if $(QUERAVUE_CORE_BUILD),,core-duckdb) ## AppImage and .deb in dist/ (on x64 Linux; docs/releasing-linux.md)
+	cd app && flutter build linux --release --build-name=$(firstword $(subst -, ,$(VERSION))) --build-number=$(BUILD_NUMBER) --dart-define=QUERAVUE_VERSION=$(VERSION)
+	dev/package-linux.sh app/build/linux/x64/release/bundle "$(VERSION)" dist
 
 app-build-linux: core ## Build the release Linux bundle with embedded core
 	cd app && flutter build linux --release
