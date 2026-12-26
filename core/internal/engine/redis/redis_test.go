@@ -194,3 +194,17 @@ func TestParseAndMergeKeyspaceInfo(t *testing.T) {
 		t.Errorf("db2 = %+v, want index=2 keys=5 expires=0", got)
 	}
 }
+
+func TestParseURITurnsTLSOnOnlyForSecureSchemes(t *testing.T) {
+	for scheme, wantTLS := range map[string]string{"redis": "", "valkey": "", "rediss": "true", "valkeys": "true"} {
+		t.Run(scheme, func(t *testing.T) {
+			cfg, _, err := New(VariantRedis).ParseURI(scheme + "://127.0.0.1:6379/0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.Params[ParamTLS]; got != wantTLS {
+				t.Errorf("tls = %q, want %q", got, wantTLS)
+			}
+		})
+	}
+}
