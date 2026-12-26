@@ -45,6 +45,7 @@ How a keystroke becomes a popup (`app/lib/features/completion/`):
 - `suggest` is synchronous. While the typed text extends the identifier the last answer was asked for, it filters and re-ranks that answer locally with the core's rules, so the popup does not wait for the network. The answer for the context a keystroke opens (a space after `FROM`, a dot) was asked for by the keystroke before it. Local filtering is skipped when the text before the identifier changed, the identifier got shorter (backspace), or the statement changed; the popup then appears with the next keystroke.
 - A newer answer refreshes a popup that is already open, so an incomplete first answer is replaced by the exact one a few milliseconds later.
 - The ranking rules exist twice, in `core/internal/completion/match.go` and `app/lib/features/completion/domain/local_filter.dart`. `core/internal/completion/testdata/match_cases.json` holds the shared cases; `go test ./internal/completion -update-match` rewrites it, and `app/test/features/completion/match_golden_test.dart` checks the Dart side.
+- After a `;` the popup waits for the first typed character, so Enter starts a new line instead of accepting a suggestion.
 - Keys: ↑ ↓ choose, Enter or Tab accept, Esc closes, a click accepts. In the query bar the popup opens under the field.
 - While the catalog loads, the popup says "loading columns…".
 
