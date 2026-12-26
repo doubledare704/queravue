@@ -114,7 +114,7 @@ func parseURI(s string) (map[string]string, string, error) {
 		return nil, "", fmt.Errorf("unsupported scheme %q; use redis:// or rediss://", u.Scheme)
 	}
 	params := map[string]string{ParamMode: ModeStandalone}
-	if strings.HasSuffix(u.Scheme, "s") {
+	if u.Scheme == "rediss" || u.Scheme == "valkeys" {
 		params[ParamTLS] = "true"
 	}
 	if u.Host != "" {
