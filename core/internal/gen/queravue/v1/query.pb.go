@@ -1235,7 +1235,10 @@ type Summary struct {
 	// less than the full result.
 	Truncated bool `protobuf:"varint,6,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	// True if the statement returned a result set (even an empty one).
-	HasRows       bool `protobuf:"varint,7,opt,name=has_rows,json=hasRows,proto3" json:"has_rows,omitempty"`
+	HasRows bool `protobuf:"varint,7,opt,name=has_rows,json=hasRows,proto3" json:"has_rows,omitempty"`
+	// True if the statement may have changed the schema, so clients should
+	// reload what they show of it.
+	SchemaChanged bool `protobuf:"varint,8,opt,name=schema_changed,json=schemaChanged,proto3" json:"schema_changed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1315,6 +1318,13 @@ func (x *Summary) GetTruncated() bool {
 func (x *Summary) GetHasRows() bool {
 	if x != nil {
 		return x.HasRows
+	}
+	return false
+}
+
+func (x *Summary) GetSchemaChanged() bool {
+	if x != nil {
+		return x.SchemaChanged
 	}
 	return false
 }
@@ -2138,7 +2148,7 @@ const file_queravue_v1_query_proto_rawDesc = "" +
 	"\bProgress\x12'\n" +
 	"\x0fstatement_index\x18\x01 \x01(\rR\x0estatementIndex\x12!\n" +
 	"\frows_spooled\x18\x02 \x01(\x04R\vrowsSpooled\x12\x12\n" +
-	"\x04done\x18\x03 \x01(\bR\x04done\"\x84\x02\n" +
+	"\x04done\x18\x03 \x01(\bR\x04done\"\xab\x02\n" +
 	"\aSummary\x12'\n" +
 	"\x0fstatement_index\x18\x01 \x01(\rR\x0estatementIndex\x12#\n" +
 	"\rrows_affected\x18\x02 \x01(\x04R\frowsAffected\x12!\n" +
@@ -2146,7 +2156,8 @@ const file_queravue_v1_query_proto_rawDesc = "" +
 	"\bduration\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12\x18\n" +
 	"\anotices\x18\x05 \x03(\tR\anotices\x12\x1c\n" +
 	"\ttruncated\x18\x06 \x01(\bR\ttruncated\x12\x19\n" +
-	"\bhas_rows\x18\a \x01(\bR\ahasRows\"\xe7\x01\n" +
+	"\bhas_rows\x18\a \x01(\bR\ahasRows\x12%\n" +
+	"\x0eschema_changed\x18\b \x01(\bR\rschemaChanged\"\xe7\x01\n" +
 	"\fExecuteError\x12'\n" +
 	"\x0fstatement_index\x18\x01 \x01(\rR\x0estatementIndex\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.queravue.v1.QueryErrorKindR\x04kind\x12\x18\n" +

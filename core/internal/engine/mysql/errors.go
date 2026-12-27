@@ -21,6 +21,7 @@ const (
 	errTableAccessDenied    = 1142
 	errSpecificAccessDenied = 1227
 	errQueryInterrupt       = 1317
+	errBadTable             = 1051
 	errMaxExecTime          = 3024 // MySQL max_execution_time
 	errMaxStatementMS       = 1969 // MariaDB max_statement_time
 	errConnKilled           = 1927
@@ -64,4 +65,18 @@ func classify(id, op string, err error, secret engine.Secret) *engine.Error {
 		}
 	}
 	return &engine.Error{Kind: kind, Engine: id, Op: op, Msg: engine.Redact(msg, secret), Err: err}
+}
+
+// redactQualifier redacts a "no such table" message but keeps its leading
+// configured database name, which may equal the password.
+func redactQualifier(me *drv.MySQLError, database, msg string, secret engine.Secret) string {
+	if database == "" || (me.Number != errNoSuchTable && me.Number != errBadTable) {
+		return msg
+	}
+	for _, lead := range []string{"Table '", "Unknown table '"} {
+		if rest, ok := strings.CutPrefix(me.Message, lead+database+"."); ok {
+			return lead + database + "." + engine.Redact(rest, secret)
+		}
+	}
+	return msg
 }

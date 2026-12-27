@@ -1126,6 +1126,7 @@ class Summary extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? notices,
     $core.bool? truncated,
     $core.bool? hasRows,
+    $core.bool? schemaChanged,
   }) {
     final result = create();
     if (statementIndex != null) result.statementIndex = statementIndex;
@@ -1135,6 +1136,7 @@ class Summary extends $pb.GeneratedMessage {
     if (notices != null) result.notices.addAll(notices);
     if (truncated != null) result.truncated = truncated;
     if (hasRows != null) result.hasRows = hasRows;
+    if (schemaChanged != null) result.schemaChanged = schemaChanged;
     return result;
   }
 
@@ -1164,6 +1166,7 @@ class Summary extends $pb.GeneratedMessage {
     ..pPS(5, _omitFieldNames ? '' : 'notices')
     ..aOB(6, _omitFieldNames ? '' : 'truncated')
     ..aOB(7, _omitFieldNames ? '' : 'hasRows')
+    ..aOB(8, _omitFieldNames ? '' : 'schemaChanged')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1250,6 +1253,17 @@ class Summary extends $pb.GeneratedMessage {
   $core.bool hasHasRows() => $_has(6);
   @$pb.TagNumber(7)
   void clearHasRows() => $_clearField(7);
+
+  /// True if the statement may have changed the schema, so clients should
+  /// reload what they show of it.
+  @$pb.TagNumber(8)
+  $core.bool get schemaChanged => $_getBF(7);
+  @$pb.TagNumber(8)
+  set schemaChanged($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasSchemaChanged() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearSchemaChanged() => $_clearField(8);
 }
 
 /// ExecuteError ends an Execute call with a failed statement.

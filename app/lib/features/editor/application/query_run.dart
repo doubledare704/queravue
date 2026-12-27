@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/application/connection_session.dart';
 import '../../grid/application/result_window.dart';
+import '../../schema/application/schema_controller.dart';
 import '../data/query_repository.dart';
 import '../domain/query_models.dart';
 
@@ -182,6 +183,7 @@ class QueryRun extends Notifier<QueryRunState> {
   Timer? _cutTimer;
   final List<String> _openResults = [];
   bool _disposed = false;
+  bool _schemaChanged = false;
 
   // Captured in build: provider disposal runs cleanup that must not use ref.
   late QueryRepository _repo;
@@ -280,6 +282,7 @@ class QueryRun extends Notifier<QueryRunState> {
       return;
     }
 
+    _schemaChanged = false;
     state = state.copyWith(phase: RunPhase.running);
     final done = _runDone = Completer<void>();
     _sub = _repo
@@ -309,6 +312,12 @@ class QueryRun extends Notifier<QueryRunState> {
         );
     await done.future;
     _cutTimer?.cancel();
+    if (_schemaChanged && !_disposed) _reloadSchemaTree();
+  }
+
+  void _reloadSchemaTree() {
+    final tree = schemaTreeProvider(connectionId);
+    if (ref.exists(tree)) unawaited(ref.read(tree.notifier).reload());
   }
 
   void _onEvent(ExecuteEvent e) {
@@ -351,6 +360,7 @@ class QueryRun extends Notifier<QueryRunState> {
         );
         _window(e.statementIndex)?.onProgress(e.rowsSpooled, done: e.done);
       case SummaryEvent():
+        _schemaChanged = _schemaChanged || e.schemaChanged;
         _update(
           e.statementIndex,
           (r) => r.copyWith(

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -322,6 +323,19 @@ func TestExecuteCallsTheSchemaChangeHookOnlyAfterSuccessfulDDL(t *testing.T) {
 	f.exec(t, &queravuev1.ExecuteRequest{Text: "CREATE TABLE t (id INTEGER); INSERT INTO t VALUES (1)", Mode: queravuev1.ExecuteMode_EXECUTE_MODE_ALL})
 	if len(calls) != 1 || calls[0] != f.sess.ID {
 		t.Errorf("hook calls = %v, want one for the session", calls)
+	}
+}
+
+func TestExecuteSummaryReportsSchemaChanges(t *testing.T) {
+	f := newFixture(t)
+	var got []bool
+	for _, ev := range f.exec(t, &queravuev1.ExecuteRequest{Text: "CREATE TABLE t (id INTEGER); SELECT 1", Mode: queravuev1.ExecuteMode_EXECUTE_MODE_ALL}) {
+		if s := ev.GetSummary(); s != nil {
+			got = append(got, s.GetSchemaChanged())
+		}
+	}
+	if !slices.Equal(got, []bool{true, false}) {
+		t.Errorf("schema_changed = %v, want [true false]", got)
 	}
 }
 

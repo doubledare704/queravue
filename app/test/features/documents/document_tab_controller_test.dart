@@ -91,7 +91,7 @@ void main() {
 
   group('query errors and cancel', () {
     test(
-      'a parse error is kept next to the input and the page survives',
+      'a parse error is kept next to the input and old rows are cleared',
       () async {
         final repo = FakeDocumentRepository(count: 5);
         final c = makeDocContainer(repo);
@@ -112,6 +112,9 @@ void main() {
         expect(s.queryError!.position, 6);
         expect(s.error, isNull);
         expect(s.isLoading, isFalse);
+        expect(s.docs, isEmpty);
+        expect(s.hasNext, isFalse);
+        expect(s.draft.filter, '{"a": ]}');
       },
     );
 
@@ -127,6 +130,7 @@ void main() {
       await c.read(documentTabProvider(id).notifier).refresh();
       await loaded(c, id);
       expect(c.read(documentTabProvider(id)).error, 'timed out');
+      expect(c.read(documentTabProvider(id)).docs, isEmpty);
     });
 
     test('Cancel shows after 300 ms and cancels the stream', () async {

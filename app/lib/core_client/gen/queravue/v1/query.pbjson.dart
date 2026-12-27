@@ -424,6 +424,7 @@ const Summary$json = {
     {'1': 'notices', '3': 5, '4': 3, '5': 9, '10': 'notices'},
     {'1': 'truncated', '3': 6, '4': 1, '5': 8, '10': 'truncated'},
     {'1': 'has_rows', '3': 7, '4': 1, '5': 8, '10': 'hasRows'},
+    {'1': 'schema_changed', '3': 8, '4': 1, '5': 8, '10': 'schemaChanged'},
   ],
 };
 
@@ -433,7 +434,8 @@ final $typed_data.Uint8List summaryDescriptor = $convert.base64Decode(
     '93c19hZmZlY3RlZBgCIAEoBFIMcm93c0FmZmVjdGVkEiEKDHJvd3Nfc3Bvb2xlZBgDIAEoBFIL'
     'cm93c1Nwb29sZWQSNQoIZHVyYXRpb24YBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb2'
     '5SCGR1cmF0aW9uEhgKB25vdGljZXMYBSADKAlSB25vdGljZXMSHAoJdHJ1bmNhdGVkGAYgASgI'
-    'Ugl0cnVuY2F0ZWQSGQoIaGFzX3Jvd3MYByABKAhSB2hhc1Jvd3M=');
+    'Ugl0cnVuY2F0ZWQSGQoIaGFzX3Jvd3MYByABKAhSB2hhc1Jvd3MSJQoOc2NoZW1hX2NoYW5nZW'
+    'QYCCABKAhSDXNjaGVtYUNoYW5nZWQ=');
 
 @$core.Deprecated('Use executeErrorDescriptor instead')
 const ExecuteError$json = {

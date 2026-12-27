@@ -255,6 +255,7 @@ ExecuteEvent? eventFromProto(pb.ExecuteResponse r) {
         notices: s.notices.toList(),
         truncated: s.truncated,
         hasRows: s.hasRows,
+        schemaChanged: s.schemaChanged,
       );
     case pb.ExecuteResponse_Event.error:
       final e = r.error;

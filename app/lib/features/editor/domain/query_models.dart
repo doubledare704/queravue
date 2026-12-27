@@ -152,6 +152,7 @@ class SummaryEvent extends ExecuteEvent {
     required this.notices,
     required this.truncated,
     required this.hasRows,
+    this.schemaChanged = false,
   });
 
   final int statementIndex;
@@ -161,6 +162,7 @@ class SummaryEvent extends ExecuteEvent {
   final List<String> notices;
   final bool truncated;
   final bool hasRows;
+  final bool schemaChanged;
 }
 
 /// A statement failed; the stream ends after this event.

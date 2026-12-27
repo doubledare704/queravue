@@ -156,15 +156,16 @@ func (e *Engine) Connect(ctx context.Context, cfg engine.Config, secret engine.S
 		_ = db.Close()
 		return nil, classify(e.desc.ID, "connect", err, secret)
 	}
-	return &Conn{id: e.desc.ID, variant: e.variant, secret: secret, db: db, conn: conn, connID: connID}, nil
+	return &Conn{id: e.desc.ID, variant: e.variant, secret: secret, database: dc.DBName, db: db, conn: conn, connID: connID}, nil
 }
 
 // Conn is a live MySQL-family connection.
 type Conn struct {
-	id      string
-	variant Variant
-	secret  engine.Secret
-	connID  uint64 // server-side connection id, target of KILL QUERY
+	id       string
+	variant  Variant
+	secret   engine.Secret
+	database string
+	connID   uint64 // server-side connection id, target of KILL QUERY
 
 	mu   sync.Mutex
 	db   *sql.DB
