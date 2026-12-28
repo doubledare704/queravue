@@ -335,6 +335,10 @@ class FakeAgentCli implements AgentCli {
   int uninstalls = 0;
   void Function()? onStart;
   Object? installFailure;
+  String? bundledVersion;
+
+  @override
+  Future<String?> version() async => bundledVersion;
 
   @override
   Future<AgentInstallStatus> status() async => installStatus;

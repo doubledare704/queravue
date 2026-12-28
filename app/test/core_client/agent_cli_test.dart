@@ -17,6 +17,12 @@ void main() {
 
   setUp(() => invocations = []);
 
+  test('version reads stderr, and is null when the binary fails', () async {
+    expect(await cli(ProcessResult(1, 0, '', '1.2.3\n')).version(), '1.2.3');
+    expect(await cli(ProcessResult(1, 2, '', 'boom')).version(), isNull);
+    expect(invocations.first, ['--version']);
+  });
+
   test('status parses the --json output', () async {
     final status = await cli(
       ProcessResult(
