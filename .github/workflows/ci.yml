@@ -43,7 +43,7 @@ jobs:
           {
             echo "proto=$(touched '^(proto/|core/internal/gen/|app/lib/core_client/gen/|\.github/workflows/)')"
             echo "core=$(touched '^(core/|dev/|proto/|Makefile$|\.github/workflows/)')"
-            echo "app=$(touched '^(app/|proto/|\.github/workflows/)')"
+            echo "app=$(touched '^(app/|proto/|core/internal/version/|\.github/workflows/)')"
           } | tee -a "$GITHUB_OUTPUT"
 
   proto:

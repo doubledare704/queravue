@@ -50,7 +50,7 @@ MySQL and PostgreSQL init scripts (`dev/seed/mysql/`, `dev/seed/postgres/init/`)
 00:23 UTC, and by hand (Actions → CI → Run workflow). On a pull request the `changes` job
 skips the jobs whose area the PR does not touch: proto (`proto/` and the generated code in
 `core/internal/gen/` and `app/lib/core_client/gen/`), core (`core/`, `dev/`, `Makefile`,
-`proto/`) and app (`app/`, `proto/`); a change to the workflow runs everything. A skipped
+`proto/`) and app (`app/`, `proto/`, and `core/internal/version/` for the protocol version check); a change to the workflow runs everything. A skipped
 job counts as passed, so the check to look at is `CI result`: it fails unless every job, including
 `changes` itself, succeeded or was skipped. That covers `abandoned`, the result of a job that never got a runner. A new push to a pull request cancels its older
 run; runs on `main` (push, nightly, manual) never cancel or wait for each other.
