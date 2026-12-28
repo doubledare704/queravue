@@ -38,10 +38,12 @@ abstract interface class AgentAttachControl {
 class AgentProbeResult {
   const AgentProbeResult({
     required this.protocolVersion,
+    required this.version,
     required this.activeRuns,
   });
 
   final int protocolVersion;
+  final String version;
   final int activeRuns;
 }
 
@@ -73,6 +75,7 @@ class GrpcAgentProbe implements AgentProbe {
       }
       return AgentProbeResult(
         protocolVersion: info.protocolVersion,
+        version: info.version,
         activeRuns: activeRuns,
       );
     } on Object {
@@ -159,6 +162,7 @@ class AgentLauncher implements CoreLauncher, AgentAttachControl {
   final AgentCli _cli;
   final CoreLauncher _child;
   final String Function() _bundledBinary;
+  late final Future<String?> _bundledVersion = _cli.version();
 
   final bool disabled;
   final int protocolVersion;
@@ -246,7 +250,10 @@ class AgentLauncher implements CoreLauncher, AgentAttachControl {
     );
     final result = await _probe.probe(handle);
     if (result == null) return null;
-    if (result.protocolVersion == protocolVersion) {
+    final bundled = await _bundledVersion;
+    // An update can keep the protocol, so the old binary is told by version.
+    if (result.protocolVersion == protocolVersion &&
+        (bundled == null || result.version == bundled)) {
       _skewedHandle = null;
       _setSkew(null);
       return handle;

@@ -40,6 +40,7 @@ void main() {
       ..token = token;
     probe.answers[d.socketPath] = AgentProbeResult(
       protocolVersion: d.protocolVersion,
+      version: d.version,
       activeRuns: activeRuns,
     );
   }
@@ -269,6 +270,27 @@ void main() {
       expect(cli.starts, 1);
       expect(handle.token, 'new');
       expect(build().skew, isNull);
+    });
+
+    test('the same protocol from another version restarts the agent', () async {
+      agentIsRunning(fakeAgentDescriptor());
+      cli.bundledVersion = 'newer';
+
+      await build().launch();
+
+      expect(probe.stops, [false]);
+      expect(child.handles, hasLength(1));
+    });
+
+    test('the bundled version attaches without a restart', () async {
+      final d = fakeAgentDescriptor();
+      agentIsRunning(d);
+      cli.bundledVersion = d.version;
+
+      await build().launch();
+
+      expect(probe.stops, isEmpty);
+      expect(child.handles, isEmpty);
     });
 
     test('re-registers the unit when the old binary path differs', () async {

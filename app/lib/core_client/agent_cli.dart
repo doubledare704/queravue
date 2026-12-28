@@ -25,6 +25,9 @@ abstract interface class AgentCli {
   Future<void> uninstall();
 
   Future<void> start();
+
+  /// The version of the bundled core, or null when it cannot be read.
+  Future<String?> version();
 }
 
 class ProcessAgentCli implements AgentCli {
@@ -65,6 +68,20 @@ class ProcessAgentCli implements AgentCli {
 
   @override
   Future<void> start() => _invoke(['start']);
+
+  @override
+  Future<String?> version() async {
+    try {
+      final result = await _runner(resolveBinary(), [
+        '--version',
+      ]).timeout(timeout);
+      // queravued prints its version to stderr.
+      final version = '${result.stderr}'.trim();
+      return result.exitCode == 0 && version.isNotEmpty ? version : null;
+    } on Exception {
+      return null;
+    }
+  }
 
   Future<String> _invoke(List<String> arguments) async {
     final binary = resolveBinary();

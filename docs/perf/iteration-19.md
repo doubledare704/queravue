@@ -79,3 +79,22 @@ Same Mac, quarantined DMG without its own signature:
 The install page needs these steps with pictures: the refusal does not mention Open Anyway.
 
 Not tested: macOS 15 (the exit-test version), an Intel Mac, and updating an approved app.
+
+## S3 — Update with the agent running (macOS)
+
+2026-12-28, the same Mac family as S2 (arm64), Sparkle 2.11.1. Two release builds (build 1 and 2, core versions 0.0.1 and 0.0.2, no DuckDB), self-signed with a throwaway certificate, own bundle id, agent label and config directory. The update was served as a DMG with an EdDSA-signed appcast from `127.0.0.1` and installed unattended. Spike code is not kept. The Windows half is not run.
+
+| Check | Result |
+|---|---|
+| Sparkle update of a self-signed app with no Team ID | Downloads, installs and relaunches with no prompt; `codesign --verify --deep --strict` passes afterwards |
+| Agent left running during the swap | The bundle is replaced; the **old agent keeps running** (same pid, 0.0.1) and the new app attaches to it |
+| `queravued agent stop` before the install block | The old agent stops; after relaunch the app starts the new one (0.0.2) |
+| Time until the new agent ran | 18 s, because launchd throttles a restart within 30 s of the previous start (`ThrottleInterval`) |
+
+### Findings
+- **Library: call Sparkle from a small platform channel.** `auto_updater` 2.0.0 needs Dart 3.14 (the project has 3.13.7). The channel needs the updater delegate, which is where the agent is stopped. `auto_updater` 1.0.0 was not tried.
+- **The app must compare versions, not only protocols.** It restarts the agent only on a protocol difference, so an update with the same protocol keeps the old binary. A stop hook does not cover a manual DMG install. Fixed after the spike: the app now compares the agent's version with the bundled core's.
+- **The app's protocol constant is stale** (`appProtocolVersion` 16, core 19). With a registered agent, `v0.9.0-rc.1` code stops the agent instead of attaching: it was started three times in 66 s and ended stopped. The test builds used 19. Fixed in #247.
+- **`dev/package-macos.sh` needs Sparkle's nested code signed first** (`Installer.xpc`, `Downloader.xpc`, `Autoupdate`, `Updater.app`). The spike signed them before running the script; signing without that step was not tried.
+
+Not tested: the interactive update window (`willInstallUpdateOnQuit` covers automatic installs only, so PR 9 must stop the agent on that path too), an agent with a job running, a quarantined app approved with "Open Anyway", a bad signature, a changed certificate, macOS 15 and Intel.
