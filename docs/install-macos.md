@@ -50,3 +50,7 @@ Your data stays. To remove it too, delete these; this cannot be undone:
 - `~/Library/Application Support/Queravue`: connections, history and logs.
 - `~/Queravue`: your workspace with saved queries and scripts.
 - The items named `Queravue` in Keychain Access: saved passwords.
+
+## Updates
+
+On first launch Queravue asks whether to check for updates daily. The check sends only the app version and OS, and nothing installs without your click. To change the answer or check now, open the command palette and choose **Updates**.

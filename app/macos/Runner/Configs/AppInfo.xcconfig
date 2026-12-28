@@ -12,3 +12,6 @@ PRODUCT_BUNDLE_IDENTIFIER = dev.queravue.queravue
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 dev.queravue. All rights reserved.
+
+// The update signing public key (docs/releasing-macos.md). Empty turns updates off.
+SPARKLE_PUBLIC_KEY =

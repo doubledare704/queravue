@@ -99,19 +99,48 @@ jobs:
           fi
           identity="$(dev/macos-keychain.sh create "$KEYCHAIN")"
           echo "IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Fetch Sparkle's appcast tool
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo sparkle.tar.xz https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-2.11.1.tar.xz
+          echo "d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98  sparkle.tar.xz" | shasum -a 256 -c
+          mkdir sparkle && tar -xJf sparkle.tar.xz -C sparkle
+      - name: Choose the update signing key
+        env:
+          SPARKLE_ED_KEY: ${{ github.event_name == 'push' && secrets.SPARKLE_ED_KEY || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ -z "$SPARKLE_ED_KEY" ] || ! grep -Eq '^SPARKLE_PUBLIC_KEY = .+' app/macos/Runner/Configs/AppInfo.xcconfig; then
+              echo "::error::a tag build needs the SPARKLE_ED_KEY secret and SPARKLE_PUBLIC_KEY in AppInfo.xcconfig"
+              exit 1
+            fi
+          else
+            public="$(swift dev/throwaway-update-key.swift "$RUNNER_TEMP/dry-update.key")"
+            echo "FLUTTER_XCODE_SPARKLE_PUBLIC_KEY=$public" >> "$GITHUB_ENV"
+          fi
       - run: cd app && flutter pub get
       - name: Build, sign and package
         run: |
           make dmg-macos QUERAVUE_CORE_BUILD="$RUNNER_TEMP/queravued" IDENTITY="$IDENTITY" \
             KEYCHAIN="$KEYCHAIN" VERSION="$VERSION" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
           test -f "dist/Queravue-$VERSION-macos-universal.dmg"
+      - name: Sign the appcast
+        env:
+          SPARKLE_ED_KEY: ${{ github.event_name == 'push' && secrets.SPARKLE_ED_KEY || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then SPARKLE_ED_KEY="$(cat "$RUNNER_TEMP/dry-update.key")"; fi
+          "$RUNNER_TEMP/sparkle/bin/generate_appcast" --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/" dist <<<"$SPARKLE_ED_KEY"
+          grep -q 'sparkle:edSignature=' dist/appcast.xml
       - name: Delete the temporary keychain
         if: always()
         run: if [ -f "$KEYCHAIN" ]; then dev/macos-keychain.sh delete "$KEYCHAIN"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/appcast.xml
           if-no-files-found: error
 
   linux:

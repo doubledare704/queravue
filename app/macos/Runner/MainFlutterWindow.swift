@@ -1,8 +1,10 @@
 import Cocoa
 import FlutterMacOS
+import Sparkle
 
 class MainFlutterWindow: NSWindow {
   private var endToEndActivity: NSObjectProtocol?
+  private let updates = AppUpdates()
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -12,6 +14,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerImageClipboard(messenger: flutterViewController.engine.binaryMessenger)
+    updates.register(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
 
@@ -54,5 +57,48 @@ class MainFlutterWindow: NSWindow {
     NSApp.unhide(nil)
     NSApp.activate(ignoringOtherApps: true)
     makeKeyAndOrderFront(nil)
+  }
+}
+
+private final class AppUpdates: NSObject, SPUUpdaterDelegate {
+  private var controller: SPUStandardUpdaterController?
+
+  func register(messenger: FlutterBinaryMessenger) {
+    // Builds without the release's public key (development, tests) never contact the feed.
+    let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String
+    if key?.isEmpty == false {
+      controller = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+    }
+    let channel = FlutterMethodChannel(name: "queravue/updates", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result: result)
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: FlutterResult) {
+    guard let controller else {
+      result(call.method == "status" ? nil : FlutterMethodNotImplemented)
+      return
+    }
+    switch call.method {
+    case "status":
+      let asked = UserDefaults.standard.object(forKey: "SUEnableAutomaticChecks") != nil
+      let automatic: Any = asked ? controller.updater.automaticallyChecksForUpdates : NSNull()
+      result(["automaticChecks": automatic])
+    case "setAutomaticChecks":
+      controller.updater.automaticallyChecksForUpdates = call.arguments as? Bool ?? false
+      result(nil)
+    case "checkNow":
+      controller.checkForUpdates(nil)
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // The app asks its own first-launch question (ADR 0045).
+  func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool {
+    false
   }
 }

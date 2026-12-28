@@ -20,6 +20,12 @@ sign() {
   codesign --force --options runtime --timestamp=none --keychain "$keychain" --sign "$identity" "$@"
 }
 
+# codesign does not descend into Sparkle's helpers, so they are signed before the framework.
+sparkle="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
+for item in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app; do
+  [[ -e "$sparkle/$item" ]] || { echo "error: $sparkle/$item is missing" >&2; exit 1; }
+  sign --preserve-metadata=entitlements "$sparkle/$item"
+done
 for item in "$app"/Contents/Frameworks/*; do
   sign "$item"
 done
