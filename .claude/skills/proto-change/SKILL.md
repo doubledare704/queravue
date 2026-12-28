@@ -20,7 +20,8 @@ The contract in `proto/queravue/v1/` is the only interface between `app/` and `c
 3. `buf generate`: regenerates Go (`core/internal/gen/`) and Dart (`app/lib/core_client/gen/`). Commit generated code in the same change.
 4. Implement in core: `core/internal/api/` (keep handlers thin, logic in `internal/engine` or services). Add a handler test.
 5. Update the Dart client wrapper in `app/lib/core_client/` and the providers that use it.
-6. Run `cd core && go test ./...` and `cd app && flutter analyze && flutter test`.
+6. If you added RPCs, bump the protocol version in both `core/internal/version/version.go` (`ProtocolVersion`) and `app/lib/core_client/agent_launcher.dart` (`appProtocolVersion`), and the number pinned in `core/internal/api/core_service_test.go`. The app restarts or refuses a background agent whose number differs.
+7. Run `cd core && go test ./...` and `cd app && flutter analyze && flutter test`.
 
 ## Done when
 - `buf lint` and `buf breaking` are clean (or the break is approved and versioned).
