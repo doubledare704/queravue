@@ -35,6 +35,28 @@ gh secret set MACOS_CERT_PASSWORD --env release
 
 3. Delete `~/queravue-signing.p12` once the backup is verified, and `unset P12_PASSWORD`.
 
+## Once: the update signing key
+
+The app accepts only updates signed with this key (ADR 0045). If it is lost, everyone has to install the next version by hand. A tag build fails until both halves are in place.
+
+With `bin/generate_keys` from the [Sparkle release](https://github.com/sparkle-project/Sparkle/releases) named in `release.yml`, which keeps the key in your login keychain and prints the public key:
+
+```bash
+bin/generate_keys --account queravue
+```
+
+Put the printed public key after `SPARKLE_PUBLIC_KEY =` in `app/macos/Runner/Configs/AppInfo.xcconfig` and commit it. Export the private key, store it in the `release` environment, back the file up offline, then delete it:
+
+```bash
+bin/generate_keys --account queravue -x sparkle.key
+```
+
+```bash
+gh secret set SPARKLE_ED_KEY --env release < sparkle.key
+```
+
+The app reads `appcast.xml` from the latest published release. GitHub leaves prereleases out of "latest", so installs are not offered a release candidate.
+
 ## Each release
 
 1. Run the workflow manually (Actions, Release, **Run workflow**) and try the DMG.

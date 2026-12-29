@@ -39,6 +39,7 @@ import '../../rbac/application/rbac_actions.dart';
 import '../../crash_reports/application/open_external.dart';
 import '../../tasks/application/task_manager_actions.dart';
 import '../../transfer/application/transfer_actions.dart';
+import '../../updates/presentation/update_dialogs.dart';
 import '../../workspace/domain/workspace_models.dart';
 import '../../workspace/presentation/workspace_flows.dart';
 import '../presentation/command_palette.dart';
@@ -569,6 +570,13 @@ final builtinActionsProvider = Provider<List<AppAction>>(
     ...assistantActions(),
     ...approvalActions(),
     ...dashboardActions(),
+    AppAction(
+      id: 'updates.settings',
+      title: 'Updates',
+      subtitle: 'Check now, or turn the daily check on and off',
+      category: ActionCategory.view,
+      run: showUpdatesDialog,
+    ),
     AppAction(
       id: 'crashReports.openFolder',
       title: 'Open crash reports folder',
