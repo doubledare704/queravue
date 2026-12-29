@@ -66,7 +66,8 @@ jobs:
   macos:
     name: macOS DMG
     needs: [version, macos-core]
-    runs-on: macos-latest
+    # GitHub often has no free arm64 Mac and cancels the job; same Xcode, universal output.
+    runs-on: macos-26-intel
     timeout-minutes: 40
     # Only a tag build can reach the certificate; a dry run signs with a throwaway one.
     environment: ${{ github.event_name == 'push' && 'release' || '' }}

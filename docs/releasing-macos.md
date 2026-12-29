@@ -65,6 +65,8 @@ The app reads `appcast.xml` from the latest published release. GitHub leaves pre
 
 If a tag run fails after the draft exists, delete the draft before running it again.
 
+If **macOS core (arm64)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free arm64 Mac. Use **Re-run failed jobs**; the finished jobs are kept. The DMG itself is built on an Intel runner, which is rarely affected.
+
 ## Local build
 
 This puts a temporary keychain with a throwaway certificate on your keychain search list; `delete` removes it again.
