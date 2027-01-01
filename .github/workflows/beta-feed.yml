@@ -1,0 +1,28 @@
+name: Beta feed
+
+# Every published release, prereleases included, becomes the appcast that beta installs read (ADR 0045).
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-feed
+
+jobs:
+  publish:
+    name: Publish the beta appcast
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - run: gh release download "$TAG" --pattern appcast.xml
+      - run: |
+          gh release view beta-feed > /dev/null 2>&1 || gh release create beta-feed --prerelease --latest=false \
+            --title "Beta update feed" --notes "Read by installs with beta versions turned on. Do not delete."
+          gh release upload beta-feed appcast.xml --clobber

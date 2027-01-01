@@ -28,6 +28,8 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>QueravueBetaFeedURL</key>
+	<string>https://github.com/doubledare704/queravue/releases/download/beta-feed/appcast.xml</string>
 	<key>SUAllowsAutomaticUpdates</key>
 	<false/>
 	<key>SUFeedURL</key>

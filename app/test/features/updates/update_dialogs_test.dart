@@ -10,13 +10,17 @@ class _FakeUpdater implements Updater {
   final bool available;
   bool? automatic;
   int checks = 0;
+  bool beta = false;
 
   @override
   Future<UpdaterStatus?> status() async =>
-      available ? UpdaterStatus(automaticChecks: automatic) : null;
+      available ? UpdaterStatus(automaticChecks: automatic, beta: beta) : null;
 
   @override
   Future<void> setAutomaticChecks(bool enabled) async => automatic = enabled;
+
+  @override
+  Future<void> setBeta(bool enabled) async => beta = enabled;
 
   @override
   Future<void> checkNow() async => checks++;
@@ -61,17 +65,20 @@ void main() {
     }
   });
 
-  testWidgets('the dialog toggles the daily check and checks now', (
+  testWidgets('the dialog toggles both switches and checks now', (
     tester,
   ) async {
     final updater = _FakeUpdater(automatic: true);
     await _pump(tester, updater, const UpdatesDialog());
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.text('Check for updates daily'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Include beta versions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Check now'));
 
     expect(updater.automatic, isFalse);
+    expect(updater.beta, isTrue);
     expect(updater.checks, 1);
   });
 }

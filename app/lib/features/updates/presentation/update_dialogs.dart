@@ -71,7 +71,7 @@ class UpdatesDialog extends ConsumerWidget {
             const Text('Queravue $appVersion'),
             if (status == null)
               const Text('This build does not update itself.')
-            else
+            else ...[
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Check for updates daily'),
@@ -79,6 +79,16 @@ class UpdatesDialog extends ConsumerWidget {
                 value: status.automaticChecks ?? false,
                 onChanged: ref.read(setAutomaticUpdateChecksProvider),
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Include beta versions'),
+                subtitle: const Text(
+                  'Release candidates, before they are final.',
+                ),
+                value: status.beta,
+                onChanged: ref.read(setBetaUpdatesProvider),
+              ),
+            ],
           ],
         ),
       ),

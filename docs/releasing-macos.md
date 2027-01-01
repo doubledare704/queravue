@@ -57,6 +57,8 @@ gh secret set SPARKLE_ED_KEY --env release < sparkle.key
 
 The app reads `appcast.xml` from the latest published release. GitHub leaves prereleases out of "latest", so installs are not offered a release candidate.
 
+Installs with **Include beta versions** on read the `appcast.xml` of the `beta-feed` release instead. Publishing any `v*` release, prerelease or not, copies its appcast there (`beta-feed.yml`). Do not delete that release. Publishing an older version after a newer candidate puts the older one in the beta feed until the next publish.
+
 ## Each release
 
 1. Run the workflow manually (Actions, Release, **Run workflow**) and try the DMG.

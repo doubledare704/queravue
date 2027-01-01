@@ -62,6 +62,7 @@ class MainFlutterWindow: NSWindow {
 
 private final class AppUpdates: NSObject, SPUUpdaterDelegate {
   private var controller: SPUStandardUpdaterController?
+  private let betaKey = "QueravueBetaUpdates"
 
   func register(messenger: FlutterBinaryMessenger) {
     // Builds without the release's public key (development, tests) never contact the feed.
@@ -85,9 +86,13 @@ private final class AppUpdates: NSObject, SPUUpdaterDelegate {
     case "status":
       let asked = UserDefaults.standard.object(forKey: "SUEnableAutomaticChecks") != nil
       let automatic: Any = asked ? controller.updater.automaticallyChecksForUpdates : NSNull()
-      result(["automaticChecks": automatic])
+      result(["automaticChecks": automatic, "beta": UserDefaults.standard.bool(forKey: betaKey)])
     case "setAutomaticChecks":
       controller.updater.automaticallyChecksForUpdates = call.arguments as? Bool ?? false
+      result(nil)
+    case "setBeta":
+      UserDefaults.standard.set(call.arguments as? Bool ?? false, forKey: betaKey)
+      controller.updater.resetUpdateCycle()
       result(nil)
     case "checkNow":
       controller.checkForUpdates(nil)
@@ -95,6 +100,12 @@ private final class AppUpdates: NSObject, SPUUpdaterDelegate {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // Nil keeps SUFeedURL, the stable feed.
+  func feedURLString(for updater: SPUUpdater) -> String? {
+    guard UserDefaults.standard.bool(forKey: betaKey) else { return nil }
+    return Bundle.main.object(forInfoDictionaryKey: "QueravueBetaFeedURL") as? String
   }
 
   // The app asks its own first-launch question (ADR 0045).

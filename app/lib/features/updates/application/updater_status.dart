@@ -12,3 +12,10 @@ final setAutomaticUpdateChecksProvider = Provider<Future<void> Function(bool)>(
     ref.invalidate(updaterStatusProvider);
   },
 );
+
+final setBetaUpdatesProvider = Provider<Future<void> Function(bool)>(
+  (ref) => (enabled) async {
+    await ref.read(updaterProvider).setBeta(enabled);
+    ref.invalidate(updaterStatusProvider);
+  },
+);
