@@ -43,8 +43,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - {arch: arm64, os: macos-latest}
-          - {arch: x64, os: macos-15-intel}
+          # Cross-built: GitHub often has no free arm64 Mac and cancels the job.
+          - {arch: arm64, goarch: arm64, os: macos-26-intel}
+          - {arch: x64, goarch: amd64, os: macos-15-intel}
     env:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
       VERSION: ${{ needs.version.outputs.version }}
@@ -55,7 +56,15 @@ jobs:
           go-version-file: core/go.mod
           cache: false
       - run: make core-duckdb VERSION="$VERSION"
+        env:
+          GOARCH: ${{ matrix.goarch }}
+      - name: The cross-built binary is arm64 and carries the tag's version
+        if: matrix.arch == 'arm64'
+        run: |
+          test "$(lipo -archs core/bin/queravued)" = arm64
+          grep -qaF "$VERSION" core/bin/queravued
       - name: The binary runs and carries the tag's version
+        if: matrix.arch == 'x64'
         run: core/bin/queravued --version 2>&1 | tee /dev/stderr | grep -qxF "$VERSION"
       - uses: actions/upload-artifact@v4
         with:

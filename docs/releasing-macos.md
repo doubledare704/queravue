@@ -65,7 +65,7 @@ The app reads `appcast.xml` from the latest published release. GitHub leaves pre
 
 If a tag run fails after the draft exists, delete the draft before running it again.
 
-If **macOS core (arm64)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free arm64 Mac. Use **Re-run failed jobs**; the finished jobs are kept. The DMG itself is built on an Intel runner, which is rarely affected.
+Every macOS job runs on Intel runners, because GitHub often has no free arm64 Mac; the arm64 core is cross-built. CI therefore never starts the arm64 core: try the DMG on an Apple Silicon Mac before publishing. If a job is still cancelled with "The job was not acquired by Runner", use **Re-run failed jobs**; the finished jobs are kept.
 
 ## Local build
 

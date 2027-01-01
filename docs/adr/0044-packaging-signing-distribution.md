@@ -7,7 +7,7 @@ There is no release pipeline: macOS builds are signed ad hoc with the sandbox of
 
 ## Decision
 
-1. **Platforms (D1).** macOS universal (arm64 + x64), Windows x64, Linux x64. Release cores are built natively per OS and arch in CI with the `duckdb` tag, so Parquet works in the shipped binary.
+1. **Platforms (D1).** macOS universal (arm64 + x64), Windows x64, Linux x64. Release cores are built natively per OS and arch in CI with the `duckdb` tag (except macOS arm64, cross-built on an Intel runner since 2026-12-29 because GitHub often has no free arm64 Mac), so Parquet works in the shipped binary.
 2. **macOS (D2, changed by the owner on 2026-12-23).** A self-signed DMG outside the Mac App Store, not notarized: a Developer ID needs the paid Apple Developer Program. The first launch is blocked by Gatekeeper and the user approves it once in System Settings, Privacy & Security, "Open Anyway"; the install page says so. The app sandbox stays off, because the app spawns `queravued`, registers a LaunchAgent and opens Unix sockets (ADR 0028).
     - One long-lived self-signed certificate signs every release, so the app keeps the same designated requirement. It is a CI secret; the owner keeps an offline backup.
     - Hardened runtime is on, with `com.apple.security.cs.disable-library-validation`: a self-signed certificate has no Team ID, and without the entitlement the app cannot load `FlutterMacOS.framework` (S2). DuckDB does not need it.
