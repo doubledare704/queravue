@@ -252,6 +252,28 @@ func TestSessionCloseCancelsBlockedSampleAndClosesCompanion(t *testing.T) {
 	})
 }
 
+func TestSessionCloseEndsWatchBeforeSamplerContextIsCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, sessions, s, opener, _ := setupWatch(t)
+		e, err := m.acquire(t.Context(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		events := make(chan Event, 4)
+		e.subscribers[events] = struct{}{}
+		e.stopSampler = func() {}
+		go m.sample(t.Context(), e, nil, time.Second)
+		synctest.Wait()
+		if calls := opener.source.calls.Load(); calls != 1 {
+			t.Fatalf("sample calls = %d, want 1", calls)
+		}
+		sessions.Close(s.ID)
+		if event, open := <-events; open {
+			t.Fatalf("closed session published %+v", event)
+		}
+	})
+}
+
 func TestHistoryIsBoundedAndTimeOrdered(t *testing.T) {
 	var history history
 	now := time.Unix(10000, 0)

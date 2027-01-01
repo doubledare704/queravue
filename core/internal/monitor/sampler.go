@@ -99,7 +99,8 @@ func (m *Manager) sample(ctx context.Context, e *entry, catalog []engine.MetricD
 			return err
 		})
 		cancel()
-		if ctx.Err() != nil {
+		// Closing the session can cancel the sample before the cancellation reaches ctx.
+		if ctx.Err() != nil || e.ctx.Err() != nil {
 			return
 		}
 		terminal := monitorutil.IsNetwork(err)
