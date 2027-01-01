@@ -53,4 +53,4 @@ Your data stays. To remove it too, delete these; this cannot be undone:
 
 ## Updates
 
-On first launch Queravue asks whether to check for updates daily. The check sends only the app version and OS, and nothing installs without your click. To change the answer or check now, open the command palette and choose **Updates**.
+On first launch Queravue asks whether to check for updates daily. The check sends only the app version and OS, and nothing installs without your click. To change the answer or check now, open the command palette and choose **Updates**. **Include beta versions** there also offers release candidates. Turning it off does not go back to an older version.
